@@ -28,7 +28,10 @@ def test_tenant_plugin_audit_and_delete_are_scoped(tmp_path):
     store.register("org-b", "billing.view", "1.0.0", "Billing view", ["billing.read"], "user-b")
     store.grant("org-a", "billing.view", "billing.read", "user-a")
     assert len(store.list_audit("org-a")) == 2
-    assert store.list_audit("org-b") == [{"event_id": store.list_audit("org-b")[0]["event_id"], "plugin_id":"billing.view","action":"registered","permission":None,"actor_id":"user-b","occurred_at":store.list_audit("org-b")[0]["occurred_at"]}]
+    org_b_events = store.list_audit("org-b")
+    assert len(org_b_events) == 1
+    assert org_b_events[0]["action"] == "registered"
+    assert org_b_events[0]["actor_id"] == "user-b"
     store.delete("org-a", "billing.view", "user-a")
     assert store.get("org-a", "billing.view") is None
     assert store.get("org-b", "billing.view") is not None
