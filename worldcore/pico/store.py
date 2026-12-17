@@ -76,3 +76,14 @@ class PicoStore:
                 (metric_id, limit),
             ).fetchall()
         return [dict(row) for row in reversed(rows)]
+
+    def delete_metric(self, metric_id: str) -> int:
+        """Delete all observations for one metric and return the deleted row count."""
+        if not metric_id.strip():
+            raise ValueError("metric_id must not be empty")
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM pico_observations WHERE metric_id = ?",
+                (metric_id,),
+            )
+            return cursor.rowcount
