@@ -66,3 +66,11 @@ def test_validation_rejects_short_password_bad_email_and_empty_name(tmp_path):
     with pytest.raises(ValueError): auth.register(email="user@example.com",display_name="User",password="short")
     with pytest.raises(ValueError): auth.register(email="invalid",display_name="User",password="a-long-secure-password")
     with pytest.raises(ValueError): auth.register(email="user@example.com",display_name=" ",password="a-long-secure-password")
+
+def test_invalid_reset_password_does_not_consume_valid_token(tmp_path):
+    auth=AuthService(str(tmp_path/"auth.sqlite3"))
+    auth.register(email="reset@example.com",display_name="Reset",password="old-long-password")
+    token=auth.issue_password_reset("reset@example.com")
+    with pytest.raises(ValueError):
+        auth.reset_password(token,"too-short")
+    assert auth.reset_password(token,"new-valid-password")
