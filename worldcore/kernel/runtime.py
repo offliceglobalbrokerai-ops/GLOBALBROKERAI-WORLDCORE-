@@ -111,6 +111,23 @@ class Kernel:
             )
         return stopped
 
+    def check_workers(self) -> dict[str, str]:
+        """Run one explicit supervision cycle and persist its outcomes."""
+        outcomes = self.worker_supervisor.check_workers()
+        for worker_id, outcome in outcomes.items():
+            if outcome != "healthy":
+                self._emit(
+                    Event(
+                        "kernel.worker.supervision",
+                        {
+                            "module_id": self._worker_owners.get(worker_id),
+                            "worker_id": worker_id,
+                            "outcome": outcome,
+                        },
+                    )
+                )
+        return outcomes
+
     def worker_health(self) -> dict[str, dict[str, str]]:
         """Return health data for currently supervised workers."""
         return self.worker_supervisor.health_all()
