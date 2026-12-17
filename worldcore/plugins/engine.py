@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from re import compile as compile_regex
 from dataclasses import dataclass
+from re import compile as compile_regex
 from threading import RLock
 
 from worldcore.kernel.capabilities import CapabilityPolicy
