@@ -11,12 +11,12 @@ Percentages below are engineering estimates from the code currently present in t
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
-| WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
-| PICO Intelligence | 48% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence, bounded history API, metric-history deletion and API regression tests exist; streaming ingestion, retention, alerting, fine-grained access control and visualization remain. |
+| WORLDCORE IDE | 30% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
+| PICO Intelligence | 65% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence, bounded history API, metric-history deletion and API regression tests exist; streaming ingestion, retention, alerting, fine-grained access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 41%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 43%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -85,7 +85,9 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add durable SQLite observation ingestion and chronological metric history API
 - [x] Add metric catalogue with observation counts, time bounds and source counts
 - [x] Add metric-history deletion and API regression coverage
-- [ ] Add streaming ingestion, retention policies, alert rules and visualization
+- [x] Add persisted metric summary endpoint
+- [x] Add WORLDCORE IDE metric catalogue, history sparkline, summary statistics and history deletion
+- [ ] Add streaming ingestion, retention policies and alert rules
 
 ## Milestone 7 — Termux and packaging
 - [x] Add safe Termux setup and local launcher scripts
