@@ -1,0 +1,224 @@
+"""Local-first data, graph, discovery, matching, agent, approval and monitoring services.
+
+This module stores metadata and records only. It never executes agent or plugin code.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+
+class IntelligenceStore:
+    """SQLite-backed primitives for the seven WORLDCORE intelligence domains."""
+
+    KINDS = {"company", "supplier", "investor", "customer", "product", "tender", "patent", "opportunity", "person"}
+
+    def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS intelligence_records (
+                    record_id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
+                    description TEXT NOT NULL, attributes TEXT NOT NULL, source TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_intel_kind ON intelligence_records(kind, name);
+                CREATE TABLE IF NOT EXISTS intelligence_links (
+                    source_id TEXT NOT NULL, target_id TEXT NOT NULL, relation TEXT NOT NULL,
+                    created_at TEXT NOT NULL, PRIMARY KEY(source_id, target_id, relation)
+                );
+                CREATE TABLE IF NOT EXISTS intelligence_agents (
+                    agent_id TEXT PRIMARY KEY, name TEXT NOT NULL, purpose TEXT NOT NULL,
+                    capabilities TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS intelligence_approvals (
+                    approval_id TEXT PRIMARY KEY, action TEXT NOT NULL, payload TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected')),
+                    requested_by TEXT NOT NULL, decided_by TEXT, decision_note TEXT,
+                    created_at TEXT NOT NULL, decided_at TEXT
+                );
+                CREATE TABLE IF NOT EXISTS intelligence_events (
+                    event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, subject TEXT NOT NULL,
+                    details TEXT NOT NULL, occurred_at TEXT NOT NULL
+                );
+            """)
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database_path, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(UTC).isoformat()
+
+    def create_record(self, *, kind: str, name: str, description: str = "",
+                      attributes: dict[str, Any] | None = None, source: str = "manual") -> dict[str, Any]:
+        if kind not in self.KINDS:
+            raise ValueError(f"kind must be one of: {', '.join(sorted(self.KINDS))}")
+        if not name.strip() or not source.strip():
+            raise ValueError("name and source must not be empty")
+        record_id, now = str(uuid4()), self._now()
+        with self._connect() as db:
+            db.execute("""INSERT INTO intelligence_records
+                (record_id,kind,name,description,attributes,source,created_at)
+                VALUES (?,?,?,?,?,?,?)""",
+                (record_id, kind, name.strip(), description, json.dumps(attributes or {}, sort_keys=True), source.strip(), now))
+        return self.get_record(record_id)  # type: ignore[return-value]
+
+    def get_record(self, record_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM intelligence_records WHERE record_id=?", (record_id,)).fetchone()
+        return self._record(row) if row else None
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["attributes"] = json.loads(item["attributes"])
+        return item
+
+    def list_records(self, *, kind: str | None = None, query: str = "", limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        sql = "SELECT * FROM intelligence_records WHERE 1=1"
+        args: list[Any] = []
+        if kind:
+            sql += " AND kind=?"; args.append(kind)
+        if query.strip():
+            sql += " AND (name LIKE ? OR description LIKE ? OR attributes LIKE ?)"
+            term = f"%{query.strip()}%"; args.extend([term, term, term])
+        sql += " ORDER BY created_at DESC LIMIT ?"; args.append(limit)
+        with self._connect() as db:
+            return [self._record(row) for row in db.execute(sql, args).fetchall()]
+
+    def link_records(self, source_id: str, target_id: str, relation: str) -> dict[str, Any]:
+        if source_id == target_id or not relation.strip():
+            raise ValueError("distinct records and a relation are required")
+        now = self._now()
+        with self._connect() as db:
+            ids = {row["record_id"] for row in db.execute(
+                "SELECT record_id FROM intelligence_records WHERE record_id IN (?,?)", (source_id,target_id))}
+            if ids != {source_id, target_id}:
+                raise KeyError("Both records must exist")
+            db.execute("INSERT OR IGNORE INTO intelligence_links VALUES (?,?,?,?)",
+                       (source_id,target_id,relation.strip(),now))
+        return {"source_id":source_id,"target_id":target_id,"relation":relation.strip()}
+
+    def list_links(self, record_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            if record_id:
+                rows = db.execute("""SELECT * FROM intelligence_links WHERE source_id=? OR target_id=?
+                    ORDER BY created_at DESC LIMIT ?""",(record_id,record_id,limit)).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM intelligence_links ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def discover(self, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if not query.strip():
+            raise ValueError("discovery query must not be empty")
+        return self.list_records(kind=kind, query=query, limit=limit)
+
+    def match(self, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        source = self.get_record(record_id)
+        if source is None:
+            raise KeyError("Record not found")
+        terms = {str(v).casefold() for v in source["attributes"].get("tags", [])}
+        if source["kind"]:
+            terms.add(source["kind"].casefold())
+        candidates = self.list_records(limit=500)
+        ranked = []
+        for candidate in candidates:
+            if candidate["record_id"] == record_id:
+                continue
+            other = {str(v).casefold() for v in candidate["attributes"].get("tags", [])}
+            if candidate["kind"]:
+                other.add(candidate["kind"].casefold())
+            overlap = sorted(terms & other)
+            if overlap:
+                ranked.append({"record": candidate, "score": round(len(overlap) / max(len(terms | other), 1), 4), "matched_terms": overlap})
+        ranked.sort(key=lambda item: (-item["score"], item["record"]["name"].casefold()))
+        return ranked[:limit]
+
+    def register_agent(self, *, agent_id: str, name: str, purpose: str,
+                       capabilities: list[str]) -> dict[str, Any]:
+        if not agent_id.strip() or not name.strip():
+            raise ValueError("agent_id and name must not be empty")
+        with self._connect() as db:
+            db.execute("""INSERT INTO intelligence_agents
+                (agent_id,name,purpose,capabilities,enabled,created_at) VALUES (?,?,?,?,0,?)
+                ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,purpose=excluded.purpose,
+                capabilities=excluded.capabilities""",
+                (agent_id,name,purpose,json.dumps(sorted(set(capabilities))),self._now()))
+        return next(a for a in self.list_agents() if a["agent_id"] == agent_id)
+
+    def list_agents(self) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM intelligence_agents ORDER BY name").fetchall()
+        result=[]
+        for row in rows:
+            item=dict(row); item["capabilities"]=json.loads(item["capabilities"]); item["enabled"]=bool(item["enabled"]); result.append(item)
+        return result
+
+    def set_agent_enabled(self, agent_id: str, enabled: bool) -> dict[str, Any]:
+        with self._connect() as db:
+            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE agent_id=?",(int(enabled),agent_id))
+            if cur.rowcount != 1: raise KeyError("Agent not found")
+        return next(a for a in self.list_agents() if a["agent_id"] == agent_id)
+
+    def request_approval(self, action: str, payload: dict[str, Any], requested_by: str) -> dict[str, Any]:
+        if not action.strip() or not requested_by.strip():
+            raise ValueError("action and requested_by must not be empty")
+        approval_id, now = str(uuid4()), self._now()
+        with self._connect() as db:
+            db.execute("""INSERT INTO intelligence_approvals
+                (approval_id,action,payload,status,requested_by,created_at)
+                VALUES (?,?,?,'pending',?,?)""",
+                (approval_id,action,json.dumps(payload,sort_keys=True),requested_by,now))
+        return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    def get_approval(self, approval_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row=db.execute("SELECT * FROM intelligence_approvals WHERE approval_id=?",(approval_id,)).fetchone()
+        if not row: return None
+        item=dict(row); item["payload"]=json.loads(item["payload"]); return item
+
+    def list_approvals(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows=db.execute("SELECT approval_id FROM intelligence_approvals WHERE (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",(status,status,limit)).fetchall()
+        return [self.get_approval(row["approval_id"]) for row in rows]  # type: ignore[misc]
+
+    def decide_approval(self, approval_id: str, decision: str, decided_by: str, note: str = "") -> dict[str, Any]:
+        if decision not in {"approved","rejected"} or not decided_by.strip():
+            raise ValueError("decision must be approved/rejected and decided_by is required")
+        with self._connect() as db:
+            cur=db.execute("""UPDATE intelligence_approvals SET status=?,decided_by=?,decision_note=?,decided_at=?
+                WHERE approval_id=? AND status='pending'""",(decision,decided_by,note,self._now(),approval_id))
+            if cur.rowcount != 1:
+                if db.execute("SELECT 1 FROM intelligence_approvals WHERE approval_id=?",(approval_id,)).fetchone() is None:
+                    raise KeyError("Approval not found")
+                raise ValueError("Approval is no longer pending")
+        return self.get_approval(approval_id)  # type: ignore[return-value]
+
+    def record_event(self, event_type: str, subject: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not event_type.strip() or not subject.strip():
+            raise ValueError("event_type and subject must not be empty")
+        event={"event_id":str(uuid4()),"event_type":event_type,"subject":subject,
+               "details":details or {},"occurred_at":self._now()}
+        with self._connect() as db:
+            db.execute("INSERT INTO intelligence_events VALUES (?,?,?,?,?)",
+                (event["event_id"],event_type,subject,json.dumps(details or {},sort_keys=True),event["occurred_at"]))
+        return event
+
+    def list_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500: raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            rows=db.execute("SELECT * FROM intelligence_events ORDER BY occurred_at DESC LIMIT ?",(limit,)).fetchall()
+        return [{"event_id":r["event_id"],"event_type":r["event_type"],"subject":r["subject"],
+                 "details":json.loads(r["details"]),"occurred_at":r["occurred_at"]} for r in rows]
