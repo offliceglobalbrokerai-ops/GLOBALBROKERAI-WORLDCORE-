@@ -33,7 +33,7 @@ class PackageManifest:
         if not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id):
             raise ValueError("plugin_id must be a lowercase identifier")
         if not isinstance(version, str):
-            raise TypeError("version is required")
+            raise TypeError("version is required and must be a string")
         parse_version(version)
         if not isinstance(description, str) or len(description) > 500:
             raise ValueError("description must be a string of at most 500 characters")
