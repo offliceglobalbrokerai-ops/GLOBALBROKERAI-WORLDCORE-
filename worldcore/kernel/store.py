@@ -92,6 +92,68 @@ class KernelStore:
                 (module_id, version, state, encoded),
             )
 
+    def save_module_transition(
+        self,
+        module_id: str,
+        version: str,
+        state: str,
+        dependencies: tuple[str, ...],
+        event_id: str,
+        event_name: str,
+        payload: dict[str, object],
+        occurred_at: str,
+    ) -> None:
+        """Atomically persist a module state change, event, and audit-chain entry."""
+        encoded_dependencies = json.dumps(dependencies, separators=(",", ":"))
+        encoded_payload = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), default=str
+        )
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """INSERT INTO kernel_modules(module_id, version, state, dependencies)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(module_id) DO UPDATE SET
+                   version=excluded.version, state=excluded.state,
+                   dependencies=excluded.dependencies""",
+                (module_id, version, state, encoded_dependencies),
+            )
+            connection.execute(
+                """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
+                   VALUES (?, ?, ?, ?)""",
+                (event_id, event_name, encoded_payload, occurred_at),
+            )
+            previous = connection.execute(
+                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+            ).fetchone()
+            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+            audit_body = {
+                "event_id": event_id,
+                "actor_id": "system",
+                "action": event_name,
+                "payload": json.loads(encoded_payload),
+                "occurred_at": occurred_at,
+                "previous_hash": previous_hash,
+            }
+            canonical = json.dumps(
+                audit_body, sort_keys=True, separators=(",", ":"), default=str
+            )
+            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            connection.execute(
+                """INSERT INTO kernel_audit_log
+                   (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    event_id,
+                    "system",
+                    event_name,
+                    encoded_payload,
+                    occurred_at,
+                    previous_hash,
+                    entry_hash,
+                ),
+            )
+
     def list_modules(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
