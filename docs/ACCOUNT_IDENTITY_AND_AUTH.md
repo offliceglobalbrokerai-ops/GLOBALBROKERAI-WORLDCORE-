@@ -1,0 +1,39 @@
+# Account identity and authentication
+
+## Implemented
+
+- `worldcore.auth.passwords`: salted PBKDF2-HMAC-SHA256 password hashes and constant-time comparison.
+- `worldcore.auth.tokens`: cryptographically random opaque secrets; only SHA-256 fingerprints are stored.
+- `worldcore.auth.store`: SQLite users, sessions and one-time-token persistence.
+- `worldcore.auth.users`: email normalization, unique registration and public profile operations.
+- `worldcore.auth.sessions`: persistent bearer sessions, expiry and revocation.
+- `worldcore.auth.email_verification`: expiring single-use email verification.
+- `worldcore.auth.password_reset`: expiring single-use password recovery; password change revokes existing sessions.
+- `worldcore.auth.service`: registration, login, authentication, logout, profile, verification and recovery facade.
+
+## Security properties
+
+Passwords are not stored in plaintext. PBKDF2-HMAC-SHA256 uses a per-password random salt and a configurable iteration count with a security floor. Public user objects exclude password hashes. Session and one-time tokens are high-entropy random values; the database stores only their SHA-256 fingerprints. Sessions expire and can be revoked. Verification and reset tokens are single-use and expire. Email uniqueness is case-insensitive.
+
+Password policy: 12–1,024 characters. Session lifetime: 5 minutes to 30 days. Verification lifetime: 5 minutes to 7 days. Password-reset lifetime: 5 minutes to 24 hours.
+
+## Integration boundary — not yet production-ready
+
+This milestone provides the account service and persistence primitives, not public HTTP registration/login routes. It does not yet include browser cookie handling, rate limiting, MFA, account lockout, email/SMS delivery, OAuth, or organization authorization. Raw verification/reset tokens are returned to trusted internal callers and must only be sent through a configured delivery adapter; never expose them in public API responses or logs. No email is sent automatically.
+
+The existing WORLDCORE operator API bearer token remains separate from end-user identity. Organization memberships are not yet bound to authenticated user IDs and existing application data is not tenant-isolated.
+
+## Local use
+
+```python
+from worldcore.auth import AuthService
+auth = AuthService("data/worldcore.db")
+user = auth.register(email="user@example.com", display_name="Example User",
+                     password="a-long-unique-password")
+logged_in = auth.login(email="user@example.com", password="a-long-unique-password")
+if logged_in:
+    public_user, session_token = logged_in
+    current_user = auth.authenticate(session_token)
+```
+
+Only Python's standard library and SQLite are required. No paid identity provider is required.
