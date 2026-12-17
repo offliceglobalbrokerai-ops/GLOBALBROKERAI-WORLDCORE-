@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import re
+from re import compile as compile_regex
 from dataclasses import dataclass
 from threading import RLock
 
