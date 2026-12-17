@@ -55,6 +55,18 @@ class PluginEngine:
             self._manifests[manifest.plugin_id] = manifest
             return manifest
 
+    def restore_manifest(self, manifest: PluginManifest) -> PluginManifest:
+        """Restore persisted declarative metadata without executing plugin code."""
+        self._validate_manifest(manifest)
+        with self._lock:
+            if manifest.plugin_id in self._manifests:
+                raise ValueError(f"plugin already registered: {manifest.plugin_id}")
+            registered = self.registry.get(manifest.plugin_id)
+            if registered is None or registered.version != manifest.version:
+                raise ValueError("persisted plugin manifest does not match kernel registry")
+            self._manifests[manifest.plugin_id] = manifest
+            return manifest
+
     def enable(self, plugin_id: str) -> RegisteredModule:
         with self._lock:
             self._require_plugin(plugin_id)
