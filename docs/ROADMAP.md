@@ -82,7 +82,10 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add deterministic descriptive analytics interface
 - [x] Preserve source provenance and explain each summary
 - [x] Test deterministic behavior and invalid observations
-- [x] Add durable SQLite observation ingestion and chronological metric history API\n- [ ] Add streaming ingestion, retention policies, alert rules and visualization
+- [x] Add durable SQLite observation ingestion and chronological metric history API
+- [x] Add metric catalogue with observation counts, time bounds and source counts
+- [x] Add metric-history deletion and API regression coverage
+- [ ] Add streaming ingestion, retention policies, alert rules and visualization
 
 ## Milestone 7 — Termux and packaging
 - [x] Add safe Termux setup and local launcher scripts
