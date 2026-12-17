@@ -113,3 +113,31 @@ def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
             "state": "enabled",
         }
     ]
+
+
+def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    database = tmp_path / "plugin-remove.sqlite3"
+    client = TestClient(create_app(database))
+    created = client.post(
+        "/plugins",
+        json={
+            "plugin_id": "removable-plugin",
+            "version": "1.0.0",
+            "permissions": ["storage.read"],
+        },
+    )
+    assert created.status_code == 201
+    assert client.post("/plugins/removable-plugin/enable").status_code == 200
+    assert client.post(
+        "/plugins/removable-plugin/permissions/grant",
+        json={"permission": "storage.read"},
+    ).status_code == 200
+    assert client.post("/plugins/removable-plugin/disable").status_code == 200
+
+    removed = client.delete("/plugins/removable-plugin")
+    assert removed.status_code == 200
+    assert client.get("/plugins").json()["plugins"] == []
+    assert client.get("/kernel/modules").json()["modules"] == []
+    assert client.get("/kernel/capabilities").json()["grants"] == {}
