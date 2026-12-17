@@ -20,6 +20,11 @@ empty database returns an empty `metrics` array.
 observations to the local SQLite database. The response includes
 `persisted_observations`.
 
+`GET /pico/metrics/{metric_id}/summary` computes a fresh descriptive summary
+from the persisted observations and returns 404 when the metric has no history.
+The WORLDCORE IDE metric explorer consumes the catalogue, history and summary
+endpoints to display a local sparkline and descriptive statistics.
+
 `GET /pico/metrics/{metric_id}?limit=100` returns the stored observations in
 chronological order. The limit is bounded from 1 to 10,000.
 
