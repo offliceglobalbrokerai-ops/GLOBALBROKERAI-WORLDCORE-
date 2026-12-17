@@ -60,19 +60,30 @@ def create_app(
         version="0.4.0",
         description="Local-first modular intelligence platform",
     )
-    api_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
-    application.state.api_auth_enabled = bool(api_token)
+    admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
+    read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
+    application.state.api_auth_enabled = bool(admin_token or read_token)
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if api_token and request.url.path != "/health":
+        if (admin_token or read_token) and request.url.path != "/health":
             supplied = request.headers.get("authorization", "")
-            expected = f"Bearer {api_token}"
-            if not hmac.compare_digest(supplied, expected):
+            admin_match = bool(admin_token) and hmac.compare_digest(
+                supplied, f"Bearer {admin_token}"
+            )
+            read_match = bool(read_token) and hmac.compare_digest(
+                supplied, f"Bearer {read_token}"
+            )
+            if not admin_match and not read_match:
                 return JSONResponse(
                     status_code=401,
                     content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"},
+                )
+            if read_match and request.method not in {"GET", "HEAD", "OPTIONS"}:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Read-only token cannot modify resources"},
                 )
         return await call_next(request)
     orchestrator = ai_orchestrator or AIOrchestrator()
