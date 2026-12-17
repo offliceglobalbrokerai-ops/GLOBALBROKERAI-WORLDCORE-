@@ -115,3 +115,8 @@ Organization-scoped Intelligence includes discovery, matching, metadata-only age
 ## Organization plugin catalogue
 
 GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for plugin declarations, declared capabilities, explicit grants and audit history. It is separate from the local process-wide plugin installer and does not execute plugin code. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for the security boundary and remaining runtime work.
+
+
+## Organization plugin packages
+
+Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation is metadata-only: package code is not executed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
