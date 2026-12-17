@@ -7,9 +7,10 @@ lifecycle behavior deterministic in tests and local deployments.
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import logging
 import threading
-from typing import Protocol
 
 
 logger = logging.getLogger(__name__)
