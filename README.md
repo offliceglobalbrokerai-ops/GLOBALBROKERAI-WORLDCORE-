@@ -95,3 +95,8 @@ The local account API supports registration, login, bearer sessions, profile upd
 ## Authenticated organizations
 
 Authenticated accounts can create organizations, list memberships, invite accounts with email-bound single-use tokens, manage roles and inspect audit events. Invitation tokens are returned to the trusted caller; email delivery is not configured. Existing business records are not yet tenant-isolated. See docs/ORGANIZATION_ACCESS.md.
+
+
+## Tenant-scoped tasks
+
+Organization task endpoints use authenticated membership checks and tenant-filtered SQLite queries. Legacy unassigned tasks are not automatically assigned to a company. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
