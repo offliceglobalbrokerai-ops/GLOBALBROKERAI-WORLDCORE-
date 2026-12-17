@@ -7,7 +7,7 @@ WORLDCORE is modular, local-first, auditable, and usable without paid cloud serv
 The first API is a small FastAPI application. Its health endpoint has no database, network, model, or credential dependency.
 
 ## Intended boundaries
-- **Kernel:** lifecycle, configuration, capability registry, events.
+- **Kernel:** persistent module registry, dependency-aware lifecycle, deny-by-default capabilities, event bus and local kernel management API.
 - **Orchestrator:** provider-neutral task routing.
 - **Plugins:** declarative manifests, explicit lifecycle controls and deny-by-default permission grants. Current plugin registration stores metadata only; it does not execute plugin code.
 - **Persistence:** repository interfaces with SQLite default and optional PostgreSQL.
@@ -28,3 +28,28 @@ The initial Plugin Engine validates and catalogs declarative manifests, supports
 
 ## Current limitation
 The IDE, background task worker, durable plugin storage, plugin package installation, process isolation, authentication and production deployment remain unimplemented.
+
+
+## Kernel runtime
+
+The kernel is a local service composed of a dependency-aware module registry,
+a deny-by-default capability policy, a synchronous event bus and a SQLite
+metadata store. Module metadata, lifecycle state, declared dependencies and
+explicit capability grants survive process restarts. Dependencies must be
+registered before dependents and enabled before dependents can be enabled.
+An enabled dependency cannot be disabled while an enabled dependent uses it.
+
+Management endpoints:
+- `GET /kernel/status`
+- `GET /kernel/modules`, `POST /kernel/modules`
+- `POST /kernel/modules/{module_id}/enable`
+- `POST /kernel/modules/{module_id}/disable`
+- `GET /kernel/capabilities`
+- `POST /kernel/modules/{module_id}/capabilities/grant`
+- `POST /kernel/modules/{module_id}/capabilities/revoke`
+
+The event bus supports subscription removal and dispatches against a stable
+snapshot. Handler exceptions propagate to the publisher. Kernel persistence
+stores declarative metadata only. It does not execute modules, isolate
+processes, or provide OS-level enforcement. The management API has no
+authentication yet and must remain on a trusted local interface.
