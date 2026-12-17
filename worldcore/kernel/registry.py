@@ -1,4 +1,4 @@
-"""In-memory module registry with explicit lifecycle transitions."""
+"""Thread-safe module registry with dependency-aware lifecycle transitions."""
 
 from dataclasses import dataclass
 from enum import Enum
@@ -22,35 +22,73 @@ class RegisteredModule:
     module_id: str
     version: str
     state: ModuleState = ModuleState.REGISTERED
+    dependencies: tuple[str, ...] = ()
 
 
 class ModuleRegistry:
-    """Thread-safe registry; registration never executes module code."""
+    """Metadata-only registry; it never imports or executes module code."""
 
     def __init__(self) -> None:
         self._modules: dict[str, RegisteredModule] = {}
         self._lock = RLock()
 
-    def register(self, module: WorldcoreModule) -> RegisteredModule:
+    def register(
+        self, module: WorldcoreModule, *, dependencies: tuple[str, ...] = ()
+    ) -> RegisteredModule:
         module_id = getattr(module, "module_id", "")
         version = getattr(module, "version", "")
-        if not isinstance(module_id, str) or not module_id.strip():
-            raise ValueError("module_id must be a non-empty string")
+        if not isinstance(module_id, str) or not _valid_identifier(module_id):
+            raise ValueError("module_id must be a lowercase identifier")
         if not isinstance(version, str) or not version.strip():
             raise ValueError("version must be a non-empty string")
+        if len(set(dependencies)) != len(dependencies):
+            raise ValueError("module dependencies must be unique")
+        if module_id in dependencies:
+            raise ValueError("a module cannot depend on itself")
+        if any(not _valid_identifier(item) for item in dependencies):
+            raise ValueError("dependencies must be lowercase module identifiers")
 
         with self._lock:
             if module_id in self._modules:
                 raise ValueError(f"module already registered: {module_id}")
-            entry = RegisteredModule(module_id=module_id, version=version)
+            missing = [item for item in dependencies if item not in self._modules]
+            if missing:
+                raise ValueError(f"unknown module dependencies: {', '.join(missing)}")
+            entry = RegisteredModule(
+                module_id=module_id,
+                version=version,
+                dependencies=tuple(sorted(dependencies)),
+            )
             self._modules[module_id] = entry
             return entry
 
     def enable(self, module_id: str) -> RegisteredModule:
-        return self._set_state(module_id, ModuleState.ENABLED)
+        with self._lock:
+            current = self._require(module_id)
+            unavailable = [
+                dependency
+                for dependency in current.dependencies
+                if self._modules[dependency].state is not ModuleState.ENABLED
+            ]
+            if unavailable:
+                raise ValueError(
+                    f"dependencies must be enabled first: {', '.join(unavailable)}"
+                )
+            return self._replace_state(current, ModuleState.ENABLED)
 
     def disable(self, module_id: str) -> RegisteredModule:
-        return self._set_state(module_id, ModuleState.DISABLED)
+        with self._lock:
+            current = self._require(module_id)
+            active_dependents = [
+                item.module_id
+                for item in self._modules.values()
+                if item.state is ModuleState.ENABLED and module_id in item.dependencies
+            ]
+            if active_dependents:
+                raise ValueError(
+                    f"enabled dependents must be disabled first: {', '.join(sorted(active_dependents))}"
+                )
+            return self._replace_state(current, ModuleState.DISABLED)
 
     def get(self, module_id: str) -> RegisteredModule | None:
         with self._lock:
@@ -60,15 +98,53 @@ class ModuleRegistry:
         with self._lock:
             return sorted(self._modules.values(), key=lambda item: item.module_id)
 
-    def _set_state(self, module_id: str, state: ModuleState) -> RegisteredModule:
+    def restore(self, module_id: str, state: ModuleState) -> RegisteredModule:
+        """Restore persisted state after dependencies have been registered."""
         with self._lock:
-            current = self._modules.get(module_id)
-            if current is None:
-                raise KeyError(f"unknown module: {module_id}")
-            updated = RegisteredModule(
-                module_id=current.module_id,
-                version=current.version,
-                state=state,
-            )
-            self._modules[module_id] = updated
-            return updated
+            current = self._require(module_id)
+            if state is ModuleState.ENABLED:
+                unavailable = [
+                    dependency
+                    for dependency in current.dependencies
+                    if self._modules[dependency].state is not ModuleState.ENABLED
+                ]
+                if unavailable:
+                    raise ValueError("cannot restore module before its dependencies")
+            if state is ModuleState.DISABLED and any(
+                item.state is ModuleState.ENABLED and module_id in item.dependencies
+                for item in self._modules.values()
+            ):
+                raise ValueError("cannot disable a module with enabled dependents")
+            return self._replace_state(current, state)
+
+    def _require(self, module_id: str) -> RegisteredModule:
+        current = self._modules.get(module_id)
+        if current is None:
+            raise KeyError(f"unknown module: {module_id}")
+        return current
+
+    def _replace_state(
+        self, current: RegisteredModule, state: ModuleState
+    ) -> RegisteredModule:
+        updated = RegisteredModule(
+            module_id=current.module_id,
+            version=current.version,
+            state=state,
+            dependencies=current.dependencies,
+        )
+        self._modules[current.module_id] = updated
+        return updated
+
+
+def _valid_identifier(value: str) -> bool:
+    if not value or not "a" <= value[0] <= "z":
+        return False
+    separator_pending = False
+    for character in value[1:]:
+        if "a" <= character <= "z" or "0" <= character <= "9":
+            separator_pending = False
+        elif character in "._-" and not separator_pending:
+            separator_pending = True
+        else:
+            return False
+    return not separator_pending
