@@ -12,7 +12,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; automated frontend build, editor/terminal, authentication and responsive end-to-end testing remain. |
-| PICO Intelligence | 0% | Analytics layer not implemented. |
+| PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
 | Termux installer and packaging | 0% | Installer and device setup not implemented. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
@@ -69,9 +69,10 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add editor/terminal and authenticated API workflow
 
 ## Milestone 6 — PICO intelligence
-- [ ] Add explainable analytics interfaces
-- [ ] Keep data provenance and confidence metadata
-- [ ] Test deterministic behavior
+- [x] Add deterministic descriptive analytics interface
+- [x] Preserve source provenance and explain each summary
+- [x] Test deterministic behavior and invalid observations
+- [ ] Add durable ingestion, alert rules and visualization
 
 ## Milestone 7 — Termux and packaging
 - [ ] Add idempotent Termux setup scripts
