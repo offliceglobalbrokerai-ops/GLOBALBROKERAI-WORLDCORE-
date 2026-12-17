@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.capabilities import CapabilityPolicy\nfrom worldcore.kernel.config import KernelConfigManager\nfrom worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
@@ -24,7 +24,7 @@ class Kernel:
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
-        self._restore()
+        self.config = KernelConfigManager(self.store)\n        self.health = KernelHealthMonitor(self)\n        self._restore()
 
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
