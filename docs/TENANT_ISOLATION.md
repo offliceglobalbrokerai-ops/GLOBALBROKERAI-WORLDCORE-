@@ -18,7 +18,7 @@ All endpoints require the account bearer session. Organization authorization is 
 Existing task rows receive tenant_id=NULL. They are legacy/unassigned records and are never included in an organization-scoped query. No automatic assignment is attempted because guessing ownership would risk cross-customer data exposure. The migration does not delete or rewrite existing task content.
 
 ## Remaining isolation work
-PICO observations, Intelligence records/imports/links, plugin state, exports, backups and uploaded files still need tenant keys and tenant-filtered access. Existing unscoped /tasks routes remain legacy local/operator routes and must not be exposed as a multi-customer public API until retired or separately protected. This milestone is not a claim of complete multi-tenant isolation or production security certification.
+Plugin manifests, package installation state, capability grants, exports outside Intelligence, backups and uploaded files still need tenant ownership and tenant-filtered access. PICO and Intelligence core services now have organization-scoped storage and routes, but still require full integration/security verification. Existing unscoped /tasks routes remain legacy local/operator routes and must not be exposed as a multi-customer public API until retired or separately protected. This milestone is not a claim of complete multi-tenant isolation or production security certification.
 
 
 ## PICO and Intelligence tenant data
