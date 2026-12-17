@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,6 +72,8 @@ class IntelligenceIO:
             for line_number, row in enumerate(reader, start=2):
                 if line_number > MAX_CSV_ROWS + 1:
                     raise ValueError(f"CSV exceeds the {MAX_CSV_ROWS} row limit")
+                if None in row:
+                    raise ValueError(f"Too many CSV values on line {line_number}")
                 kind, name = (row.get("kind") or "").strip(), (row.get("name") or "").strip()
                 if kind not in store.KINDS or not name:
                     raise ValueError(f"Invalid kind or empty name on CSV line {line_number}")
