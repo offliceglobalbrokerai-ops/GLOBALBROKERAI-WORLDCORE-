@@ -11,7 +11,7 @@ Percentages below are engineering estimates from the code currently present in t
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
-| WORLDCORE IDE | 0% | React/TypeScript application not implemented. |
+| WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; automated frontend build, editor/terminal, authentication and responsive end-to-end testing remain. |
 | PICO Intelligence | 0% | Analytics layer not implemented. |
 | Termux installer and packaging | 0% | Installer and device setup not implemented. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
@@ -61,9 +61,12 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add signed publisher identities, safe upgrades and process isolation
 
 ## Milestone 5 — WORLDCORE IDE
-- [ ] Build React + TypeScript interface
-- [ ] Add API client and typed contracts
-- [ ] Add local development workflow
+- [x] Establish React + TypeScript + Vite application
+- [x] Add typed API client for health, tasks, providers, kernel and plugins
+- [x] Add task creation and explicit execution dashboard
+- [x] Add local Vite proxy and environment-based API URL
+- [ ] Verify frontend production build in CI
+- [ ] Add editor/terminal and authenticated API workflow
 
 ## Milestone 6 — PICO intelligence
 - [ ] Add explainable analytics interfaces
