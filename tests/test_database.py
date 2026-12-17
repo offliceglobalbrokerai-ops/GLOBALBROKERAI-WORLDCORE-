@@ -1,3 +1,5 @@
+import pytest
+
 from worldcore.database import TaskStore
 
 
@@ -17,11 +19,21 @@ def test_task_store_returns_none_for_unknown_id(tmp_path) -> None:
     assert TaskStore(tmp_path / "tasks.db").get_task("missing") is None
 
 
-def test_task_store_records_execution_result(tmp_path) -> None:
+def test_task_store_claims_and_records_execution_result(tmp_path) -> None:
     store = TaskStore(tmp_path / "tasks.db")
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
-    running = store.set_task_state(task["task_id"], "running")
+    running = store.claim_task(task["task_id"])
     assert running["status"] == "running"
     finished = store.set_task_state(task["task_id"], "succeeded", result="hello world")
     assert finished["result"] == "hello world"
     assert store.set_task_state(task["task_id"], "failed", error="late") is None
+
+
+def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
+    store = TaskStore(tmp_path / "tasks.db")
+    task = store.create_task(prompt="hello", provider="ollama", model="qwen")
+    with pytest.raises(ValueError):
+        store.set_task_state(task["task_id"], "succeeded", result="skipped")
+    assert store.claim_task(task["task_id"])["status"] == "running"
+    assert store.set_task_state(task["task_id"], "succeeded", result="ok")["status"] == "succeeded"
+    assert store.claim_task(task["task_id"]) is None
