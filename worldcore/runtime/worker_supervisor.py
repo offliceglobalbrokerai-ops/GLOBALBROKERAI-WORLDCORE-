@@ -11,7 +11,6 @@ import logging
 import threading
 from typing import Protocol
 
-
 logger = logging.getLogger(__name__)
 
 
