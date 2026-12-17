@@ -1,10 +1,11 @@
+"""Kernel runtime, persistence, lifecycle and security regression tests."""
+
 from dataclasses import dataclass
 
 import pytest
 
+from worldcore.kernel import Event, EventBus, Kernel, ModuleRegistry, ModuleState
 from worldcore.kernel.capabilities import CapabilityPolicy
-from worldcore.kernel.events import Event, EventBus
-from worldcore.kernel.registry import ModuleRegistry, ModuleState
 
 
 @dataclass
@@ -31,23 +32,106 @@ def test_registry_rejects_duplicate_and_unknown_modules() -> None:
         registry.enable("missing")
 
 
-def test_capabilities_are_denied_until_granted() -> None:
+def test_registry_enforces_dependency_order_and_protects_active_dependencies() -> None:
+    registry = ModuleRegistry()
+    registry.register(ExampleModule("base"))
+    registry.register(ExampleModule("extension"), dependencies=("base",))
+    with pytest.raises(ValueError, match="enabled first"):
+        registry.enable("extension")
+    registry.enable("base")
+    registry.enable("extension")
+    with pytest.raises(ValueError, match="dependents"):
+        registry.disable("base")
+    registry.disable("extension")
+    registry.disable("base")
+
+
+def test_registry_validates_identifiers_and_dependency_contract() -> None:
+    registry = ModuleRegistry()
+    with pytest.raises(ValueError):
+        registry.register(ExampleModule("../unsafe"))
+    with pytest.raises(ValueError):
+        registry.register(ExampleModule("self"), dependencies=("self",))
+    with pytest.raises(ValueError, match="unknown module dependencies"):
+        registry.register(ExampleModule("child"), dependencies=("missing",))
+
+
+def test_capabilities_are_denied_until_granted_and_idempotent() -> None:
     policy = CapabilityPolicy()
     assert not policy.is_allowed("plugin-a", "network")
-    policy.grant("plugin-a", "network")
+    assert policy.grant("plugin-a", "network")
+    assert not policy.grant("plugin-a", "network")
     assert policy.is_allowed("plugin-a", "network")
     assert policy.revoke("plugin-a", "network")
     assert not policy.is_allowed("plugin-a", "network")
 
 
-def test_event_bus_dispatches_to_subscribers() -> None:
+def test_capability_policy_can_list_and_revoke_all() -> None:
+    policy = CapabilityPolicy()
+    policy.grant("module-a", "storage.read")
+    policy.grant("module-a", "storage.write")
+    assert policy.list_grants("module-a") == {
+        "module-a": ["storage.read", "storage.write"]
+    }
+    assert policy.revoke_all("module-a") == ("storage.read", "storage.write")
+    assert not policy.list_grants()
+
+
+def test_event_bus_dispatches_and_unsubscribes() -> None:
     bus = EventBus()
     received: list[Event] = []
-    bus.subscribe("kernel.started", received.append)
+    unsubscribe = bus.subscribe("kernel.started", received.append)
     event = Event(name="kernel.started", payload={"mode": "local"})
     assert bus.publish(event) == 1
     assert received == [event]
+    assert unsubscribe()
+    assert not unsubscribe()
+    assert bus.publish(event) == 0
 
 
 def test_event_bus_without_subscribers_returns_zero() -> None:
     assert EventBus().publish(Event(name="unhandled")) == 0
+
+
+def test_event_bus_propagates_handler_errors_without_deadlocking() -> None:
+    bus = EventBus()
+
+    def fail(_event: Event) -> None:
+        raise RuntimeError("handler failed")
+
+    bus.subscribe("failure", fail)
+    with pytest.raises(RuntimeError, match="handler failed"):
+        bus.publish(Event(name="failure"))
+    assert bus.subscriber_count("failure") == 1
+
+
+def test_kernel_persists_module_states_and_capability_grants(tmp_path) -> None:
+    database = tmp_path / "kernel.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("core", "1.0.0")
+    kernel.register_module("extension", "1.0.0", ("core",))
+    kernel.enable_module("core")
+    kernel.enable_module("extension")
+    kernel.grant_capability("extension", "storage.read")
+
+    restored = Kernel(database)
+    modules = {item.module_id: item for item in restored.list_modules()}
+    assert modules["core"].state is ModuleState.ENABLED
+    assert modules["extension"].state is ModuleState.ENABLED
+    assert modules["extension"].dependencies == ("core",)
+    assert restored.policy.is_allowed("extension", "storage.read")
+
+
+def test_kernel_requires_registered_module_for_capability_grant(tmp_path) -> None:
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    with pytest.raises(KeyError):
+        kernel.grant_capability("unknown", "network")
+
+
+def test_kernel_emits_lifecycle_events(tmp_path) -> None:
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    received: list[Event] = []
+    kernel.events.subscribe("kernel.module.registered", received.append)
+    kernel.register_module("evented", "1.0.0")
+    assert len(received) == 1
+    assert received[0].payload["module_id"] == "evented"
