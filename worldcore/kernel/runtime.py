@@ -81,6 +81,10 @@ class Kernel:
         return changed
 
     def unregister_module(self, module_id: str) -> RegisteredModule:
+        if any(
+            item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
+        ):
+            raise ValueError("unregister plugin modules through the Plugin Engine")
         entry = self.registry.unregister(module_id)
         self.policy.revoke_all(module_id)
         self.store.delete_module(module_id)
@@ -92,6 +96,9 @@ class Kernel:
 
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
+
+    def record_event(self, name: str, payload: dict[str, object]) -> None:
+        self._emit(Event(name, payload))
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
