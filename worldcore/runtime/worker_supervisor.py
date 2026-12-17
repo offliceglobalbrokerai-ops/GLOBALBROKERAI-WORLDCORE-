@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Protocol
+import time
+from typing import Callable, Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -27,28 +28,39 @@ class ManagedWorker(Protocol):
 
 
 class WorkerSupervisor:
-    """Manage a bounded set of workers with capped restart attempts."""
+    """Manage bounded workers with capped restart attempts and backoff."""
 
     def __init__(
         self,
         *,
         max_workers: int = 4,
         max_restarts: int = 2,
+        initial_restart_delay: float = 1.0,
+        max_restart_delay: float = 30.0,
+        clock: Callable[[], float] | None = None,
         worker_factory=None,
     ) -> None:
         if max_workers < 1:
             raise ValueError("max_workers must be at least 1")
         if max_restarts < 0:
             raise ValueError("max_restarts cannot be negative")
+        if initial_restart_delay <= 0:
+            raise ValueError("initial_restart_delay must be positive")
+        if max_restart_delay < initial_restart_delay:
+            raise ValueError("max_restart_delay cannot be less than initial_restart_delay")
         if worker_factory is None:
             from worldcore.runtime.worker_process import WorkerProcess
 
             worker_factory = WorkerProcess
         self._max_workers = max_workers
         self._max_restarts = max_restarts
+        self._initial_restart_delay = float(initial_restart_delay)
+        self._max_restart_delay = float(max_restart_delay)
+        self._clock = clock or time.monotonic
         self._worker_factory = worker_factory
         self._workers: dict[str, ManagedWorker] = {}
         self._restart_attempts: dict[str, int] = {}
+        self._next_restart_at: dict[str, float] = {}
         self._lock = threading.RLock()
 
     def start_worker(self, worker_id: str) -> ManagedWorker:
@@ -73,6 +85,7 @@ class WorkerSupervisor:
                 raise
             self._workers[worker_id] = worker
             self._restart_attempts[worker_id] = 0
+            self._next_restart_at.pop(worker_id, None)
             return worker
 
     def stop_worker(self, worker_id: str, *, grace_period: float = 2.0) -> bool:
@@ -84,16 +97,20 @@ class WorkerSupervisor:
             worker.shutdown(grace_period=grace_period)
             del self._workers[worker_id]
             self._restart_attempts.pop(worker_id, None)
+            self._next_restart_at.pop(worker_id, None)
             return True
 
     def check_workers(self) -> dict[str, str]:
-        """Check workers and attempt bounded restarts for stopped processes.
+        """Check workers and attempt bounded, exponentially delayed restarts.
 
-        The caller controls the monitoring cadence by invoking this method.
-        Values are healthy, restarted, restart_failed, or restart_limit_reached.
+        The caller controls monitoring cadence by invoking this method.
+        Values are healthy, restarted, restart_backoff, restart_failed, or
+        restart_limit_reached. Backoff never sleeps; it is checked against the
+        injected monotonic clock on each call.
         """
         results: dict[str, str] = {}
         with self._lock:
+            now = self._clock()
             for worker_id, worker in tuple(self._workers.items()):
                 if worker.is_alive():
                     try:
@@ -108,14 +125,25 @@ class WorkerSupervisor:
                     results[worker_id] = "restart_limit_reached"
                     continue
 
+                retry_at = self._next_restart_at.get(worker_id)
+                if retry_at is not None and now < retry_at:
+                    results[worker_id] = "restart_backoff"
+                    continue
+
                 self._restart_attempts[worker_id] = attempts + 1
                 try:
                     worker.start()
                     worker.health()
                 except Exception as restart_error:
                     logger.warning("Worker %s restart failed: %s", worker_id, restart_error, exc_info=restart_error)
+                    delay = min(
+                        self._initial_restart_delay * (2 ** attempts),
+                        self._max_restart_delay,
+                    )
+                    self._next_restart_at[worker_id] = now + delay
                     results[worker_id] = "restart_failed"
                 else:
+                    self._next_restart_at.pop(worker_id, None)
                     results[worker_id] = "restarted"
         return results
 
@@ -149,6 +177,7 @@ class WorkerSupervisor:
                 finally:
                     self._workers.pop(worker_id, None)
                     self._restart_attempts.pop(worker_id, None)
+                    self._next_restart_at.pop(worker_id, None)
         return outcomes
 
     def list_workers(self) -> tuple[str, ...]:
@@ -162,3 +191,13 @@ class WorkerSupervisor:
             if worker_id not in self._workers:
                 raise KeyError(f"unknown worker: {worker_id}")
             return self._restart_attempts[worker_id]
+
+    def restart_delay_remaining(self, worker_id: str) -> float:
+        """Return remaining restart backoff seconds, or zero when ready."""
+        with self._lock:
+            if worker_id not in self._workers:
+                raise KeyError(f"unknown worker: {worker_id}")
+            retry_at = self._next_restart_at.get(worker_id)
+            if retry_at is None:
+                return 0.0
+            return max(0.0, retry_at - self._clock())
