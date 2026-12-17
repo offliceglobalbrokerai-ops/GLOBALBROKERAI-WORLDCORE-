@@ -91,7 +91,7 @@ class IntelligenceStore:
 
     def get_record(self, record_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
-            row = db.execute("SELECT * FROM intelligence_records WHERE record_id=?", (record_id,)).fetchone()
+            row = db.execute("SELECT * FROM intelligence_records WHERE record_id=? AND tenant_id IS NULL", (record_id,)).fetchone()
         return self._record(row) if row else None
 
     @staticmethod
@@ -103,7 +103,7 @@ class IntelligenceStore:
     def list_records(self, *, kind: str | None = None, query: str = "", limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        sql = "SELECT * FROM intelligence_records WHERE 1=1"
+        sql = "SELECT * FROM intelligence_records WHERE tenant_id IS NULL"
         args: list[Any] = []
         if kind:
             sql += " AND kind=?"; args.append(kind)
@@ -120,20 +120,20 @@ class IntelligenceStore:
         now = self._now()
         with self._connect() as db:
             ids = {row["record_id"] for row in db.execute(
-                "SELECT record_id FROM intelligence_records WHERE record_id IN (?,?)", (source_id,target_id))}
+                "SELECT record_id FROM intelligence_records WHERE tenant_id IS NULL AND record_id IN (?,?)", (source_id,target_id))}
             if ids != {source_id, target_id}:
                 raise KeyError("Both records must exist")
-            db.execute("INSERT OR IGNORE INTO intelligence_links VALUES (?,?,?,?)",
+            db.execute("INSERT OR IGNORE INTO intelligence_links(source_id,target_id,relation,created_at,tenant_id) VALUES (?,?,?,?,NULL)",
                        (source_id,target_id,relation.strip(),now))
         return {"source_id":source_id,"target_id":target_id,"relation":relation.strip()}
 
     def list_links(self, record_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
         with self._connect() as db:
             if record_id:
-                rows = db.execute("""SELECT * FROM intelligence_links WHERE source_id=? OR target_id=?
+                rows = db.execute("""SELECT * FROM intelligence_links WHERE tenant_id IS NULL AND (source_id=? OR target_id=?)
                     ORDER BY created_at DESC LIMIT ?""",(record_id,record_id,limit)).fetchall()
             else:
-                rows = db.execute("SELECT * FROM intelligence_links ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall()
+                rows = db.execute("SELECT * FROM intelligence_links WHERE tenant_id IS NULL ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall()
         return [dict(row) for row in rows]
 
     def discover(self, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
@@ -176,7 +176,7 @@ class IntelligenceStore:
 
     def list_agents(self) -> list[dict[str, Any]]:
         with self._connect() as db:
-            rows = db.execute("SELECT * FROM intelligence_agents ORDER BY name").fetchall()
+            rows = db.execute("SELECT * FROM intelligence_agents WHERE tenant_id IS NULL ORDER BY name").fetchall()
         result=[]
         for row in rows:
             item=dict(row); item["capabilities"]=json.loads(item["capabilities"]); item["enabled"]=bool(item["enabled"]); result.append(item)
@@ -184,7 +184,7 @@ class IntelligenceStore:
 
     def set_agent_enabled(self, agent_id: str, enabled: bool) -> dict[str, Any]:
         with self._connect() as db:
-            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE agent_id=?",(int(enabled),agent_id))
+            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE agent_id=? AND tenant_id IS NULL",(int(enabled),agent_id))
             if cur.rowcount != 1: raise KeyError("Agent not found")
         return next(a for a in self.list_agents() if a["agent_id"] == agent_id)
 
@@ -207,7 +207,7 @@ class IntelligenceStore:
 
     def list_approvals(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         with self._connect() as db:
-            rows=db.execute("SELECT approval_id FROM intelligence_approvals WHERE (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",(status,status,limit)).fetchall()
+            rows=db.execute("SELECT approval_id FROM intelligence_approvals WHERE tenant_id IS NULL AND (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",(status,status,limit)).fetchall()
         return [self.get_approval(row["approval_id"]) for row in rows]  # type: ignore[misc]
 
     def decide_approval(self, approval_id: str, decision: str, decided_by: str, note: str = "") -> dict[str, Any]:
@@ -228,14 +228,14 @@ class IntelligenceStore:
         event={"event_id":str(uuid4()),"event_type":event_type,"subject":subject,
                "details":details or {},"occurred_at":self._now()}
         with self._connect() as db:
-            db.execute("INSERT INTO intelligence_events VALUES (?,?,?,?,?)",
+            db.execute("INSERT INTO intelligence_events(event_id,event_type,subject,details,occurred_at,tenant_id) VALUES (?,?,?,?,?,NULL)",
                 (event["event_id"],event_type,subject,json.dumps(details or {},sort_keys=True),event["occurred_at"]))
         return event
 
     def list_events(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500: raise ValueError("limit must be between 1 and 500")
         with self._connect() as db:
-            rows=db.execute("SELECT * FROM intelligence_events ORDER BY occurred_at DESC LIMIT ?",(limit,)).fetchall()
+            rows=db.execute("SELECT * FROM intelligence_events WHERE tenant_id IS NULL ORDER BY occurred_at DESC LIMIT ?",(limit,)).fetchall()
         return [{"event_id":r["event_id"],"event_type":r["event_type"],"subject":r["subject"],
                  "details":json.loads(r["details"]),"occurred_at":r["occurred_at"]} for r in rows]
 
@@ -325,7 +325,7 @@ class IntelligenceStore:
     def get_tenant_agent(self, tenant_id: str, agent_id: str) -> dict[str, Any] | None:
         with self._connect() as db: row=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? AND agent_id=?",(tenant_id,tenant_id + "::" + agent_id)).fetchone()
         if row is None:return None
-        item=dict(row);item["capabilities"]=json.loads(item["capabilities"]);item["enabled"]=bool(item["enabled"]);return item
+        item=dict(row);item["agent_id"]=item["agent_id"].split("::",1)[-1];item["capabilities"]=json.loads(item["capabilities"]);item["enabled"]=bool(item["enabled"]);return item
 
     def list_tenant_agents(self, tenant_id: str) -> list[dict[str, Any]]:
         with self._connect() as db: rows=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? ORDER BY name",(tenant_id,)).fetchall()
