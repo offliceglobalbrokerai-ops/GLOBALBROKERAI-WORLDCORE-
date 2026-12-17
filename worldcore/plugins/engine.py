@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from re import compile as compile_regex
 from threading import RLock
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.registry import ModuleRegistry, RegisteredModule
 
 
-_ID_PATTERN = compile_regex(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
-_CAPABILITY_PATTERN = compile_regex(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+def _is_lower_identifier(value: str) -> bool:
+    if not value or not "a" <= value[0] <= "z":
+        return False
+    separator_pending = False
+    for character in value[1:]:
+        if "a" <= character <= "z" or "0" <= character <= "9":
+            separator_pending = False
+        elif character in "._-" and not separator_pending:
+            separator_pending = True
+        else:
+            return False
+    return not separator_pending
 
 
 @dataclass(frozen=True)
@@ -106,7 +115,7 @@ class PluginEngine:
 
     @staticmethod
     def _validate_manifest(manifest: PluginManifest) -> None:
-        if not isinstance(manifest.plugin_id, str) or not _ID_PATTERN.fullmatch(manifest.plugin_id):
+        if not isinstance(manifest.plugin_id, str) or not _is_lower_identifier(manifest.plugin_id):
             raise ValueError("plugin_id must be a lowercase identifier")
         if not isinstance(manifest.version, str) or not manifest.version.strip():
             raise ValueError("version must be a non-empty string")
@@ -115,7 +124,7 @@ class PluginEngine:
         if len(set(manifest.permissions)) != len(manifest.permissions):
             raise ValueError("permissions must be unique")
         for permission in manifest.permissions:
-            if not isinstance(permission, str) or not _CAPABILITY_PATTERN.fullmatch(permission):
+            if not isinstance(permission, str) or not _is_lower_identifier(permission):
                 raise ValueError("permissions must be lowercase capability identifiers")
 
 
