@@ -352,6 +352,10 @@ def create_app(
         )
         return {**result.to_dict(), "persisted_observations": stored}
 
+    @application.get("/pico/metrics", tags=["pico"])
+    def list_pico_metrics() -> dict[str, object]:
+        return {"metrics": application.state.pico_store.list_metrics()}
+
     @application.get("/pico/metrics/{metric_id}", tags=["pico"])
     def list_metric_observations(
         metric_id: str, limit: int = Query(default=100, ge=1, le=10_000)
