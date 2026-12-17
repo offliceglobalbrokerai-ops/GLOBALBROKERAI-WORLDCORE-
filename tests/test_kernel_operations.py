@@ -71,3 +71,38 @@ def test_kernel_config_and_health_api(tmp_path):
     rejected = client.put("/kernel/config/runtime.api_token", json={"value": "example"})
     assert rejected.status_code == 422
     assert client.delete("/kernel/config/runtime.workers").json()["deleted"] is True
+
+
+def test_kernel_audit_chain_is_persistent_and_verifiable(tmp_path):
+    database = tmp_path / "kernel-audit.sqlite3"
+    first = Kernel(database)
+    first.register_module("audit.module", "1.0.0")
+    first.enable_module("audit.module")
+    first.grant_capability("audit.module", "audit.read")
+    assert first.audit_integrity() == {"ok": True, "entries": 3, "invalid_sequence": None}
+
+    second = Kernel(database)
+    entries = second.list_audit(10)
+    assert len(entries) == 3
+    assert entries[0]["action"] == "kernel.capability.granted"
+    assert all(len(entry["entry_hash"]) == 64 for entry in entries)
+    assert second.audit_integrity()["ok"] is True
+
+
+def test_kernel_audit_integrity_detects_tampering(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-audit-tamper.sqlite3")
+    kernel.register_module("audit.module", "1.0.0")
+    with kernel.store._connect() as connection:
+        connection.execute("UPDATE kernel_audit_log SET payload='{}' WHERE audit_seq=1")
+    report = kernel.audit_integrity()
+    assert report["ok"] is False
+    assert report["invalid_sequence"] == 1
+
+
+def test_kernel_audit_api_and_config_get(tmp_path):
+    client = TestClient(create_app(tmp_path / "kernel-audit-api.sqlite3"))
+    saved = client.put("/kernel/config/runtime.workers", json={"value": 2})
+    assert saved.status_code == 200
+    assert client.get("/kernel/config/runtime.workers").json()["value"] == 2
+    assert client.get("/kernel/audit").status_code == 200
+    assert client.get("/kernel/audit/integrity").json()["ok"] is True
