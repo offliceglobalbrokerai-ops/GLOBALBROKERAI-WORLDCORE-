@@ -1,6 +1,9 @@
 import json
 import zipfile
 
+import pytest
+
+from worldcore.plugins.errors import PluginPackageError
 from worldcore.plugins.manager import PluginManager
 
 
@@ -33,9 +36,5 @@ def test_install_list_health_and_uninstall(tmp_path):
 def test_package_digest_must_match(tmp_path):
     package = make_package(tmp_path)
     manager = PluginManager(tmp_path / "manager")
-    try:
+    with pytest.raises(PluginPackageError, match="SHA-256"):
         manager.install(package, expected_sha256="0" * 64)
-    except Exception as exc:
-        assert "SHA-256" in str(exc)
-    else:
-        raise AssertionError("digest mismatch must fail")
