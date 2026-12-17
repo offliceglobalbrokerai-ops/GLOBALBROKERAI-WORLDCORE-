@@ -11,6 +11,7 @@ from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
 from worldcore.plugins import PluginEngine, PluginManifest
+from worldcore.pico import MetricSeries, analyze_series
 
 
 class TaskCreate(BaseModel):
@@ -28,6 +29,12 @@ class PluginCreate(BaseModel):
 
 class PluginPermission(BaseModel):
     permission: str = Field(min_length=1, max_length=100)
+
+
+class PicoAnalyzeRequest(BaseModel):
+    metric_id: str = Field(min_length=1, max_length=200)
+    source: str = Field(min_length=1, max_length=200)
+    values: list[float] = Field(min_length=1, max_length=10_000)
 
 
 def create_app(
@@ -118,6 +125,20 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
+
+    @application.post("/pico/analyze", tags=["pico"])
+    def analyze_metric(payload: PicoAnalyzeRequest) -> dict[str, object]:
+        try:
+            result = analyze_series(
+                MetricSeries(
+                    metric_id=payload.metric_id,
+                    source=payload.source,
+                    values=tuple(payload.values),
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return result.to_dict()
 
     @application.get("/ai/providers", tags=["ai"])
     def list_ai_providers() -> dict[str, list[str]]:
