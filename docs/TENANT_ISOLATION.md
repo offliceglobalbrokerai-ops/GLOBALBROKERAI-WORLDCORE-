@@ -19,3 +19,12 @@ Existing task rows receive tenant_id=NULL. They are legacy/unassigned records an
 
 ## Remaining isolation work
 PICO observations, Intelligence records/imports/links, plugin state, exports, backups and uploaded files still need tenant keys and tenant-filtered access. Existing unscoped /tasks routes remain legacy local/operator routes and must not be exposed as a multi-customer public API until retired or separately protected. This milestone is not a claim of complete multi-tenant isolation or production security certification.
+
+
+## PICO and Intelligence tenant data
+
+PICO observations carry a nullable tenant_id. Organization-specific PICO APIs resolve account membership and filter ingestion, catalogue, history and deletion by organization. Legacy observations remain unassigned and are not exposed through tenant endpoints.
+
+Intelligence records and graph links also carry tenant_id. Organization-specific APIs create and query only records assigned to that organization. Graph links require both endpoint records to belong to the same organization; cross-organization links are rejected.
+
+Remaining unscoped Intelligence CSV import/export, discovery, matching, approvals, agent metadata and event history still require tenant scoping. Legacy global endpoints must not be exposed as multi-customer endpoints.
