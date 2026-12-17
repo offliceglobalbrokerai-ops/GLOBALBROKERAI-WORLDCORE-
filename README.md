@@ -105,3 +105,8 @@ Organization task endpoints use authenticated membership checks and tenant-filte
 ## Tenant-scoped PICO and Intelligence
 
 PICO observations, Intelligence records and graph links support organization-scoped storage and APIs. Cross-organization graph links are rejected. Remaining global intelligence features and legacy endpoints are documented in [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
+
+
+## Intelligence tenant isolation
+
+Organization-scoped Intelligence includes discovery, matching, metadata-only agents, approvals, event history and consent-gated CSV import/export. Tenant-owned records are excluded from legacy global read APIs. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for remaining deployment boundaries.
