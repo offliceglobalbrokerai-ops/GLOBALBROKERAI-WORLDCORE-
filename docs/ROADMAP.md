@@ -202,3 +202,15 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Reject graph edges that cross organization boundaries
 - [ ] Scope CSV import/export, discovery, matching, approvals, agent metadata and event history
 - [ ] Protect or retire legacy global data routes before public multi-tenant deployment
+
+
+### Milestone 16 — Intelligence tenant coverage
+- [x] Scope deterministic discovery and tag matching to organization-owned records
+- [x] Namespace metadata-only agent registry by organization
+- [x] Scope approval queues and enforce authenticated decision attribution
+- [x] Scope monitoring events and event history
+- [x] Scope CSV imports, source/import history and CSV exports
+- [x] Keep tenant-owned records out of legacy global read paths
+- [ ] Complete plugin package/grant tenant ownership and storage isolation
+- [ ] Add end-to-end account and organization authorization coverage
+- [ ] Review legacy global write endpoints before public deployment
