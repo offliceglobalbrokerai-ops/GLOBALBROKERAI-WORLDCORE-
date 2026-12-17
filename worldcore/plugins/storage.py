@@ -28,7 +28,6 @@ class PluginStore:
         with self._lock:
             temporary = self.path.with_suffix(self.path.suffix + ".tmp")
             temporary.write_text(
-                json.dumps(data, indent=2, sort_keys=True) + "
-", encoding="utf-8"
+                json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
             os.replace(temporary, self.path)
