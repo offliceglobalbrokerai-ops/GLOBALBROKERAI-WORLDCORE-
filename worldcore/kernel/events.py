@@ -33,7 +33,7 @@ class EventBus:
         if not isinstance(event_name, str) or not event_name.strip():
             raise ValueError("event_name must be non-empty")
         if not callable(handler):
-            raise ValueError("handler must be callable")
+            raise TypeError("handler must be callable")
         token = str(uuid4())
         with self._lock:
             self._handlers.setdefault(event_name, {})[token] = handler
