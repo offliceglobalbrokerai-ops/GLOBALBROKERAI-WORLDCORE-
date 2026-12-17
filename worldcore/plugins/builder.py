@@ -1,4 +1,4 @@
-"""Build a deterministic-layout ZIP package from a plugin source directory."""
+"""Build a ZIP package from a plugin source directory."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from worldcore.plugins.package_manifest import PackageManifest
 def build_package(source: str | Path, output: str | Path) -> Path:
     source_path = Path(source).resolve()
     manifest_path = source_path / "plugin.json"
-    manifest = PackageManifest.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
+    PackageManifest.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
     output_path = Path(output).resolve()
     if output_path == source_path or source_path in output_path.parents:
         raise ValueError("package output must be outside the plugin source directory")
