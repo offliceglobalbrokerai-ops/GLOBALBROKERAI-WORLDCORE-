@@ -318,18 +318,18 @@ class IntelligenceStore:
     def register_tenant_agent(self, tenant_id: str, *, agent_id: str, name: str, purpose: str, capabilities: list[str]) -> dict[str, Any]:
         if not tenant_id.strip() or not agent_id.strip() or not name.strip(): raise ValueError("tenant, agent_id and name are required")
         with self._connect() as db:
-            db.execute("INSERT INTO intelligence_agents(agent_id,name,purpose,capabilities,enabled,created_at,tenant_id) VALUES (?,?,?,?,0,?,?) ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,purpose=excluded.purpose,capabilities=excluded.capabilities,tenant_id=excluded.tenant_id",
-                (agent_id,name,purpose,json.dumps(sorted(set(capabilities))),self._now(),tenant_id))
+            db.execute("INSERT INTO intelligence_agents(agent_id,name,purpose,capabilities,enabled,created_at,tenant_id) VALUES (?,?,?,?,0,?,?) ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,purpose=excluded.purpose,capabilities=excluded.capabilities WHERE intelligence_agents.tenant_id=excluded.tenant_id",
+                (tenant_id + "::" + agent_id,name,purpose,json.dumps(sorted(set(capabilities))),self._now(),tenant_id))
         return self.get_tenant_agent(tenant_id,agent_id)  # type: ignore[return-value]
 
     def get_tenant_agent(self, tenant_id: str, agent_id: str) -> dict[str, Any] | None:
-        with self._connect() as db: row=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? AND agent_id=?",(tenant_id,agent_id)).fetchone()
+        with self._connect() as db: row=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? AND agent_id=?",(tenant_id,tenant_id + "::" + agent_id)).fetchone()
         if row is None:return None
         item=dict(row);item["capabilities"]=json.loads(item["capabilities"]);item["enabled"]=bool(item["enabled"]);return item
 
     def list_tenant_agents(self, tenant_id: str) -> list[dict[str, Any]]:
         with self._connect() as db: rows=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? ORDER BY name",(tenant_id,)).fetchall()
-        return [self._agent_row(row) for row in rows]
+        return [{**self._agent_row(row), "agent_id": row["agent_id"].split("::",1)[-1]} for row in rows]
 
     @staticmethod
     def _agent_row(row: sqlite3.Row) -> dict[str, Any]:
@@ -337,7 +337,7 @@ class IntelligenceStore:
 
     def set_tenant_agent_enabled(self, tenant_id: str, agent_id: str, enabled: bool) -> dict[str, Any]:
         with self._connect() as db:
-            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE tenant_id=? AND agent_id=?",(int(enabled),tenant_id,agent_id))
+            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE tenant_id=? AND agent_id=?",(int(enabled),tenant_id,tenant_id + "::" + agent_id))
             if cur.rowcount!=1: raise KeyError("Agent not found")
         return self.get_tenant_agent(tenant_id,agent_id)  # type: ignore[return-value]
 
