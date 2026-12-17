@@ -10,6 +10,7 @@ from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
+
 if TYPE_CHECKING:
     from worldcore.runtime.worker_supervisor import ManagedWorker, WorkerSupervisor
 
