@@ -8,14 +8,14 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from uuid import uuid4
 
 
 class IntelligenceStore:
     """SQLite-backed primitives for the seven WORLDCORE intelligence domains."""
 
-    KINDS = {"company", "supplier", "investor", "customer", "product", "tender", "patent", "opportunity", "person"}
+    KINDS: ClassVar[set[str]] = {"company", "supplier", "investor", "customer", "product", "tender", "patent", "opportunity", "person"}
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
