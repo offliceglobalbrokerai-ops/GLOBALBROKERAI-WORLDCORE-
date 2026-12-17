@@ -6,17 +6,17 @@ Percentages below are engineering estimates from the code currently present in t
 
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
-| Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; CI execution still needs verification. |
+| Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; frontend production build and shell syntax pass; backend tests are being repaired and re-run. |
 | WORLDCORE Kernel | 60% | In-memory module registry, deny-by-default capability policy, event bus and plugin lifecycle integration exist; persistence, structured logging, isolation and hardening remain. |
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
-| WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; automated frontend build, editor/terminal, authentication and responsive end-to-end testing remain. |
+| WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 32%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 38%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -65,7 +65,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add typed API client for health, tasks, providers, kernel and plugins
 - [x] Add task creation and explicit execution dashboard
 - [x] Add local Vite proxy and environment-based API URL
-- [ ] Verify frontend production build in CI
+- [x] Verify frontend production build in CI
 - [ ] Add editor/terminal and authenticated API workflow
 
 ## Milestone 6 — PICO intelligence
