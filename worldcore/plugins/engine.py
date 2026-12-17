@@ -89,9 +89,8 @@ class PluginEngine:
             raise KeyError(f"unknown plugin: {plugin_id}")
         return manifest
 
-    @staticmethod
     def _as_dict(
-        manifest: PluginManifest, registered: RegisteredModule | None
+        self, manifest: PluginManifest, registered: RegisteredModule | None
     ) -> dict[str, object]:
         return {
             "plugin_id": manifest.plugin_id,
@@ -101,7 +100,7 @@ class PluginEngine:
             "granted_permissions": sorted(
                 permission
                 for permission in manifest.permissions
-                if registered is not None
+                if self.policy.is_allowed(manifest.plugin_id, permission)
             ),
             "state": registered.state.value if registered else "missing",
         }
