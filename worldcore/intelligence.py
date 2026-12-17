@@ -201,7 +201,7 @@ class IntelligenceStore:
 
     def get_approval(self, approval_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
-            row=db.execute("SELECT * FROM intelligence_approvals WHERE approval_id=?",(approval_id,)).fetchone()
+            row=db.execute("SELECT * FROM intelligence_approvals WHERE approval_id=? AND tenant_id IS NULL",(approval_id,)).fetchone()
         if not row: return None
         item=dict(row); item["payload"]=json.loads(item["payload"]); return item
 
@@ -215,9 +215,9 @@ class IntelligenceStore:
             raise ValueError("decision must be approved/rejected and decided_by is required")
         with self._connect() as db:
             cur=db.execute("""UPDATE intelligence_approvals SET status=?,decided_by=?,decision_note=?,decided_at=?
-                WHERE approval_id=? AND status='pending'""",(decision,decided_by,note,self._now(),approval_id))
+                WHERE approval_id=? AND tenant_id IS NULL AND status='pending'""",(decision,decided_by,note,self._now(),approval_id))
             if cur.rowcount != 1:
-                if db.execute("SELECT 1 FROM intelligence_approvals WHERE approval_id=?",(approval_id,)).fetchone() is None:
+                if db.execute("SELECT 1 FROM intelligence_approvals WHERE approval_id=? AND tenant_id IS NULL",(approval_id,)).fetchone() is None:
                     raise KeyError("Approval not found")
                 raise ValueError("Approval is no longer pending")
         return self.get_approval(approval_id)  # type: ignore[return-value]
