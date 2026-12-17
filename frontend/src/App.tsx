@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type Plugin, type Task } from "./api";
+import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 
@@ -11,7 +11,7 @@ type Snapshot = {
   plugins: Plugin[];
 };
 
-const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [] };
+const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [], entitlements: null };
 
 function App() {
   const [data, setData] = useState<Snapshot>(empty);
@@ -92,6 +92,21 @@ function App() {
       </section>
 
       {error && <div className="alert" role="alert">{error}</div>}
+
+      {data.entitlements && <section className="panel entitlement-panel">
+        <div className="panel-heading"><div><p className="eyebrow">PRODUCT ACCESS</p><h2>Free Core protection</h2></div><span className="status-good">PERMANENT FREE</span></div>
+        <p className="muted">The core platform remains available without payment, expiry, remote licence checks or paid-provider fallback.</p>
+        <div className="status-list">
+          <StatusRow label="Free Core" value={data.entitlements.free_core.permanent && !data.entitlements.free_core.expires ? "Always active" : "Unavailable"} good={data.entitlements.free_core.permanent && !data.entitlements.free_core.expires} />
+          <StatusRow label="Billing required for Free" value={data.entitlements.billing_required_for_free ? "Yes" : "No"} good={!data.entitlements.billing_required_for_free} />
+          <StatusRow label="Remote licence validation" value={data.entitlements.remote_license_validation ? "Enabled" : "Not required"} good={!data.entitlements.remote_license_validation} />
+          <StatusRow label="Premium" value="Optional · not activated" good={false} />
+        </div>
+        <div className="subheading">Included Free Core capabilities</div>
+        <div className="chips">{data.entitlements.free_core.features.map((feature) => <span className="chip" key={feature}>{feature}</span>)}</div>
+        <div className="subheading">Optional Premium catalogue</div>
+        <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature}>{feature}</span>)}</div>
+      </section>}
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />
