@@ -15,3 +15,13 @@ def test_task_store_persists_and_reads_tasks(tmp_path) -> None:
 
 def test_task_store_returns_none_for_unknown_id(tmp_path) -> None:
     assert TaskStore(tmp_path / "tasks.db").get_task("missing") is None
+
+
+def test_task_store_records_execution_result(tmp_path) -> None:
+    store = TaskStore(tmp_path / "tasks.db")
+    task = store.create_task(prompt="hello", provider="ollama", model="qwen")
+    running = store.set_task_state(task["task_id"], "running")
+    assert running["status"] == "running"
+    finished = store.set_task_state(task["task_id"], "succeeded", result="hello world")
+    assert finished["result"] == "hello world"
+    assert store.set_task_state(task["task_id"], "failed", error="late") is None
