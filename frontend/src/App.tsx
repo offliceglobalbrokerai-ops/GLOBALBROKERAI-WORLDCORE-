@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
+import IntelligencePanel from "./IntelligencePanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -131,6 +132,7 @@ function App() {
       </section>
 
       <PicoPanel />
+      <IntelligencePanel />
 
       <section className="lower-grid">
         <div className="panel"><div className="panel-heading"><div><p className="eyebrow">KERNEL</p><h2>Modules</h2></div></div>{data.modules.length ? data.modules.map((item) => <div className="list-row" key={item.module_id}><strong>{item.module_id}</strong><span>{item.version} · {item.state}</span></div>) : <p className="muted">No kernel modules registered.</p>}</div>
