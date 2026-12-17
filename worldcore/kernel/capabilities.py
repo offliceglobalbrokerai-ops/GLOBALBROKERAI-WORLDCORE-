@@ -1,6 +1,6 @@
 """Thread-safe, deny-by-default capability policy."""
 
-from threading import RLock
+import re\nfrom threading import RLock\n\n_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 
 
 class CapabilityPolicy:
@@ -53,8 +53,10 @@ class CapabilityPolicy:
     def _validate(module_id: str, capability: str) -> None:
         if (
             not isinstance(module_id, str)
-            or not module_id.strip()
+            or not _IDENTIFIER.fullmatch(module_id)
+            or len(module_id) > 128
             or not isinstance(capability, str)
-            or not capability.strip()
+            or not _IDENTIFIER.fullmatch(capability)
+            or len(capability) > 128
         ):
-            raise ValueError("module_id and capability must be non-empty strings")
+            raise ValueError("module_id and capability must be valid lowercase identifiers (max 128 characters)")
