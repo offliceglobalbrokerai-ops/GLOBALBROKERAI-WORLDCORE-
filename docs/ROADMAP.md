@@ -172,3 +172,13 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Configure trusted email delivery and public recovery workflows
 - [ ] Add distributed rate limiting, MFA and account lockout
 - [ ] Connect authenticated identities to organization memberships and tenant-scoped data access
+
+
+### Milestone 13 — authenticated organization access
+- [x] Connect account identities to organization creation and membership lookup
+- [x] Add role-checked member listing, invitations, acceptance and role changes
+- [x] Bind invitations to normalized account email and expiring single-use tokens
+- [x] Add organization membership audit events
+- [ ] Deliver invitations through a verified email provider
+- [ ] Apply tenant-scoped authorization to tasks, intelligence, PICO and files
+- [ ] Add ownership transfer workflow and retention controls
