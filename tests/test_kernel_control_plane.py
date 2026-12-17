@@ -110,3 +110,19 @@ def test_kernel_worker_lifecycle_is_audited(tmp_path) -> None:
     names = [event["name"] for event in kernel.list_events()]
     assert "kernel.worker.started" in names
     assert "kernel.worker.stopped" in names
+
+
+def test_kernel_check_workers_records_recovery_outcome(tmp_path) -> None:
+    kernel = make_kernel(tmp_path)
+    prepare_module(kernel, "agent")
+    kernel.grant_capability("agent", "runtime.start")
+    worker = kernel.start_worker("agent", "agent-worker")
+    worker.alive = False
+
+    assert kernel.check_workers() == {"agent-worker": "restarted"}
+    event = next(
+        item for item in kernel.list_events()
+        if item["name"] == "kernel.worker.supervision"
+    )
+    assert event["payload"]["outcome"] == "restarted"
+    assert event["payload"]["module_id"] == "agent"
