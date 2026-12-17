@@ -73,8 +73,7 @@ class PluginEngine:
             manifest = self._manifests.get(plugin_id)
             if manifest is None:
                 return None
-            registered = self.registry.get(plugin_id)
-            return self._as_dict(manifest, registered)
+            return self._as_dict(manifest, self.registry.get(plugin_id))
 
     def list_plugins(self) -> list[dict[str, object]]:
         with self._lock:
