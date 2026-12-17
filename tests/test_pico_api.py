@@ -93,3 +93,26 @@ def test_pico_api_lists_metric_catalogue_with_counts_and_time_bounds(tmp_path) -
     assert metrics[0]["source_count"] == 1
     assert metrics[0]["first_observed_at"] <= metrics[0]["last_observed_at"]
     assert metrics[1]["observation_count"] == 1
+
+
+
+def test_pico_api_returns_summary_for_stored_metric(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    created = client.post(
+        "/pico/analyze",
+        json={"metric_id": "cpu.load", "source": "sensor-a", "values": [2.0, 4.0, 6.0]},
+    )
+    assert created.status_code == 200
+
+    response = client.get("/pico/metrics/cpu.load/summary")
+    assert response.status_code == 200
+    summary = response.json()
+    assert summary["sample_count"] == 3
+    assert summary["observation_count"] == 3
+    assert summary["mean"] == 4.0
+    assert summary["direction"] == "increasing"
+
+
+def test_pico_api_summary_returns_404_for_unknown_metric(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    assert client.get("/pico/metrics/missing/summary").status_code == 404
