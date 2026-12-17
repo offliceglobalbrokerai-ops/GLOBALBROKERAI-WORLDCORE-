@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
-from worldcore.runtime.worker_supervisor import ManagedWorker, WorkerSupervisor
+if TYPE_CHECKING:
+    from worldcore.runtime.worker_supervisor import ManagedWorker, WorkerSupervisor
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,8 @@ class Kernel:
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
+        from worldcore.runtime.worker_supervisor import WorkerSupervisor
+
         self.store = KernelStore(database_path)
         self.worker_supervisor = worker_supervisor or WorkerSupervisor()
         self._worker_owners: dict[str, str] = {}
