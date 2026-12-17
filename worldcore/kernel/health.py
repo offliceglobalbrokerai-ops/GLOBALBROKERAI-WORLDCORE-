@@ -1,0 +1,51 @@
+"""Read-only local kernel diagnostics."""
+from __future__ import annotations
+
+from typing import Any
+
+from worldcore.kernel.registry import ModuleState
+
+
+class KernelHealthMonitor:
+    def __init__(self, kernel: Any) -> None:
+        self.kernel = kernel
+
+    def report(self) -> dict[str, object]:
+        checks: dict[str, dict[str, object]] = {}
+        try:
+            storage = self.kernel.store.integrity_check()
+            checks["sqlite"] = {"ok": bool(storage["ok"]), **storage}
+        except Exception as exc:
+            checks["sqlite"] = {"ok": False, "error": type(exc).__name__}
+
+        modules = self.kernel.list_modules()
+        invalid_dependencies: list[str] = []
+        for module in modules:
+            for dependency in module.dependencies:
+                target = self.kernel.registry.get(dependency)
+                if target is None or (
+                    module.state is ModuleState.ENABLED and target.state is not ModuleState.ENABLED
+                ):
+                    invalid_dependencies.append(f"{module.module_id}:{dependency}")
+        checks["module_dependencies"] = {
+            "ok": not invalid_dependencies,
+            "invalid": invalid_dependencies,
+        }
+
+        grants = self.kernel.list_capabilities()
+        module_ids = {module.module_id for module in modules}
+        orphaned = sorted(module_id for module_id in grants if module_id not in module_ids)
+        checks["capability_grants"] = {"ok": not orphaned, "orphaned_modules": orphaned}
+        checks["event_bus"] = {
+            "ok": True,
+            "subscribers": self.kernel.events.subscriber_count(),
+            "mode": "in_process_synchronous",
+        }
+        checks["execution"] = {
+            "ok": True,
+            "mode": "metadata_only",
+            "plugin_sandbox_configured": False,
+            "note": "The kernel does not execute plugin code; OS sandboxing is external.",
+        }
+        ok = all(bool(item["ok"]) for item in checks.values())
+        return {"status": "healthy" if ok else "degraded", "ok": ok, "checks": checks}
