@@ -87,3 +87,19 @@ class PicoStore:
                 (metric_id,),
             )
             return cursor.rowcount
+
+    def list_metrics(self) -> list[dict[str, object]]:
+        """Return a compact catalogue of metrics currently stored."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT metric_id, COUNT(*) AS observation_count,
+                       MIN(observed_at) AS first_observed_at,
+                       MAX(observed_at) AS last_observed_at,
+                       COUNT(DISTINCT source) AS source_count
+                FROM pico_observations
+                GROUP BY metric_id
+                ORDER BY metric_id ASC
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
