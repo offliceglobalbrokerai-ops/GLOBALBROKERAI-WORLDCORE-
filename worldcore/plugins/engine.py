@@ -10,8 +10,8 @@ from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.registry import ModuleRegistry, RegisteredModule
 
 
-_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
-_CAPABILITY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+_ID_PATTERN = compile_regex(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+_CAPABILITY_PATTERN = compile_regex(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 
 
 @dataclass(frozen=True)
