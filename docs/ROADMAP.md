@@ -61,12 +61,14 @@ Percentages below are engineering estimates from the code currently present in t
 ## Milestone 4 — plugin engine
 - [x] Define plugin manifest and version contract
 - [x] Add permission declarations and deny-by-default grants
-- [ ] Add process isolation boundaries
+- [x] Add opt-in external process supervisor contract, safe argv launch, entrypoint containment, timeout and protocol tests
+- [ ] Integrate a reviewed OS sandbox wrapper with network/filesystem/syscall/resource restrictions
 - [x] Add metadata registration, enable and disable operations
 - [x] Add local package build, install, uninstall and health operations
 - [x] Add package integrity checks, dependency validation, audit log and CLI
 - [x] Add plugin runtime permission enforcement gate
-- [ ] Add signed publisher identities, safe upgrades and process isolation
+- [ ] Add signed publisher identities and safe upgrades
+- [ ] Integrate and independently validate OS-level plugin sandbox
 
 ## Milestone 5 — WORLDCORE IDE
 - [x] Establish React + TypeScript + Vite application
