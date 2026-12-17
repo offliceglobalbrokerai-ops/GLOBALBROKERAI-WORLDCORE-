@@ -14,6 +14,7 @@ from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
+from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 
 
@@ -90,6 +91,7 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
+    application.state.pico_store = PicoStore(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
@@ -341,7 +343,21 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return result.to_dict()
+        stored = application.state.pico_store.record_series(
+            MetricSeries(
+                metric_id=payload.metric_id,
+                source=payload.source,
+                values=tuple(payload.values),
+            )
+        )
+        return {**result.to_dict(), "persisted_observations": stored}
+
+    @application.get("/pico/metrics/{metric_id}", tags=["pico"])
+    def list_metric_observations(
+        metric_id: str, limit: int = Query(default=100, ge=1, le=10_000)
+    ) -> dict[str, object]:
+        observations = application.state.pico_store.list_observations(metric_id, limit)
+        return {"metric_id": metric_id, "observations": observations}
 
     @application.get("/ai/providers", tags=["ai"])
     def list_ai_providers() -> dict[str, list[str]]:
