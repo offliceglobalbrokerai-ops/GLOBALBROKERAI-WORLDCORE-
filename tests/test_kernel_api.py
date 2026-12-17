@@ -33,3 +33,46 @@ def test_kernel_module_listing_reports_registered_modules() -> None:
         }
     finally:
         module_registry.disable("sample-api-test")
+
+
+def test_kernel_management_api_persists_modules_and_capabilities(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    local_client = TestClient(create_app(tmp_path / "kernel-api.sqlite3"))
+    registered = local_client.post(
+        "/kernel/modules",
+        json={"module_id": "api-core", "version": "1.0.0", "dependencies": []},
+    )
+    assert registered.status_code == 201
+    assert registered.json()["state"] == "registered"
+
+    enabled = local_client.post("/kernel/modules/api-core/enable")
+    assert enabled.status_code == 200
+    assert enabled.json()["state"] == "enabled"
+
+    granted = local_client.post(
+        "/kernel/modules/api-core/capabilities/grant",
+        json={"capability": "storage.read"},
+    )
+    assert granted.status_code == 200
+    assert granted.json()["granted"] is True
+
+    listed = local_client.get("/kernel/capabilities?module_id=api-core")
+    assert listed.json()["grants"] == {"api-core": ["storage.read"]}
+
+
+def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    local_client = TestClient(create_app(tmp_path / "kernel-deps.sqlite3"))
+    local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"})
+    local_client.post(
+        "/kernel/modules",
+        json={
+            "module_id": "api-child",
+            "version": "1.0.0",
+            "dependencies": ["api-base"],
+        },
+    )
+    response = local_client.post("/kernel/modules/api-child/enable")
+    assert response.status_code == 409
