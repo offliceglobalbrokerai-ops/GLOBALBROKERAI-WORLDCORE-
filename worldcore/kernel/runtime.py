@@ -141,6 +141,12 @@ class Kernel:
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
 
+    def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
+        return self.store.list_audit(limit)
+
+    def audit_integrity(self) -> dict[str, object]:
+        return self.store.audit_integrity()
+
     def _emit(self, event: Event) -> None:
         self.store.append_event(
             event.event_id,
