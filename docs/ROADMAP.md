@@ -110,3 +110,12 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Add persistent global monitoring event journal
 - [x] Add API regression tests and initial IDE control panel
 - [ ] Add consent-based source connectors, semantic ranking, tenant isolation and sandboxed agent execution
+
+
+## Milestone 9 — consent-gated data exchange
+- [x] Add bounded local CSV ingestion (1 MB / 1,000 rows) with strict schema validation
+- [x] Require explicit confirmation of the right to import data
+- [x] Persist source registry and import history with record provenance
+- [x] Add CSV export endpoint and WORLDCORE IDE import/export workflow
+- [ ] Add reviewed live-source adapters, provider terms review, rate limits and incremental synchronization
+- [ ] Add atomic batch persistence, deduplication and conflict reconciliation for large imports
