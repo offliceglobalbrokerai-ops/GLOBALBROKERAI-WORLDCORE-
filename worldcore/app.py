@@ -359,6 +359,14 @@ def create_app(
         observations = application.state.pico_store.list_observations(metric_id, limit)
         return {"metric_id": metric_id, "observations": observations}
 
+    @application.delete("/pico/metrics/{metric_id}", tags=["pico"])
+    def delete_metric_observations(metric_id: str) -> dict[str, object]:
+        try:
+            deleted = application.state.pico_store.delete_metric(metric_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"metric_id": metric_id, "deleted_observations": deleted}
+
     @application.get("/ai/providers", tags=["ai"])
     def list_ai_providers() -> dict[str, list[str]]:
         return {"providers": list(application.state.ai_orchestrator.available_providers())}
