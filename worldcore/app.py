@@ -210,7 +210,12 @@ def create_app(
 
     @application.get("/kernel/capabilities", tags=["kernel"])
     def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
-        return {"grants": kernel.list_capabilities(module_id)}
+        grants = kernel.list_capabilities(module_id)
+        internal_id = application.state.ai_runtime_module_id
+        if module_id == internal_id:
+            return {"grants": {}}
+        grants.pop(internal_id, None)
+        return {"grants": grants}
 
     @application.post("/kernel/modules/{module_id}/capabilities/grant", tags=["kernel"])
     def grant_kernel_capability(
