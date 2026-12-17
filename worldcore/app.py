@@ -9,7 +9,7 @@ from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
-from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
+from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.plugins import PluginEngine, PluginManifest
 
@@ -37,6 +37,16 @@ class PicoAnalyzeRequest(BaseModel):
     values: list[float] = Field(min_length=1, max_length=10_000)
 
 
+class KernelModuleCreate(BaseModel):
+    module_id: str = Field(min_length=1, max_length=100)
+    version: str = Field(min_length=1, max_length=100)
+    dependencies: list[str] = Field(default_factory=list, max_length=50)
+
+
+class KernelCapabilityRequest(BaseModel):
+    capability: str = Field(min_length=1, max_length=100)
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -52,27 +62,109 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
     application.state.ai_orchestrator = orchestrator
-    application.state.module_registry = ModuleRegistry()
-    application.state.capability_policy = CapabilityPolicy()
-    application.state.event_bus = EventBus()
-    application.state.plugin_engine = PluginEngine(
-        application.state.module_registry, application.state.capability_policy
-    )
+    kernel = Kernel(database_path)
+    application.state.kernel = kernel
+    application.state.module_registry = kernel.registry
+    application.state.capability_policy = kernel.policy
+    application.state.event_bus = kernel.events
+    application.state.plugin_engine = PluginEngine(kernel.registry, kernel.policy)
 
     @application.get("/health", tags=["system"])
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
 
+    @application.get("/kernel/status", tags=["kernel"])
+    def kernel_status() -> dict[str, object]:
+        modules = kernel.list_modules()
+        return {
+            "status": "ready",
+            "modules_total": len(modules),
+            "modules_enabled": sum(item.state is ModuleState.ENABLED for item in modules),
+            "capability_grants": sum(
+                len(values) for values in kernel.list_capabilities().values()
+            ),
+            "event_subscribers": kernel.events.subscriber_count(),
+            "persistence": "sqlite",
+            "execution": "metadata-only",
+        }
+
     @application.get("/kernel/modules", tags=["kernel"])
-    def list_kernel_modules() -> dict[str, list[dict[str, str]]]:
-        registry = application.state.module_registry
+    def list_kernel_modules() -> dict[str, list[dict[str, object]]]:
         return {
             "modules": [
-                {"module_id": item.module_id, "version": item.version, "state": item.state.value}
-                for item in registry.list_modules()
+                {
+                    "module_id": item.module_id,
+                    "version": item.version,
+                    "state": item.state.value,
+                    "dependencies": list(item.dependencies),
+                }
+                for item in kernel.list_modules()
             ]
         }
+
+    @application.post("/kernel/modules", status_code=201, tags=["kernel"])
+    def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
+        try:
+            item = kernel.register_module(
+                payload.module_id, payload.version, tuple(payload.dependencies)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "module_id": item.module_id,
+            "version": item.version,
+            "state": item.state.value,
+            "dependencies": list(item.dependencies),
+        }
+
+    @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
+    def enable_kernel_module(module_id: str) -> dict[str, object]:
+        try:
+            item = kernel.enable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"module_id": item.module_id, "state": item.state.value}
+
+    @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
+    def disable_kernel_module(module_id: str) -> dict[str, object]:
+        try:
+            item = kernel.disable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"module_id": item.module_id, "state": item.state.value}
+
+    @application.get("/kernel/capabilities", tags=["kernel"])
+    def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
+        return {"grants": kernel.list_capabilities(module_id)}
+
+    @application.post("/kernel/modules/{module_id}/capabilities/grant", tags=["kernel"])
+    def grant_kernel_capability(
+        module_id: str, payload: KernelCapabilityRequest
+    ) -> dict[str, object]:
+        try:
+            changed = kernel.grant_capability(module_id, payload.capability)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"module_id": module_id, "capability": payload.capability, "granted": True, "changed": changed}
+
+    @application.post("/kernel/modules/{module_id}/capabilities/revoke", tags=["kernel"])
+    def revoke_kernel_capability(
+        module_id: str, payload: KernelCapabilityRequest
+    ) -> dict[str, object]:
+        try:
+            changed = kernel.revoke_capability(module_id, payload.capability)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"module_id": module_id, "capability": payload.capability, "revoked": changed}
 
     @application.get("/plugins", tags=["plugins"])
     def list_plugins() -> dict[str, list[dict[str, object]]]:
@@ -88,6 +180,12 @@ def create_app(
                 permissions=tuple(payload.permissions),
             )
             application.state.plugin_engine.register(manifest)
+            registered = kernel.registry.get(manifest.plugin_id)
+            if registered is not None:
+                kernel.store.save_module(
+                    registered.module_id, registered.version, registered.state.value,
+                    registered.dependencies
+                )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return application.state.plugin_engine.get(payload.plugin_id)
@@ -96,6 +194,12 @@ def create_app(
     def enable_plugin(plugin_id: str) -> dict[str, object]:
         try:
             application.state.plugin_engine.enable(plugin_id)
+            registered = kernel.registry.get(plugin_id)
+            if registered is not None:
+                kernel.store.save_module(
+                    registered.module_id, registered.version, registered.state.value,
+                    registered.dependencies
+                )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -104,6 +208,12 @@ def create_app(
     def disable_plugin(plugin_id: str) -> dict[str, object]:
         try:
             application.state.plugin_engine.disable(plugin_id)
+            registered = kernel.registry.get(plugin_id)
+            if registered is not None:
+                kernel.store.save_module(
+                    registered.module_id, registered.version, registered.state.value,
+                    registered.dependencies
+                )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -112,6 +222,7 @@ def create_app(
     def grant_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
             application.state.plugin_engine.grant_permission(plugin_id, payload.permission)
+            kernel.store.save_grant(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
@@ -122,6 +233,7 @@ def create_app(
     def revoke_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
             application.state.plugin_engine.revoke_permission(plugin_id, payload.permission)
+            kernel.store.delete_grant(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
