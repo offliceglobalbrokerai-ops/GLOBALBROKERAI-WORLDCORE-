@@ -31,3 +31,22 @@ to run untrusted modules.
 Before enabling third-party execution, add a reviewed trust model, dedicated
 low-privilege identity, container/OS isolation, filesystem and network
 allowlists, resource limits, bounded/authenticated IPC, and adversarial tests.
+
+
+## Kernel control-plane integration
+
+The `Kernel` façade can receive a `WorkerSupervisor` instance or create a
+local default supervisor. Modules must be enabled and hold explicit
+`runtime.start` permission before the kernel will start a worker. Stopping a
+worker additionally requires `runtime.stop` and ownership by the requesting
+module. Active module workers prevent module disable/unregister operations.
+
+The host can call `kernel.check_workers()` on its own scheduler cadence.
+Non-healthy outcomes are written to the kernel event journal as
+`kernel.worker.supervision`; worker start, stop, and host-shutdown outcomes
+are also audited. `kernel.worker_health()` returns current health snapshots.
+
+Worker ownership is held in memory and is not restored after a kernel restart.
+A host must perform orderly shutdown and re-register/reconcile workers during
+startup. This integration manages worker process lifecycle only; it does not
+load plugin packages or execute third-party module code.
