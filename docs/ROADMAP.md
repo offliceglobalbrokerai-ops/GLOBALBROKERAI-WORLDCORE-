@@ -10,13 +10,13 @@ Percentages below are engineering estimates from the code currently present in t
 | WORLDCORE Kernel | 60% | In-memory module registry, deny-by-default capability policy, event bus and plugin lifecycle integration exist; persistence, structured logging, isolation and hardening remain. |
 | AI Orchestrator | 55% | Provider contract, explicit routing, Ollama adapter and synchronous task execution exist; durable background queue, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 55% | SQLite task persistence, additive schema upgrade, task state/result/error fields and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
-| Plugin Engine | 35% | Declarative manifest validation, in-memory catalog, register/enable/disable API and explicit declared-permission grants exist; persistent catalog, package installation, execution sandbox and plugin health checks remain. |
+| Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
 | WORLDCORE IDE | 0% | React/TypeScript application not implemented. |
 | PICO Intelligence | 0% | Analytics layer not implemented. |
 | Termux installer and packaging | 0% | Installer and device setup not implemented. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 27%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 30%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -54,7 +54,9 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add permission declarations and deny-by-default grants
 - [ ] Add process isolation boundaries
 - [x] Add metadata registration, enable and disable operations
-- [ ] Add package installation and health operations
+- [x] Add local package build, install, uninstall and health operations
+- [x] Add package integrity checks, dependency validation, audit log and CLI
+- [ ] Add signed publisher identities, safe upgrades and process isolation
 
 ## Milestone 5 — WORLDCORE IDE
 - [ ] Build React + TypeScript interface
