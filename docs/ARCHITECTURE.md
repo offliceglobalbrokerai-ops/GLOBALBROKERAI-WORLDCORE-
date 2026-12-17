@@ -24,10 +24,10 @@ The first API is a small FastAPI application. Its health endpoint has no databas
 6. Network access is opt-in and documented.
 
 ## Plugin execution safety
-The initial Plugin Engine validates and catalogs declarative manifests, supports register/enable/disable operations, and grants only permissions declared by a manifest after an explicit API request. It does not import, install, or execute third-party code. The capability policy is an application-level control, not an operating-system sandbox. Do not expose the unauthenticated management API to an untrusted network.
+The initial Plugin Engine validates and catalogs declarative manifests, supports register/enable/disable operations, and grants only permissions declared by a manifest after an explicit API request. It does not import, install, or execute third-party code. The capability policy is an application-level control, not an operating-system sandbox. The guarded `worldcore-serve` command binds to loopback by default. A non-loopback bind requires `WORLDCORE_API_TOKEN` with at least 32 characters. When configured, bearer authentication protects every route except `/health` using constant-time token comparison.
 
 ## Current limitation
-The IDE, background task worker, durable plugin storage, plugin package installation, process isolation, authentication and production deployment remain unimplemented.
+The IDE, background task worker, durable plugin storage, plugin package installation, process isolation, production deployment remains unimplemented.
 
 
 ## Kernel runtime
@@ -53,5 +53,4 @@ Management endpoints:
 The event bus supports subscription removal and dispatches against a stable
 snapshot. Handler exceptions propagate to the publisher. Kernel persistence
 stores declarative metadata only. It does not execute modules, isolate
-processes, or provide OS-level enforcement. The management API has no
-authentication yet and must remain on a trusted local interface.
+processes, or provide OS-level enforcement. The management API supports optional bearer-token authentication. The supported server launcher refuses non-loopback binding without a strong token. Direct invocation of Uvicorn bypasses that bind guard and is not the supported remote deployment path.
