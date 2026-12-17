@@ -14,9 +14,9 @@ Percentages below are engineering estimates from the code currently present in t
 | WORLDCORE IDE | 30% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 65% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence, bounded history API, metric-history deletion and API regression tests exist; streaming ingestion, retention, alerting, fine-grained access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
-| Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
+| Intelligence services (7 domains) | 55% | SQLite data core, graph links, discovery, deterministic tag matching, metadata-only agent registry, approval workflow and event journal APIs are implemented; external source connectors, semantic ranking, live crawlers, agent execution sandbox and tenant isolation remain. |\n| Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 43%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 46%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -98,3 +98,15 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add backup, service supervision and APK packaging
 
 A milestone is complete only after implementation, tests, and documentation are verified. Local SQLite is the default; no paid API or hosted runtime is required.
+
+
+## Milestone 8 — global intelligence services
+- [x] Add provenance-aware structured records for core business entities
+- [x] Add typed knowledge graph relationships
+- [x] Add bounded local discovery search
+- [x] Add explainable deterministic tag-overlap matching
+- [x] Add metadata-only AI agent registry with disabled-by-default state
+- [x] Add durable approval queue with one-way decisions and attribution
+- [x] Add persistent global monitoring event journal
+- [x] Add API regression tests and initial IDE control panel
+- [ ] Add consent-based source connectors, semantic ranking, tenant isolation and sandboxed agent execution
