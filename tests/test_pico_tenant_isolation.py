@@ -18,3 +18,15 @@ def test_pico_tenant_delete_does_not_remove_other_company_data(tmp_path):
     store.record_series(MetricSeries("orders","b",(2.0,)),tenant_id="org-b")
     assert store.delete_metric("orders",tenant_id="org-a")==1
     assert [x["value"] for x in store.list_observations("orders",tenant_id="org-b")]==[2.0]
+
+
+def test_free_core_pico_reads_and_deletes_only_local_rows(tmp_path):
+    store = PicoStore(tmp_path / "pico.sqlite")
+    store.record_series(MetricSeries("orders", "local", (1.0,)))
+    store.record_series(MetricSeries("orders", "tenant", (2.0,)), tenant_id="org-a")
+
+    assert [row["value"] for row in store.list_observations("orders")] == [1.0]
+    assert store.list_metrics()[0]["observation_count"] == 1
+    assert store.delete_metric("orders") == 1
+    assert store.list_observations("orders") == []
+    assert [row["value"] for row in store.list_observations("orders", tenant_id="org-a")] == [2.0]
