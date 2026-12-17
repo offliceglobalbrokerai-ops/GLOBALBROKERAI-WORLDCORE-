@@ -59,3 +59,8 @@ The Vite development server proxies API calls to `http://127.0.0.1:8000`. Set `V
 ## PICO Intelligence
 
 PICO provides deterministic descriptive analytics through `POST /pico/analyze`. It preserves source provenance and does not forecast or make decisions. See [docs/PICO_INTELLIGENCE.md](docs/PICO_INTELLIGENCE.md).
+
+
+## Termux
+
+On an Android device with Termux installed, run `bash scripts/termux/install.sh` and then `bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"`. The API listens on loopback only. See [docs/TERMUX.md](docs/TERMUX.md).
