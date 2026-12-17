@@ -1,0 +1,127 @@
+"""Safe declarative plugin catalog and lifecycle operations."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from threading import RLock
+
+from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.registry import ModuleRegistry, RegisteredModule
+
+
+_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+_CAPABILITY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+
+
+@dataclass(frozen=True)
+class PluginManifest:
+    plugin_id: str
+    version: str
+    description: str = ""
+    permissions: tuple[str, ...] = ()
+
+
+class PluginEngine:
+    """Manage plugin manifests without executing untrusted plugin code."""
+
+    def __init__(
+        self,
+        registry: ModuleRegistry | None = None,
+        policy: CapabilityPolicy | None = None,
+    ) -> None:
+        self.registry = registry or ModuleRegistry()
+        self.policy = policy or CapabilityPolicy()
+        self._manifests: dict[str, PluginManifest] = {}
+        self._lock = RLock()
+
+    def register(self, manifest: PluginManifest) -> PluginManifest:
+        self._validate_manifest(manifest)
+        with self._lock:
+            if manifest.plugin_id in self._manifests:
+                raise ValueError(f"plugin already registered: {manifest.plugin_id}")
+            self.registry.register(
+                _PluginModule(module_id=manifest.plugin_id, version=manifest.version)
+            )
+            self._manifests[manifest.plugin_id] = manifest
+            return manifest
+
+    def enable(self, plugin_id: str) -> RegisteredModule:
+        with self._lock:
+            self._require_plugin(plugin_id)
+            return self.registry.enable(plugin_id)
+
+    def disable(self, plugin_id: str) -> RegisteredModule:
+        with self._lock:
+            self._require_plugin(plugin_id)
+            return self.registry.disable(plugin_id)
+
+    def grant_permission(self, plugin_id: str, permission: str) -> None:
+        with self._lock:
+            manifest = self._require_plugin(plugin_id)
+            if permission not in manifest.permissions:
+                raise ValueError("permission is not declared in plugin manifest")
+            self.policy.grant(plugin_id, permission)
+
+    def revoke_permission(self, plugin_id: str, permission: str) -> bool:
+        with self._lock:
+            self._require_plugin(plugin_id)
+            return self.policy.revoke(plugin_id, permission)
+
+    def get(self, plugin_id: str) -> dict[str, object] | None:
+        with self._lock:
+            manifest = self._manifests.get(plugin_id)
+            if manifest is None:
+                return None
+            registered = self.registry.get(plugin_id)
+            return self._as_dict(manifest, registered)
+
+    def list_plugins(self) -> list[dict[str, object]]:
+        with self._lock:
+            return [
+                self._as_dict(manifest, self.registry.get(plugin_id))
+                for plugin_id, manifest in sorted(self._manifests.items())
+            ]
+
+    def _require_plugin(self, plugin_id: str) -> PluginManifest:
+        manifest = self._manifests.get(plugin_id)
+        if manifest is None:
+            raise KeyError(f"unknown plugin: {plugin_id}")
+        return manifest
+
+    @staticmethod
+    def _as_dict(
+        manifest: PluginManifest, registered: RegisteredModule | None
+    ) -> dict[str, object]:
+        return {
+            "plugin_id": manifest.plugin_id,
+            "version": manifest.version,
+            "description": manifest.description,
+            "permissions": list(manifest.permissions),
+            "granted_permissions": sorted(
+                permission
+                for permission in manifest.permissions
+                if registered is not None
+            ),
+            "state": registered.state.value if registered else "missing",
+        }
+
+    @staticmethod
+    def _validate_manifest(manifest: PluginManifest) -> None:
+        if not isinstance(manifest.plugin_id, str) or not _ID_PATTERN.fullmatch(manifest.plugin_id):
+            raise ValueError("plugin_id must be a lowercase identifier")
+        if not isinstance(manifest.version, str) or not manifest.version.strip():
+            raise ValueError("version must be a non-empty string")
+        if len(manifest.description) > 500:
+            raise ValueError("description must be 500 characters or fewer")
+        if len(set(manifest.permissions)) != len(manifest.permissions):
+            raise ValueError("permissions must be unique")
+        for permission in manifest.permissions:
+            if not isinstance(permission, str) or not _CAPABILITY_PATTERN.fullmatch(permission):
+                raise ValueError("permissions must be lowercase capability identifiers")
+
+
+@dataclass(frozen=True)
+class _PluginModule:
+    module_id: str
+    version: str
