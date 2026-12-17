@@ -1,8 +1,5 @@
 from worldcore.entitlements import (
-    FREE_FEATURES,
-    PREMIUM_FEATURES,
-    feature_catalogue,
-    is_feature_enabled,
+    FREE_FEATURES, PREMIUM_FEATURES, feature_catalogue, is_feature_enabled,
     trusted_premium_grants,
 )
 
@@ -45,9 +42,11 @@ def test_unknown_features_are_denied():
     assert not is_feature_enabled("unknown.feature")
 
 
-def test_catalogue_reports_per_feature_activation():
+def test_catalogue_distinguishes_grant_from_implementation_status():
     feature = PREMIUM_FEATURES[0]
     catalogue = feature_catalogue(frozenset({feature}))
-    states = {item["feature_id"]: item["enabled"] for item in catalogue["premium"]["features"]}
-    assert states[feature] is True
-    assert states[PREMIUM_FEATURES[1]] is False
+    entries = {item["feature_id"]: item for item in catalogue["premium"]["features"]}
+    assert entries[feature]["grant_enabled"] is True
+    assert entries[feature]["implementation_status"] == "planned"
+    assert entries[PREMIUM_FEATURES[1]]["grant_enabled"] is False
+    assert "not proof" in catalogue["premium"]["notice"]
