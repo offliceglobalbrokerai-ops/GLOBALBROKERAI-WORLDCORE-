@@ -5,6 +5,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.providers import OllamaProvider
 from worldcore.database import TaskStore
 from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
 
@@ -15,14 +17,21 @@ class TaskCreate(BaseModel):
     model: str = Field(min_length=1, max_length=200)
 
 
-def create_app(database_path: str | Path = "data/worldcore.db") -> FastAPI:
-    """Create an API instance with an isolated, local SQLite task store."""
+def create_app(
+    database_path: str | Path = "data/worldcore.db",
+    ai_orchestrator: AIOrchestrator | None = None,
+) -> FastAPI:
+    """Create an API instance with local SQLite and explicit AI provider routing."""
     application = FastAPI(
         title="GLOBALBROKERAI WORLDCORE",
-        version="0.3.0",
+        version="0.4.0",
         description="Local-first modular intelligence platform",
     )
+    orchestrator = ai_orchestrator or AIOrchestrator()
+    if ai_orchestrator is None:
+        orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
+    application.state.ai_orchestrator = orchestrator
     application.state.module_registry = ModuleRegistry()
     application.state.capability_policy = CapabilityPolicy()
     application.state.event_bus = EventBus()
@@ -37,23 +46,46 @@ def create_app(database_path: str | Path = "data/worldcore.db") -> FastAPI:
         registry = application.state.module_registry
         return {
             "modules": [
-                {
-                    "module_id": item.module_id,
-                    "version": item.version,
-                    "state": item.state.value,
-                }
+                {"module_id": item.module_id, "version": item.version, "state": item.state.value}
                 for item in registry.list_modules()
             ]
         }
 
+    @application.get("/ai/providers", tags=["ai"])
+    def list_ai_providers() -> dict[str, list[str]]:
+        return {"providers": list(application.state.ai_orchestrator.available_providers())}
+
     @application.post("/tasks", status_code=201, tags=["tasks"])
     def create_task(payload: TaskCreate) -> dict[str, object]:
-        """Persist a queued task; this endpoint does not execute an AI model."""
+        """Persist a queued task; execution is a separate explicit operation."""
         return application.state.task_store.create_task(
-            prompt=payload.prompt,
-            provider=payload.provider,
-            model=payload.model,
+            prompt=payload.prompt, provider=payload.provider, model=payload.model
         )
+
+    @application.post("/tasks/{task_id}/run", tags=["tasks"])
+    def run_task(task_id: str) -> dict[str, object]:
+        """Execute one queued task synchronously using only its named provider."""
+        store = application.state.task_store
+        task = store.get_task(task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        if task["status"] != "queued":
+            raise HTTPException(status_code=409, detail="Task is not queued")
+        if store.set_task_state(task_id, "running") is None:
+            raise HTTPException(status_code=409, detail="Task state changed; retry with a new task")
+        try:
+            result = application.state.ai_orchestrator.generate(
+                GenerationRequest(prompt=task["prompt"], provider=task["provider"], model=task["model"])
+            )
+        except Exception as exc:
+            store.set_task_state(task_id, "failed", error=type(exc).__name__)
+            raise HTTPException(
+                status_code=502, detail=f"AI task failed: {type(exc).__name__}"
+            ) from exc
+        completed = store.set_task_state(task_id, "succeeded", result=result.text)
+        if completed is None:
+            raise HTTPException(status_code=409, detail="Task could not be finalized")
+        return completed
 
     @application.get("/tasks", tags=["tasks"])
     def list_tasks(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
