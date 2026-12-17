@@ -137,7 +137,7 @@ class IntelligenceIO:
                 })
             db.execute(
                 "INSERT INTO intelligence_imports VALUES (?,?,?,?,?)",
-                (import_id, source_id.strip(), len(imported), now, "completed"),
+                (import_id, scoped_source_id, len(imported), now, "completed"),
             )
             db.execute(
                 """UPDATE intelligence_sources
