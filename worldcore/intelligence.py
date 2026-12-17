@@ -57,6 +57,14 @@ class IntelligenceStore:
                 db.execute("ALTER TABLE intelligence_links ADD COLUMN tenant_id TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS idx_intel_tenant_kind ON intelligence_records(tenant_id, kind, name)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_intel_links_tenant ON intelligence_links(tenant_id, source_id, target_id)")
+            for table in ("intelligence_agents", "intelligence_approvals", "intelligence_events"):
+                columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+                if "tenant_id" not in columns:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN tenant_id TEXT")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_intel_agents_tenant ON intelligence_agents(tenant_id, agent_id)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_intel_approvals_tenant ON intelligence_approvals(tenant_id, status, created_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_intel_events_tenant ON intelligence_events(tenant_id, occurred_at)")
+
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database_path, timeout=10)
@@ -286,4 +294,92 @@ class IntelligenceStore:
                 rows=db.execute("SELECT * FROM intelligence_links WHERE tenant_id=? ORDER BY created_at DESC LIMIT ?",
                     (tenant_id,limit)).fetchall()
         return [dict(row) for row in rows]
+
+
+    def discover_tenant(self, tenant_id: str, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if not query.strip(): raise ValueError("discovery query must not be empty")
+        return self.list_tenant_records(tenant_id, kind=kind, query=query, limit=limit)
+
+    def match_tenant(self, tenant_id: str, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        source=self.get_tenant_record(tenant_id,record_id)
+        if source is None: raise KeyError("Record not found")
+        terms={str(v).casefold() for v in source["attributes"].get("tags",[])}
+        terms.add(str(source["kind"]).casefold())
+        ranked=[]
+        for candidate in self.list_tenant_records(tenant_id,limit=500):
+            if candidate["record_id"]==record_id: continue
+            other={str(v).casefold() for v in candidate["attributes"].get("tags",[])}
+            other.add(str(candidate["kind"]).casefold())
+            overlap=sorted(terms & other)
+            if overlap: ranked.append({"record":candidate,"score":round(len(overlap)/max(len(terms|other),1),4),"matched_terms":overlap})
+        ranked.sort(key=lambda item:(-item["score"],item["record"]["name"].casefold()))
+        return ranked[:limit]
+
+    def register_tenant_agent(self, tenant_id: str, *, agent_id: str, name: str, purpose: str, capabilities: list[str]) -> dict[str, Any]:
+        if not tenant_id.strip() or not agent_id.strip() or not name.strip(): raise ValueError("tenant, agent_id and name are required")
+        with self._connect() as db:
+            db.execute("INSERT INTO intelligence_agents(agent_id,name,purpose,capabilities,enabled,created_at,tenant_id) VALUES (?,?,?,?,0,?,?) ON CONFLICT(agent_id) DO UPDATE SET name=excluded.name,purpose=excluded.purpose,capabilities=excluded.capabilities,tenant_id=excluded.tenant_id",
+                (agent_id,name,purpose,json.dumps(sorted(set(capabilities))),self._now(),tenant_id))
+        return self.get_tenant_agent(tenant_id,agent_id)  # type: ignore[return-value]
+
+    def get_tenant_agent(self, tenant_id: str, agent_id: str) -> dict[str, Any] | None:
+        with self._connect() as db: row=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? AND agent_id=?",(tenant_id,agent_id)).fetchone()
+        if row is None:return None
+        item=dict(row);item["capabilities"]=json.loads(item["capabilities"]);item["enabled"]=bool(item["enabled"]);return item
+
+    def list_tenant_agents(self, tenant_id: str) -> list[dict[str, Any]]:
+        with self._connect() as db: rows=db.execute("SELECT * FROM intelligence_agents WHERE tenant_id=? ORDER BY name",(tenant_id,)).fetchall()
+        return [self._agent_row(row) for row in rows]
+
+    @staticmethod
+    def _agent_row(row: sqlite3.Row) -> dict[str, Any]:
+        item=dict(row);item["capabilities"]=json.loads(item["capabilities"]);item["enabled"]=bool(item["enabled"]);return item
+
+    def set_tenant_agent_enabled(self, tenant_id: str, agent_id: str, enabled: bool) -> dict[str, Any]:
+        with self._connect() as db:
+            cur=db.execute("UPDATE intelligence_agents SET enabled=? WHERE tenant_id=? AND agent_id=?",(int(enabled),tenant_id,agent_id))
+            if cur.rowcount!=1: raise KeyError("Agent not found")
+        return self.get_tenant_agent(tenant_id,agent_id)  # type: ignore[return-value]
+
+    def request_tenant_approval(self, tenant_id: str, action: str, payload: dict[str, Any], requested_by: str) -> dict[str, Any]:
+        if not tenant_id.strip() or not action.strip() or not requested_by.strip(): raise ValueError("tenant, action and requester are required")
+        approval_id,now=str(uuid4()),self._now()
+        with self._connect() as db:
+            db.execute("INSERT INTO intelligence_approvals(approval_id,action,payload,status,requested_by,created_at,tenant_id) VALUES (?,?,?,'pending',?,?,?)",
+                (approval_id,action,json.dumps(payload,sort_keys=True),requested_by,now,tenant_id))
+        return self.get_tenant_approval(tenant_id,approval_id)  # type: ignore[return-value]
+
+    def get_tenant_approval(self, tenant_id: str, approval_id: str) -> dict[str, Any] | None:
+        with self._connect() as db: row=db.execute("SELECT * FROM intelligence_approvals WHERE tenant_id=? AND approval_id=?",(tenant_id,approval_id)).fetchone()
+        if not row:return None
+        item=dict(row);item["payload"]=json.loads(item["payload"]);return item
+
+    def list_tenant_approvals(self, tenant_id: str, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            rows=db.execute("SELECT * FROM intelligence_approvals WHERE tenant_id=? AND (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",(tenant_id,status,status,limit)).fetchall()
+        return [{**dict(r),"payload":json.loads(r["payload"])} for r in rows]
+
+    def decide_tenant_approval(self, tenant_id: str, approval_id: str, decision: str, decided_by: str, note: str = "") -> dict[str, Any]:
+        if decision not in {"approved","rejected"} or not decided_by.strip(): raise ValueError("invalid decision or actor")
+        with self._connect() as db:
+            cur=db.execute("UPDATE intelligence_approvals SET status=?,decided_by=?,decision_note=?,decided_at=? WHERE tenant_id=? AND approval_id=? AND status='pending'",
+                (decision,decided_by,note,self._now(),tenant_id,approval_id))
+            if cur.rowcount!=1:
+                if db.execute("SELECT 1 FROM intelligence_approvals WHERE tenant_id=? AND approval_id=?",(tenant_id,approval_id)).fetchone() is None: raise KeyError("Approval not found")
+                raise ValueError("Approval is no longer pending")
+        return self.get_tenant_approval(tenant_id,approval_id)  # type: ignore[return-value]
+
+    def record_tenant_event(self, tenant_id: str, event_type: str, subject: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not tenant_id.strip() or not event_type.strip() or not subject.strip(): raise ValueError("tenant, event type and subject are required")
+        event={"event_id":str(uuid4()),"event_type":event_type,"subject":subject,"details":details or {},"occurred_at":self._now()}
+        with self._connect() as db:
+            db.execute("INSERT INTO intelligence_events(event_id,event_type,subject,details,occurred_at,tenant_id) VALUES (?,?,?,?,?,?)",
+                (event["event_id"],event_type,subject,json.dumps(details or {},sort_keys=True),event["occurred_at"],tenant_id))
+        return event
+
+    def list_tenant_events(self, tenant_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db: rows=db.execute("SELECT * FROM intelligence_events WHERE tenant_id=? ORDER BY occurred_at DESC LIMIT ?",(tenant_id,limit)).fetchall()
+        return [{"event_id":r["event_id"],"event_type":r["event_type"],"subject":r["subject"],"details":json.loads(r["details"]),"occurred_at":r["occurred_at"]} for r in rows]
 
