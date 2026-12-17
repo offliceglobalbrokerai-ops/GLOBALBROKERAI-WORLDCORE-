@@ -160,3 +160,31 @@ def test_kernel_event_journal_enforces_limit(tmp_path) -> None:
         kernel.list_events(0)
     with pytest.raises(ValueError):
         kernel.list_events(501)
+
+
+def test_registry_requires_disabled_module_and_no_dependents_for_removal() -> None:
+    registry = ModuleRegistry()
+    registry.register(ExampleModule("base"))
+    registry.register(ExampleModule("child"), dependencies=("base",))
+    with pytest.raises(ValueError, match="dependent modules"):
+        registry.unregister("base")
+    registry.enable("base")
+    with pytest.raises(ValueError, match="disable"):
+        registry.unregister("base")
+    registry.disable("base")
+    registry.unregister("child")
+    registry.unregister("base")
+    assert registry.list_modules() == []
+
+
+def test_kernel_unregister_removes_persisted_module_and_grants(tmp_path) -> None:
+    database = tmp_path / "unregister.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("temporary", "1.0.0")
+    kernel.grant_capability("temporary", "storage.read")
+    kernel.unregister_module("temporary")
+
+    restored = Kernel(database)
+    assert restored.registry.get("temporary") is None
+    assert not restored.policy.is_allowed("temporary", "storage.read")
+    assert any(event["name"] == "kernel.module.unregistered" for event in restored.list_events())
