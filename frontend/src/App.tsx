@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api, type Plugin, type Task } from "./api";
+
+type Snapshot = {
+  healthy: boolean;
+  providers: string[];
+  tasks: Task[];
+  modules: Array<{ module_id: string; version: string; state: string }>;
+  plugins: Plugin[];
+};
+
+const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [] };
+
+function App() {
+  const [data, setData] = useState<Snapshot>(empty);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [provider, setProvider] = useState("ollama");
+  const [model, setModel] = useState("qwen2.5:latest");
+
+  const refresh = useCallback(async () => {
+    setError("");
+    try {
+      const [health, providers, tasks, modules, plugins] = await Promise.all([
+        api.health(), api.providers(), api.tasks(), api.modules(), api.plugins()
+      ]);
+      setData({ healthy: health.status === "ok", providers: providers.providers, tasks: tasks.tasks, modules: modules.modules, plugins: plugins.plugins });
+      if (providers.providers.length && !providers.providers.includes(provider)) setProvider(providers.providers[0]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "API connection failed");
+      setData(empty);
+    } finally {
+      setLoading(false);
+    }
+  }, [provider]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function submitTask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!prompt.trim() || !provider || !model.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const task = await api.createTask({ prompt: prompt.trim(), provider, model: model.trim() });
+      setPrompt("");
+      await api.runTask(task.task_id);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Task execution failed");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runQueued(task: Task) {
+    setBusy(true);
+    setError("");
+    try {
+      await api.runTask(task.task_id);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Task execution failed");
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const counts = {
+    total: data.tasks.length,
+    queued: data.tasks.filter((task) => task.status === "queued").length,
+    succeeded: data.tasks.filter((task) => task.status === "succeeded").length,
+    failed: data.tasks.filter((task) => task.status === "failed").length
+  };
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark">W</span><div><strong>WORLDCORE</strong><small>LOCAL INTELLIGENCE PLATFORM</small></div></div>
+        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
+      </header>
+
+      <section className="intro">
+        <div><p className="eyebrow">CONTROL ROOM / OVERVIEW</p><h1>Worldcore IDE</h1><p className="muted">Monitor your local intelligence runtime and explicitly execute AI tasks.</p></div>
+        <div className="local-pill">LOCAL-FIRST <span>·</span> NO PAID FALLBACK</div>
+      </section>
+
+      {error && <div className="alert" role="alert">{error}</div>}
+
+      <section className="metrics">
+        <Metric label="Tasks" value={counts.total} />
+        <Metric label="Queued" value={counts.queued} />
+        <Metric label="Succeeded" value={counts.succeeded} />
+        <Metric label="Failed" value={counts.failed} />
+      </section>
+
+      <section className="workspace">
+        <div className="panel task-panel">
+          <div className="panel-heading"><div><p className="eyebrow">AI ORCHESTRATOR</p><h2>New task</h2></div><span className="tag">EXPLICIT ROUTING</span></div>
+          <form onSubmit={submitTask}>
+            <label htmlFor="prompt">Prompt</label>
+            <textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Describe the task for your selected local model..." required rows={5} maxLength={100000} />
+            <div className="field-row">
+              <div><label htmlFor="provider">Provider</label><select id="provider" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={!data.providers.length}>{data.providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+              <div><label htmlFor="model">Model</label><input id="model" value={model} onChange={(event) => setModel(event.target.value)} required /></div>
+            </div>
+            <button className="primary" type="submit" disabled={busy || !data.providers.length || !prompt.trim()}>{busy ? "Working..." : "Create and run task"}</button>
+            {!data.providers.length && <p className="hint">No provider registered. Configure a local provider in the backend first.</p>}
+          </form>
+        </div>
+
+        <div className="panel">
+          <div className="panel-heading"><div><p className="eyebrow">RUNTIME</p><h2>System status</h2></div><span className={data.healthy ? "status-good" : "status-bad"}>{data.healthy ? "HEALTHY" : "UNAVAILABLE"}</span></div>
+          <div className="status-list"><StatusRow label="FastAPI service" value={data.healthy ? "Online" : "Offline"} good={data.healthy} /><StatusRow label="AI providers" value={String(data.providers.length)} good={data.providers.length > 0} /><StatusRow label="Kernel modules" value={String(data.modules.length)} good /><StatusRow label="Plugin manifests" value={String(data.plugins.length)} good /></div>
+          <div className="subheading">Registered providers</div><div className="chips">{data.providers.length ? data.providers.map((item) => <span className="chip" key={item}>{item}</span>) : <span className="muted">No providers available</span>}</div>
+        </div>
+      </section>
+
+      <section className="panel table-panel">
+        <div className="panel-heading"><div><p className="eyebrow">PERSISTENT QUEUE</p><h2>Recent tasks</h2></div><span className="tag">{data.tasks.length} RECORDS</span></div>
+        {loading ? <p className="muted">Loading task records...</p> : data.tasks.length === 0 ? <p className="empty">No tasks yet. Create one using the orchestrator panel.</p> : (
+          <div className="table-wrap"><table><thead><tr><th>Task</th><th>Provider / model</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            {data.tasks.map((task) => <tr key={task.task_id}><td><strong>{task.prompt.slice(0, 72)}{task.prompt.length > 72 ? "…" : ""}</strong><small>{task.task_id}</small></td><td>{task.provider}<small>{task.model}</small></td><td><span className={`state state-${task.status}`}>{task.status}</span></td><td>{task.status === "queued" ? <button className="text-button" disabled={busy} onClick={() => void runQueued(task)}>Run</button> : <span className="muted">—</span>}</td></tr>)}
+          </tbody></table></div>
+        )}
+      </section>
+
+      <section className="lower-grid">
+        <div className="panel"><div className="panel-heading"><div><p className="eyebrow">KERNEL</p><h2>Modules</h2></div></div>{data.modules.length ? data.modules.map((item) => <div className="list-row" key={item.module_id}><strong>{item.module_id}</strong><span>{item.version} · {item.state}</span></div>) : <p className="muted">No kernel modules registered.</p>}</div>
+        <div className="panel"><div className="panel-heading"><div><p className="eyebrow">EXTENSIONS</p><h2>Plugins</h2></div></div>{data.plugins.length ? data.plugins.map((item) => <div className="list-row" key={item.plugin_id}><strong>{item.plugin_id}</strong><span>{item.version} · {item.state}</span></div>) : <p className="muted">No plugins registered.</p>}</div>
+      </section>
+      <footer>WORLDCORE IDE · LOCAL CONTROL SURFACE · API data is served by your own backend.</footer>
+    </main>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return <article className="metric"><span>{label}</span><strong>{value}</strong></article>;
+}
+
+function StatusRow({ label, value, good }: { label: string; value: string; good: boolean }) {
+  return <div className="status-row"><span>{label}</span><strong className={good ? "status-good" : "status-bad"}>{value}</strong></div>;
+}
+
+export default App;
