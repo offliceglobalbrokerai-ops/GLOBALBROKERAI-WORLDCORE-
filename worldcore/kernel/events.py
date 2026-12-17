@@ -1,9 +1,9 @@
 """Small synchronous in-process event bus."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import RLock
-from typing import Callable
 from uuid import uuid4
 
 
@@ -12,7 +12,7 @@ class Event:
     name: str
     payload: dict[str, object] = field(default_factory=dict)
     event_id: str = field(default_factory=lambda: str(uuid4()))
-    occurred_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 EventHandler = Callable[[Event], None]
