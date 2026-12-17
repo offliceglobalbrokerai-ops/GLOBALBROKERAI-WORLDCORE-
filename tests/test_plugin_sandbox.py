@@ -26,8 +26,8 @@ def test_supervisor_uses_explicit_argv_and_json_protocol(tmp_path):
     launcher = [
         sys.executable,
         "-c",
-        "import json,sys; request=json.load(sys.stdin); "
-        "print(json.dumps({'protocol':request['protocol'],'plugin':request['plugin_id']}))",
+        ("import json,sys; request=json.load(sys.stdin); "
+         "print(json.dumps({'protocol':request['protocol'],'plugin':request['plugin_id']}))"),
     ]
     supervisor = PluginProcessSupervisor(launcher)
     result = supervisor.execute(
