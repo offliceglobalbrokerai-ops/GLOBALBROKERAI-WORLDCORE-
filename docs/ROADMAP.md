@@ -15,7 +15,8 @@ Percentages below are engineering estimates from the code currently present in t
 | WORLDCORE IDE | 35% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 70% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence, bounded history API, tenant-scoped organization ingestion/history/catalogue/deletion and tenant isolation tests are committed; streaming ingestion, retention, alerting and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
-| Intelligence services (7 domains) | 68% | SQLite data core, tenant-scoped records/graph/discovery/matching, organization-namespaced metadata agents, approval queues, event history and consent-gated tenant CSV import/export are implemented; live connectors, semantic ranking, agent execution sandbox and production review remain. |\n| Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
+| Intelligence services (7 domains) | 68% | SQLite data core, tenant-scoped records/graph/discovery/matching, organization-namespaced metadata agents, approval queues, event history and consent-gated tenant CSV import/export are implemented; live connectors, semantic ranking, agent execution sandbox and production review remain. |
+| Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
 **Overall project estimate: approximately 47%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
