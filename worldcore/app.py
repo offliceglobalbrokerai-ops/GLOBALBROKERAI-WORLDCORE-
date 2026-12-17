@@ -809,7 +809,9 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
-        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(task_id)
+        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(
+            task_id, tenant_id=context.organization_id
+        )
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
