@@ -51,7 +51,10 @@ class TaskStore:
                 "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id) VALUES (?, ?, ?, ?, 'queued', ?)",
                 (task_id, prompt, provider, model, tenant_id),
             )
-            row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ? AND tenant_id IS ?",
+                (task_id, tenant_id),
+            ).fetchone()
         return dict(row)
 
     def claim_task(
