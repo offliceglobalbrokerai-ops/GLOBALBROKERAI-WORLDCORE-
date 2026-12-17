@@ -41,6 +41,14 @@ class KernelStore:
                     PRIMARY KEY(module_id, capability)
                 )"""
             )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_name TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL
+                )"""
+            )
 
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
@@ -100,3 +108,33 @@ class KernelStore:
                 "DELETE FROM kernel_modules WHERE module_id = ?", (module_id,)
             )
         return cursor.rowcount == 1
+
+    def append_event(
+        self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str
+    ) -> None:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
+                   VALUES (?, ?, ?, ?)""",
+                (event_id, event_name, encoded, occurred_at),
+            )
+
+    def list_events(self, limit: int = 100) -> list[dict[str, object]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT event_id, event_name, payload, occurred_at
+                   FROM kernel_events ORDER BY occurred_at DESC, event_id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "event_id": row["event_id"],
+                "name": row["event_name"],
+                "payload": json.loads(row["payload"]),
+                "occurred_at": row["occurred_at"],
+            }
+            for row in rows
+        ]
