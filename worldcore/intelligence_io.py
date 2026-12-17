@@ -55,6 +55,7 @@ class IntelligenceIO:
     def import_csv(
         self, store: Any, *, source_id: str, csv_text: str,
         consent_confirmed: bool,
+        tenant_id: str | None = None,
     ) -> dict[str, Any]:
         if not consent_confirmed:
             raise PermissionError("Explicit confirmation of the right to import this data is required")
@@ -97,6 +98,7 @@ class IntelligenceIO:
         now, import_id = self._now(), str(uuid4())
         imported: list[dict[str, Any]] = []
         skipped_duplicates = 0
+        scoped_source_id = (tenant_id + '::' + source_id.strip()) if tenant_id else source_id.strip()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute(
@@ -104,14 +106,14 @@ class IntelligenceIO:
                 (source_id,name,source_type,consent_confirmed,created_at)
                 VALUES (?,?, 'local_csv', 1, ?)
                 ON CONFLICT(source_id) DO UPDATE SET consent_confirmed=1""",
-                (source_id.strip(), source_id.strip(), now),
+                (scoped_source_id, source_id.strip(), now),
             )
             for row in rows:
                 identity = f"{row['kind']}|{row['name'].casefold().strip()}"
                 fingerprint = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                 exists = db.execute(
                     "SELECT 1 FROM intelligence_import_fingerprints WHERE source_id=? AND fingerprint=?",
-                    (source_id.strip(), fingerprint),
+                    (scoped_source_id, fingerprint),
                 ).fetchone()
                 if exists:
                     skipped_duplicates += 1
@@ -119,14 +121,14 @@ class IntelligenceIO:
                 record_id = str(uuid4())
                 db.execute(
                     """INSERT INTO intelligence_records
-                    (record_id,kind,name,description,attributes,source,created_at)
-                    VALUES (?,?,?,?,?,?,?)""",
+                    (record_id,kind,name,description,attributes,source,created_at,tenant_id)
+                    VALUES (?,?,?,?,?,?,?,?)""",
                     (record_id, row["kind"], row["name"], row["description"],
-                     json.dumps(row["attributes"], sort_keys=True), source_id.strip(), now),
+                     json.dumps(row["attributes"], sort_keys=True), source_id.strip(), now, tenant_id),
                 )
                 db.execute(
                     "INSERT INTO intelligence_import_fingerprints VALUES (?,?,?,?)",
-                    (source_id.strip(), fingerprint, record_id, now),
+                    (scoped_source_id, fingerprint, record_id, now),
                 )
                 imported.append({
                     "record_id": record_id, "kind": row["kind"], "name": row["name"],
@@ -140,7 +142,7 @@ class IntelligenceIO:
             db.execute(
                 """UPDATE intelligence_sources
                 SET last_import_at=?, imported_records=imported_records+? WHERE source_id=?""",
-                (now, len(imported), source_id.strip()),
+                (now, len(imported), scoped_source_id),
             )
         return {
             "import_id": import_id, "source_id": source_id.strip(),
@@ -148,18 +150,23 @@ class IntelligenceIO:
             "records": imported,
         }
 
-    def list_sources(self) -> list[dict[str, Any]]:
+    def list_sources(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._connect() as db:
-            rows = db.execute("SELECT * FROM intelligence_sources ORDER BY created_at DESC").fetchall()
-        return [{**dict(row), "consent_confirmed": bool(row["consent_confirmed"])} for row in rows]
+            if tenant_id is None:
+                rows = db.execute("SELECT * FROM intelligence_sources ORDER BY created_at DESC").fetchall()
+            else:
+                rows = db.execute("SELECT * FROM intelligence_sources WHERE source_id LIKE ? ORDER BY created_at DESC", (tenant_id + '::%',)).fetchall()
+        return [{**dict(row), "source_id": row["source_id"].split("::", 1)[-1], "consent_confirmed": bool(row["consent_confirmed"])} for row in rows]
 
-    def list_imports(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_imports(self, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._connect() as db:
-            return [dict(row) for row in db.execute(
-                "SELECT * FROM intelligence_imports ORDER BY imported_at DESC LIMIT ?", (limit,)
-            ).fetchall()]
+            if tenant_id is None:
+                rows = db.execute("SELECT * FROM intelligence_imports ORDER BY imported_at DESC LIMIT ?", (limit,)).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM intelligence_imports WHERE source_id LIKE ? ORDER BY imported_at DESC LIMIT ?", (tenant_id + '::%', limit)).fetchall()
+        return [{**dict(row), "source_id": row["source_id"].split("::", 1)[-1]} for row in rows]
 
     @staticmethod
     def export_csv(records: list[dict[str, Any]]) -> str:
