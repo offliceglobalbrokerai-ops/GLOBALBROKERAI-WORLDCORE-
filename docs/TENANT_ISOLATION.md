@@ -42,3 +42,13 @@ Legacy global record, graph, agent, approval, event and CSV listing operations a
 Each organization now has a separate plugin declaration catalogue, declared capability list, explicit permission grants and audit history. Identical plugin IDs may exist independently in different organizations. Granting a capability is allowed only when the organization-owned manifest declares it. All organization plugin routes resolve an authenticated account and require organization membership; administration changes require admin role.
 
 This is a metadata and authorization catalogue only. It does not install ZIP packages, alter the global PluginEngine, or execute plugin code. The existing process-wide plugin package manager and kernel grants remain operator/local facilities until package storage and runtime execution receive a reviewed tenant-aware design. A tenant metadata grant must never be treated as a process runtime grant.
+
+
+## Package API and lifecycle
+
+- POST `/organizations/{organization_id}/plugins/{plugin_id}/packages` accepts a base64-encoded ZIP and expected SHA-256; admin role required.
+- GET the same path lists only that organization's installed versions; viewer role required.
+- GET `.../{version}/health` performs a read-only manifest health check.
+- DELETE `.../{version}` removes only the selected organization-owned version; admin role required.
+
+The API package upload is bounded by the request model and decoded package limit. Installation requires a previously registered organization plugin declaration. The package's identifier, version and declared permissions must match that declaration. Package installation does not activate or execute the plugin.
