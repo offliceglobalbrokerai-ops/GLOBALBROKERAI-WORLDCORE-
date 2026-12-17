@@ -3,14 +3,12 @@
 This module deliberately supports local CSV content only; it performs no network access.
 """
 import csv
-import io
-import sqlite3
 from datetime import UTC, datetime
+import io
 from pathlib import Path
+import sqlite3
 from typing import Any
 from uuid import uuid4
-
-
 
 MAX_CSV_BYTES = 1_000_000
 MAX_CSV_ROWS = 1_000
