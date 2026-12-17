@@ -61,3 +61,24 @@ def test_plugin_validation_duplicate_and_unknown_operations(tmp_path) -> None:
     assert client.post(
         "/plugins/safe-plugin/permissions/grant", json={"permission": "network.http"}
     ).status_code == 400
+
+
+def test_plugin_permission_gate_requires_enabled_state_and_explicit_grant(tmp_path) -> None:
+    import pytest
+
+    client = TestClient(create_app(tmp_path / "plugin-gate.sqlite3"))
+    assert client.post(
+        "/plugins",
+        json={"plugin_id": "guarded-plugin", "version": "1.0.0", "permissions": ["storage.read"]},
+    ).status_code == 201
+    engine = client.app.state.plugin_engine
+
+    with pytest.raises(PermissionError, match="not enabled"):
+        engine.require_permission("guarded-plugin", "storage.read")
+    engine.enable("guarded-plugin")
+    with pytest.raises(PermissionError, match="not granted"):
+        engine.require_permission("guarded-plugin", "storage.read")
+    engine.grant_permission("guarded-plugin", "storage.read")
+    assert engine.require_permission("guarded-plugin", "storage.read") is None
+    with pytest.raises(PermissionError, match="not declared"):
+        engine.require_permission("guarded-plugin", "network.http")
