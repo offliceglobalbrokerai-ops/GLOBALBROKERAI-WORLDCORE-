@@ -40,16 +40,16 @@ class TaskStore:
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
-    def create_task(self, *, prompt: str, provider: str, model: str) -> dict[str, Any]:
+    def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None) -> dict[str, Any]:
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status) VALUES (?, ?, ?, ?, 'queued')",
-                (task_id, prompt, provider, model),
+                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id) VALUES (?, ?, ?, ?, 'queued', ?)",
+                (task_id, prompt, provider, model, tenant_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
@@ -112,16 +112,18 @@ class TaskStore:
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
-    def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
-            rows = connection.execute(
-                "SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)
-            ).fetchall()
+            if tenant_id is None:
+                rows = connection.execute("SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
+            else:
+                rows = connection.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?", (tenant_id, limit)).fetchall()
         return [dict(row) for row in rows]
 
-    def get_task(self, task_id: str) -> dict[str, Any] | None:
+    def get_task(self, task_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
-            row = connection.execute(
-                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
-            ).fetchone()
+            if tenant_id is None:
+                row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            else:
+                row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?", (task_id, tenant_id)).fetchone()
         return dict(row) if row else None
