@@ -29,12 +29,25 @@ class KernelStore:
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_schema_migrations (
                     version INTEGER PRIMARY KEY,
                     applied_at TEXT NOT NULL
                 )"""
             )
+            applied = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM kernel_schema_migrations"
+            ).fetchone()[0]
+            if applied > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"database schema {applied} is newer than supported {self.SCHEMA_VERSION}"
+                )
+            if applied < self.SCHEMA_VERSION:
+                connection.execute(
+                    "INSERT INTO kernel_schema_migrations(version, applied_at) VALUES (?, ?)",
+                    (self.SCHEMA_VERSION, datetime.now(UTC).isoformat()),
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
@@ -66,18 +79,6 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
-            applied = connection.execute(
-                "SELECT COALESCE(MAX(version), 0) FROM kernel_schema_migrations"
-            ).fetchone()[0]
-            if applied > self.SCHEMA_VERSION:
-                raise RuntimeError(
-                    f"database schema {applied} is newer than supported {self.SCHEMA_VERSION}"
-                )
-            if applied < self.SCHEMA_VERSION:
-                connection.execute(
-                    "INSERT INTO kernel_schema_migrations(version, applied_at) VALUES (?, ?)",
-                    (self.SCHEMA_VERSION, datetime.now(UTC).isoformat()),
-                )
 
     @property
     def schema_version(self) -> int:
