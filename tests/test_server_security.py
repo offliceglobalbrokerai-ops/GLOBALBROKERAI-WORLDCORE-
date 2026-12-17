@@ -48,3 +48,19 @@ def test_api_token_rejects_invalid_and_malformed_authorization(tmp_path, monkeyp
         response = client.get("/kernel/modules", headers={"Authorization": header})
         assert response.status_code == 401
         assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_read_only_token_can_read_but_cannot_mutate(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-only-secret")
+    client = TestClient(create_app(tmp_path / "read-only.sqlite3"))
+    headers = {"Authorization": "Bearer read-only-secret"}
+
+    assert client.get("/kernel/status", headers=headers).status_code == 200
+    assert client.get("/plugins", headers=headers).status_code == 200
+    denied = client.post(
+        "/kernel/modules",
+        json={"module_id": "read-only", "version": "1.0.0"},
+        headers=headers,
+    )
+    assert denied.status_code == 403
