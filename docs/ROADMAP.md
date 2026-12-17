@@ -4,7 +4,7 @@ Percentages below are engineering estimates from the code currently present in t
 
 ## Current progress
 
-| Free Core protection | 75% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint and policy/API tests committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
+| Free Core protection | 80% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint, policy/API tests and IDE entitlement panel committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
 
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
