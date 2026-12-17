@@ -135,3 +135,28 @@ def test_kernel_emits_lifecycle_events(tmp_path) -> None:
     kernel.register_module("evented", "1.0.0")
     assert len(received) == 1
     assert received[0].payload["module_id"] == "evented"
+
+
+def test_kernel_event_journal_survives_restart(tmp_path) -> None:
+    database = tmp_path / "events.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("audited", "1.0.0")
+    kernel.grant_capability("audited", "storage.read")
+
+    events = Kernel(database).list_events()
+    names = [item["name"] for item in events]
+    assert "kernel.module.registered" in names
+    assert "kernel.capability.granted" in names
+    grant_event = next(item for item in events if item["name"] == "kernel.capability.granted")
+    assert grant_event["payload"] == {
+        "module_id": "audited",
+        "capability": "storage.read",
+    }
+
+
+def test_kernel_event_journal_enforces_limit(tmp_path) -> None:
+    kernel = Kernel(tmp_path / "events-limit.sqlite3")
+    with pytest.raises(ValueError):
+        kernel.list_events(0)
+    with pytest.raises(ValueError):
+        kernel.list_events(501)
