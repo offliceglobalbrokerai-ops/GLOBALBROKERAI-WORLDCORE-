@@ -33,6 +33,11 @@ The local plugin package manager is available as `worldcore-plugins`. See [docs/
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
+
+## Free Core compatibility policy
+
+All future extensions must preserve the permanent local Free Core. Premium grants remain optional and separate from implementation readiness. See [docs/FREE_CORE_COMPATIBILITY.md](docs/FREE_CORE_COMPATIBILITY.md) and the regression contract in `tests/test_free_core_compatibility.py`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
