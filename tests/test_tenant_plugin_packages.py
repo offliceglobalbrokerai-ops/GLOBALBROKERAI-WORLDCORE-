@@ -61,3 +61,16 @@ def test_tenant_package_uninstall_cannot_cross_tenant(tmp_path):
     with pytest.raises(KeyError):
         manager.uninstall("org-b", "crm.connector", "1.0.0", "user-b")
     assert manager.uninstall("org-a", "crm.connector", "1.0.0", "user-a") is True
+
+
+
+def test_duplicate_package_install_does_not_leave_orphaned_directory(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    digest = hashlib.sha256(data).hexdigest()
+    manager.install("org-a", "crm.connector", data, digest, "user-a")
+    with pytest.raises(Exception):
+        manager.install("org-a", "crm.connector", data, digest, "user-a")
+    assert len(manager.list_versions("org-a", "crm.connector")) == 1
+    assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
