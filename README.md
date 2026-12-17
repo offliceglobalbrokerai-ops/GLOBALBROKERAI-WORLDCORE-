@@ -100,3 +100,8 @@ Authenticated accounts can create organizations, list memberships, invite accoun
 ## Tenant-scoped tasks
 
 Organization task endpoints use authenticated membership checks and tenant-filtered SQLite queries. Legacy unassigned tasks are not automatically assigned to a company. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
+
+
+## Tenant-scoped PICO and Intelligence
+
+PICO observations, Intelligence records and graph links support organization-scoped storage and APIs. Cross-organization graph links are rejected. Remaining global intelligence features and legacy endpoints are documented in [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
