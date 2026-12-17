@@ -22,5 +22,4 @@ class PluginAuditLog:
             "details": details,
         }
         with self._lock, self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(event, sort_keys=True) + "
-")
+            stream.write(json.dumps(event, sort_keys=True) + "\n")
