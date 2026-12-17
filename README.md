@@ -85,3 +85,8 @@ and configuration are documented in
 ## Organizations and memberships
 
 A local SQLite organization registry supports organization records, membership lookup and role metadata with a last-owner safety invariant. It is not yet an authentication system or tenant-isolation boundary; see [docs/ORGANIZATIONS_AND_MEMBERSHIPS.md](docs/ORGANIZATIONS_AND_MEMBERSHIPS.md).
+
+
+## Account identity and authentication
+
+The local account API supports registration, login, bearer sessions, profile updates and logout. Passwords are stored as salted PBKDF2 hashes; session tokens are fingerprinted in SQLite. See [docs/ACCOUNT_IDENTITY_AND_AUTH.md](docs/ACCOUNT_IDENTITY_AND_AUTH.md) for security boundaries, email-delivery limitations and deployment requirements.
