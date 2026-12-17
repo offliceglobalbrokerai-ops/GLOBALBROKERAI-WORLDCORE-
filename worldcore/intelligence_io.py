@@ -153,7 +153,7 @@ class IntelligenceIO:
     def list_sources(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._connect() as db:
             if tenant_id is None:
-                rows = db.execute("SELECT * FROM intelligence_sources ORDER BY created_at DESC").fetchall()
+                rows = db.execute("SELECT * FROM intelligence_sources WHERE source_id NOT LIKE ? ORDER BY created_at DESC", ('%::%',)).fetchall()
             else:
                 rows = db.execute("SELECT * FROM intelligence_sources WHERE source_id LIKE ? ORDER BY created_at DESC", (tenant_id + '::%',)).fetchall()
         return [{**dict(row), "source_id": row["source_id"].split("::", 1)[-1], "consent_confirmed": bool(row["consent_confirmed"])} for row in rows]
@@ -163,7 +163,7 @@ class IntelligenceIO:
             raise ValueError("limit must be between 1 and 500")
         with self._connect() as db:
             if tenant_id is None:
-                rows = db.execute("SELECT * FROM intelligence_imports ORDER BY imported_at DESC LIMIT ?", (limit,)).fetchall()
+                rows = db.execute("SELECT * FROM intelligence_imports WHERE source_id NOT LIKE ? ORDER BY imported_at DESC LIMIT ?", ('%::%', limit)).fetchall()
             else:
                 rows = db.execute("SELECT * FROM intelligence_imports WHERE source_id LIKE ? ORDER BY imported_at DESC LIMIT ?", (tenant_id + '::%', limit)).fetchall()
         return [{**dict(row), "source_id": row["source_id"].split("::", 1)[-1]} for row in rows]
