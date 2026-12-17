@@ -4,7 +4,9 @@
 This module deliberately supports local CSV content only; it performs no network access.
 """
 import csv
+import hashlib
 import io
+import json
 import sqlite3
 from datetime import datetime, UTC
 from pathlib import Path
@@ -33,6 +35,11 @@ class IntelligenceIO:
                     import_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, row_count INTEGER NOT NULL,
                     imported_at TEXT NOT NULL, status TEXT NOT NULL,
                     FOREIGN KEY(source_id) REFERENCES intelligence_sources(source_id)
+                );
+                CREATE TABLE IF NOT EXISTS intelligence_import_fingerprints (
+                    source_id TEXT NOT NULL, fingerprint TEXT NOT NULL, record_id TEXT NOT NULL,
+                    imported_at TEXT NOT NULL,
+                    PRIMARY KEY(source_id, fingerprint)
                 );
             """)
 
@@ -84,22 +91,62 @@ class IntelligenceIO:
         if not rows:
             raise ValueError("CSV contains no data rows")
 
+        if getattr(store, "database_path", None) != self.database_path:
+            raise ValueError("CSV import and intelligence store must use the same database")
+
         now, import_id = self._now(), str(uuid4())
+        imported: list[dict[str, Any]] = []
+        skipped_duplicates = 0
         with self._connect() as db:
-            db.execute("""INSERT INTO intelligence_sources
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                """INSERT INTO intelligence_sources
                 (source_id,name,source_type,consent_confirmed,created_at)
                 VALUES (?,?, 'local_csv', 1, ?)
                 ON CONFLICT(source_id) DO UPDATE SET consent_confirmed=1""",
-                (source_id.strip(), source_id.strip(), now))
-        imported = [store.create_record(**row) for row in rows]
-        with self._connect() as db:
-            db.execute("INSERT INTO intelligence_imports VALUES (?,?,?,?,?)",
-                       (import_id, source_id.strip(), len(imported), now, "completed"))
-            db.execute("""UPDATE intelligence_sources
+                (source_id.strip(), source_id.strip(), now),
+            )
+            for row in rows:
+                identity = f"{row['kind']}|{row['name'].casefold().strip()}"
+                fingerprint = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+                exists = db.execute(
+                    "SELECT 1 FROM intelligence_import_fingerprints WHERE source_id=? AND fingerprint=?",
+                    (source_id.strip(), fingerprint),
+                ).fetchone()
+                if exists:
+                    skipped_duplicates += 1
+                    continue
+                record_id = str(uuid4())
+                db.execute(
+                    """INSERT INTO intelligence_records
+                    (record_id,kind,name,description,attributes,source,created_at)
+                    VALUES (?,?,?,?,?,?,?)""",
+                    (record_id, row["kind"], row["name"], row["description"],
+                     json.dumps(row["attributes"], sort_keys=True), source_id.strip(), now),
+                )
+                db.execute(
+                    "INSERT INTO intelligence_import_fingerprints VALUES (?,?,?,?)",
+                    (source_id.strip(), fingerprint, record_id, now),
+                )
+                imported.append({
+                    "record_id": record_id, "kind": row["kind"], "name": row["name"],
+                    "description": row["description"], "attributes": row["attributes"],
+                    "source": source_id.strip(), "status": "active", "created_at": now,
+                })
+            db.execute(
+                "INSERT INTO intelligence_imports VALUES (?,?,?,?,?)",
+                (import_id, source_id.strip(), len(imported), now, "completed"),
+            )
+            db.execute(
+                """UPDATE intelligence_sources
                 SET last_import_at=?, imported_records=imported_records+? WHERE source_id=?""",
-                (now, len(imported), source_id.strip()))
-        return {"import_id": import_id, "source_id": source_id.strip(),
-                "imported_count": len(imported), "records": imported}
+                (now, len(imported), source_id.strip()),
+            )
+        return {
+            "import_id": import_id, "source_id": source_id.strip(),
+            "imported_count": len(imported), "skipped_duplicates": skipped_duplicates,
+            "records": imported,
+        }
 
     def list_sources(self) -> list[dict[str, Any]]:
         with self._connect() as db:
