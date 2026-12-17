@@ -1,7 +1,7 @@
 export type EntitlementCatalogue = {
   tier: string;
   free_core: { status: string; permanent: boolean; expires: boolean; features: string[] };
-  premium: { status: string; requires_trusted_grant: boolean; features: Array<{ feature_id: string; enabled: boolean }> };
+  premium: { status: string; requires_trusted_grant: boolean; features: Array<{ feature_id: string; title: string; description: string; grant_enabled: boolean; implementation_status: string }>; notice: string };
   billing_required_for_free: boolean;
   remote_license_validation: boolean;
   automatic_paid_fallback: boolean;
