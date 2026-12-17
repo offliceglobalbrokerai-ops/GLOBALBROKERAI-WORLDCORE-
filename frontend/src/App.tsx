@@ -101,12 +101,12 @@ function App() {
           <StatusRow label="Free Core" value={data.entitlements.free_core.permanent && !data.entitlements.free_core.expires ? "Always active" : "Unavailable"} good={data.entitlements.free_core.permanent && !data.entitlements.free_core.expires} />
           <StatusRow label="Billing required for Free" value={data.entitlements.billing_required_for_free ? "Yes" : "No"} good={!data.entitlements.billing_required_for_free} />
           <StatusRow label="Remote licence validation" value={data.entitlements.remote_license_validation ? "Enabled" : "Not required"} good={!data.entitlements.remote_license_validation} />
-          <StatusRow label="Premium" value="Optional · not activated" good={false} />
+          <StatusRow label="Premium grants" value={data.entitlements.premium.status === "partially_granted" ? "Some grants configured" : "No grants configured"} good={false} />
         </div>
         <div className="subheading">Included Free Core capabilities</div>
         <div className="chips">{data.entitlements.free_core.features.map((feature) => <span className="chip" key={feature}>{feature}</span>)}</div>
         <div className="subheading">Optional Premium catalogue</div>
-        <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.feature_id} · {feature.enabled ? "ACTIVE" : "OPTIONAL"}</span>)}</div>
+        <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.title} · {feature.grant_enabled ? "GRANTED" : "NOT GRANTED"} · {feature.implementation_status.toUpperCase()}</span>)}</div><p className="muted">{data.entitlements.premium.notice}</p>
       </section>}
 
       <section className="metrics">
