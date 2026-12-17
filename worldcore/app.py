@@ -692,6 +692,144 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+
+    # Organization-scoped Intelligence endpoints. All access resolves the account
+    # session and organization role before reading or mutating tenant-owned data.
+    @application.get("/organizations/{organization_id}/intelligence/discover", tags=["tenant-intelligence"])
+    def discover_tenant_intelligence(organization_id: str, request: Request, q: str = Query(min_length=1, max_length=300), kind: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"results": application.state.intelligence_store.discover_tenant(ctx.organization_id, q, kind, limit)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/match/{record_id}", tags=["tenant-intelligence"])
+    def match_tenant_intelligence(organization_id: str, record_id: str, request: Request, limit: int = Query(default=20, ge=1, le=100)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"matches": application.state.intelligence_store.match_tenant(ctx.organization_id, record_id, limit)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/agents", status_code=201, tags=["tenant-intelligence"])
+    def register_tenant_intelligence_agent(organization_id: str, payload: IntelligenceAgentCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.register_tenant_agent(ctx.organization_id, **payload.model_dump())
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/agents", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_agents(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"agents": application.state.intelligence_store.list_tenant_agents(ctx.organization_id)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/agents/{agent_id}/enable", tags=["tenant-intelligence"])
+    def enable_tenant_intelligence_agent(organization_id: str, agent_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.intelligence_store.set_tenant_agent_enabled(ctx.organization_id, agent_id, True)
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/agents/{agent_id}/disable", tags=["tenant-intelligence"])
+    def disable_tenant_intelligence_agent(organization_id: str, agent_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.intelligence_store.set_tenant_agent_enabled(ctx.organization_id, agent_id, False)
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/approvals", status_code=201, tags=["tenant-intelligence"])
+    def request_tenant_intelligence_approval(organization_id: str, payload: ApprovalCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.request_tenant_approval(ctx.organization_id, payload.action, payload.payload, str(user["user_id"]))
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/approvals", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_approvals(organization_id: str, request: Request, status: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        if status not in {None, "pending", "approved", "rejected"}: raise HTTPException(status_code=422, detail="Invalid approval status")
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"approvals": application.state.intelligence_store.list_tenant_approvals(ctx.organization_id, status, limit)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/approvals/{approval_id}/decision", tags=["tenant-intelligence"])
+    def decide_tenant_intelligence_approval(organization_id: str, approval_id: str, payload: ApprovalDecision, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.intelligence_store.decide_tenant_approval(ctx.organization_id, approval_id, payload.decision, str(user["user_id"]), payload.note)
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/events", status_code=201, tags=["tenant-intelligence"])
+    def record_tenant_intelligence_event(organization_id: str, payload: IntelligenceEventCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.record_tenant_event(ctx.organization_id, payload.event_type, payload.subject, payload.details)
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/events", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_events(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/intelligence/import/csv", status_code=201, tags=["tenant-intelligence"])
+    def import_tenant_intelligence_csv(organization_id: str, payload: IntelligenceCSVImport, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_io.import_csv(application.state.intelligence_store, **payload.model_dump(), tenant_id=ctx.organization_id)
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/sources", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_sources(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"sources": application.state.intelligence_io.list_sources(ctx.organization_id)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/imports", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_imports(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"imports": application.state.intelligence_io.list_imports(limit, ctx.organization_id)}
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/export.csv", tags=["tenant-intelligence"])
+    def export_tenant_intelligence_csv(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            records = application.state.intelligence_store.list_tenant_records(ctx.organization_id, limit=limit)
+            content = application.state.intelligence_io.export_csv(records)
+            return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"})
+        except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.post("/intelligence/records", status_code=201, tags=["intelligence-data"])
     def create_intelligence_record(payload: IntelligenceRecordCreate) -> dict[str, object]:
         try:
