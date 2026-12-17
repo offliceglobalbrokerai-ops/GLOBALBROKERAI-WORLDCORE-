@@ -25,7 +25,7 @@ jobs:
       - name: Shell syntax
         run: bash -n scripts/termux/install.sh scripts/termux/start.sh
       - name: Lint maintained kernel and SDK
-        run: ruff check worldcore/kernel worldcore/runtime worldcore/sdk tests/test_kernel.py tests/test_plugin_runtime.py tests/test_sdk.py
+        run: ruff check worldcore/kernel worldcore/runtime worldcore/sdk tests/test_kernel.py tests/test_plugin_runtime.py tests/test_sdk.py tests/test_worker_process.py
       - name: Test
         run: pytest -q
 
