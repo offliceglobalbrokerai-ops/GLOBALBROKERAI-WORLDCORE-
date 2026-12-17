@@ -224,3 +224,12 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Add tenant isolation tests for duplicate plugin identifiers and grants
 - [ ] Design tenant-aware package storage and reviewed runtime integration
 - [ ] Bind tenant grants to a safe execution sandbox; metadata grants are not runtime grants
+
+
+### Milestone 18 — tenant package storage
+- [x] Add per-organization package storage roots derived from organization IDs
+- [x] Enforce package size, archive safety and SHA-256 integrity checks
+- [x] Require exact agreement with the organization's plugin declaration
+- [x] Add tenant-scoped package inventory, health and uninstall operations
+- [x] Add authenticated organization package API routes and isolation tests
+- [ ] Add OS-enforced per-plugin sandbox, quotas, publisher signatures and security review
