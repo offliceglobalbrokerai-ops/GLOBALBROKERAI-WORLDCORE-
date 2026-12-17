@@ -3,11 +3,14 @@ from worldcore.entitlements import (
     PREMIUM_FEATURES,
     feature_catalogue,
     is_feature_enabled,
+    trusted_premium_grants,
 )
+
 
 def test_free_features_are_always_enabled():
     for feature in FREE_FEATURES:
         assert is_feature_enabled(feature)
+
 
 def test_free_core_has_no_expiry_or_billing_dependency():
     catalogue = feature_catalogue()
@@ -18,13 +21,33 @@ def test_free_core_has_no_expiry_or_billing_dependency():
     assert catalogue["remote_license_validation"] is False
     assert catalogue["automatic_paid_fallback"] is False
 
+
 def test_premium_features_are_denied_without_trusted_grant():
     for feature in PREMIUM_FEATURES:
         assert not is_feature_enabled(feature)
+
 
 def test_premium_feature_requires_explicit_trusted_grant():
     feature = PREMIUM_FEATURES[0]
     assert is_feature_enabled(feature, trusted_grants=frozenset({feature}))
 
+
+def test_trusted_grants_are_read_from_server_allowlist_only():
+    grants = trusted_premium_grants({
+        "WORLDCORE_PREMIUM_FEATURES": "analytics.advanced, unknown.feature, ,workspace.team_collaboration"
+    })
+    assert grants == frozenset({"analytics.advanced", "workspace.team_collaboration"})
+    assert is_feature_enabled("analytics.advanced", trusted_grants=grants)
+    assert not is_feature_enabled("intelligence.semantic_search", trusted_grants=grants)
+
+
 def test_unknown_features_are_denied():
     assert not is_feature_enabled("unknown.feature")
+
+
+def test_catalogue_reports_per_feature_activation():
+    feature = PREMIUM_FEATURES[0]
+    catalogue = feature_catalogue(frozenset({feature}))
+    states = {item["feature_id"]: item["enabled"] for item in catalogue["premium"]["features"]}
+    assert states[feature] is True
+    assert states[PREMIUM_FEATURES[1]] is False
