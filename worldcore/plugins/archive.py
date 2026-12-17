@@ -22,7 +22,7 @@ def inspect_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         name = entry.filename
         path = PurePosixPath(name)
         mode = entry.external_attr >> 16
-        if not name or path.is_absolute() or "\\\\" in name or any(part in {"", ".", ".."} for part in path.parts):
+        if not name or path.is_absolute() or "\\" in name or any(part in {"", ".", ".."} for part in path.parts):
             raise UnsafeArchiveError(f"unsafe archive path: {name!r}")
         if path.parts[0].endswith(":"):
             raise UnsafeArchiveError("drive-qualified paths are not allowed")
