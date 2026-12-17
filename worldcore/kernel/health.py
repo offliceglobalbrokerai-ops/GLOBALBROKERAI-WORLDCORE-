@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from worldcore.kernel.registry import ModuleState\nfrom worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.kernel.registry import ModuleState
+from worldcore.plugins.sandbox import PluginProcessSupervisor
 
 
 class KernelHealthMonitor:
