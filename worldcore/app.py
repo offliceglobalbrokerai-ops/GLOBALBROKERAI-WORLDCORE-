@@ -126,7 +126,10 @@ def create_app(
 
     @application.get("/kernel/status", tags=["kernel"])
     def kernel_status() -> dict[str, object]:
-        modules = kernel.list_modules()
+        modules = [
+            item for item in kernel.list_modules()
+            if item.module_id != application.state.ai_runtime_module_id
+        ]
         return {
             "status": "ready",
             "modules_total": len(modules),
@@ -150,6 +153,7 @@ def create_app(
                     "dependencies": list(item.dependencies),
                 }
                 for item in kernel.list_modules()
+                if item.module_id != application.state.ai_runtime_module_id
             ]
         }
 
