@@ -193,3 +193,12 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Scope plugin data, exports, files and backup/restore workflows
 - [ ] Retire or protect legacy unscoped public routes before multi-customer deployment
 - [ ] Run cross-tenant authorization tests in a separately approved validation step
+
+
+### Milestone 15 — tenant-scoped PICO and Intelligence core
+- [x] Add additive tenant_id migrations for PICO observations, Intelligence records and graph links
+- [x] Add organization-scoped PICO ingestion, catalogue, history and deletion routes
+- [x] Add organization-scoped Intelligence record and graph-link routes
+- [x] Reject graph edges that cross organization boundaries
+- [ ] Scope CSV import/export, discovery, matching, approvals, agent metadata and event history
+- [ ] Protect or retire legacy global data routes before public multi-tenant deployment
