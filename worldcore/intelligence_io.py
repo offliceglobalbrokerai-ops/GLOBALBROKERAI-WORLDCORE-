@@ -3,10 +3,10 @@
 This module deliberately supports local CSV content only; it performs no network access.
 """
 import csv
-from datetime import UTC, datetime
 import io
-from pathlib import Path
 import sqlite3
+from datetime import datetime, UTC
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
