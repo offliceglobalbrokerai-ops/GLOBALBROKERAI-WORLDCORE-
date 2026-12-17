@@ -31,5 +31,11 @@ def test_auth_api_rejects_bad_credentials_and_missing_session(tmp_path):
 def test_auth_registration_validates_payload(tmp_path):
     client=TestClient(create_app(tmp_path/"auth-api.sqlite3"))
     assert client.post("/auth/register",json={
-        "email":"invalid","display_name":"Person","password":"short"
+        "email":"invalid","display_name":"Person","password":"a-long-secure-password"
     }).status_code==422
+
+def test_duplicate_registration_returns_conflict(tmp_path):
+    client=TestClient(create_app(tmp_path/"auth-api.sqlite3"))
+    payload={"email":"person@example.com","display_name":"Person","password":"a-long-secure-password"}
+    assert client.post("/auth/register",json=payload).status_code==201
+    assert client.post("/auth/register",json=payload).status_code==409
