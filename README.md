@@ -120,3 +120,8 @@ GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for 
 ## Organization plugin packages
 
 Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation is metadata-only: package code is not executed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
+
+
+## Kernel operations and diagnostics
+
+The kernel provides `GET /kernel/health` for local SQLite and dependency diagnostics, plus a small persistent non-secret settings store through `/kernel/config`. These settings are not a secrets manager. Capability grants are application-level controls; process isolation still requires an externally configured and reviewed OS sandbox. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
