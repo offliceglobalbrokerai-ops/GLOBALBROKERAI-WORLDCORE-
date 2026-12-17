@@ -219,6 +219,19 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return application.state.plugin_engine.get(payload.plugin_id)
 
+    @application.delete("/plugins/{plugin_id}", tags=["plugins"])
+    def unregister_plugin(plugin_id: str) -> dict[str, object]:
+        try:
+            application.state.plugin_engine.unregister(plugin_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.store.delete_plugin_manifest(plugin_id)
+        kernel.store.delete_module(plugin_id)
+        kernel.record_event("kernel.plugin.unregistered", {"plugin_id": plugin_id})
+        return {"plugin_id": plugin_id, "unregistered": True}
+
     @application.post("/plugins/{plugin_id}/enable", tags=["plugins"])
     def enable_plugin(plugin_id: str) -> dict[str, object]:
         try:
