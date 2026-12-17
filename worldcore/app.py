@@ -363,6 +363,23 @@ def create_app(
         observations = application.state.pico_store.list_observations(metric_id, limit)
         return {"metric_id": metric_id, "observations": observations}
 
+    @application.get("/pico/metrics/{metric_id}/summary", tags=["pico"])
+    def summarize_stored_metric(metric_id: str) -> dict[str, object]:
+        observations = application.state.pico_store.list_observations(metric_id, 10_000)
+        if not observations:
+            raise HTTPException(status_code=404, detail="Metric has no stored observations")
+        try:
+            result = analyze_series(
+                MetricSeries(
+                    metric_id=metric_id,
+                    source=str(observations[-1]["source"]),
+                    values=tuple(float(item["value"]) for item in observations),
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {**result.to_dict(), "observation_count": len(observations)}
+
     @application.delete("/pico/metrics/{metric_id}", tags=["pico"])
     def delete_metric_observations(metric_id: str) -> dict[str, object]:
         try:
