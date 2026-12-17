@@ -32,4 +32,4 @@ jobs:
       - name: Run test suite
         run: pytest -q
       - name: Lint maintained kernel and SDK
-        run: ruff check worldcore/kernel worldcore/runtime worldcore/sdk tests/test_kernel.py tests/test_plugin_runtime.py tests/test_sdk.py tests/test_worker_process.py tests/test_worker_supervisor.py
+        run: ruff check worldcore/kernel worldcore/runtime worldcore/sdk tests/test_kernel.py tests/test_plugin_runtime.py tests/test_sdk.py tests/test_worker_process.py tests/test_worker_supervisor.py tests/test_kernel_control_plane.py
