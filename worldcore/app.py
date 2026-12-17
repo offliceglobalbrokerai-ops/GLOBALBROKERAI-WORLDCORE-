@@ -718,6 +718,82 @@ def create_app(
             raise HTTPException(status_code=404, detail="Account not found")
         return updated
 
+
+    @application.post("/organizations", status_code=201, tags=["organizations"])
+    def create_organization(payload: OrganizationCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.organization_access.create(payload.name, str(user["user_id"]))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations", tags=["organizations"])
+    def list_my_organizations(request: Request):
+        user, _ = require_account(request)
+        return {"organizations": application.state.organization_store.list_organizations(str(user["user_id"]))}
+
+    @application.get("/organizations/{organization_id}/members", tags=["organizations"])
+    def list_organization_members(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"members": application.state.organization_store.list_members(organization_id)}
+
+    @application.post("/organizations/{organization_id}/invitations", status_code=201, tags=["organizations"])
+    def invite_organization_member(organization_id: str, payload: OrganizationInvite, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.organization_access.invite(organization_id, str(user["user_id"]), payload.email, payload.role)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/invitations/accept", tags=["organizations"])
+    def accept_organization_invitation(payload: InvitationAccept, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.organization_access.accept(payload.token, str(user["user_id"]), str(user["email"]))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/members/{target_user_id}", tags=["organizations"])
+    def change_organization_member_role(organization_id: str, target_user_id: str, payload: OrganizationRoleUpdate, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.organization_access.change_role(organization_id, str(user["user_id"]), target_user_id, payload.role)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/members/{target_user_id}", tags=["organizations"])
+    def remove_organization_member(organization_id: str, target_user_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            return {"removed": application.state.organization_access.remove(organization_id, str(user["user_id"]), target_user_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/audit", tags=["organizations"])
+    def organization_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(organization_id, str(user["user_id"]), "admin")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"events": application.state.organization_access.history(organization_id, limit)}
+
     return application
 
 
