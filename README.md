@@ -36,3 +36,8 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Local AI worker
+
+Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
