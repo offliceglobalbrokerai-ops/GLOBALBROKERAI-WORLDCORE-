@@ -121,8 +121,11 @@ class TaskStore:
             )
             if cursor.rowcount != 1:
                 return None
-            row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ? AND tenant_id IS ?",
+                (task_id, tenant_id),
+            ).fetchone()
+        return dict(row) if row else None
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
