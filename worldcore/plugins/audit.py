@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 
@@ -16,10 +16,11 @@ class PluginAuditLog:
 
     def record(self, action: str, plugin_id: str, **details: object) -> None:
         event = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "action": action,
             "plugin_id": plugin_id,
             "details": details,
         }
         with self._lock, self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(event, sort_keys=True) + "\n")
+            stream.write(json.dumps(event, sort_keys=True) + "
+")
