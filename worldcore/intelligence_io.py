@@ -2,17 +2,14 @@
 
 This module deliberately supports local CSV content only; it performs no network access.
 """
-from __future__ import annotations
-
 import csv
 import io
 import sqlite3
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from worldcore.intelligence import IntelligenceStore
 
 
 MAX_CSV_BYTES = 1_000_000
@@ -50,7 +47,7 @@ class IntelligenceIO:
         return datetime.now(UTC).isoformat()
 
     def import_csv(
-        self, store: IntelligenceStore, *, source_id: str, csv_text: str,
+        self, store: Any, *, source_id: str, csv_text: str,
         consent_confirmed: bool,
     ) -> dict[str, Any]:
         if not consent_confirmed:
