@@ -17,7 +17,11 @@ observations to the local SQLite database. The response includes
 `persisted_observations`.
 
 `GET /pico/metrics/{metric_id}?limit=100` returns the stored observations in
-chronological order. The limit is bounded from 1 to 10,000. These endpoints
+chronological order. The limit is bounded from 1 to 10,000.
+
+`DELETE /pico/metrics/{metric_id}` deletes all stored observations for that
+metric and returns the number of deleted rows. Repeating the request is safe
+and returns zero after the first successful deletion. These endpoints
 inherit the global bearer-token middleware when API tokens are configured.
 
 Example request:
@@ -31,6 +35,6 @@ Example request:
 ```
 
 Storage is local SQLite and shares the configured WORLDCORE database file.
-Streaming ingestion, retention policies, alert rules, access scopes and
-visualization remain future work. Do not expose an unauthenticated remote API
+Streaming ingestion, retention policies, alert rules, fine-grained access scopes
+and visualization remain future work. Do not expose an unauthenticated remote API
 to sensitive datasets.
