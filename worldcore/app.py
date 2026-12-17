@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from worldcore.ai.orchestrator import AIOrchestrator
@@ -13,6 +13,7 @@ from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.intelligence import IntelligenceStore
+from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -40,6 +41,12 @@ class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
     values: list[float] = Field(min_length=1, max_length=10_000)
+
+
+class IntelligenceCSVImport(BaseModel):
+    source_id: str = Field(min_length=1, max_length=200)
+    csv_text: str = Field(min_length=1, max_length=1_000_000)
+    consent_confirmed: bool = False
 
 
 class IntelligenceRecordCreate(BaseModel):
@@ -133,6 +140,7 @@ def create_app(
     application.state.task_store = TaskStore(database_path)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
+    application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
@@ -579,6 +587,33 @@ def create_app(
     def list_intelligence_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
         return {"events": application.state.intelligence_store.list_events(limit)}
 
+    @application.post("/intelligence/import/csv", status_code=201, tags=["data-sources"])
+    def import_intelligence_csv(payload: IntelligenceCSVImport) -> dict[str, object]:
+        try:
+            return application.state.intelligence_io.import_csv(
+                application.state.intelligence_store, **payload.model_dump()
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/sources", tags=["data-sources"])
+    def list_intelligence_sources() -> dict[str, object]:
+        return {"sources": application.state.intelligence_io.list_sources()}
+
+    @application.get("/intelligence/imports", tags=["data-sources"])
+    def list_intelligence_imports(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        return {"imports": application.state.intelligence_io.list_imports(limit)}
+
+    @application.get("/intelligence/export.csv", tags=["data-sources"])
+    def export_intelligence_csv(limit: int = Query(default=500, ge=1, le=500)) -> Response:
+        records = application.state.intelligence_store.list_records(limit=limit)
+        content = application.state.intelligence_io.export_csv(records)
+        return Response(
+            content=content, media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"},
+        )
     return application
 
 
