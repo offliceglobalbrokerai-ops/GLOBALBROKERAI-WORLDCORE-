@@ -63,4 +63,9 @@ PICO provides deterministic descriptive analytics through `POST /pico/analyze`. 
 
 ## Termux
 
-On an Android device with Termux installed, run `bash scripts/termux/install.sh` and then `bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"`. The API listens on loopback only. See [docs/TERMUX.md](docs/TERMUX.md).
+On an Android device with Termux installed, run `bash scripts/termux/install.sh` and then `bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"`. The API listens on loopback only. The supported `worldcore-serve` command refuses non-loopback binding unless `WORLDCORE_API_TOKEN` is set to at least 32 characters; when configured, send `Authorization: Bearer $WORLDCORE_API_TOKEN` on API requests (except `/health`). See [docs/TERMUX.md](docs/TERMUX.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+
+## Secure API server
+
+Run `worldcore-serve` to start the API on `127.0.0.1:8000`. To deliberately bind to a non-loopback interface, first set a random secret of at least 32 characters in `WORLDCORE_API_TOKEN`, then run `worldcore-serve --host 0.0.0.0`. All routes except `/health` require the bearer token when configured. Do not expose the API using a direct Uvicorn command because it bypasses the launcher's network-bind guard.
