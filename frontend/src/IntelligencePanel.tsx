@@ -54,7 +54,7 @@ export default function IntelligencePanel() {
     setBusy(true);
     try {
       const result = await api.importIntelligenceCsv({ source_id: sourceId.trim(), csv_text: csvText, consent_confirmed: consent });
-      setImportMessage("Imported " + result.imported_count + " records from " + result.source_id + ".");
+      setImportMessage("Imported " + result.imported_count + " records imported; " + result.skipped_duplicates + " duplicates skipped from " + result.source_id + ".");
       setConsent(false); await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "CSV import failed"); }
     finally { setBusy(false); }
