@@ -21,9 +21,9 @@ class PackageManifest:
     entrypoint: str | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "PackageManifest":
+    def from_dict(cls, data: dict[str, Any]) -> PackageManifest:
         if not isinstance(data, dict):
-            raise ValueError("manifest must be a JSON object")
+            raise TypeError("manifest must be a JSON object")
         plugin_id = data.get("plugin_id")
         version = data.get("version")
         description = data.get("description", "")
@@ -33,7 +33,7 @@ class PackageManifest:
         if not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id):
             raise ValueError("plugin_id must be a lowercase identifier")
         if not isinstance(version, str):
-            raise ValueError("version is required")
+            raise TypeError("version is required")
         parse_version(version)
         if not isinstance(description, str) or len(description) > 500:
             raise ValueError("description must be a string of at most 500 characters")
@@ -44,19 +44,28 @@ class PackageManifest:
         if len(set(permissions)) != len(permissions):
             raise ValueError("permissions must be unique")
         if not isinstance(dependencies, dict):
-            raise ValueError("dependencies must be an object")
+            raise TypeError("dependencies must be an object")
         for dep_id, dep_version in dependencies.items():
             if not isinstance(dep_id, str) or not _IDENTIFIER.fullmatch(dep_id):
                 raise ValueError("invalid dependency identifier")
             if not isinstance(dep_version, str):
-                raise ValueError("dependency versions must be strings")
+                raise TypeError("dependency versions must be strings")
             if dep_version != "*":
                 parse_version(dep_version)
         if entrypoint is not None and (
-            not isinstance(entrypoint, str) or entrypoint.startswith("/") or ".." in entrypoint.split("/")
+            not isinstance(entrypoint, str)
+            or entrypoint.startswith("/")
+            or ".." in entrypoint.split("/")
         ):
             raise ValueError("entrypoint must be a safe relative path")
-        return cls(plugin_id, version, description, tuple(permissions), dict(dependencies), entrypoint)
+        return cls(
+            plugin_id,
+            version,
+            description,
+            tuple(permissions),
+            dict(dependencies),
+            entrypoint,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
