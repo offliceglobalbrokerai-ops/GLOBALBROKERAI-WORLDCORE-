@@ -89,6 +89,14 @@ class PluginEngine:
             self._require_plugin(plugin_id)
             return self.policy.revoke(plugin_id, permission)
 
+    def unregister(self, plugin_id: str) -> PluginManifest:
+        with self._lock:
+            manifest = self._require_plugin(plugin_id)
+            self.registry.unregister(plugin_id)
+            self.policy.revoke_all(plugin_id)
+            del self._manifests[plugin_id]
+            return manifest
+
     def get(self, plugin_id: str) -> dict[str, object] | None:
         with self._lock:
             manifest = self._manifests.get(plugin_id)
