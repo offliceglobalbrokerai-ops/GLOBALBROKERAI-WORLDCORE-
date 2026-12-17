@@ -31,7 +31,7 @@ class AuthService:
         return self.users.update_display_name(user_id,display_name)
     def issue_email_verification(self,user_id: str) -> str:
         user=self.users.get(user_id)
-        if not user or user["email_verified"]: raise ValueError("Active unverified account not found")
+        if not user or not user["is_active"] or user["email_verified"]: raise ValueError("Active unverified account not found")
         return self.email_verification.issue(user_id)
     def verify_email(self,token: str) -> bool: return self.email_verification.verify(token)
     def issue_password_reset(self,email: str) -> str|None:
