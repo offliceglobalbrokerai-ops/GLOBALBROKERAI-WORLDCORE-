@@ -9,6 +9,7 @@ type Snapshot = {
   tasks: Task[];
   modules: Array<{ module_id: string; version: string; state: string }>;
   plugins: Plugin[];
+  entitlements: EntitlementCatalogue | null;
 };
 
 const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [], entitlements: null };
@@ -25,10 +26,10 @@ function App() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [health, providers, tasks, modules, plugins] = await Promise.all([
-        api.health(), api.providers(), api.tasks(), api.modules(), api.plugins()
+      const [health, providers, tasks, modules, plugins, entitlements] = await Promise.all([
+        api.health(), api.providers(), api.tasks(), api.modules(), api.plugins(), api.entitlements()
       ]);
-      setData({ healthy: health.status === "ok", providers: providers.providers, tasks: tasks.tasks, modules: modules.modules, plugins: plugins.plugins });
+      setData({ healthy: health.status === "ok", providers: providers.providers, tasks: tasks.tasks, modules: modules.modules, plugins: plugins.plugins, entitlements });
       if (providers.providers.length && !providers.providers.includes(provider)) setProvider(providers.providers[0]);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "API connection failed");
@@ -105,7 +106,7 @@ function App() {
         <div className="subheading">Included Free Core capabilities</div>
         <div className="chips">{data.entitlements.free_core.features.map((feature) => <span className="chip" key={feature}>{feature}</span>)}</div>
         <div className="subheading">Optional Premium catalogue</div>
-        <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature}>{feature}</span>)}</div>
+        <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.feature_id} · {feature.enabled ? "ACTIVE" : "OPTIONAL"}</span>)}</div>
       </section>}
 
       <section className="metrics">
