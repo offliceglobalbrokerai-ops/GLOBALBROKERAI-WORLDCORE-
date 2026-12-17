@@ -156,3 +156,19 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Connect memberships to authenticated identities
 - [ ] Add authorization checks and tenant-scoped access to existing API data
 - [ ] Add invitation workflow, audit history and organization-scoped migrations
+
+
+## Milestone 12 — account identity and authentication
+
+- [x] Add SQLite account, session and one-time-token persistence
+- [x] Add salted PBKDF2 password hashing and password validation
+- [x] Add account registration, login, profile and logout service
+- [x] Add session expiry, revocation and password-reset session invalidation
+- [x] Add single-use email-verification and password-reset token services
+- [x] Add account HTTP routes with end-user bearer-session checks
+- [x] Add process-local registration/login throttling
+- [x] Add service, API and rate-limit regression tests
+- [x] Document the email-delivery and production-security boundaries
+- [ ] Configure trusted email delivery and public recovery workflows
+- [ ] Add distributed rate limiting, MFA and account lockout
+- [ ] Connect authenticated identities to organization memberships and tenant-scoped data access
