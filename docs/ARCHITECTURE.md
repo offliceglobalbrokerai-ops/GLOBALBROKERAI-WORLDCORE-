@@ -59,3 +59,8 @@ processes, or provide OS-level enforcement. The management API supports optional
 ## Kernel operations
 
 The kernel exposes read-only local diagnostics at `GET /kernel/health`, including SQLite quick-check, module dependency consistency, orphaned capability grants and execution mode. Small non-secret JSON operational settings can be managed through `GET /kernel/config`, `PUT /kernel/config/{key}` and `DELETE /kernel/config/{key}`. Configuration rejects secret-like keys/fields and credential-shaped strings; it is not a secrets manager. Plugin code remains inert in the kernel unless an operator supplies and independently validates an external OS sandbox launcher. Application-level capability grants are not OS-enforced isolation.
+
+
+## Kernel audit integrity
+
+Every durable kernel event is also written to a sequential SHA-256 hash-linked audit journal in the same SQLite transaction. `GET /kernel/audit` returns recent entries and `GET /kernel/audit/integrity` verifies the complete chain. This is tamper-evident for accidental or unauthorized row edits, not cryptographic proof against an attacker who can rewrite the database and recompute the chain; production deployments still need protected backups and external log retention.
