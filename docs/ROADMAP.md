@@ -7,10 +7,10 @@ Percentages below are engineering estimates from the code currently present in t
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 130 passed backend install, shell syntax, Ruff lint, pytest, and frontend production build. |
-| WORLDCORE Kernel | 95% | Persistent lifecycle, dependencies, grants, plugin manifests, event journal, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
+| WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
-| Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
+| Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
@@ -32,6 +32,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add guarded API server entry point and authentication regression tests
 - [ ] Add structured audit logging and error model
 - [x] Add capability policy with explicit permissions
+- [x] Enforce enabled-state and explicit grants at runtime; persist authorization and denial audit events
 - [x] Add kernel unit tests
 - [x] Verify kernel runtime and API regression tests in CI
 
@@ -63,6 +64,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add metadata registration, enable and disable operations
 - [x] Add local package build, install, uninstall and health operations
 - [x] Add package integrity checks, dependency validation, audit log and CLI
+- [x] Add plugin runtime permission enforcement gate
 - [ ] Add signed publisher identities, safe upgrades and process isolation
 
 ## Milestone 5 — WORLDCORE IDE
