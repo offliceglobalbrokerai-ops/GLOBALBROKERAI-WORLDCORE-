@@ -1,4 +1,4 @@
 """Public developer SDK for building trusted WORLDCORE modules."""
-from worldcore.sdk.module import WorldCoreModule, register_module
+from worldcore.sdk.module import ModuleRegistration, WorldCoreModule, register_module
 
-__all__ = ["WorldCoreModule", "register_module"]
+__all__ = ["ModuleRegistration", "WorldCoreModule", "register_module"]
