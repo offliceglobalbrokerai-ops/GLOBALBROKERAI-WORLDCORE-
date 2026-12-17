@@ -36,3 +36,38 @@ def test_csv_export_round_trip_safe_fields(tmp_path):
     assert '"Example, Inc."' in exported
     assert '"Quoted ""description"""' in exported
     assert "energy,eu" in exported
+
+
+def test_csv_import_is_idempotent_per_source_and_reports_duplicates(tmp_path):
+    path = tmp_path / "idempotent.sqlite"
+    store = IntelligenceStore(path)
+    service = IntelligenceIO(path)
+    csv_text = "kind,name,description,tags\\ncompany,Northstar,Robotics,eu"
+
+    first = service.import_csv(
+        store, source_id="registry-a", csv_text=csv_text, consent_confirmed=True
+    )
+    second = service.import_csv(
+        store, source_id="registry-a", csv_text=csv_text, consent_confirmed=True
+    )
+
+    assert first["imported_count"] == 1
+    assert first["skipped_duplicates"] == 0
+    assert second["imported_count"] == 0
+    assert second["skipped_duplicates"] == 1
+    assert len(store.list_records(kind="company")) == 1
+    assert service.list_sources()[0]["imported_records"] == 1
+
+
+def test_csv_import_deduplicates_names_case_insensitively(tmp_path):
+    path = tmp_path / "case.sqlite"
+    store = IntelligenceStore(path)
+    service = IntelligenceIO(path)
+    csv_text = "kind,name\\ncompany,Northstar\\ncompany,NORTHSTAR"
+
+    result = service.import_csv(
+        store, source_id="registry-a", csv_text=csv_text, consent_confirmed=True
+    )
+
+    assert result["imported_count"] == 1
+    assert result["skipped_duplicates"] == 1
