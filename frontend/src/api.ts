@@ -1,3 +1,12 @@
+export type EntitlementCatalogue = {
+  tier: string;
+  free_core: { status: string; permanent: boolean; expires: boolean; features: string[] };
+  premium: { status: string; requires_trusted_grant: boolean; features: string[] };
+  billing_required_for_free: boolean;
+  remote_license_validation: boolean;
+  automatic_paid_fallback: boolean;
+};
+
 export type PicoMetric = {
   metric_id: string;
   observation_count: number;
@@ -72,7 +81,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ status: string; service: string }>("/health"),
+  health: () => request<{ status: string; service: string }>("/health"),\n  entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
