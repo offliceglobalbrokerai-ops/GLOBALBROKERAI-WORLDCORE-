@@ -54,17 +54,48 @@ class TaskStore:
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
+    def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
+        """Atomically claim one queued task, optionally by ID."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if task_id is None:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE status = 'queued' "
+                    "ORDER BY created_at, task_id LIMIT 1"
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
+                    (task_id,),
+                ).fetchone()
+            if row is None:
+                return None
+            claimed = connection.execute(
+                """UPDATE tasks SET status = 'running',
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND status = 'queued'""",
+                (row["task_id"],),
+            )
+            if claimed.rowcount != 1:
+                return None
+            task = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
+            ).fetchone()
+        return dict(task)
+
     def set_task_state(
         self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
     ) -> dict[str, Any] | None:
-        if status not in {"running", "succeeded", "failed"}:
-            raise ValueError("Invalid task state transition")
+        transitions = {"succeeded": "running", "failed": "running"}
+        if status not in transitions:
+            raise ValueError("Only succeeded or failed are valid completion states")
+        expected = transitions[status]
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status IN ('queued', 'running')""",
-                (status, result, error, task_id),
+                   WHERE task_id = ? AND status = ?""",
+                (status, result, error, task_id, expected),
             )
             if cursor.rowcount == 0:
                 return None
