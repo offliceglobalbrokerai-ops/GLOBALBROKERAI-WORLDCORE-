@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -11,6 +12,8 @@ from typing import Any
 
 class KernelStore:
     """Persist kernel metadata only; no module code or executable payloads."""
+
+    SCHEMA_VERSION = 1
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
@@ -26,6 +29,25 @@ class KernelStore:
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL
+                )"""
+            )
+            applied = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM kernel_schema_migrations"
+            ).fetchone()[0]
+            if applied > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"database schema {applied} is newer than supported {self.SCHEMA_VERSION}"
+                )
+            if applied < self.SCHEMA_VERSION:
+                connection.execute(
+                    "INSERT INTO kernel_schema_migrations(version, applied_at) VALUES (?, ?)",
+                    (self.SCHEMA_VERSION, datetime.now(UTC).isoformat()),
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
@@ -57,6 +79,15 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
+
+    @property
+    def schema_version(self) -> int:
+        """Return the highest successfully applied schema version."""
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM kernel_schema_migrations"
+            ).fetchone()
+        return int(row[0])
 
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
