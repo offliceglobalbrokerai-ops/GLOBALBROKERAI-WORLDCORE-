@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type IntelligenceRecord, type IntelligenceAgent, type IntelligenceApproval, type IntelligenceEvent } from "./api";
+import { api, type IntelligenceRecord, type IntelligenceAgent, type IntelligenceApproval, type IntelligenceEvent, type IntelligenceSource } from "./api";
 
 export default function IntelligencePanel() {
   const [records, setRecords] = useState<IntelligenceRecord[]>([]);
   const [agents, setAgents] = useState<IntelligenceAgent[]>([]);
   const [approvals, setApprovals] = useState<IntelligenceApproval[]>([]);
   const [events, setEvents] = useState<IntelligenceEvent[]>([]);
+  const [sources, setSources] = useState<IntelligenceSource[]>([]);
+  const [sourceId, setSourceId] = useState("local-csv-import");
+  const [csvText, setCsvText] = useState("kind,name,description,tags\\ncompany,Example Company,Description,technology");
+  const [consent, setConsent] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState("company");
   const [tags, setTags] = useState("");
@@ -15,11 +20,11 @@ export default function IntelligencePanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const [r, a, p, e] = await Promise.all([
+      const [r, a, p, e, sourceData] = await Promise.all([
         api.intelligenceRecords(), api.intelligenceAgents(),
-        api.intelligenceApprovals(), api.intelligenceEvents()
+        api.intelligenceApprovals(), api.intelligenceEvents(), api.intelligenceSources()
       ]);
-      setRecords(r.records); setAgents(a.agents); setApprovals(p.approvals); setEvents(e.events);
+      setRecords(r.records); setAgents(a.agents); setApprovals(p.approvals); setEvents(e.events); setSources(sourceData.sources);
       setError("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Intelligence services unavailable");
@@ -43,6 +48,29 @@ export default function IntelligencePanel() {
     } finally { setBusy(false); }
   }
 
+  async function importCsv(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!consent || !sourceId.trim() || !csvText.trim()) return;
+    setBusy(true);
+    try {
+      const result = await api.importIntelligenceCsv({ source_id: sourceId.trim(), csv_text: csvText, consent_confirmed: consent });
+      setImportMessage("Imported " + result.imported_count + " records from " + result.source_id + ".");
+      setConsent(false); await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "CSV import failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function exportCsv() {
+    setBusy(true);
+    try {
+      const blob = await api.exportIntelligenceCsv();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "worldcore-intelligence.csv"; anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "CSV export failed"); }
+    finally { setBusy(false); }
+  }
   async function decide(id: string, decision: "approved" | "rejected") {
     setBusy(true);
     try {
@@ -70,6 +98,19 @@ export default function IntelligencePanel() {
       <div className="intel-grid">
         <div className="intel-block">
           <h3>DATA CORE · DISCOVERY</h3>
+          <div className="source-tools">
+            <h4>LOCAL CSV DATA EXCHANGE</h4>
+            <form onSubmit={importCsv}>
+              <label htmlFor="intel-source">Source identifier</label>
+              <input id="intel-source" value={sourceId} onChange={(event) => setSourceId(event.target.value)} maxLength={200} required/>
+              <label htmlFor="intel-csv">CSV content (kind,name,description,tags)</label>
+              <textarea id="intel-csv" value={csvText} onChange={(event) => setCsvText(event.target.value)} rows={4} maxLength={1000000} required/>
+              <label className="consent-line"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)}/> I confirm I have the right to import this data.</label>
+              <button className="primary" disabled={busy || !consent || !csvText.trim()}>Import CSV</button>
+            </form>
+            <div className="source-summary"><span>{sources.length} local sources registered</span><button className="secondary" type="button" onClick={() => void exportCsv()} disabled={busy}>Export CSV</button></div>
+            {importMessage && <p className="hint" role="status">{importMessage}</p>}
+          </div>
           <form onSubmit={addRecord}>
             <label htmlFor="intel-name">New record</label>
             <input id="intel-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Company, supplier, tender..." required maxLength={300}/>
