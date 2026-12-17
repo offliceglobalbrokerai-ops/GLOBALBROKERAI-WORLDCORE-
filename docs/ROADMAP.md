@@ -9,10 +9,10 @@ This roadmap describes planned work, not completed functionality.
 - [ ] Verify CI on GitHub
 
 ## Milestone 1 — kernel
-- Define module lifecycle and configuration contracts
+- [x] Define module lifecycle and configuration contracts
 - Add structured logging and error model
-- Add capability registry with explicit permissions
-- Add kernel unit and integration tests
+- [x] Add capability registry with explicit permissions
+- [x] Add kernel unit and integration tests
 
 ## Milestone 2 — persistence and API
 - Add repository interfaces
