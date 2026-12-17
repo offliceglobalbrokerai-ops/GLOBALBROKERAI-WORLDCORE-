@@ -188,3 +188,30 @@ def test_kernel_unregister_removes_persisted_module_and_grants(tmp_path) -> None
     assert restored.registry.get("temporary") is None
     assert not restored.policy.is_allowed("temporary", "storage.read")
     assert any(event["name"] == "kernel.module.unregistered" for event in restored.list_events())
+
+
+def test_kernel_capability_gate_requires_enabled_module_and_explicit_grant(tmp_path) -> None:
+    kernel = Kernel(tmp_path / "capability-gate.sqlite3")
+    kernel.register_module("guarded", "1.0.0")
+
+    with pytest.raises(PermissionError, match="not enabled"):
+        kernel.require_capability("guarded", "storage.read")
+
+    kernel.enable_module("guarded")
+    with pytest.raises(PermissionError, match="not granted"):
+        kernel.require_capability("guarded", "storage.read")
+
+    kernel.grant_capability("guarded", "storage.read")
+    assert kernel.require_capability("guarded", "storage.read") is None
+    names = [event["name"] for event in kernel.list_events()]
+    assert names.count("kernel.capability.denied") == 2
+    assert "kernel.capability.authorized" in names
+
+
+def test_kernel_capability_gate_rejects_unknown_module_and_audits_denial(tmp_path) -> None:
+    kernel = Kernel(tmp_path / "unknown-module-gate.sqlite3")
+    with pytest.raises(PermissionError, match="unknown module"):
+        kernel.require_capability("missing", "network.http")
+    event = kernel.list_events()[0]
+    assert event["name"] == "kernel.capability.denied"
+    assert event["payload"]["reason"] == "unknown_module"
