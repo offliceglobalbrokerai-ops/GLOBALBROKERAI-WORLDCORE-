@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type IntelligenceRecord, type IntelligenceAgent, type IntelligenceApproval, type IntelligenceEvent } from "./api";
 
 export default function IntelligencePanel() {
@@ -28,7 +28,7 @@ export default function IntelligencePanel() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function addRecord(event: React.FormEvent<HTMLFormElement>) {
+  async function addRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
