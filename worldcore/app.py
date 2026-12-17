@@ -8,6 +8,9 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from worldcore.auth import AuthService
+from worldcore.auth.rate_limit import AuthRateLimiter
+
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
@@ -25,6 +28,21 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
+
+
+class AuthRegister(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    display_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class AuthLogin(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class AuthProfileUpdate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=120)
 
 
 class PluginCreate(BaseModel):
@@ -115,7 +133,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health":
+        if (admin_token or read_token) and request.url.path != "/health" and not request.url.path.startswith("/auth/"):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -138,6 +156,8 @@ def create_app(
     orchestrator = ai_orchestrator or AIOrchestrator()
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
+    application.state.auth_service = AuthService(str(database_path))
+    application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
@@ -620,6 +640,66 @@ def create_app(
             content=content, media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"},
         )
+
+    def require_account(request: Request) -> tuple[dict[str, object], str]:
+        authorization = request.headers.get("authorization", "")
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise HTTPException(status_code=401, detail="Account bearer session required",
+                                headers={"WWW-Authenticate": "Bearer"})
+        user = application.state.auth_service.authenticate(token.strip())
+        if user is None:
+            raise HTTPException(status_code=401, detail="Account session is invalid or expired",
+                                headers={"WWW-Authenticate": "Bearer"})
+        return user, token.strip()
+
+    def check_auth_rate(request: Request) -> None:
+        client_host = request.client.host if request.client else "unknown"
+        if not application.state.auth_rate_limiter.allow(client_host):
+            raise HTTPException(status_code=429, detail="Too many authentication attempts; try again later")
+
+    @application.post("/auth/register", status_code=201, tags=["account"])
+    def register_account(payload: AuthRegister, request: Request) -> dict[str, object]:
+        check_auth_rate(request)
+        try:
+            return application.state.auth_service.register(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/auth/login", tags=["account"])
+    def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
+        check_auth_rate(request)
+        logged_in = application.state.auth_service.login(**payload.model_dump())
+        if logged_in is None:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        user, token = logged_in
+        return {
+            "user": user,
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": application.state.auth_service.sessions.lifetime_seconds,
+        }
+
+    @application.get("/auth/me", tags=["account"])
+    def get_current_account(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        return user
+
+    @application.post("/auth/logout", tags=["account"])
+    def logout_account(request: Request) -> dict[str, bool]:
+        _, token = require_account(request)
+        return {"logged_out": application.state.auth_service.logout(token)}
+
+    @application.patch("/auth/profile", tags=["account"])
+    def update_account_profile(payload: AuthProfileUpdate, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        updated = application.state.auth_service.update_display_name(
+            str(user["user_id"]), payload.display_name
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+        return updated
+
     return application
 
 
