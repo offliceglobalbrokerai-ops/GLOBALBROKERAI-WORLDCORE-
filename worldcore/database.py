@@ -91,13 +91,23 @@ class TaskStore:
             raise ValueError("Only succeeded or failed are valid completion states")
         expected = transitions[status]
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute(
+                "SELECT status FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if current is None:
+                return None
+            if current["status"] == "queued":
+                raise ValueError("A queued task must be claimed before completion")
+            if current["status"] != expected:
+                return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND status = ?""",
                 (status, result, error, task_id, expected),
             )
-            if cursor.rowcount == 0:
+            if cursor.rowcount != 1:
                 return None
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
