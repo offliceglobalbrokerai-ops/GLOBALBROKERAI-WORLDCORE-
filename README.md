@@ -31,7 +31,7 @@ Install the project and development tools with `pip install -e ".[dev]"`. Run `p
 
 The local plugin package manager is available as `worldcore-plugins`. See [docs/PLUGIN_PACKAGES.md](docs/PLUGIN_PACKAGES.md) for the package format and commands. Plugin archives are treated as data and are never executed by the installer.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress, [docs/ENTERPRISE_KERNEL_ROADMAP.md](docs/ENTERPRISE_KERNEL_ROADMAP.md) for the enterprise product roadmap, and [docs/DEVELOPER_SDK.md](docs/DEVELOPER_SDK.md) for the initial module SDK.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress, [docs/ENTERPRISE_KERNEL_ROADMAP.md](docs/ENTERPRISE_KERNEL_ROADMAP.md) for the enterprise product roadmap, and [docs/DEVELOPER_SDK.md](docs/DEVELOPER_SDK.md) for the initial module SDK. Review [docs/LICENSING_COMMERCIALIZATION.md](docs/LICENSING_COMMERCIALIZATION.md) before offering commercial or exclusive licensing.
 
 ## License
 
