@@ -12,8 +12,8 @@ from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
-from worldcore.kernel import Kernel, ModuleState
 from worldcore.intelligence import IntelligenceStore
+from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
