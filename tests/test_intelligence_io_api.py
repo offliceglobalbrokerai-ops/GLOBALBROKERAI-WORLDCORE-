@@ -41,7 +41,7 @@ def test_csv_import_endpoint_reports_duplicate_rows_on_reimport(tmp_path):
     client = TestClient(create_app(tmp_path / "duplicate.sqlite"))
     payload = {
         "source_id": "registry-a",
-        "csv_text": "kind,name\\ncompany,Northstar",
+        "csv_text": "kind,name\ncompany,Northstar",
         "consent_confirmed": True,
     }
 
