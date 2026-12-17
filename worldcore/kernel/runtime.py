@@ -103,12 +103,11 @@ class Kernel:
             progressed = False
             for module_id, item in tuple(pending.items()):
                 dependencies = item["dependencies"]
-                if any(
+                if item["state"] == "enabled" and any(
                     self.registry.get(dependency).state is not ModuleState.ENABLED
                     for dependency in dependencies
                 ):
-                    if item["state"] == "enabled":
-                        continue
+                    continue
                 try:
                     state = ModuleState(item["state"])
                     self.registry.restore(module_id, state)
