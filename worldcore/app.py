@@ -634,6 +634,64 @@ def create_app(
             raise HTTPException(status_code=502, detail=f"AI task failed: {completed['error']}")
         return completed
 
+    @application.post("/organizations/{organization_id}/intelligence/records", status_code=201, tags=["tenant-intelligence"])
+    def create_tenant_intelligence_record(organization_id: str, payload: IntelligenceRecordCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.create_tenant_record(tenant_id=context.organization_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/records", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_records(organization_id: str, request: Request, kind: str | None = None, q: str = "", limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"records": application.state.intelligence_store.list_tenant_records(context.organization_id, kind=kind, query=q, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/records/{record_id}", tags=["tenant-intelligence"])
+    def get_tenant_intelligence_record(organization_id: str, record_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        record = application.state.intelligence_store.get_tenant_record(context.organization_id, record_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Record not found")
+        return record
+
+    @application.post("/organizations/{organization_id}/intelligence/graph/links", status_code=201, tags=["tenant-intelligence"])
+    def create_tenant_intelligence_link(organization_id: str, payload: IntelligenceLinkCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.link_tenant_records(context.organization_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/graph/links", tags=["tenant-intelligence"])
+    def list_tenant_intelligence_links(organization_id: str, request: Request, record_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"links": application.state.intelligence_store.list_tenant_links(context.organization_id, record_id, limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.post("/intelligence/records", status_code=201, tags=["intelligence-data"])
     def create_intelligence_record(payload: IntelligenceRecordCreate) -> dict[str, object]:
         try:
