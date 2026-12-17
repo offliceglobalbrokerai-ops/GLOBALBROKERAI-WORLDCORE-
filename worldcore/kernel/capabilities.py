@@ -1,6 +1,9 @@
 """Thread-safe, deny-by-default capability policy."""
 
-import re\nfrom threading import RLock\n\n_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
+import re
+from threading import RLock
+
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 
 
 class CapabilityPolicy:
