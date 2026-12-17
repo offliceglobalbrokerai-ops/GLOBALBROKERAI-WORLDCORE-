@@ -1,0 +1,63 @@
+import hashlib
+import io
+import json
+import zipfile
+
+import pytest
+
+from worldcore.plugins.tenant_packages import TenantPluginPackageManager
+from worldcore.plugins.tenant_store import TenantPluginStore
+
+
+def package(plugin_id, version, permissions):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("plugin.json", json.dumps({
+            "plugin_id": plugin_id, "version": version,
+            "description": "test package", "permissions": permissions,
+        }))
+        archive.writestr("README.md", "metadata-only package")
+    return stream.getvalue()
+
+
+def setup_manager(tmp_path):
+    db = tmp_path / "worldcore.sqlite"
+    metadata = TenantPluginStore(db)
+    manager = TenantPluginPackageManager(db, metadata)
+    return metadata, manager
+
+
+def test_tenant_package_install_and_health_are_scoped(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    metadata.register("org-b", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-b")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    digest = hashlib.sha256(data).hexdigest()
+    result = manager.install("org-a", "crm.connector", data, digest, "user-a")
+    assert result["executed"] is False
+    assert result["status"] == "installed_metadata_only"
+    assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+    assert manager.list_versions("org-b", "crm.connector") == []
+    with pytest.raises(KeyError):
+        manager.health("org-b", "crm.connector", "1.0.0")
+
+
+def test_tenant_package_requires_matching_manifest_and_digest(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    wrong = package("other.plugin", "1.0.0", ["crm.read"])
+    with pytest.raises(ValueError):
+        manager.install("org-a", "crm.connector", wrong, hashlib.sha256(wrong).hexdigest(), "user-a")
+    valid = package("crm.connector", "1.0.0", ["crm.read"])
+    with pytest.raises(ValueError):
+        manager.install("org-a", "crm.connector", valid, "0" * 64, "user-a")
+
+
+def test_tenant_package_uninstall_cannot_cross_tenant(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    with pytest.raises(KeyError):
+        manager.uninstall("org-b", "crm.connector", "1.0.0", "user-b")
+    assert manager.uninstall("org-a", "crm.connector", "1.0.0", "user-a") is True
