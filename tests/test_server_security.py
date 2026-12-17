@@ -1,0 +1,50 @@
+"""Server binding and API authentication regression tests."""
+
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+from worldcore.server import validate_bind
+
+
+def test_server_defaults_to_loopback_and_rejects_remote_without_strong_token() -> None:
+    validate_bind("127.0.0.1", "")
+    validate_bind("::1", "")
+    try:
+        validate_bind("0.0.0.0", "")
+    except ValueError as exc:
+        assert "WORLDCORE_API_TOKEN" in str(exc)
+    else:
+        raise AssertionError("remote bind unexpectedly accepted without token")
+
+
+def test_server_requires_at_least_32_character_token_for_remote_bind() -> None:
+    try:
+        validate_bind("0.0.0.0", "short")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("weak token unexpectedly accepted")
+    validate_bind("0.0.0.0", "x" * 32)
+
+
+def test_api_token_protects_routes_but_keeps_health_check_open(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "test-token-with-more-than-32-characters")
+    client = TestClient(create_app(tmp_path / "auth.sqlite3"))
+
+    assert client.get("/health").status_code == 200
+    assert client.get("/kernel/status").status_code == 401
+    assert client.get("/plugins").status_code == 401
+
+    headers = {"Authorization": "Bearer test-token-with-more-than-32-characters"}
+    assert client.get("/kernel/status", headers=headers).status_code == 200
+    assert client.get("/plugins", headers=headers).status_code == 200
+
+
+def test_api_token_rejects_invalid_and_malformed_authorization(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "correct-token-with-more-than-32-characters")
+    client = TestClient(create_app(tmp_path / "auth-invalid.sqlite3"))
+
+    for header in ("", "Basic abc", "Bearer wrong-token"):
+        response = client.get("/kernel/modules", headers={"Authorization": header})
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
