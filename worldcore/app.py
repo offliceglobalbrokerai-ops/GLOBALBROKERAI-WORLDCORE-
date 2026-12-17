@@ -12,7 +12,7 @@ from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
-from worldcore.entitlements import feature_catalogue
+from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
@@ -174,7 +174,7 @@ def create_app(
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
         """Expose the permanent Free Core and optional Premium feature catalogue."""
-        return feature_catalogue()
+        return feature_catalogue(trusted_premium_grants())
 
     @application.get("/health", tags=["system"])
     def health() -> dict[str, str]:
