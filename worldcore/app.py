@@ -13,6 +13,7 @@ from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.intelligence import IntelligenceStore
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -39,6 +40,45 @@ class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
     values: list[float] = Field(min_length=1, max_length=10_000)
+
+
+class IntelligenceRecordCreate(BaseModel):
+    kind: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=10_000)
+    attributes: dict[str, object] = Field(default_factory=dict)
+    source: str = Field(default="manual", min_length=1, max_length=200)
+
+
+class IntelligenceLinkCreate(BaseModel):
+    source_id: str = Field(min_length=1, max_length=100)
+    target_id: str = Field(min_length=1, max_length=100)
+    relation: str = Field(min_length=1, max_length=100)
+
+
+class IntelligenceAgentCreate(BaseModel):
+    agent_id: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=200)
+    purpose: str = Field(default="", max_length=2000)
+    capabilities: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ApprovalCreate(BaseModel):
+    action: str = Field(min_length=1, max_length=200)
+    payload: dict[str, object] = Field(default_factory=dict)
+    requested_by: str = Field(min_length=1, max_length=200)
+
+
+class ApprovalDecision(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+    decided_by: str = Field(min_length=1, max_length=200)
+    note: str = Field(default="", max_length=2000)
+
+
+class IntelligenceEventCreate(BaseModel):
+    event_type: str = Field(min_length=1, max_length=200)
+    subject: str = Field(min_length=1, max_length=300)
+    details: dict[str, object] = Field(default_factory=dict)
 
 
 class KernelModuleCreate(BaseModel):
@@ -92,6 +132,7 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
     application.state.pico_store = PicoStore(database_path)
+    application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
@@ -433,6 +474,110 @@ def create_app(
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return task
+
+
+    @application.post("/intelligence/records", status_code=201, tags=["intelligence-data"])
+    def create_intelligence_record(payload: IntelligenceRecordCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.create_record(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/records", tags=["intelligence-data"])
+    def list_intelligence_records(kind: str | None = None, q: str = "", limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        try:
+            return {"records": application.state.intelligence_store.list_records(kind=kind, query=q, limit=limit)}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/records/{record_id}", tags=["intelligence-data"])
+    def get_intelligence_record(record_id: str) -> dict[str, object]:
+        item = application.state.intelligence_store.get_record(record_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Record not found")
+        return item
+
+    @application.post("/intelligence/graph/links", status_code=201, tags=["knowledge-graph"])
+    def create_intelligence_link(payload: IntelligenceLinkCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.link_records(**payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/graph/links", tags=["knowledge-graph"])
+    def list_intelligence_links(record_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        return {"links": application.state.intelligence_store.list_links(record_id, limit)}
+
+    @application.get("/intelligence/discover", tags=["discovery"])
+    def discover_intelligence(q: str = Query(min_length=1, max_length=300), kind: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        return {"results": application.state.intelligence_store.discover(q, kind, limit)}
+
+    @application.get("/intelligence/match/{record_id}", tags=["matching"])
+    def match_intelligence_record(record_id: str, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, object]:
+        try:
+            return {"matches": application.state.intelligence_store.match(record_id, limit)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/intelligence/agents", status_code=201, tags=["agents"])
+    def register_intelligence_agent(payload: IntelligenceAgentCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.register_agent(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/agents", tags=["agents"])
+    def list_intelligence_agents() -> dict[str, object]:
+        return {"agents": application.state.intelligence_store.list_agents()}
+
+    @application.post("/intelligence/agents/{agent_id}/enable", tags=["agents"])
+    def enable_intelligence_agent(agent_id: str) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.set_agent_enabled(agent_id, True)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/intelligence/agents/{agent_id}/disable", tags=["agents"])
+    def disable_intelligence_agent(agent_id: str) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.set_agent_enabled(agent_id, False)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/intelligence/approvals", status_code=201, tags=["approvals"])
+    def request_intelligence_approval(payload: ApprovalCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.request_approval(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/approvals", tags=["approvals"])
+    def list_intelligence_approvals(status: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        if status not in {None, "pending", "approved", "rejected"}:
+            raise HTTPException(status_code=422, detail="Invalid approval status")
+        return {"approvals": application.state.intelligence_store.list_approvals(status, limit)}
+
+    @application.post("/intelligence/approvals/{approval_id}/decision", tags=["approvals"])
+    def decide_intelligence_approval(approval_id: str, payload: ApprovalDecision) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.decide_approval(approval_id, **payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/intelligence/events", status_code=201, tags=["monitoring"])
+    def record_intelligence_event(payload: IntelligenceEventCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.record_event(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/events", tags=["monitoring"])
+    def list_intelligence_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        return {"events": application.state.intelligence_store.list_events(limit)}
 
     return application
 
