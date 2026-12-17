@@ -22,6 +22,8 @@ from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
+from worldcore.organizations import OrganizationStore
+from worldcore.organization_access import OrganizationAccessService
 
 
 class TaskCreate(BaseModel):
@@ -44,6 +46,19 @@ class AuthLogin(BaseModel):
 class AuthProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
 
+
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+class OrganizationInvite(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: str = Field(default="member", pattern="^(admin|member|viewer)$")
+
+class OrganizationRoleUpdate(BaseModel):
+    role: str = Field(pattern="^(owner|admin|member|viewer)$")
+
+class InvitationAccept(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
 
 class PluginCreate(BaseModel):
     plugin_id: str = Field(min_length=1, max_length=100)
@@ -133,7 +148,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and not request.url.path.startswith("/auth/"):
+        if (admin_token or read_token) and request.url.path != "/health" and not request.url.path.startswith(("/auth/", "/organizations/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -157,6 +172,8 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.organization_store = OrganizationStore(database_path)
+    application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
     application.state.pico_store = PicoStore(database_path)
