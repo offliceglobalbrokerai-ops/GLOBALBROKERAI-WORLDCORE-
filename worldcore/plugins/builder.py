@@ -13,7 +13,9 @@ def build_package(source: str | Path, output: str | Path) -> Path:
     source_path = Path(source).resolve()
     manifest_path = source_path / "plugin.json"
     manifest = PackageManifest.from_dict(json.loads(manifest_path.read_text(encoding="utf-8")))
-    output_path = Path(output)
+    output_path = Path(output).resolve()
+    if output_path == source_path or source_path in output_path.parents:
+        raise ValueError("package output must be outside the plugin source directory")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(source_path.rglob("*")):
