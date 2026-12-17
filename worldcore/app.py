@@ -92,6 +92,17 @@ def create_app(
     application.state.task_store = TaskStore(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
+    runtime_module_id = "worldcore.ai-runtime"
+    runtime_capability = "ai.execute"
+    if kernel.registry.get(runtime_module_id) is None:
+        kernel.register_module(runtime_module_id, "1.0.0")
+    runtime_entry = kernel.registry.get(runtime_module_id)
+    if runtime_entry is not None and runtime_entry.state is not ModuleState.ENABLED:
+        kernel.enable_module(runtime_module_id)
+    if runtime_capability not in kernel.list_capabilities(runtime_module_id).get(runtime_module_id, []):
+        kernel.grant_capability(runtime_module_id, runtime_capability)
+    application.state.ai_runtime_module_id = runtime_module_id
+    application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
     application.state.module_registry = kernel.registry
     application.state.capability_policy = kernel.policy
@@ -343,6 +354,11 @@ def create_app(
             raise HTTPException(status_code=404, detail="Task not found")
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
+        try:
+            kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
+        kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
         worker = TaskWorker(store, application.state.ai_orchestrator)
         completed = worker.run_task(task_id)
         if completed is None:
