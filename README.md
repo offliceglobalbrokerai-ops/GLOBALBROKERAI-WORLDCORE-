@@ -125,3 +125,6 @@ Organization administrators can register plugin metadata and install matching ZI
 ## Kernel operations and diagnostics
 
 The kernel provides `GET /kernel/health` for local SQLite and dependency diagnostics, plus a small persistent non-secret settings store through `/kernel/config`. These settings are not a secrets manager. Capability grants are application-level controls; process isolation still requires an externally configured and reviewed OS sandbox. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+
+Kernel events are additionally recorded in a sequential SHA-256 hash-linked audit journal. Use `GET /kernel/audit` to inspect recent entries and `GET /kernel/audit/integrity` to verify the chain. This is tamper-evident within the local database trust boundary; protected off-host backups and independent security review are still required for production assurance.
