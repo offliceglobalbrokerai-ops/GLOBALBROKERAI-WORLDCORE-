@@ -13,7 +13,7 @@ Supported registry roles are `owner`, `admin`, `member` and `viewer`. New member
 
 ## Important security boundary
 
-This is a persistence layer, not a complete account or authorization system. User IDs are opaque identifiers supplied by the caller; this module does not authenticate them, verify invitations, authorize the caller, or isolate existing task, PICO, Intelligence or plugin data by organization. It is not exposed as public API routes in this milestone.
+This is a persistence layer, not an organization authorization system. User IDs are opaque identifiers supplied by the caller; the account authentication service now exists separately, but identities are not yet bound to memberships, invitations are not verified, callers are not authorized by organization role, and existing task, PICO, Intelligence or plugin data is not isolated by organization. It is not exposed as public API routes in this milestone.
 
 Do not expose organization mutation operations to untrusted clients until verified identity, administrator authorization, invitation acceptance, tenant-scoped data access and audit logging are implemented. Existing WORLDCORE endpoints remain outside this registry and must not be described as tenant-isolated.
 
