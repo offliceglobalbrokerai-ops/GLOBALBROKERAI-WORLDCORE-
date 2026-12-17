@@ -64,3 +64,17 @@ The kernel exposes read-only local diagnostics at `GET /kernel/health`, includin
 ## Kernel audit integrity
 
 Every durable kernel event is also written to a sequential SHA-256 hash-linked audit journal in the same SQLite transaction. `GET /kernel/audit` returns recent entries and `GET /kernel/audit/integrity` verifies the complete chain. This is tamper-evident for accidental or unauthorized row edits, not cryptographic proof against an attacker who can rewrite the database and recompute the chain; production deployments still need protected backups and external log retention.
+
+## Tenant plugin runtime authorization
+
+`TenantPluginRuntimePolicy` is a fail-closed gate for the point immediately
+before a tenant plugin is delegated to the configured external process
+supervisor. It checks the organization-specific declaration, declared
+permission, explicit organization grant, exact installed version and package
+health. It refuses execution if no external launcher is configured and passes
+the tenant identifier in the process protocol.
+
+This gate is not an operating-system sandbox and is not yet wired to a public
+plugin invocation endpoint. The operator-supplied launcher must independently
+enforce filesystem, network, syscall and resource limits. Do not treat
+application-level grants as OS isolation.
