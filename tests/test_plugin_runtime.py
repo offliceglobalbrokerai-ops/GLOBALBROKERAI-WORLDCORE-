@@ -1,6 +1,9 @@
 """Tests for the controlled WORLDCORE in-process plugin runtime."""
+
 from dataclasses import dataclass, field
+
 import pytest
+
 from worldcore.kernel import Kernel
 from worldcore.runtime import PluginRuntime
 
@@ -10,8 +13,10 @@ class ExampleRuntimeModule:
     module_id: str
     version: str = "1.0.0"
     calls: list[str] = field(default_factory=list)
+
     def start(self) -> None:
         self.calls.append("start")
+
     def stop(self) -> None:
         self.calls.append("stop")
 
@@ -64,9 +69,11 @@ def test_runtime_rejects_disabled_unregistered_and_version_mismatch(tmp_path) ->
 
 def test_runtime_does_not_track_module_when_start_fails(tmp_path) -> None:
     kernel = configured_kernel(tmp_path)
+
     class FailingModule(ExampleRuntimeModule):
         def start(self) -> None:
             raise RuntimeError("startup failed")
+
     runtime = PluginRuntime(kernel)
     with pytest.raises(RuntimeError, match="startup failed"):
         runtime.start(FailingModule("example"))
@@ -82,8 +89,10 @@ def test_stop_all_uses_reverse_start_order_and_continues_after_failure(tmp_path)
         kernel.enable_module(module.module_id)
         kernel.grant_capability(module.module_id, PluginRuntime.START_CAPABILITY)
         runtime.start(module)
+
     def fail_stop() -> None:
         raise RuntimeError("stop failed")
+
     modules[1].stop = fail_stop
     failures = runtime.stop_all()
     assert list(failures) == ["module_1"]
