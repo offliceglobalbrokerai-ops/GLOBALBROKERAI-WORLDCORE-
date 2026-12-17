@@ -22,6 +22,7 @@ from worldcore.kernel import Kernel, ModuleState
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
+from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.organizations import OrganizationStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
@@ -209,6 +210,7 @@ def create_app(
             )
         )
     application.state.plugin_engine = plugin_engine
+    application.state.tenant_plugin_store = TenantPluginStore(database_path)
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
@@ -336,6 +338,74 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"module_id": module_id, "capability": payload.capability, "revoked": changed}
+
+
+    @application.get("/organizations/{organization_id}/plugins", tags=["tenant-plugins"])
+    def list_tenant_plugins(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"plugins": application.state.tenant_plugin_store.list_plugins(ctx.organization_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/plugins", status_code=201, tags=["tenant-plugins"])
+    def register_tenant_plugin(organization_id: str, payload: PluginCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.tenant_plugin_store.register(ctx.organization_id, payload.plugin_id, payload.version, payload.description, payload.permissions, str(user["user_id"]))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/plugins/{plugin_id}/permissions/grant", tags=["tenant-plugins"])
+    def grant_tenant_plugin_permission(organization_id: str, plugin_id: str, payload: PluginPermission, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.tenant_plugin_store.grant(ctx.organization_id, plugin_id, payload.permission, str(user["user_id"]))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/plugins/{plugin_id}/permissions/revoke", tags=["tenant-plugins"])
+    def revoke_tenant_plugin_permission(organization_id: str, plugin_id: str, payload: PluginPermission, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.tenant_plugin_store.revoke(ctx.organization_id, plugin_id, payload.permission, str(user["user_id"]))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/plugins/{plugin_id}", tags=["tenant-plugins"])
+    def delete_tenant_plugin(organization_id: str, plugin_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            deleted = application.state.tenant_plugin_store.delete(ctx.organization_id, plugin_id, str(user["user_id"]))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"plugin_id": plugin_id, "deleted": deleted}
+
+    @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
+    def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return {"events": application.state.tenant_plugin_store.list_audit(ctx.organization_id, limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     @application.get("/plugins", tags=["plugins"])
     def list_plugins() -> dict[str, list[dict[str, object]]]:
