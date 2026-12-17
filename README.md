@@ -41,3 +41,16 @@ MIT. See [LICENSE](LICENSE).
 ## Local AI worker
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
+
+
+## WORLDCORE IDE frontend
+
+The React + TypeScript dashboard lives in `frontend/`. Start the API separately, then run:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server proxies API calls to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` when the backend is hosted at a different explicit address. See [docs/WORLDCORE_IDE.md](docs/WORLDCORE_IDE.md).
