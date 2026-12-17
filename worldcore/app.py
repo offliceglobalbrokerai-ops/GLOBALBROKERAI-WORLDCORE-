@@ -5,12 +5,11 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from worldcore.plugins import PluginEngine, PluginManifest
-
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.providers import OllamaProvider
 from worldcore.database import TaskStore
 from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
+from worldcore.plugins import PluginEngine, PluginManifest
 
 
 class TaskCreate(BaseModel):
