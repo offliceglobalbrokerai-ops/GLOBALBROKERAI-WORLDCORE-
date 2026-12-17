@@ -105,3 +105,12 @@ def test_tenant_runtime_passes_tenant_context_to_sandbox():
     assert supervisor.execute.call_args.kwargs["payload"] == {
         "tenant_id": "tenant-a", "input": {"period": "month"}
     }
+
+
+def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_path):
+    from worldcore.app import create_app
+    from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
+
+    app = create_app(tmp_path / "runtime-gate-api.sqlite3")
+    assert isinstance(app.state.tenant_plugin_runtime_policy, TenantPluginRuntimePolicy)
+    assert app.state.tenant_plugin_runtime_policy.supervisor is app.state.plugin_process_supervisor
