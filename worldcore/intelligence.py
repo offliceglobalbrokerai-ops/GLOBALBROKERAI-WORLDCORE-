@@ -49,6 +49,14 @@ class IntelligenceStore:
                     details TEXT NOT NULL, occurred_at TEXT NOT NULL
                 );
             """)
+            record_columns = {row["name"] for row in db.execute("PRAGMA table_info(intelligence_records)")}
+            if "tenant_id" not in record_columns:
+                db.execute("ALTER TABLE intelligence_records ADD COLUMN tenant_id TEXT")
+            link_columns = {row["name"] for row in db.execute("PRAGMA table_info(intelligence_links)")}
+            if "tenant_id" not in link_columns:
+                db.execute("ALTER TABLE intelligence_links ADD COLUMN tenant_id TEXT")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_intel_tenant_kind ON intelligence_records(tenant_id, kind, name)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_intel_links_tenant ON intelligence_links(tenant_id, source_id, target_id)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database_path, timeout=10)
@@ -222,3 +230,60 @@ class IntelligenceStore:
             rows=db.execute("SELECT * FROM intelligence_events ORDER BY occurred_at DESC LIMIT ?",(limit,)).fetchall()
         return [{"event_id":r["event_id"],"event_type":r["event_type"],"subject":r["subject"],
                  "details":json.loads(r["details"]),"occurred_at":r["occurred_at"]} for r in rows]
+
+    # Tenant-scoped methods: legacy records with tenant_id=NULL stay invisible here.
+    def create_tenant_record(self, *, tenant_id: str, kind: str, name: str,
+                             description: str = "", attributes: dict[str, Any] | None = None,
+                             source: str = "manual") -> dict[str, Any]:
+        if not tenant_id.strip() or kind not in self.KINDS or not name.strip() or not source.strip():
+            raise ValueError("valid tenant_id, kind, name and source are required")
+        record_id, now = str(uuid4()), self._now()
+        with self._connect() as db:
+            db.execute("INSERT INTO intelligence_records(record_id,kind,name,description,attributes,source,created_at,tenant_id) VALUES (?,?,?,?,?,?,?,?)",
+                (record_id,kind,name.strip(),description,json.dumps(attributes or {},sort_keys=True),source.strip(),now,tenant_id))
+        return self.get_tenant_record(tenant_id, record_id)  # type: ignore[return-value]
+
+    def get_tenant_record(self, tenant_id: str, record_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row=db.execute("SELECT * FROM intelligence_records WHERE record_id=? AND tenant_id=?",(record_id,tenant_id)).fetchone()
+        return self._record(row) if row else None
+
+    def list_tenant_records(self, tenant_id: str, *, kind: str | None = None, query: str = "", limit: int = 100) -> list[dict[str, Any]]:
+        if not tenant_id.strip() or not 1 <= limit <= 500:
+            raise ValueError("tenant_id and valid limit are required")
+        sql="SELECT * FROM intelligence_records WHERE tenant_id=?"
+        args: list[Any]=[tenant_id]
+        if kind:
+            sql+=" AND kind=?"; args.append(kind)
+        if query.strip():
+            sql+=" AND (name LIKE ? OR description LIKE ? OR attributes LIKE ?)"
+            term=f"%{query.strip()}%"; args.extend([term,term,term])
+        sql+=" ORDER BY created_at DESC LIMIT ?"; args.append(limit)
+        with self._connect() as db:
+            return [self._record(row) for row in db.execute(sql,args).fetchall()]
+
+    def link_tenant_records(self, tenant_id: str, source_id: str, target_id: str, relation: str) -> dict[str, Any]:
+        if not tenant_id.strip() or source_id==target_id or not relation.strip():
+            raise ValueError("tenant, distinct records and relation are required")
+        with self._connect() as db:
+            ids={row["record_id"] for row in db.execute(
+                "SELECT record_id FROM intelligence_records WHERE tenant_id=? AND record_id IN (?,?)",
+                (tenant_id,source_id,target_id))}
+            if ids!={source_id,target_id}:
+                raise KeyError("Both records must belong to this organization")
+            db.execute("INSERT OR IGNORE INTO intelligence_links(source_id,target_id,relation,created_at,tenant_id) VALUES (?,?,?,?,?)",
+                (source_id,target_id,relation.strip(),self._now(),tenant_id))
+        return {"source_id":source_id,"target_id":target_id,"relation":relation.strip(),"tenant_id":tenant_id}
+
+    def list_tenant_links(self, tenant_id: str, record_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+        if not tenant_id.strip() or not 1 <= limit <= 500:
+            raise ValueError("tenant_id and valid limit are required")
+        with self._connect() as db:
+            if record_id:
+                rows=db.execute("SELECT * FROM intelligence_links WHERE tenant_id=? AND (source_id=? OR target_id=?) ORDER BY created_at DESC LIMIT ?",
+                    (tenant_id,record_id,record_id,limit)).fetchall()
+            else:
+                rows=db.execute("SELECT * FROM intelligence_links WHERE tenant_id=? ORDER BY created_at DESC LIMIT ?",
+                    (tenant_id,limit)).fetchall()
+        return [dict(row) for row in rows]
+
