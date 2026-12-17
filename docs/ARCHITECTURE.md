@@ -54,3 +54,8 @@ The event bus supports subscription removal and dispatches against a stable
 snapshot. Handler exceptions propagate to the publisher. Kernel persistence
 stores declarative metadata only. It does not execute modules, isolate
 processes, or provide OS-level enforcement. The management API supports optional bearer-token authentication. The supported server launcher refuses non-loopback binding without a strong token. Direct invocation of Uvicorn bypasses that bind guard and is not the supported remote deployment path.
+
+
+## Kernel operations
+
+The kernel exposes read-only local diagnostics at `GET /kernel/health`, including SQLite quick-check, module dependency consistency, orphaned capability grants and execution mode. Small non-secret JSON operational settings can be managed through `GET /kernel/config`, `PUT /kernel/config/{key}` and `DELETE /kernel/config/{key}`. Configuration rejects secret-like keys/fields and credential-shaped strings; it is not a secrets manager. Plugin code remains inert in the kernel unless an operator supplies and independently validates an external OS sandbox launcher. Application-level capability grants are not OS-enforced isolation.
