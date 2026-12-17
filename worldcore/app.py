@@ -67,7 +67,17 @@ def create_app(
     application.state.module_registry = kernel.registry
     application.state.capability_policy = kernel.policy
     application.state.event_bus = kernel.events
-    application.state.plugin_engine = PluginEngine(kernel.registry, kernel.policy)
+    plugin_engine = PluginEngine(kernel.registry, kernel.policy)
+    for saved_manifest in kernel.store.list_plugin_manifests():
+        plugin_engine.restore_manifest(
+            PluginManifest(
+                plugin_id=str(saved_manifest["plugin_id"]),
+                version=str(saved_manifest["version"]),
+                description=str(saved_manifest["description"]),
+                permissions=tuple(saved_manifest["permissions"]),
+            )
+        )
+    application.state.plugin_engine = plugin_engine
 
     @application.get("/health", tags=["system"])
     def health() -> dict[str, str]:
@@ -196,6 +206,9 @@ def create_app(
                 permissions=tuple(payload.permissions),
             )
             application.state.plugin_engine.register(manifest)
+            kernel.store.save_plugin_manifest(
+                manifest.plugin_id, manifest.version, manifest.description, manifest.permissions
+            )
             registered = kernel.registry.get(manifest.plugin_id)
             if registered is not None:
                 kernel.store.save_module(
