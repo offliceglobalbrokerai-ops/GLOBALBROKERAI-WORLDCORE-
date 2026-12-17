@@ -6,7 +6,7 @@ Percentages below are engineering estimates from the code currently present in t
 
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
-| Free Core protection | 80% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint, policy/API tests and IDE entitlement panel committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
+| Free Core protection | 85% | Permanent Free catalogue, server-side Premium allowlist, per-feature entitlement API, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
@@ -121,3 +121,15 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Add reviewed live-source adapters, provider terms review, rate limits and incremental synchronization
 - [x] Make CSV imports atomic and idempotent per source, with duplicate reporting
 - [ ] Add cross-source entity resolution, reviewed merge/conflict workflows and large-import background jobs
+
+
+## Milestone 10 — modular entitlements and monetization
+- [x] Define permanent Free Core and separately identifiable Premium capabilities
+- [x] Add administrator-controlled Premium allowlist from backend environment configuration
+- [x] Ignore unknown Premium identifiers and deny Premium by default
+- [x] Expose per-feature activation state through the entitlements API
+- [x] Connect the IDE catalogue to server-reported entitlement state
+- [x] Document package strategy and commercial launch requirements
+- [ ] Enforce entitlements at every corresponding Premium service operation
+- [ ] Add customer identity, verified payment events and durable licence ledger
+- [ ] Add subscription lifecycle, usage metering and billing reconciliation
