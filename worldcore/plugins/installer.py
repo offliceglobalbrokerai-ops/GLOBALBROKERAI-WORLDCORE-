@@ -34,7 +34,7 @@ class PackageInstaller:
                 raise PluginPackageError("plugin.json is invalid") from exc
             try:
                 manifest = PackageManifest.from_dict(raw_manifest)
-            except ValueError as exc:
+            except (TypeError, ValueError) as exc:
                 raise PluginPackageError(str(exc)) from exc
             validate_dependencies(
                 manifest.dependencies, installed_versions or {}, installing_id=manifest.plugin_id
