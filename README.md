@@ -13,7 +13,7 @@ A modular, local-first intelligence platform designed to run without mandatory p
 
 ## Project status
 
-This repository is being initialized. Components are implemented incrementally and are not considered complete until automated tests pass.
+The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
 
 ## Planned components
 
@@ -27,7 +27,11 @@ This repository is being initialized. Components are implemented incrementally a
 
 ## Development
 
-The initial milestone establishes a minimal API, tests, documentation, and continuous integration. See [docs/ROADMAP.md](docs/ROADMAP.md) as implementation progresses.
+Install the project and development tools with `pip install -e ".[dev]"`. Run `pytest -q` and `ruff check .`.
+
+The local plugin package manager is available as `worldcore-plugins`. See [docs/PLUGIN_PACKAGES.md](docs/PLUGIN_PACKAGES.md) for the package format and commands. Plugin archives are treated as data and are never executed by the installer.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
 ## License
 
