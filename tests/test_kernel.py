@@ -1,10 +1,11 @@
 """Kernel runtime, persistence, lifecycle and security regression tests."""
 
+import sqlite3
 from dataclasses import dataclass
 
 import pytest
 
-from worldcore.kernel import Event, EventBus, Kernel, ModuleRegistry, ModuleState
+from worldcore.kernel import Event, EventBus, Kernel, KernelStore, ModuleRegistry, ModuleState
 from worldcore.kernel.capabilities import CapabilityPolicy
 
 
@@ -215,3 +216,50 @@ def test_kernel_capability_gate_rejects_unknown_module_and_audits_denial(tmp_pat
     event = kernel.list_events()[0]
     assert event["name"] == "kernel.capability.denied"
     assert event["payload"]["reason"] == "unknown_module"
+
+
+
+def test_kernel_store_tracks_schema_version_and_is_idempotent(tmp_path) -> None:
+    database = tmp_path / "schema.sqlite3"
+    store = KernelStore(database)
+    assert store.schema_version == 1
+    assert KernelStore(database).schema_version == 1
+
+
+def test_kernel_store_adopts_existing_unversioned_database(tmp_path) -> None:
+    database = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_modules (
+                module_id TEXT PRIMARY KEY,
+                version TEXT NOT NULL,
+                state TEXT NOT NULL,
+                dependencies TEXT NOT NULL DEFAULT '[]'
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_modules(module_id, version, state) VALUES (?, ?, ?)",
+            ("legacy", "1.0.0", "registered"),
+        )
+
+    store = KernelStore(database)
+    assert store.schema_version == 1
+    assert store.list_modules()[0]["module_id"] == "legacy"
+
+
+def test_kernel_store_rejects_database_from_newer_schema(tmp_path) -> None:
+    database = tmp_path / "future.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_schema_migrations(version, applied_at) VALUES (?, ?)",
+            (999, "future"),
+        )
+
+    with pytest.raises(RuntimeError, match="newer than supported"):
+        KernelStore(database)
