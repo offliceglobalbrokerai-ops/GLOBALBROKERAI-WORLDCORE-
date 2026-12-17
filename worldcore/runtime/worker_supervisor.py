@@ -7,8 +7,12 @@ lifecycle behavior deterministic in tests and local deployments.
 
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Protocol
+
+
+logger = logging.getLogger(__name__)
 
 
 class ManagedWorker(Protocol):
@@ -61,11 +65,12 @@ class WorkerSupervisor:
             try:
                 worker.start()
                 worker.health()
-            except Exception:
+            except Exception as startup_error:
+                logger.warning("Worker %s startup failed: %s", worker_id, startup_error, exc_info=startup_error)
                 try:
                     worker.shutdown(grace_period=0.5)
-                except Exception:
-                    pass
+                except Exception as cleanup_error:
+                    logger.warning("Worker %s cleanup failed: %s", worker_id, cleanup_error, exc_info=cleanup_error)
                 raise
             self._workers[worker_id] = worker
             self._restart_attempts[worker_id] = 0
@@ -96,8 +101,8 @@ class WorkerSupervisor:
                         worker.health()
                         results[worker_id] = "healthy"
                         continue
-                    except Exception:
-                        pass
+                    except Exception as health_error:
+                        logger.warning("Worker %s health check failed: %s", worker_id, health_error, exc_info=health_error)
 
                 attempts = self._restart_attempts[worker_id]
                 if attempts >= self._max_restarts:
@@ -108,7 +113,8 @@ class WorkerSupervisor:
                 try:
                     worker.start()
                     worker.health()
-                except Exception:
+                except Exception as restart_error:
+                    logger.warning("Worker %s restart failed: %s", worker_id, restart_error, exc_info=restart_error)
                     results[worker_id] = "restart_failed"
                 else:
                     results[worker_id] = "restarted"
@@ -124,7 +130,8 @@ class WorkerSupervisor:
                     continue
                 try:
                     results[worker_id] = worker.health()
-                except Exception:
+                except Exception as health_error:
+                    logger.warning("Worker %s health query failed: %s", worker_id, health_error, exc_info=health_error)
                     results[worker_id] = {"status": "unhealthy"}
         return results
 
@@ -135,7 +142,8 @@ class WorkerSupervisor:
             for worker_id, worker in tuple(self._workers.items()):
                 try:
                     worker.shutdown(grace_period=grace_period)
-                except Exception:
+                except Exception as shutdown_error:
+                    logger.warning("Worker %s shutdown failed: %s", worker_id, shutdown_error, exc_info=shutdown_error)
                     outcomes[worker_id] = "shutdown_failed"
                 else:
                     outcomes[worker_id] = "stopped"
