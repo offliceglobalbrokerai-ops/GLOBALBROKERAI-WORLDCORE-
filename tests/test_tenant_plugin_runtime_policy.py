@@ -1,0 +1,107 @@
+from unittest.mock import Mock
+
+import pytest
+
+from worldcore.plugins.sandbox import SandboxUnavailableError, SandboxResult
+from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
+
+
+class Metadata:
+    def __init__(self, declaration=None):
+        self.declaration = declaration
+
+    def get(self, tenant_id, plugin_id):
+        return self.declaration if tenant_id == "tenant-a" and plugin_id == "reporter" else None
+
+
+class Packages:
+    def list_versions(self, tenant_id, plugin_id):
+        if tenant_id == "tenant-a" and plugin_id == "reporter":
+            return [{"version": "1.2.0"}]
+        return []
+
+    def health(self, tenant_id, plugin_id, version):
+        return {"healthy": tenant_id == "tenant-a" and version == "1.2.0"}
+
+
+def declaration(grants=("reports.read",)):
+    return {
+        "permissions": ["reports.read", "reports.write"],
+        "granted_permissions": list(grants),
+    }
+
+
+def policy(grants=("reports.read",), enabled=True):
+    supervisor = Mock()
+    supervisor.enabled = enabled
+    supervisor.execute.return_value = SandboxResult("reporter", 0, {"ok": True})
+    return TenantPluginRuntimePolicy(
+        Metadata(declaration(grants)),
+        Packages(),
+        supervisor,
+    ), supervisor
+
+
+def test_tenant_runtime_authorizes_only_declared_granted_installed_healthy_plugin():
+    gate, _ = policy()
+    result = gate.authorize(
+        tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+        permission="reports.read",
+    )
+    assert result.tenant_id == "tenant-a"
+
+
+def test_tenant_runtime_denies_another_tenant_even_with_same_plugin_id():
+    gate, _ = policy()
+    with pytest.raises(PermissionError, match="not declared"):
+        gate.authorize(
+            tenant_id="tenant-b", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+
+
+def test_tenant_runtime_denies_undeclared_or_ungranted_permission():
+    gate, _ = policy(grants=())
+    with pytest.raises(PermissionError, match="not been granted"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+    with pytest.raises(PermissionError, match="not declared"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="system.root",
+        )
+
+
+def test_tenant_runtime_denies_uninstalled_version_and_unhealthy_package():
+    gate, _ = policy()
+    with pytest.raises(PermissionError, match="not installed"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="9.9.9",
+            permission="reports.read",
+        )
+
+
+def test_tenant_runtime_fails_closed_without_external_sandbox():
+    gate, supervisor = policy(enabled=False)
+    with pytest.raises(SandboxUnavailableError):
+        gate.execute(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read", package_root="/tmp/plugin",
+            entrypoint="main.py", payload={},
+        )
+    supervisor.execute.assert_not_called()
+
+
+def test_tenant_runtime_passes_tenant_context_to_sandbox():
+    gate, supervisor = policy()
+    result = gate.execute(
+        tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+        permission="reports.read", package_root="/tmp/plugin",
+        entrypoint="main.py", payload={"period": "month"},
+    )
+    assert result.output == {"ok": True}
+    assert supervisor.execute.call_args.kwargs["payload"] == {
+        "tenant_id": "tenant-a", "input": {"period": "month"}
+    }
