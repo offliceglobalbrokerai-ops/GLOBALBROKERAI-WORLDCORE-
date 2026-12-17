@@ -28,3 +28,10 @@ PICO observations carry a nullable tenant_id. Organization-specific PICO APIs re
 Intelligence records and graph links also carry tenant_id. Organization-specific APIs create and query only records assigned to that organization. Graph links require both endpoint records to belong to the same organization; cross-organization links are rejected.
 
 Remaining unscoped Intelligence CSV import/export, discovery, matching, approvals, agent metadata and event history still require tenant scoping. Legacy global endpoints must not be exposed as multi-customer endpoints.
+
+
+## Extended Intelligence tenant boundaries
+
+Organization-scoped Intelligence now also covers deterministic discovery and matching, metadata-only agent registry, approval requests and decisions, event history, consent-gated CSV imports, source/import history and CSV export. Agent identifiers are namespaced per organization. Approval decisions attribute the authenticated account rather than trusting a client-supplied actor. Tenant CSV imports use an organization-specific source namespace and persist records with tenant_id.
+
+Legacy global record, graph, agent, approval, event and CSV listing operations are restricted to unassigned legacy rows. This preserves local compatibility while preventing those endpoints from returning tenant-owned records. The legacy global write endpoints remain local/operator compatibility interfaces and must not be used as public multi-customer endpoints.
