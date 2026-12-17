@@ -1,21 +1,26 @@
 # PICO Intelligence — first analytics layer
 
-PICO currently provides deterministic descriptive analysis for numeric series.
-It preserves the metric identifier and source label, then computes sample count,
+PICO provides deterministic descriptive analysis for numeric series. It
+preserves the metric identifier and source label, then computes sample count,
 first/latest value, minimum, maximum, arithmetic mean, median, population
 standard deviation, direction and absolute/percentage change.
 
-The explanation is based only on the supplied observations. This module does
-not forecast future values, infer causation, assign unsupported confidence
-scores, or make trading decisions. Percentage change is omitted when the first
-observation is zero. Non-finite values and missing provenance are rejected.
+The explanation is based only on supplied observations. PICO does not forecast
+future values, infer causation, assign unsupported confidence scores, or make
+trading decisions. Percentage change is omitted when the first observation is
+zero. Non-finite values and missing provenance are rejected.
 
-API:
+## API
 
-```http
-POST /pico/analyze
-Content-Type: application/json
-```
+`POST /pico/analyze` validates, summarizes and appends the submitted numeric
+observations to the local SQLite database. The response includes
+`persisted_observations`.
+
+`GET /pico/metrics/{metric_id}?limit=100` returns the stored observations in
+chronological order. The limit is bounded from 1 to 10,000. These endpoints
+inherit the global bearer-token middleware when API tokens are configured.
+
+Example request:
 
 ```json
 {
@@ -25,6 +30,7 @@ Content-Type: application/json
 }
 ```
 
-This first increment is synchronous and in-memory. Durable metric storage,
-streaming ingestion, access control, alert rules and visualization are future
-work. Do not send sensitive datasets to an unauthenticated remote API.
+Storage is local SQLite and shares the configured WORLDCORE database file.
+Streaming ingestion, retention policies, alert rules, access scopes and
+visualization remain future work. Do not expose an unauthenticated remote API
+to sensitive datasets.
