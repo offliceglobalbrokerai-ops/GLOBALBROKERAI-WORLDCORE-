@@ -18,8 +18,13 @@ hidden monitoring thread or start background polling automatically.
 
 Each worker has a configurable maximum number of restart attempts for its
 supervisor registration. Attempts are counted before startup is attempted, so
-repeated startup failures cannot cause an unbounded restart loop. Removing and
-re-registering a worker starts a fresh attempt budget.
+repeated startup failures cannot cause an unbounded restart loop. Failed
+restarts use exponential backoff, starting at `initial_restart_delay` and
+capped by `max_restart_delay`. The defaults are 1 and 30 seconds. Backoff is
+checked using a monotonic clock and never sleeps inside the supervisor; the
+host's next call to `check_workers()` determines when a due attempt is made.
+The clock is injectable for deterministic tests. Removing and re-registering
+a worker starts a fresh attempt budget.
 
 ## Safety boundary
 
@@ -42,6 +47,9 @@ worker additionally requires `runtime.stop` and ownership by the requesting
 module. Active module workers prevent module disable/unregister operations.
 
 The host can call `kernel.check_workers()` on its own scheduler cadence.
+When a restart fails, the supervisor reports `restart_failed`; calls made
+before the retry deadline report `restart_backoff`. The remaining delay can
+be inspected with `restart_delay_remaining(worker_id)`.
 Non-healthy outcomes are written to the kernel event journal as
 `kernel.worker.supervision`; worker start, stop, and host-shutdown outcomes
 are also audited. `kernel.worker_health()` returns current health snapshots.
