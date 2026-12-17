@@ -35,3 +35,10 @@ Remaining unscoped Intelligence CSV import/export, discovery, matching, approval
 Organization-scoped Intelligence now also covers deterministic discovery and matching, metadata-only agent registry, approval requests and decisions, event history, consent-gated CSV imports, source/import history and CSV export. Agent identifiers are namespaced per organization. Approval decisions attribute the authenticated account rather than trusting a client-supplied actor. Tenant CSV imports use an organization-specific source namespace and persist records with tenant_id.
 
 Legacy global record, graph, agent, approval, event and CSV listing operations are restricted to unassigned legacy rows. This preserves local compatibility while preventing those endpoints from returning tenant-owned records. The legacy global write endpoints remain local/operator compatibility interfaces and must not be used as public multi-customer endpoints.
+
+
+## Organization-scoped plugin metadata
+
+Each organization now has a separate plugin declaration catalogue, declared capability list, explicit permission grants and audit history. Identical plugin IDs may exist independently in different organizations. Granting a capability is allowed only when the organization-owned manifest declares it. All organization plugin routes resolve an authenticated account and require organization membership; administration changes require admin role.
+
+This is a metadata and authorization catalogue only. It does not install ZIP packages, alter the global PluginEngine, or execute plugin code. The existing process-wide plugin package manager and kernel grants remain operator/local facilities until package storage and runtime execution receive a reviewed tenant-aware design. A tenant metadata grant must never be treated as a process runtime grant.
