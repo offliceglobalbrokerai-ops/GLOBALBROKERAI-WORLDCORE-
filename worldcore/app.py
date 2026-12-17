@@ -1,8 +1,11 @@
 """Local-first WORLDCORE HTTP API."""
 
 from pathlib import Path
+import hmac
+import os
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from worldcore.ai.orchestrator import AIOrchestrator
@@ -57,6 +60,21 @@ def create_app(
         version="0.4.0",
         description="Local-first modular intelligence platform",
     )
+    api_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
+    application.state.api_auth_enabled = bool(api_token)
+
+    @application.middleware("http")
+    async def enforce_api_token(request: Request, call_next):
+        if api_token and request.url.path != "/health":
+            supplied = request.headers.get("authorization", "")
+            expected = f"Bearer {api_token}"
+            if not hmac.compare_digest(supplied, expected):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Valid bearer token required"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        return await call_next(request)
     orchestrator = ai_orchestrator or AIOrchestrator()
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
