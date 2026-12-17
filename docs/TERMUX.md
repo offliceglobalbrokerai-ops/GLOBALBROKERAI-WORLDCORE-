@@ -29,7 +29,7 @@ silently pull or replace an existing checkout.
 bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"
 ```
 
-Open `http://127.0.0.1:8000/health` on the same device. Stop the service with
+Open `http://127.0.0.1:8000/health` on the same device. The launcher uses the guarded `worldcore-serve` command and binds to loopback. Stop the service with
 Ctrl+C. Data is stored locally in the repository's `data/` directory.
 
 ## Constraints
