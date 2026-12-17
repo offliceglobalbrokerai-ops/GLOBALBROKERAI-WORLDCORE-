@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from threading import RLock
 
 from worldcore.kernel.capabilities import CapabilityPolicy
-from worldcore.kernel.registry import ModuleRegistry, RegisteredModule
+from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 
 
 def _is_lower_identifier(value: str) -> bool:
@@ -94,7 +94,7 @@ class PluginEngine:
         with self._lock:
             manifest = self._require_plugin(plugin_id)
             registered = self.registry.get(plugin_id)
-            if registered is None or registered.state.value != "enabled":
+            if registered is None or registered.state is not ModuleState.ENABLED:
                 raise PermissionError(f"plugin is not enabled: {plugin_id}")
             if permission not in manifest.permissions:
                 raise PermissionError(f"permission is not declared: {permission}")
