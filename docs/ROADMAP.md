@@ -8,7 +8,7 @@ Percentages below are engineering estimates from the code currently present in t
 |---|---:|---|
 | Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
-| WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
+| WORLDCORE Kernel | 98% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, event journal, plugin manifests, safe removal, bearer-token middleware and guarded launcher; external OS sandbox enforcement and independent security review remain. |
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
@@ -233,3 +233,13 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Add tenant-scoped package inventory, health and uninstall operations
 - [x] Add authenticated organization package API routes and isolation tests
 - [ ] Add OS-enforced per-plugin sandbox, quotas, publisher signatures and security review
+
+
+### Milestone 19 — kernel operations and diagnostics
+- [x] Add validated persistent non-secret kernel configuration
+- [x] Add read-only SQLite integrity and module dependency diagnostics
+- [x] Add capability identifier validation and bounded input rules
+- [x] Expose kernel health and configuration API endpoints
+- [x] Document the distinction between application permissions and OS sandboxing
+- [ ] Integrate and independently verify an OS-enforced plugin sandbox
+- [ ] Perform independent security review and full regression run
