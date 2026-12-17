@@ -3,8 +3,31 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - "worldcore/**"
+      - "tests/**"
+      - "frontend/**"
+      - "scripts/termux/**"
+      - "pyproject.toml"
+      - "requirements*.txt"
+      - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "worldcore/**"
+      - "tests/**"
+      - "frontend/**"
+      - "scripts/termux/**"
+      - "pyproject.toml"
+      - "requirements*.txt"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+# Zruší starší běh stejné větve, pokud už byl spuštěn novější.
+# Šetří minuty GitHub-hosted runnerů při rychlých sériích commitů.
+concurrency:
+  group: worldcore-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
