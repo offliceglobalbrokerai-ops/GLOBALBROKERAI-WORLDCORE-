@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.providers import OllamaProvider
+from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -131,27 +132,21 @@ def create_app(
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
     def run_task(task_id: str) -> dict[str, object]:
-        """Execute one queued task synchronously using only its named provider."""
+        """Run one queued task through the shared worker implementation."""
         store = application.state.task_store
         task = store.get_task(task_id)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
-        if store.set_task_state(task_id, "running") is None:
-            raise HTTPException(status_code=409, detail="Task state changed; retry with a new task")
-        try:
-            result = application.state.ai_orchestrator.generate(
-                GenerationRequest(prompt=task["prompt"], provider=task["provider"], model=task["model"])
-            )
-        except Exception as exc:
-            store.set_task_state(task_id, "failed", error=type(exc).__name__)
-            raise HTTPException(
-                status_code=502, detail=f"AI task failed: {type(exc).__name__}"
-            ) from exc
-        completed = store.set_task_state(task_id, "succeeded", result=result.text)
+        worker = TaskWorker(store, application.state.ai_orchestrator)
+        completed = worker.run_task(task_id)
         if completed is None:
-            raise HTTPException(status_code=409, detail="Task could not be finalized")
+            raise HTTPException(status_code=409, detail="Task was already claimed")
+        if completed["status"] == "failed":
+            raise HTTPException(
+                status_code=502, detail=f"AI task failed: {completed['error']}"
+            )
         return completed
 
     @application.get("/tasks", tags=["tasks"])
