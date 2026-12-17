@@ -128,3 +128,12 @@ The kernel provides `GET /kernel/health` for local SQLite and dependency diagnos
 
 
 Kernel events are additionally recorded in a sequential SHA-256 hash-linked audit journal. Use `GET /kernel/audit` to inspect recent entries and `GET /kernel/audit/integrity` to verify the chain. This is tamper-evident within the local database trust boundary; protected off-host backups and independent security review are still required for production assurance.
+
+## Tenant plugin runtime security
+
+A fail-closed tenant runtime policy checks organization-specific declarations,
+explicit grants, installed versions and package health before delegation to
+the external plugin supervisor. Execution is refused without a configured
+external sandbox launcher. This policy is not itself an OS sandbox and is not
+yet exposed as a public plugin invocation endpoint; see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
