@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
@@ -28,6 +29,7 @@ class Kernel:
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store)
         self.health = KernelHealthMonitor(self)
+        self._lifecycle_lock = RLock()
         self._restore()
 
     def register_module(
@@ -45,16 +47,47 @@ class Kernel:
         return entry
 
     def enable_module(self, module_id: str) -> RegisteredModule:
-        entry = self.registry.enable(module_id)
-        self._persist(entry)
-        self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
-        return entry
+        return self._transition_module(module_id, ModuleState.ENABLED)
 
     def disable_module(self, module_id: str) -> RegisteredModule:
-        entry = self.registry.disable(module_id)
-        self._persist(entry)
-        self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
-        return entry
+        return self._transition_module(module_id, ModuleState.DISABLED)
+
+    def _transition_module(
+        self, module_id: str, target_state: ModuleState
+    ) -> RegisteredModule:
+        """Persist a lifecycle transition and its audit event as one SQLite transaction."""
+        with self._lifecycle_lock:
+            current = self.registry.get(module_id)
+            if current is None:
+                raise KeyError(f"unknown module: {module_id}")
+            if target_state is ModuleState.ENABLED:
+                updated = self.registry.enable(module_id)
+                event_name = "kernel.module.enabled"
+            elif target_state is ModuleState.DISABLED:
+                updated = self.registry.disable(module_id)
+                event_name = "kernel.module.disabled"
+            else:
+                raise ValueError(f"unsupported lifecycle target: {target_state}")
+
+            event = Event(event_name, {"module_id": module_id})
+            try:
+                self.store.save_module_transition(
+                    updated.module_id,
+                    updated.version,
+                    updated.state.value,
+                    updated.dependencies,
+                    event.event_id,
+                    event.name,
+                    event.payload,
+                    event.occurred_at.isoformat(),
+                )
+            except Exception:
+                self.registry.restore(module_id, current.state)
+                raise
+
+            # Publish only after durable state and audit records have committed.
+            self.events.publish(event)
+            return updated
 
     def grant_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
