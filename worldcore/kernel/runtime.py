@@ -35,7 +35,7 @@ class Kernel:
         self.store.save_module(
             entry.module_id, entry.version, entry.state.value, entry.dependencies
         )
-        self.events.publish(
+        self._emit(
             Event("kernel.module.registered", {"module_id": module_id, "version": version})
         )
         return entry
@@ -43,13 +43,13 @@ class Kernel:
     def enable_module(self, module_id: str) -> RegisteredModule:
         entry = self.registry.enable(module_id)
         self._persist(entry)
-        self.events.publish(Event("kernel.module.enabled", {"module_id": module_id}))
+        self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
         return entry
 
     def disable_module(self, module_id: str) -> RegisteredModule:
         entry = self.registry.disable(module_id)
         self._persist(entry)
-        self.events.publish(Event("kernel.module.disabled", {"module_id": module_id}))
+        self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
 
     def grant_capability(self, module_id: str, capability: str) -> bool:
@@ -58,7 +58,7 @@ class Kernel:
         changed = self.policy.grant(module_id, capability)
         if changed:
             self.store.save_grant(module_id, capability)
-            self.events.publish(
+            self._emit(
                 Event(
                     "kernel.capability.granted",
                     {"module_id": module_id, "capability": capability},
@@ -72,7 +72,7 @@ class Kernel:
         changed = self.policy.revoke(module_id, capability)
         if changed:
             self.store.delete_grant(module_id, capability)
-            self.events.publish(
+            self._emit(
                 Event(
                     "kernel.capability.revoked",
                     {"module_id": module_id, "capability": capability},
@@ -85,6 +85,18 @@ class Kernel:
 
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
+
+    def list_events(self, limit: int = 100) -> list[dict[str, object]]:
+        return self.store.list_events(limit)
+
+    def _emit(self, event: Event) -> None:
+        self.store.append_event(
+            event.event_id,
+            event.name,
+            event.payload,
+            event.occurred_at.isoformat(),
+        )
+        self.events.publish(event)
 
     def _persist(self, entry: RegisteredModule) -> None:
         self.store.save_module(
