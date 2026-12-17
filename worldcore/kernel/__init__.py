@@ -5,6 +5,7 @@ from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.evolution import EvolutionEngine, EvolutionPolicy, EvolutionProposal, EvolutionScope, EvolutionStatus
+from worldcore.kernel.discovery import DiscoveryFinding, DiscoveryPolicy, DiscoveryReport, SystemDiscovery
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
@@ -18,6 +19,10 @@ __all__ = [
     "EvolutionProposal",
     "EvolutionScope",
     "EvolutionStatus",
+    "DiscoveryFinding",
+    "DiscoveryPolicy",
+    "DiscoveryReport",
+    "SystemDiscovery",
     "Kernel",
     "KernelConfigManager",
     "KernelHealthMonitor",
