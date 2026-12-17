@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 from worldcore.kernel.registry import ModuleState
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+import json
+import os
 
 
 class KernelHealthMonitor:
@@ -43,9 +44,11 @@ class KernelHealthMonitor:
             "mode": "in_process_synchronous",
         }
         try:
-            sandbox_configured = PluginProcessSupervisor.from_environment().enabled
-            sandbox_config_valid = True
-        except ValueError:
+            raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
+            launcher = json.loads(raw_launcher) if raw_launcher else []
+            sandbox_configured = bool(launcher)
+            sandbox_config_valid = isinstance(launcher, list) and all(isinstance(item, str) and item for item in launcher)
+        except (ValueError, TypeError):
             sandbox_configured = False
             sandbox_config_valid = False
         checks["execution"] = {
@@ -54,5 +57,10 @@ class KernelHealthMonitor:
             "sandbox_launcher_configured": sandbox_configured,
             "note": "A configured launcher is not proof of OS isolation; the kernel does not execute plugin code.",
         }
+        try:
+            audit = self.kernel.audit_integrity()
+            checks["audit_chain"] = audit
+        except Exception as exc:
+            checks["audit_chain"] = {"ok": False, "error": type(exc).__name__}
         ok = all(bool(item["ok"]) for item in checks.values())
         return {"status": "healthy" if ok else "degraded", "ok": ok, "checks": checks}
