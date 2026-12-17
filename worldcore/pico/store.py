@@ -44,7 +44,7 @@ class PicoStore:
         if not 1 <= limit <= 10_000: raise ValueError("limit must be between 1 and 10000")
         with self._connect() as connection:
             if tenant_id is None:
-                rows = connection.execute("SELECT metric_id, source, value, observed_at FROM pico_observations WHERE metric_id = ? ORDER BY id DESC LIMIT ?", (metric_id, limit)).fetchall()
+                rows = connection.execute("SELECT metric_id, source, value, observed_at FROM pico_observations WHERE metric_id = ? AND tenant_id IS NULL ORDER BY id DESC LIMIT ?", (metric_id, limit)).fetchall()
             else:
                 rows = connection.execute("SELECT metric_id, source, value, observed_at FROM pico_observations WHERE metric_id = ? AND tenant_id = ? ORDER BY id DESC LIMIT ?", (metric_id, tenant_id, limit)).fetchall()
         return [dict(row) for row in reversed(rows)]
@@ -53,7 +53,7 @@ class PicoStore:
         if not metric_id.strip(): raise ValueError("metric_id must not be empty")
         with self._connect() as connection:
             if tenant_id is None:
-                cursor = connection.execute("DELETE FROM pico_observations WHERE metric_id = ?", (metric_id,))
+                cursor = connection.execute("DELETE FROM pico_observations WHERE metric_id = ? AND tenant_id IS NULL", (metric_id,))
             else:
                 cursor = connection.execute("DELETE FROM pico_observations WHERE metric_id = ? AND tenant_id = ?", (metric_id, tenant_id))
             return cursor.rowcount
@@ -62,7 +62,7 @@ class PicoStore:
         query = "SELECT metric_id, COUNT(*) AS observation_count, MIN(observed_at) AS first_observed_at, MAX(observed_at) AS last_observed_at, COUNT(DISTINCT source) AS source_count FROM pico_observations"
         with self._connect() as connection:
             if tenant_id is None:
-                rows = connection.execute(query + " GROUP BY metric_id ORDER BY metric_id ASC").fetchall()
+                rows = connection.execute(query + " WHERE tenant_id IS NULL GROUP BY metric_id ORDER BY metric_id ASC").fetchall()
             else:
                 rows = connection.execute(query + " WHERE tenant_id = ? GROUP BY metric_id ORDER BY metric_id ASC", (tenant_id,)).fetchall()
         return [dict(row) for row in rows]
