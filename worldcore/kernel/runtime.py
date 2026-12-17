@@ -8,6 +8,7 @@ from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
+from worldcore.kernel.discovery import DiscoveryReport, SystemDiscovery
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
 
@@ -29,6 +30,7 @@ class Kernel:
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store)
         self.health = KernelHealthMonitor(self)
+        self.discovery = SystemDiscovery()
         self._lifecycle_lock = RLock()
         self._restore()
 
@@ -161,6 +163,38 @@ class Kernel:
                 {"module_id": module_id, "capability": capability},
             )
         )
+
+
+    def discover_system(self) -> DiscoveryReport:
+        """Build a bounded self-inventory from kernel-owned read-only metadata."""
+        with self._lifecycle_lock:
+            modules = self.list_modules()
+            grants = self.list_capabilities()
+            events = self.store.list_events(limit=500)
+            configuration = self.config.list()
+            health = self.health.report()
+            audit = self.audit_integrity()
+            snapshot = {
+                "modules": [
+                    {
+                        "module_id": item.module_id,
+                        "version": item.version,
+                        "state": item.state.value,
+                        "dependencies": item.dependencies,
+                    }
+                    for item in modules
+                ],
+                "capability_grants": [
+                    (module_id, capability)
+                    for module_id, capabilities in grants.items()
+                    for capability in capabilities
+                ],
+                "event_names": tuple(sorted({item["name"] for item in events})),
+                "configuration_keys": tuple(item["key"] for item in configuration),
+                "health": {"ok": bool(health["ok"]), "status": health["status"]},
+                "audit_integrity": {"ok": bool(audit["ok"])},
+            }
+        return self.discovery.inspect(snapshot)
 
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
