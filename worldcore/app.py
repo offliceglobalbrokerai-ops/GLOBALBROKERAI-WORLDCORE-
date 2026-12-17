@@ -241,6 +241,16 @@ def create_app(
     def list_kernel_config() -> dict[str, object]:
         return {"settings": kernel.config.list()}
 
+    @application.get("/kernel/config/{key}", tags=["kernel"])
+    def get_kernel_config(key: str) -> dict[str, object]:
+        try:
+            setting = kernel.config.get(key)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if setting is None:
+            raise HTTPException(status_code=404, detail="Configuration key not found")
+        return setting
+
     @application.put("/kernel/config/{key}", tags=["kernel"])
     def set_kernel_config(key: str, payload: KernelConfigUpdate) -> dict[str, object]:
         try:
@@ -326,6 +336,14 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"module_id": item.module_id, "state": item.state.value}
+
+    @application.get("/kernel/audit", tags=["kernel"])
+    def list_kernel_audit(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        return {"entries": kernel.list_audit(limit)}
+
+    @application.get("/kernel/audit/integrity", tags=["kernel"])
+    def kernel_audit_integrity() -> dict[str, object]:
+        return kernel.audit_integrity()
 
     @application.get("/kernel/events", tags=["kernel"])
     def list_kernel_events(
