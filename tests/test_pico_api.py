@@ -74,3 +74,22 @@ def test_pico_api_deletes_metric_history_and_is_idempotent(tmp_path) -> None:
     repeated = client.delete("/pico/metrics/disk.used")
     assert repeated.status_code == 200
     assert repeated.json()["deleted_observations"] == 0
+
+
+def test_pico_api_lists_metric_catalogue_with_counts_and_time_bounds(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    for metric_id, values in (("cpu.load", [1.0, 2.0]), ("memory.used", [8.0])):
+        response = client.post(
+            "/pico/analyze",
+            json={"metric_id": metric_id, "source": "local-agent", "values": values},
+        )
+        assert response.status_code == 200
+
+    catalogue = client.get("/pico/metrics")
+    assert catalogue.status_code == 200
+    metrics = catalogue.json()["metrics"]
+    assert [item["metric_id"] for item in metrics] == ["cpu.load", "memory.used"]
+    assert metrics[0]["observation_count"] == 2
+    assert metrics[0]["source_count"] == 1
+    assert metrics[0]["first_observed_at"] <= metrics[0]["last_observed_at"]
+    assert metrics[1]["observation_count"] == 1
