@@ -1,36 +1,17 @@
 name: CI
 
+# CI se spousti pouze rucne, aby bezne GitHub zapisy a commity
+# nespotrebovavaly kvotu GitHub Actions. Pred vydanim lze spustit workflow
+# z GitHub Actions -> CI -> Run workflow.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worldcore/**"
-      - "tests/**"
-      - "frontend/**"
-      - "scripts/termux/**"
-      - "pyproject.toml"
-      - "requirements*.txt"
-      - ".github/workflows/ci.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "worldcore/**"
-      - "tests/**"
-      - "frontend/**"
-      - "scripts/termux/**"
-      - "pyproject.toml"
-      - "requirements*.txt"
-      - ".github/workflows/ci.yml"
   workflow_dispatch:
-
-# Zruší starší běh stejné větve, pokud už byl spuštěn novější.
-# Šetří minuty GitHub-hosted runnerů při rychlých sériích commitů.
-concurrency:
-  group: worldcore-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: worldcore-ci-manual
+  cancel-in-progress: true
 
 jobs:
   test:
