@@ -24,6 +24,8 @@ from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
+from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
@@ -222,6 +224,12 @@ def create_app(
     application.state.plugin_engine = plugin_engine
     application.state.tenant_plugin_store = TenantPluginStore(database_path)
     application.state.tenant_plugin_packages = TenantPluginPackageManager(database_path, application.state.tenant_plugin_store)
+    application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
+    application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
+        application.state.tenant_plugin_store,
+        application.state.tenant_plugin_packages,
+        application.state.plugin_process_supervisor,
+    )
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
