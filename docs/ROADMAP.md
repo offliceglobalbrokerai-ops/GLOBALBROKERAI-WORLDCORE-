@@ -214,3 +214,13 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Complete plugin package/grant tenant ownership and storage isolation
 - [ ] Add end-to-end account and organization authorization coverage
 - [ ] Review legacy global write endpoints before public deployment
+
+
+### Milestone 17 — organization plugin catalogue and grants
+- [x] Add per-organization plugin metadata registry with composite tenant/plugin identity
+- [x] Enforce declared-capability-only grants and scoped revocation
+- [x] Record organization-scoped plugin audit events
+- [x] Add authenticated organization plugin catalogue and administration routes
+- [x] Add tenant isolation tests for duplicate plugin identifiers and grants
+- [ ] Design tenant-aware package storage and reviewed runtime integration
+- [ ] Bind tenant grants to a safe execution sandbox; metadata grants are not runtime grants
