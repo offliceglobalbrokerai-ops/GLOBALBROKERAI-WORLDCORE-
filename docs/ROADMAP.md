@@ -7,7 +7,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 130 passed backend install, shell syntax, Ruff lint, pytest, and frontend production build. |
-| WORLDCORE Kernel | 60% | In-memory module registry, deny-by-default capability policy, event bus and plugin lifecycle integration exist; persistence, structured logging, isolation and hardening remain. |
+| WORLDCORE Kernel | 85% | SQLite-persistent module registry and capability grants, dependency-aware lifecycle, event bus subscription management, management API and plugin-engine integration exist; authentication, process isolation, structured audit logging and platform-level enforcement remain. |
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
@@ -26,10 +26,12 @@ Percentages below are engineering estimates from the code currently present in t
 
 ## Milestone 1 — kernel
 - [x] Define module lifecycle and configuration contracts
-- [ ] Add structured logging and error model
+- [x] Add persistent kernel metadata store and lifecycle API
+- [x] Add dependency-aware module lifecycle and event subscription management
+- [ ] Add structured audit logging and error model
 - [x] Add capability policy with explicit permissions
 - [x] Add kernel unit tests
-- [ ] Verify all tests in CI
+- [x] Verify kernel runtime and API regression tests in CI
 
 ## Milestone 2 — persistence and API
 - [x] Implement local SQLite task storage
