@@ -8,7 +8,7 @@ Percentages below are engineering estimates from the code currently present in t
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 130 passed backend install, shell syntax, Ruff lint, pytest, and frontend production build. |
 | WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
-| AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
+| AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
@@ -53,6 +53,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Require explicit provider selection
 - [x] Prohibit silent paid-provider fallback
 - [x] Connect task execution to explicitly selected provider
+- [x] Require enabled built-in runtime module and persisted `ai.execute` capability before API task execution
 - [x] Add opt-in worker CLI without implicit background startup
 - [ ] Add background queue, cancellation and streaming
 - [ ] Add end-to-end tests against a local Ollama instance
