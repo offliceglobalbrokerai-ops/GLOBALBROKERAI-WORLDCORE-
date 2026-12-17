@@ -1,6 +1,6 @@
-from __future__ import annotations
-
 """Kernel façade coordinating lifecycle, policy, persistence, events and workers."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
