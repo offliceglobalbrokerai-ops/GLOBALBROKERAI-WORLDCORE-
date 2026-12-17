@@ -81,7 +81,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => request<{ status: string; service: string }>("/health"),\n  entitlements: () => request<EntitlementCatalogue>("/entitlements"),
+  health: () => request<{ status: string; service: string }>("/health"),
+  entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
