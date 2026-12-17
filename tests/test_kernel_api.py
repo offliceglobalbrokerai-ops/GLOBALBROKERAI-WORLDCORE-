@@ -28,6 +28,7 @@ def test_kernel_module_listing_reports_registered_modules() -> None:
                     "module_id": "sample-api-test",
                     "version": "1.0.0",
                     "state": "registered",
+                    "dependencies": [],
                 }
             ]
         }
