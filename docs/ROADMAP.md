@@ -6,7 +6,7 @@ Percentages below are engineering estimates from the code currently present in t
 
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
-| Free Core protection | 85% | Permanent Free catalogue, server-side Premium allowlist, per-feature entitlement API, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
+| Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
@@ -133,3 +133,13 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Enforce entitlements at every corresponding Premium service operation
 - [ ] Add customer identity, verified payment events and durable licence ledger
 - [ ] Add subscription lifecycle, usage metering and billing reconciliation
+
+
+### Milestone 10.1 — grant/readiness separation and operator configuration
+- [x] Add human-readable Premium feature names and descriptions
+- [x] Expose grant_enabled separately from implementation_status
+- [x] Mark unimplemented Premium catalogue entries as planned
+- [x] Update IDE to show grant state without claiming service activation
+- [x] Add regression coverage for grant/readiness separation
+- [x] Document safe entitlement lifecycle and deployment configuration
+- [ ] Add route-level Premium enforcement as each Premium service is implemented
