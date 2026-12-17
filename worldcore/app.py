@@ -23,6 +23,7 @@ from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
+from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.organizations import OrganizationStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
@@ -71,6 +72,11 @@ class PluginCreate(BaseModel):
 
 class PluginPermission(BaseModel):
     permission: str = Field(min_length=1, max_length=100)
+
+
+class TenantPluginPackageInstall(BaseModel):
+    package_base64: str = Field(min_length=1, max_length=7_000_000)
+    expected_sha256: str = Field(min_length=64, max_length=64)
 
 
 class PicoAnalyzeRequest(BaseModel):
@@ -211,6 +217,7 @@ def create_app(
         )
     application.state.plugin_engine = plugin_engine
     application.state.tenant_plugin_store = TenantPluginStore(database_path)
+    application.state.tenant_plugin_packages = TenantPluginPackageManager(database_path, application.state.tenant_plugin_store)
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
@@ -397,6 +404,53 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"plugin_id": plugin_id, "deleted": deleted}
+
+
+    @application.post("/organizations/{organization_id}/plugins/{plugin_id}/packages", status_code=201, tags=["tenant-plugins"])
+    def install_tenant_plugin_package(organization_id: str, plugin_id: str, payload: TenantPluginPackageInstall, request: Request):
+        import base64
+        import binascii
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            package_bytes = base64.b64decode(payload.package_base64, validate=True)
+            result = application.state.tenant_plugin_packages.install(ctx.organization_id, plugin_id, package_bytes, payload.expected_sha256, str(user["user_id"]))
+            return result
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/plugins/{plugin_id}/packages", tags=["tenant-plugins"])
+    def list_tenant_plugin_packages(organization_id: str, plugin_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"packages": application.state.tenant_plugin_packages.list_versions(ctx.organization_id, plugin_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/plugins/{plugin_id}/packages/{version}", tags=["tenant-plugins"])
+    def uninstall_tenant_plugin_package(organization_id: str, plugin_id: str, version: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return {"plugin_id": plugin_id, "version": version, "uninstalled": application.state.tenant_plugin_packages.uninstall(ctx.organization_id, plugin_id, version, str(user["user_id"]))}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/plugins/{plugin_id}/packages/{version}/health", tags=["tenant-plugins"])
+    def tenant_plugin_package_health(organization_id: str, plugin_id: str, version: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return application.state.tenant_plugin_packages.health(ctx.organization_id, plugin_id, version)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
