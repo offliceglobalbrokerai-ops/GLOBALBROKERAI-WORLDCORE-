@@ -1,4 +1,4 @@
-"""Kernel façade coordinating lifecycle, policy, persistence and events."""
+"""Kernel façade coordinating lifecycle, policy, persistence, events and workers."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -7,6 +7,7 @@ from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
+from worldcore.runtime.worker_supervisor import ManagedWorker, WorkerSupervisor
 
 
 @dataclass(frozen=True)
@@ -19,11 +20,18 @@ class ModuleDescriptor:
 class Kernel:
     """Local kernel service; module registration remains declarative and inert."""
 
-    def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+    def __init__(
+        self,
+        database_path: str | Path = "data/worldcore.db",
+        *,
+        worker_supervisor: WorkerSupervisor | None = None,
+    ) -> None:
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
+        self.worker_supervisor = worker_supervisor or WorkerSupervisor()
+        self._worker_owners: dict[str, str] = {}
         self._restore()
 
     def register_module(
@@ -47,10 +55,78 @@ class Kernel:
         return entry
 
     def disable_module(self, module_id: str) -> RegisteredModule:
+        active_workers = [
+            worker_id for worker_id, owner in self._worker_owners.items()
+            if owner == module_id
+        ]
+        if active_workers:
+            raise ValueError(
+                f"stop module workers before disabling it: {', '.join(sorted(active_workers))}"
+            )
         entry = self.registry.disable(module_id)
         self._persist(entry)
         self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
+
+    def start_worker(self, module_id: str, worker_id: str) -> ManagedWorker:
+        """Start a supervised worker only for an enabled, explicitly authorized module.
+
+        This controls a worker process; it does not load or execute plugin code.
+        """
+        self.require_capability(module_id, "runtime.start")
+        if worker_id in self._worker_owners:
+            raise ValueError(f"worker is already owned by a module: {worker_id}")
+        worker = self.worker_supervisor.start_worker(worker_id)
+        self._worker_owners[worker_id] = module_id
+        self._emit(
+            Event(
+                "kernel.worker.started",
+                {"module_id": module_id, "worker_id": worker_id},
+            )
+        )
+        return worker
+
+    def stop_worker(self, module_id: str, worker_id: str, *, grace_period: float = 2.0) -> bool:
+        """Stop a worker owned by the requesting module after a separate capability check."""
+        self.require_capability(module_id, "runtime.stop")
+        owner = self._worker_owners.get(worker_id)
+        if owner is None:
+            return False
+        if owner != module_id:
+            raise PermissionError("module does not own this worker")
+        stopped = self.worker_supervisor.stop_worker(
+            worker_id, grace_period=grace_period
+        )
+        if stopped:
+            self._worker_owners.pop(worker_id, None)
+            self._emit(
+                Event(
+                    "kernel.worker.stopped",
+                    {"module_id": module_id, "worker_id": worker_id},
+                )
+            )
+        return stopped
+
+    def worker_health(self) -> dict[str, dict[str, str]]:
+        """Return health data for currently supervised workers."""
+        return self.worker_supervisor.health_all()
+
+    def shutdown_workers(self, *, grace_period: float = 2.0) -> dict[str, str]:
+        """Stop all supervised workers during an orderly host shutdown."""
+        outcomes = self.worker_supervisor.shutdown_all(grace_period=grace_period)
+        for worker_id, outcome in outcomes.items():
+            module_id = self._worker_owners.pop(worker_id, None)
+            self._emit(
+                Event(
+                    "kernel.worker.shutdown",
+                    {
+                        "module_id": module_id,
+                        "worker_id": worker_id,
+                        "outcome": outcome,
+                    },
+                )
+            )
+        return outcomes
 
     def grant_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
@@ -69,6 +145,10 @@ class Kernel:
     def revoke_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
+        if capability == "runtime.stop" and any(
+            owner == module_id for owner in self._worker_owners.values()
+        ):
+            raise ValueError("cannot revoke runtime.stop while module workers are active")
         changed = self.policy.revoke(module_id, capability)
         if changed:
             self.store.delete_grant(module_id, capability)
@@ -85,6 +165,8 @@ class Kernel:
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
         ):
             raise ValueError("unregister plugin modules through the Plugin Engine")
+        if any(owner == module_id for owner in self._worker_owners.values()):
+            raise ValueError("stop module workers before unregistering it")
         entry = self.registry.unregister(module_id)
         self.policy.revoke_all(module_id)
         self.store.delete_module(module_id)
