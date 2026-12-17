@@ -12,6 +12,10 @@ zero. Non-finite values and missing provenance are rejected.
 
 ## API
 
+`GET /pico/metrics` lists every stored metric with its observation count,
+first and latest observation timestamps, and number of distinct sources. An
+empty database returns an empty `metrics` array.
+
 `POST /pico/analyze` validates, summarizes and appends the submitted numeric
 observations to the local SQLite database. The response includes
 `persisted_observations`.
