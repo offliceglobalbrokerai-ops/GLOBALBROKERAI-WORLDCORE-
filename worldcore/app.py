@@ -45,12 +45,12 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
     application.state.ai_orchestrator = orchestrator
-    application.state.plugin_engine = PluginEngine(
-        application.state.module_registry, application.state.capability_policy
-    )
     application.state.module_registry = ModuleRegistry()
     application.state.capability_policy = CapabilityPolicy()
     application.state.event_bus = EventBus()
+    application.state.plugin_engine = PluginEngine(
+        application.state.module_registry, application.state.capability_policy
+    )
 
     @application.get("/health", tags=["system"])
     def health() -> dict[str, str]:
