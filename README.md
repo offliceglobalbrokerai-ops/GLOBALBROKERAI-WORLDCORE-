@@ -69,3 +69,14 @@ On an Android device with Termux installed, run `bash scripts/termux/install.sh`
 ## Secure API server
 
 Run `worldcore-serve` to start the API on `127.0.0.1:8000`. To deliberately bind to a non-loopback interface, first set a random secret of at least 32 characters in `WORLDCORE_API_TOKEN`, then run `worldcore-serve --host 0.0.0.0`. All routes except `/health` require the bearer token when configured. Do not expose the API using a direct Uvicorn command because it bypasses the launcher's network-bind guard.
+
+
+## Entitlements and deployment security
+
+The Free Core and optional Premium catalogue are described in
+[docs/FREE_CORE.md](docs/FREE_CORE.md). The operator grant allowlist is not a
+payment or customer licensing system; see
+[docs/ENTITLEMENT_LIFECYCLE.md](docs/ENTITLEMENT_LIFECYCLE.md) for the distinction
+between a grant and a completed feature. Deployment tokens, safe network binding
+and configuration are documented in
+[docs/DEPLOYMENT_CONFIGURATION.md](docs/DEPLOYMENT_CONFIGURATION.md).
