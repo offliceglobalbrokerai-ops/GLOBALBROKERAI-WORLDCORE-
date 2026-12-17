@@ -138,6 +138,12 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"module_id": item.module_id, "state": item.state.value}
 
+    @application.get("/kernel/events", tags=["kernel"])
+    def list_kernel_events(
+        limit: int = Query(default=100, ge=1, le=500)
+    ) -> dict[str, object]:
+        return {"events": kernel.list_events(limit)}
+
     @application.get("/kernel/capabilities", tags=["kernel"])
     def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
         return {"grants": kernel.list_capabilities(module_id)}
