@@ -8,15 +8,15 @@ Percentages below are engineering estimates from the code currently present in t
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; CI execution still needs verification. |
 | WORLDCORE Kernel | 60% | In-memory module registry, deny-by-default capability policy, event bus and plugin lifecycle integration exist; persistence, structured logging, isolation and hardening remain. |
-| AI Orchestrator | 55% | Provider contract, explicit routing, Ollama adapter and synchronous task execution exist; durable background queue, cancellation, streaming, retries and live Ollama tests remain. |
-| Database and API | 55% | SQLite task persistence, additive schema upgrade, task state/result/error fields and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
+| AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
+| Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
 | WORLDCORE IDE | 0% | React/TypeScript application not implemented. |
 | PICO Intelligence | 0% | Analytics layer not implemented. |
 | Termux installer and packaging | 0% | Installer and device setup not implemented. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 30%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 32%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -38,7 +38,8 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add authentication and authorization before network exposure
 - [ ] Add optional PostgreSQL adapter
 - [x] Add synchronous task execution and lifecycle transitions
-- [ ] Add durable background worker and queue
+- [x] Add atomic task claims and explicit local worker
+- [ ] Add crash-recovery leases and durable retry policy
 
 ## Milestone 3 — AI orchestration
 - [x] Define provider-neutral model interface
@@ -46,6 +47,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Require explicit provider selection
 - [x] Prohibit silent paid-provider fallback
 - [x] Connect task execution to explicitly selected provider
+- [x] Add opt-in worker CLI without implicit background startup
 - [ ] Add background queue, cancellation and streaming
 - [ ] Add end-to-end tests against a local Ollama instance
 
