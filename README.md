@@ -54,3 +54,8 @@ npm run dev
 ```
 
 The Vite development server proxies API calls to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` when the backend is hosted at a different explicit address. See [docs/WORLDCORE_IDE.md](docs/WORLDCORE_IDE.md).
+
+
+## PICO Intelligence
+
+PICO provides deterministic descriptive analytics through `POST /pico/analyze`. It preserves source provenance and does not forecast or make decisions. See [docs/PICO_INTELLIGENCE.md](docs/PICO_INTELLIGENCE.md).
