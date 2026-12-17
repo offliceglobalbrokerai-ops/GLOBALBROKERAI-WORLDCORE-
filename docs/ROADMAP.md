@@ -118,4 +118,5 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Persist source registry and import history with record provenance
 - [x] Add CSV export endpoint and WORLDCORE IDE import/export workflow
 - [ ] Add reviewed live-source adapters, provider terms review, rate limits and incremental synchronization
-- [ ] Add atomic batch persistence, deduplication and conflict reconciliation for large imports
+- [x] Make CSV imports atomic and idempotent per source, with duplicate reporting
+- [ ] Add cross-source entity resolution, reviewed merge/conflict workflows and large-import background jobs
