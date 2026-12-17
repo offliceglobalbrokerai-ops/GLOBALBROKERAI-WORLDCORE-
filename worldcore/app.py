@@ -418,6 +418,8 @@ def create_app(
             return result
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (binascii.Error, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
