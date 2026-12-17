@@ -252,3 +252,17 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Add full-chain verification and recent audit API
 - [x] Include audit integrity in kernel health diagnostics
 - [ ] Protect audit exports/backups outside the local database trust boundary
+
+### Kernel Security 2.0 — tenant runtime gate (implementation stage)
+- [x] Add a fail-closed tenant runtime authorization gate.
+- [x] Require organization declaration, declared permission and explicit tenant grant before execution.
+- [x] Require the exact plugin version to be installed for that organization.
+- [x] Require a healthy installed package before execution.
+- [x] Refuse execution when no operator-configured external sandbox launcher is present.
+- [x] Pass tenant context explicitly to the external process protocol.
+- [x] Add focused regression tests for cross-tenant denial, grants, package version, and fail-closed behavior.
+- [ ] Integrate the gate into a production plugin invocation API after independent review of the external sandbox launcher.
+- [ ] Validate an actual OS sandbox profile (filesystem, network, syscall and resource limits) on supported deployment targets.
+- [ ] Run the test suite and independent security review before production claims.
+
+This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
