@@ -62,11 +62,13 @@ class TenantPluginPackageManager:
         with tempfile.NamedTemporaryFile(dir=temp_root, suffix=".zip", delete=False) as stream:
             stream.write(package_bytes)
             package_path = Path(stream.name)
+        installed_path: Path | None = None
         try:
             versions = self.list_versions(tenant_id, plugin_id)
             installed_versions = {plugin_id: item["version"] for item in versions}
             installer = PackageInstaller(tenant_root / "installed")
             installed = installer.install(package_path, expected_sha256=actual, installed_versions=installed_versions)
+            installed_path = Path(str(installed["path"]))
             manifest = PackageManifest.from_dict(installed["manifest"])
             if manifest.plugin_id != plugin_id:
                 shutil.rmtree(installed["path"], ignore_errors=True)
@@ -85,6 +87,8 @@ class TenantPluginPackageManager:
             return {"plugin_id": plugin_id, "version": manifest.version, "sha256": actual,
                     "path": installed["path"], "executed": False, "status": "installed_metadata_only"}
         except Exception:
+            if installed_path is not None:
+                shutil.rmtree(installed_path, ignore_errors=True)
             raise
         finally:
             package_path.unlink(missing_ok=True)
