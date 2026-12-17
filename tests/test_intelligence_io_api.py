@@ -35,3 +35,23 @@ def test_csv_import_rejects_invalid_csv_and_empty_rows(tmp_path):
         "source_id": "source", "csv_text": "kind,name\n", "consent_confirmed": True
     })
     assert empty.status_code == 422
+
+
+def test_csv_import_endpoint_reports_duplicate_rows_on_reimport(tmp_path):
+    client = TestClient(create_app(tmp_path / "duplicate.sqlite"))
+    payload = {
+        "source_id": "registry-a",
+        "csv_text": "kind,name\\ncompany,Northstar",
+        "consent_confirmed": True,
+    }
+
+    first = client.post("/intelligence/import/csv", json=payload)
+    second = client.post("/intelligence/import/csv", json=payload)
+
+    assert first.status_code == 201
+    assert first.json()["imported_count"] == 1
+    assert first.json()["skipped_duplicates"] == 0
+    assert second.status_code == 201
+    assert second.json()["imported_count"] == 0
+    assert second.json()["skipped_duplicates"] == 1
+    assert len(client.get("/intelligence/records?kind=company").json()["records"]) == 1
