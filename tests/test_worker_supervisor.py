@@ -114,3 +114,67 @@ def test_supervisor_validates_limits_and_ids() -> None:
     supervisor = WorkerSupervisor()
     with pytest.raises(ValueError, match="worker_id"):
         supervisor.start_worker(" ")
+
+
+
+def test_supervisor_applies_exponential_restart_backoff_without_sleeping() -> None:
+    now = [100.0]
+    instances: list[FakeWorker] = []
+
+    def factory() -> FakeWorker:
+        worker = FakeWorker()
+        instances.append(worker)
+        return worker
+
+    supervisor = WorkerSupervisor(
+        max_restarts=3,
+        initial_restart_delay=2.0,
+        max_restart_delay=5.0,
+        clock=lambda: now[0],
+        worker_factory=factory,
+    )
+    worker = supervisor.start_worker("backoff-worker")
+    worker.alive = False
+    worker.fail_start = True
+
+    assert supervisor.check_workers() == {"backoff-worker": "restart_failed"}
+    assert supervisor.restart_delay_remaining("backoff-worker") == 2.0
+    assert supervisor.check_workers() == {"backoff-worker": "restart_backoff"}
+
+    now[0] += 2.0
+    assert supervisor.check_workers() == {"backoff-worker": "restart_failed"}
+    assert supervisor.restart_delay_remaining("backoff-worker") == 4.0
+
+    now[0] += 4.0
+    assert supervisor.check_workers() == {"backoff-worker": "restart_failed"}
+    assert supervisor.restart_delay_remaining("backoff-worker") == 5.0
+    assert supervisor.restart_attempts("backoff-worker") == 3
+    assert supervisor.check_workers() == {"backoff-worker": "restart_limit_reached"}
+    assert len(instances) == 1
+
+
+def test_supervisor_validates_restart_backoff_configuration() -> None:
+    with pytest.raises(ValueError, match="initial_restart_delay"):
+        WorkerSupervisor(initial_restart_delay=0)
+    with pytest.raises(ValueError, match="max_restart_delay"):
+        WorkerSupervisor(initial_restart_delay=2, max_restart_delay=1)
+
+
+def test_supervisor_clears_backoff_after_successful_restart() -> None:
+    now = [0.0]
+    supervisor = WorkerSupervisor(
+        max_restarts=2,
+        initial_restart_delay=3.0,
+        clock=lambda: now[0],
+        worker_factory=FakeWorker,
+    )
+    worker = supervisor.start_worker("recovering-worker")
+    worker.alive = False
+    worker.fail_start = True
+
+    assert supervisor.check_workers() == {"recovering-worker": "restart_failed"}
+    assert supervisor.restart_delay_remaining("recovering-worker") == 3.0
+    now[0] += 3.0
+    worker.fail_start = False
+    assert supervisor.check_workers() == {"recovering-worker": "restarted"}
+    assert supervisor.restart_delay_remaining("recovering-worker") == 0.0
