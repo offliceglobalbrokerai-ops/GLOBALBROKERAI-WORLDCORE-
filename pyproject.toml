@@ -14,6 +14,7 @@ dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.27,<1"]
 [project.scripts]
 worldcore-plugins = "worldcore.plugins.cli:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
+worldcore-serve = "worldcore.server:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.4,<1"]
