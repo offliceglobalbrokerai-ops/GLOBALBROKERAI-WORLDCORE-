@@ -482,6 +482,53 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"metric_id": metric_id, "deleted_observations": deleted}
 
+    @application.post("/organizations/{organization_id}/pico/analyze", tags=["tenant-pico"])
+    def analyze_tenant_metric(organization_id: str, payload: PicoAnalyzeRequest, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            series = MetricSeries(metric_id=payload.metric_id, source=payload.source, values=tuple(payload.values))
+            result = analyze_series(series)
+            stored = application.state.pico_store.record_series(series, tenant_id=context.organization_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {**result.to_dict(), "persisted_observations": stored, "organization_id": organization_id}
+
+    @application.get("/organizations/{organization_id}/pico/metrics", tags=["tenant-pico"])
+    def list_tenant_pico_metrics(organization_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"metrics": application.state.pico_store.list_metrics(tenant_id=context.organization_id)}
+
+    @application.get("/organizations/{organization_id}/pico/metrics/{metric_id}", tags=["tenant-pico"])
+    def list_tenant_pico_observations(organization_id: str, metric_id: str, request: Request, limit: int = Query(default=100, ge=1, le=10000)) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            observations = application.state.pico_store.list_observations(metric_id, limit, tenant_id=context.organization_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"metric_id": metric_id, "observations": observations}
+
+    @application.delete("/organizations/{organization_id}/pico/metrics/{metric_id}", tags=["tenant-pico"])
+    def delete_tenant_pico_metric(organization_id: str, metric_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            deleted = application.state.pico_store.delete_metric(metric_id, tenant_id=context.organization_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"metric_id": metric_id, "deleted_observations": deleted}
+
     @application.get("/ai/providers", tags=["ai"])
     def list_ai_providers() -> dict[str, list[str]]:
         return {"providers": list(application.state.ai_orchestrator.available_providers())}
