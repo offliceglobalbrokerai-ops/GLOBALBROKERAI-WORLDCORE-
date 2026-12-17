@@ -5,6 +5,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from worldcore.plugins import PluginEngine, PluginManifest
+
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.providers import OllamaProvider
 from worldcore.database import TaskStore
@@ -15,6 +17,17 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
+
+
+class PluginCreate(BaseModel):
+    plugin_id: str = Field(min_length=1, max_length=100)
+    version: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=500)
+    permissions: list[str] = Field(default_factory=list, max_length=50)
+
+
+class PluginPermission(BaseModel):
+    permission: str = Field(min_length=1, max_length=100)
 
 
 def create_app(
@@ -32,6 +45,9 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.task_store = TaskStore(database_path)
     application.state.ai_orchestrator = orchestrator
+    application.state.plugin_engine = PluginEngine(
+        application.state.module_registry, application.state.capability_policy
+    )
     application.state.module_registry = ModuleRegistry()
     application.state.capability_policy = CapabilityPolicy()
     application.state.event_bus = EventBus()
@@ -50,6 +66,58 @@ def create_app(
                 for item in registry.list_modules()
             ]
         }
+
+    @application.get("/plugins", tags=["plugins"])
+    def list_plugins() -> dict[str, list[dict[str, object]]]:
+        return {"plugins": application.state.plugin_engine.list_plugins()}
+
+    @application.post("/plugins", status_code=201, tags=["plugins"])
+    def register_plugin(payload: PluginCreate) -> dict[str, object]:
+        try:
+            manifest = PluginManifest(
+                plugin_id=payload.plugin_id,
+                version=payload.version,
+                description=payload.description,
+                permissions=tuple(payload.permissions),
+            )
+            application.state.plugin_engine.register(manifest)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return application.state.plugin_engine.get(payload.plugin_id)
+
+    @application.post("/plugins/{plugin_id}/enable", tags=["plugins"])
+    def enable_plugin(plugin_id: str) -> dict[str, object]:
+        try:
+            application.state.plugin_engine.enable(plugin_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        return application.state.plugin_engine.get(plugin_id)
+
+    @application.post("/plugins/{plugin_id}/disable", tags=["plugins"])
+    def disable_plugin(plugin_id: str) -> dict[str, object]:
+        try:
+            application.state.plugin_engine.disable(plugin_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        return application.state.plugin_engine.get(plugin_id)
+
+    @application.post("/plugins/{plugin_id}/permissions/grant", tags=["plugins"])
+    def grant_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
+        try:
+            application.state.plugin_engine.grant_permission(plugin_id, payload.permission)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return application.state.plugin_engine.get(plugin_id)
+
+    @application.post("/plugins/{plugin_id}/permissions/revoke", tags=["plugins"])
+    def revoke_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
+        try:
+            application.state.plugin_engine.revoke_permission(plugin_id, payload.permission)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        return application.state.plugin_engine.get(plugin_id)
 
     @application.get("/ai/providers", tags=["ai"])
     def list_ai_providers() -> dict[str, list[str]]:
