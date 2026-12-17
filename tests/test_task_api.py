@@ -57,3 +57,24 @@ def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
     response = client.post(f"/tasks/{created['task_id']}/run")
     assert response.status_code == 502
     assert client.get(f"/tasks/{created['task_id']}").json()["status"] == "failed"
+
+
+def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico.sqlite3"))
+    response = client.post(
+        "/pico/analyze",
+        json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, 2, 3]},
+    )
+    assert response.status_code == 200
+    assert response.json()["mean"] == 2.0
+    assert response.json()["direction"] == "increasing"
+    assert response.json()["source"] == "local-agent"
+
+
+def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico.sqlite3"))
+    response = client.post(
+        "/pico/analyze",
+        json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, "NaN"]},
+    )
+    assert response.status_code == 422
