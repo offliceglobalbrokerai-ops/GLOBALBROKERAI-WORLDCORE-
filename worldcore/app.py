@@ -1,8 +1,8 @@
 """Local-first WORLDCORE HTTP API."""
 
-from pathlib import Path
 import hmac
 import os
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
