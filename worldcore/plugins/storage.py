@@ -21,13 +21,14 @@ class PluginStore:
                 return {}
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
-                raise ValueError("plugin store must contain a JSON object")
+                raise TypeError("plugin store must contain a JSON object")
             return data
 
     def save(self, data: dict[str, Any]) -> None:
         with self._lock:
             temporary = self.path.with_suffix(self.path.suffix + ".tmp")
             temporary.write_text(
-                json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+                json.dumps(data, indent=2, sort_keys=True) + "
+", encoding="utf-8"
             )
             os.replace(temporary, self.path)
