@@ -1,7 +1,7 @@
 """Single-use password reset workflow with session revocation."""
 from __future__ import annotations
 import time
-from worldcore.auth.passwords import hash_password
+from worldcore.auth.passwords import hash_password,validate_password
 from worldcore.auth.store import AuthStore
 from worldcore.auth.tokens import new_secret,token_digest
 
@@ -15,6 +15,7 @@ class PasswordReset:
         self.store.create_one_time_token(user_id=user_id,purpose="password_reset",token_hash=token_digest(token),expires_at=current+self.lifetime_seconds)
         return token
     def reset(self,token: str,new_password: str,*,now: int|None=None) -> bool:
+        validate_password(new_password)
         current=int(time.time()) if now is None else now
         try:
             uid=self.store.consume_one_time_token(token_hash=token_digest(token),purpose="password_reset",now=current)
