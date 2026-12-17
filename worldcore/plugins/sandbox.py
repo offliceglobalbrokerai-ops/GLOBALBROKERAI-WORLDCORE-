@@ -12,7 +12,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -49,7 +49,7 @@ class PluginProcessSupervisor:
         self.max_output_bytes = max_output_bytes
 
     @classmethod
-    def from_environment(cls) -> "PluginProcessSupervisor":
+    def from_environment(cls) -> PluginProcessSupervisor:
         raw = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
         if not raw:
             return cls()
@@ -102,8 +102,7 @@ class PluginProcessSupervisor:
                 [*self._launcher, "--", str(root), str(relative)],
                 input=json.dumps(request, separators=(",", ":")),
                 text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 timeout=self.timeout_seconds,
                 check=False,
                 shell=False,
