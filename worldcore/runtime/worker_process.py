@@ -69,6 +69,9 @@ class WorkerProcess:
         with self._lock:
             if self.is_alive():
                 return
+            # A crashed child may leave a stale Process handle and pipe behind.
+            # Dispose of those resources before replacing the process object.
+            self._discard_stopped_process()
             parent, child = self._context.Pipe(duplex=True)
             process = self._context.Process(
                 target=_worker_main,
@@ -149,6 +152,13 @@ class WorkerProcess:
                     str(response.get("error", "worker request failed"))
                 )
             return response.get("result")
+
+    def _discard_stopped_process(self) -> None:
+        process = self._process
+        if process is not None and not process.is_alive():
+            self._close_connection()
+            process.close()
+            self._process = None
 
     def _terminate(self) -> None:
         process = self._process
