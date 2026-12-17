@@ -54,6 +54,7 @@ export type Plugin = {
 export type IntelligenceRecord = { record_id: string; kind: string; name: string; description: string; source: string; attributes: Record<string, unknown> };
 export type IntelligenceAgent = { agent_id: string; name: string; purpose: string; capabilities: string[]; enabled: boolean };
 export type IntelligenceApproval = { approval_id: string; action: string; status: string; requested_by: string; payload: Record<string, unknown> };
+export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -89,5 +90,12 @@ export const api = {
   intelligenceAgents: () => request<{ agents: IntelligenceAgent[] }>("/intelligence/agents"),
   intelligenceApprovals: () => request<{ approvals: IntelligenceApproval[] }>("/intelligence/approvals"),
   decideIntelligenceApproval: (id: string, payload: { decision: "approved" | "rejected"; decided_by: string }) => request<IntelligenceApproval>(`/intelligence/approvals/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify(payload) }),
-  intelligenceEvents: () => request<{ events: IntelligenceEvent[] }>("/intelligence/events?limit=100")
+  intelligenceEvents: () => request<{ events: IntelligenceEvent[] }>("/intelligence/events?limit=100"),
+  importIntelligenceCsv: (payload: { source_id: string; csv_text: string; consent_confirmed: boolean }) => request<{ import_id: string; source_id: string; imported_count: number }>("/intelligence/import/csv", { method: "POST", body: JSON.stringify(payload) }),
+  intelligenceSources: () => request<{ sources: IntelligenceSource[] }>("/intelligence/sources"),
+  exportIntelligenceCsv: async () => {
+    const response = await fetch(baseUrl + "/intelligence/export.csv");
+    if (!response.ok) throw new Error("CSV export failed (" + response.status + ")");
+    return response.blob();
+  }
 };
