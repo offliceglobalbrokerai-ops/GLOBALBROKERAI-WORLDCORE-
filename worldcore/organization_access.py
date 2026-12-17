@@ -53,7 +53,6 @@ class OrganizationAccessService:
         return {"invitation_id":iid,"organization_id":org,"email":email,"role":role,"expires_at":expiry,"invitation_token":token}
     def accept(self,token,user,email):
         with self.db() as c:
-            c.execute("BEGIN IMMEDIATE")
             row=c.execute("SELECT * FROM organization_invitations WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
                           (self.digest(token.strip()),int(time.time()))).fetchone()
             if row is None: raise ValueError("Invitation invalid, expired or already used")
