@@ -263,3 +263,12 @@ def test_kernel_store_rejects_database_from_newer_schema(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="newer than supported"):
         KernelStore(database)
+
+    with sqlite3.connect(database) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+    assert tables == {"kernel_schema_migrations"}
