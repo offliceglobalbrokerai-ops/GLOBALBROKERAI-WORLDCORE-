@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from worldcore.pico.analytics import MetricSeries, analyze_series
@@ -43,7 +43,7 @@ class PicoStore:
     def record_series(self, series: MetricSeries) -> int:
         """Validate and atomically append every observation in a series."""
         analyze_series(series)
-        observed_at = datetime.now(timezone.utc).isoformat()
+        observed_at = datetime.now(UTC).isoformat()
         with self._connect() as connection:
             connection.executemany(
                 """
