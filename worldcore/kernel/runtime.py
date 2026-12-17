@@ -91,6 +91,40 @@ class Kernel:
         self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
         return entry
 
+    def require_capability(self, module_id: str, capability: str) -> None:
+        """Authorize an operation only for an enabled module with an explicit grant."""
+        entry = self.registry.get(module_id)
+        if entry is None:
+            self._emit(
+                Event(
+                    "kernel.capability.denied",
+                    {"module_id": module_id, "capability": capability, "reason": "unknown_module"},
+                )
+            )
+            raise PermissionError(f"unknown module: {module_id}")
+        if entry.state is not ModuleState.ENABLED:
+            self._emit(
+                Event(
+                    "kernel.capability.denied",
+                    {"module_id": module_id, "capability": capability, "reason": "module_not_enabled"},
+                )
+            )
+            raise PermissionError(f"module is not enabled: {module_id}")
+        if not self.policy.is_allowed(module_id, capability):
+            self._emit(
+                Event(
+                    "kernel.capability.denied",
+                    {"module_id": module_id, "capability": capability, "reason": "grant_missing"},
+                )
+            )
+            raise PermissionError(f"capability not granted: {capability}")
+        self._emit(
+            Event(
+                "kernel.capability.authorized",
+                {"module_id": module_id, "capability": capability},
+            )
+        )
+
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
 
