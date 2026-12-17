@@ -161,6 +161,13 @@ class KernelStore:
                 (plugin_id, version, description, encoded),
             )
 
+    def delete_plugin_manifest(self, plugin_id: str) -> bool:
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM kernel_plugin_manifests WHERE plugin_id = ?", (plugin_id,)
+            )
+        return cursor.rowcount == 1
+
     def list_plugin_manifests(self) -> list[dict[str, object]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
