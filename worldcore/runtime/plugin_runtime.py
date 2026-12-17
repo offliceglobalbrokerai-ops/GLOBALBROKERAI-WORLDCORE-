@@ -4,22 +4,29 @@ This runtime does not import plugin code, execute archive contents, or provide a
 OS-level sandbox. Only trusted Python objects supplied by the host application
 may be started.
 """
+
 from __future__ import annotations
+
 from threading import RLock
 from typing import Protocol
+
 from worldcore.kernel import Kernel, ModuleState
 
 
 class RuntimeModule(Protocol):
     """Minimal lifecycle contract implemented by a trusted module."""
+
     module_id: str
     version: str
+
     def start(self) -> None: ...
+
     def stop(self) -> None: ...
 
 
 class PluginRuntime:
     """Start and stop enabled modules after explicit capability authorization."""
+
     START_CAPABILITY = "runtime.start"
 
     def __init__(self, kernel: Kernel) -> None:
@@ -74,7 +81,7 @@ class PluginRuntime:
             for module_id in reversed(tuple(self._running)):
                 try:
                     self.stop(module_id)
-                except Exception as error:
+                except Exception as error:  # noqa: BLE001 - cleanup must continue for other modules
                     failures[module_id] = error
         return failures
 
