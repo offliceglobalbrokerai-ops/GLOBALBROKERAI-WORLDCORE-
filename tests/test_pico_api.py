@@ -52,3 +52,25 @@ def test_pico_api_rejects_empty_series_and_invalid_history_limit(tmp_path) -> No
     )
     assert response.status_code == 422
     assert client.get("/pico/metrics/cpu.load?limit=0").status_code == 422
+
+
+def test_pico_api_deletes_metric_history_and_is_idempotent(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    response = client.post(
+        "/pico/analyze",
+        json={
+            "metric_id": "disk.used",
+            "source": "local-agent",
+            "values": [4.0, 5.0],
+        },
+    )
+    assert response.status_code == 200
+
+    deleted = client.delete("/pico/metrics/disk.used")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"metric_id": "disk.used", "deleted_observations": 2}
+    assert client.get("/pico/metrics/disk.used").json()["observations"] == []
+
+    repeated = client.delete("/pico/metrics/disk.used")
+    assert repeated.status_code == 200
+    assert repeated.json()["deleted_observations"] == 0
