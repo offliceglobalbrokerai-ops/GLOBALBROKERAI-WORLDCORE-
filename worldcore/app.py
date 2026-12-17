@@ -664,7 +664,8 @@ def create_app(
         try:
             return application.state.auth_service.register(**payload.model_dump())
         except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+            status_code = 409 if "already exists" in str(exc) else 422
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
     @application.post("/auth/login", tags=["account"])
     def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
