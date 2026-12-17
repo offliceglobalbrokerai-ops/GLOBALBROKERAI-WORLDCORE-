@@ -1,0 +1,21 @@
+# Tenant isolation foundation
+
+## Implemented in this milestone
+- A deny-by-default tenant context resolver based on an authenticated account and an existing organization membership.
+- SQLite task rows gain a nullable tenant_id column through an additive, idempotent schema upgrade.
+- Organization-scoped task create, list, detail and execution endpoints filter records by the authorized organization.
+- A task belonging to another organization is returned as not found rather than disclosed.
+
+## Tenant task API
+- POST /organizations/{organization_id}/tasks — member or higher.
+- GET /organizations/{organization_id}/tasks — viewer or higher.
+- GET /organizations/{organization_id}/tasks/{task_id} — viewer or higher.
+- POST /organizations/{organization_id}/tasks/{task_id}/run — member or higher.
+
+All endpoints require the account bearer session. Organization authorization is resolved on every request. The organization API path is exempt from the separate operator-token middleware because each endpoint independently checks the account session and organization membership.
+
+## Migration and compatibility
+Existing task rows receive tenant_id=NULL. They are legacy/unassigned records and are never included in an organization-scoped query. No automatic assignment is attempted because guessing ownership would risk cross-customer data exposure. The migration does not delete or rewrite existing task content.
+
+## Remaining isolation work
+PICO observations, Intelligence records/imports/links, plugin state, exports, backups and uploaded files still need tenant keys and tenant-filtered access. Existing unscoped /tasks routes remain legacy local/operator routes and must not be exposed as a multi-customer public API until retired or separately protected. This milestone is not a claim of complete multi-tenant isolation or production security certification.
