@@ -33,9 +33,16 @@ class TaskStore:
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed')),
-                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                    result TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
                 )
             """)
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT")):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
     def create_task(self, *, prompt: str, provider: str, model: str) -> dict[str, Any]:
         task_id = str(uuid4())
@@ -44,6 +51,23 @@ class TaskStore:
                 "INSERT INTO tasks(task_id, prompt, provider, model, status) VALUES (?, ?, ?, ?, 'queued')",
                 (task_id, prompt, provider, model),
             )
+            row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+        return dict(row)
+
+    def set_task_state(
+        self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
+    ) -> dict[str, Any] | None:
+        if status not in {"running", "succeeded", "failed"}:
+            raise ValueError("Invalid task state transition")
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE tasks SET status = ?, result = ?, error = ?,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND status IN ('queued', 'running')""",
+                (status, result, error, task_id),
+            )
+            if cursor.rowcount == 0:
+                return None
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
