@@ -140,6 +140,10 @@ class KernelCapabilityRequest(BaseModel):
     capability: str = Field(min_length=1, max_length=100)
 
 
+class KernelConfigUpdate(BaseModel):
+    value: object
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -229,6 +233,31 @@ def create_app(
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
 
+    @application.get("/kernel/health", tags=["kernel"])
+    def kernel_health() -> dict[str, object]:
+        return kernel.health.report()
+
+    @application.get("/kernel/config", tags=["kernel"])
+    def list_kernel_config() -> dict[str, object]:
+        return {"settings": kernel.config.list()}
+
+    @application.put("/kernel/config/{key}", tags=["kernel"])
+    def set_kernel_config(key: str, payload: KernelConfigUpdate) -> dict[str, object]:
+        try:
+            return kernel.config.set(key, payload.value)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/kernel/config/{key}", tags=["kernel"])
+    def delete_kernel_config(key: str) -> dict[str, object]:
+        try:
+            deleted = kernel.config.delete(key)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Configuration key not found")
+        return {"key": key, "deleted": True}
+
     @application.get("/kernel/status", tags=["kernel"])
     def kernel_status() -> dict[str, object]:
         modules = [
@@ -240,7 +269,8 @@ def create_app(
             "modules_total": len(modules),
             "modules_enabled": sum(item.state is ModuleState.ENABLED for item in modules),
             "capability_grants": sum(
-                len(values) for values in kernel.list_capabilities().values()
+                len(values) for module_id, values in kernel.list_capabilities().items()
+                if module_id != application.state.ai_runtime_module_id
             ),
             "event_subscribers": kernel.events.subscriber_count(),
             "persistence": "sqlite",
