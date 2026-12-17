@@ -77,3 +77,39 @@ def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> 
     )
     response = local_client.post("/kernel/modules/api-child/enable")
     assert response.status_code == 409
+
+
+def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    database = tmp_path / "plugin-restart.sqlite3"
+    first = TestClient(create_app(database))
+    created = first.post(
+        "/plugins",
+        json={
+            "plugin_id": "persisted-plugin",
+            "version": "1.2.3",
+            "description": "persisted metadata",
+            "permissions": ["storage.read"],
+        },
+    )
+    assert created.status_code == 201
+    assert first.post("/plugins/persisted-plugin/enable").status_code == 200
+    assert first.post(
+        "/plugins/persisted-plugin/permissions/grant",
+        json={"permission": "storage.read"},
+    ).status_code == 200
+
+    second = TestClient(create_app(database))
+    restored = second.get("/plugins")
+    assert restored.status_code == 200
+    assert restored.json()["plugins"] == [
+        {
+            "plugin_id": "persisted-plugin",
+            "version": "1.2.3",
+            "description": "persisted metadata",
+            "permissions": ["storage.read"],
+            "granted_permissions": ["storage.read"],
+            "state": "enabled",
+        }
+    ]
