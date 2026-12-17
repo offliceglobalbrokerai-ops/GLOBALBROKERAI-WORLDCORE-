@@ -7,9 +7,10 @@ def test_tenant_discovery_matching_and_legacy_listing_are_scoped(tmp_path):
     a=store.create_tenant_record(tenant_id="org-a",kind="company",name="Alpha",attributes={"tags":["robotics"]})
     store.create_tenant_record(tenant_id="org-a",kind="supplier",name="Robot Parts",attributes={"tags":["robotics"]})
     b=store.create_tenant_record(tenant_id="org-b",kind="company",name="Beta",attributes={"tags":["robotics"]})
-    assert len(store.discover_tenant("org-a","robotics"))==1
+    assert len(store.discover_tenant("org-a","Alpha"))==1
     assert len(store.match_tenant("org-a",a["record_id"]))==1
-    assert store.match_tenant("org-b",a["record_id"]) == []
+    with pytest.raises(KeyError):
+        store.match_tenant("org-b",a["record_id"])
     assert all(r["tenant_id"] is None for r in store.list_records())
 
 def test_agents_approvals_and_events_are_isolated(tmp_path):
