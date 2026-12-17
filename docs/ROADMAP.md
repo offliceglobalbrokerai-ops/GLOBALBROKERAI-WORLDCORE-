@@ -4,10 +4,9 @@ Percentages below are engineering estimates from the code currently present in t
 
 ## Current progress
 
-| Free Core protection | 80% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint, policy/API tests and IDE entitlement panel committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
-
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
+| Free Core protection | 80% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint, policy/API tests and IDE entitlement panel committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 96% | Persistent lifecycle, dependencies, explicit grants, runtime authorization gates, decision audit events, plugin manifests, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
