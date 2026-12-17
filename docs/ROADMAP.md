@@ -182,3 +182,14 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Deliver invitations through a verified email provider
 - [ ] Apply tenant-scoped authorization to tasks, intelligence, PICO and files
 - [ ] Add ownership transfer workflow and retention controls
+
+
+### Milestone 14 — tenant isolation foundation
+- [x] Add deny-by-default tenant context resolution from authenticated organization membership
+- [x] Add additive tenant_id migration for task records
+- [x] Add organization-scoped task create, list, detail and execution endpoints
+- [x] Keep legacy records unassigned instead of guessing customer ownership
+- [ ] Scope PICO observations and Intelligence records/imports/links by tenant
+- [ ] Scope plugin data, exports, files and backup/restore workflows
+- [ ] Retire or protect legacy unscoped public routes before multi-customer deployment
+- [ ] Run cross-tenant authorization tests in a separately approved validation step
