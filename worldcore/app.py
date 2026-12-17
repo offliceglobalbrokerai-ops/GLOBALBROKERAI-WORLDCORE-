@@ -24,6 +24,7 @@ from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.organizations import OrganizationStore
 from worldcore.organization_access import OrganizationAccessService
+from worldcore.tenant_access import TenantAccessService
 
 
 class TaskCreate(BaseModel):
@@ -174,6 +175,7 @@ def create_app(
     application.state.auth_service = AuthService(str(database_path))
     application.state.organization_store = OrganizationStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
+    application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
     application.state.pico_store = PicoStore(database_path)
@@ -526,6 +528,64 @@ def create_app(
             raise HTTPException(status_code=404, detail="Task not found")
         return task
 
+
+    @application.post("/organizations/{organization_id}/tasks", status_code=201, tags=["tenant-tasks"])
+    def create_tenant_task(organization_id: str, payload: TaskCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return application.state.task_store.create_task(
+            prompt=payload.prompt, provider=payload.provider, model=payload.model,
+            tenant_id=context.organization_id,
+        )
+
+    @application.get("/organizations/{organization_id}/tasks", tags=["tenant-tasks"])
+    def list_tenant_tasks(organization_id: str, request: Request, limit: int = Query(default=50, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"tasks": application.state.task_store.list_tasks(limit=limit, tenant_id=context.organization_id)}
+
+    @application.get("/organizations/{organization_id}/tasks/{task_id}", tags=["tenant-tasks"])
+    def get_tenant_task(organization_id: str, task_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = application.state.task_store.get_task(task_id, tenant_id=context.organization_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return task
+
+    @application.post("/organizations/{organization_id}/tasks/{task_id}/run", tags=["tenant-tasks"])
+    def run_tenant_task(organization_id: str, task_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        store = application.state.task_store
+        task = store.get_task(task_id, tenant_id=context.organization_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        if task["status"] != "queued":
+            raise HTTPException(status_code=409, detail="Task is not queued")
+        try:
+            kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
+        kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
+        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(task_id)
+        if completed is None:
+            raise HTTPException(status_code=409, detail="Task was already claimed")
+        if completed["status"] == "failed":
+            raise HTTPException(status_code=502, detail=f"AI task failed: {completed['error']}")
+        return completed
 
     @application.post("/intelligence/records", status_code=201, tags=["intelligence-data"])
     def create_intelligence_record(payload: IntelligenceRecordCreate) -> dict[str, object]:
