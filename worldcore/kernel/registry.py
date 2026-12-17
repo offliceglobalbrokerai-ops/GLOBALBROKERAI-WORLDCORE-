@@ -90,6 +90,23 @@ class ModuleRegistry:
                 )
             return self._replace_state(current, ModuleState.DISABLED)
 
+    def unregister(self, module_id: str) -> RegisteredModule:
+        with self._lock:
+            current = self._require(module_id)
+            if current.state is ModuleState.ENABLED:
+                raise ValueError("disable the module before unregistering it")
+            dependents = [
+                item.module_id
+                for item in self._modules.values()
+                if module_id in item.dependencies
+            ]
+            if dependents:
+                raise ValueError(
+                    f"remove dependent modules first: {', '.join(sorted(dependents))}"
+                )
+            del self._modules[module_id]
+            return current
+
     def get(self, module_id: str) -> RegisteredModule | None:
         with self._lock:
             return self._modules.get(module_id)
