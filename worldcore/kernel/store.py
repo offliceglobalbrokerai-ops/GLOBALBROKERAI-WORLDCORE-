@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -47,6 +48,18 @@ class KernelStore:
                     event_name TEXT NOT NULL,
                     payload TEXT NOT NULL,
                     occurred_at TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_audit_log (
+                    audit_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL UNIQUE,
+                    actor_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL,
+                    entry_hash TEXT NOT NULL
                 )"""
             )
             connection.execute(
@@ -129,11 +142,73 @@ class KernelStore:
     ) -> None:
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
                    VALUES (?, ?, ?, ?)""",
                 (event_id, event_name, encoded, occurred_at),
             )
+            previous = connection.execute(
+                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+            ).fetchone()
+            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+            audit_body = {
+                "event_id": event_id,
+                "actor_id": "system",
+                "action": event_name,
+                "payload": json.loads(encoded),
+                "occurred_at": occurred_at,
+                "previous_hash": previous_hash,
+            }
+            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            connection.execute(
+                """INSERT INTO kernel_audit_log
+                   (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (event_id, "system", event_name, encoded, occurred_at, previous_hash, entry_hash),
+            )
+
+    def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
+                          previous_hash, entry_hash
+                   FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "sequence": row["audit_seq"], "event_id": row["event_id"],
+                "actor_id": row["actor_id"], "action": row["action"],
+                "payload": json.loads(row["payload"]), "occurred_at": row["occurred_at"],
+                "previous_hash": row["previous_hash"], "entry_hash": row["entry_hash"],
+            }
+            for row in rows
+        ]
+
+    def audit_integrity(self) -> dict[str, object]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
+                          previous_hash, entry_hash
+                   FROM kernel_audit_log ORDER BY audit_seq ASC"""
+            ).fetchall()
+        expected_previous = "0" * 64
+        for row in rows:
+            body = {
+                "event_id": row["event_id"], "actor_id": row["actor_id"],
+                "action": row["action"], "payload": json.loads(row["payload"]),
+                "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
+            }
+            canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
+            calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
+                return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
+            expected_previous = row["entry_hash"]
+        return {"ok": True, "entries": len(rows), "invalid_sequence": None}
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
@@ -197,6 +272,7 @@ class KernelStore:
                 "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
                 "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
                 "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
+                "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
                 "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
