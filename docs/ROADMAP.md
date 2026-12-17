@@ -12,7 +12,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
-| PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
+| PICO Intelligence | 35% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence and history API exist; streaming ingestion, retention, alerting, fine-grained access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
@@ -82,7 +82,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add deterministic descriptive analytics interface
 - [x] Preserve source provenance and explain each summary
 - [x] Test deterministic behavior and invalid observations
-- [ ] Add durable ingestion, alert rules and visualization
+- [x] Add durable SQLite observation ingestion and chronological metric history API\n- [ ] Add streaming ingestion, retention policies, alert rules and visualization
 
 ## Milestone 7 — Termux and packaging
 - [x] Add safe Termux setup and local launcher scripts
