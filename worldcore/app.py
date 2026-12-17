@@ -144,6 +144,16 @@ def create_app(
     ) -> dict[str, object]:
         return {"events": kernel.list_events(limit)}
 
+    @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
+    def unregister_kernel_module(module_id: str) -> dict[str, object]:
+        try:
+            item = kernel.unregister_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"module_id": item.module_id, "unregistered": True}
+
     @application.get("/kernel/capabilities", tags=["kernel"])
     def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
         return {"grants": kernel.list_capabilities(module_id)}
