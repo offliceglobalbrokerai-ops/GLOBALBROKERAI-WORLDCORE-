@@ -80,6 +80,13 @@ class Kernel:
             )
         return changed
 
+    def unregister_module(self, module_id: str) -> RegisteredModule:
+        entry = self.registry.unregister(module_id)
+        self.policy.revoke_all(module_id)
+        self.store.delete_module(module_id)
+        self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
+        return entry
+
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
 
