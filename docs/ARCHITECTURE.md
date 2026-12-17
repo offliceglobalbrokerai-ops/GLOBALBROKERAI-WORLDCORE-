@@ -44,6 +44,7 @@ Management endpoints:
 - `GET /kernel/modules`, `POST /kernel/modules`
 - `POST /kernel/modules/{module_id}/enable`
 - `POST /kernel/modules/{module_id}/disable`
+- `DELETE /kernel/modules/{module_id}` (disabled modules without dependents only)
 - `GET /kernel/events` (durable lifecycle event journal)
 - `GET /kernel/capabilities`
 - `POST /kernel/modules/{module_id}/capabilities/grant`
