@@ -7,16 +7,16 @@ Percentages below are engineering estimates from the code currently present in t
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 130 passed backend install, shell syntax, Ruff lint, pytest, and frontend production build. |
-| WORLDCORE Kernel | 90% | SQLite-persistent module registry, dependencies, capability grants, plugin manifests and structured event journal; lifecycle and management APIs with restart tests. Authentication, process isolation and OS-level enforcement remain. |
+| WORLDCORE Kernel | 95% | Persistent lifecycle, dependencies, grants, plugin manifests, event journal, safe removal, bearer-token middleware and guarded server launcher; OS-level enforcement, process isolation and independent security review remain. |
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
-| Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
+| Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
-**Overall project estimate: approximately 40%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
+**Overall project estimate: approximately 41%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
 
 ## Milestone 0 — repository foundation
 - [x] Establish project metadata and minimal FastAPI application
@@ -29,6 +29,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add persistent kernel metadata store, plugin manifest restoration and lifecycle API
 - [x] Add durable structured lifecycle event journal and safe module removal
 - [x] Add dependency-aware module lifecycle and event subscription management
+- [x] Add guarded API server entry point and authentication regression tests
 - [ ] Add structured audit logging and error model
 - [x] Add capability policy with explicit permissions
 - [x] Add kernel unit tests
@@ -38,7 +39,8 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Implement local SQLite task storage
 - [x] Add task create, list and read endpoints
 - [ ] Add schema migrations
-- [ ] Add authentication and authorization before network exposure
+- [x] Add bearer-token authentication and reject remote binds without a strong token in the supported server launcher
+- [ ] Add fine-grained role-based authorization
 - [ ] Add optional PostgreSQL adapter
 - [x] Add synchronous task execution and lifecycle transitions
 - [x] Add atomic task claims and explicit local worker
