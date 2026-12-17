@@ -74,7 +74,8 @@ permission, explicit organization grant, exact installed version and package
 health. It refuses execution if no external launcher is configured and passes
 the tenant identifier in the process protocol.
 
-This gate is not an operating-system sandbox and is not yet wired to a public
-plugin invocation endpoint. The operator-supplied launcher must independently
+The gate and opt-in supervisor are constructed in application state, but no
+public plugin invocation endpoint is exposed yet. This gate is not an
+operating-system sandbox. The operator-supplied launcher must independently
 enforce filesystem, network, syscall and resource limits. Do not treat
 application-level grants as OS isolation.
