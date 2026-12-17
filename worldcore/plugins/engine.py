@@ -89,6 +89,18 @@ class PluginEngine:
             self._require_plugin(plugin_id)
             return self.policy.revoke(plugin_id, permission)
 
+    def require_permission(self, plugin_id: str, permission: str) -> None:
+        """Reject plugin operations unless the plugin is enabled and explicitly granted."""
+        with self._lock:
+            manifest = self._require_plugin(plugin_id)
+            registered = self.registry.get(plugin_id)
+            if registered is None or registered.state.value != "enabled":
+                raise PermissionError(f"plugin is not enabled: {plugin_id}")
+            if permission not in manifest.permissions:
+                raise PermissionError(f"permission is not declared: {permission}")
+            if not self.policy.is_allowed(plugin_id, permission):
+                raise PermissionError(f"permission not granted: {permission}")
+
     def unregister(self, plugin_id: str) -> PluginManifest:
         with self._lock:
             manifest = self._require_plugin(plugin_id)
