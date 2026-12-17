@@ -143,3 +143,16 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Add regression coverage for grant/readiness separation
 - [x] Document safe entitlement lifecycle and deployment configuration
 - [ ] Add route-level Premium enforcement as each Premium service is implemented
+
+
+## Milestone 11 — organization and account foundations
+
+- [x] Add local SQLite organization registry
+- [x] Assign the creator the initial owner role transactionally
+- [x] Add membership listing, role updates and removal
+- [x] Prevent removal or demotion of the last organization owner
+- [x] Add persistence and role-invariant regression tests
+- [x] Document the current security boundary and unimplemented tenant isolation
+- [ ] Connect memberships to authenticated identities
+- [ ] Add authorization checks and tenant-scoped access to existing API data
+- [ ] Add invitation workflow, audit history and organization-scoped migrations
