@@ -49,6 +49,14 @@ class KernelStore:
                     occurred_at TEXT NOT NULL
                 )"""
             )
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_plugin_manifests (
+                    plugin_id TEXT PRIMARY KEY,
+                    version TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    permissions TEXT NOT NULL
+                )"""
+            )
 
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
@@ -135,6 +143,36 @@ class KernelStore:
                 "name": row["event_name"],
                 "payload": json.loads(row["payload"]),
                 "occurred_at": row["occurred_at"],
+            }
+            for row in rows
+        ]
+
+    def save_plugin_manifest(
+        self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
+    ) -> None:
+        encoded = json.dumps(permissions, separators=(",", ":"))
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """INSERT INTO kernel_plugin_manifests(plugin_id, version, description, permissions)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(plugin_id) DO UPDATE SET
+                   version=excluded.version, description=excluded.description,
+                   permissions=excluded.permissions""",
+                (plugin_id, version, description, encoded),
+            )
+
+    def list_plugin_manifests(self) -> list[dict[str, object]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT plugin_id, version, description, permissions
+                   FROM kernel_plugin_manifests ORDER BY plugin_id"""
+            ).fetchall()
+        return [
+            {
+                "plugin_id": row["plugin_id"],
+                "version": row["version"],
+                "description": row["description"],
+                "permissions": tuple(json.loads(row["permissions"])),
             }
             for row in rows
         ]
