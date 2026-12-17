@@ -80,3 +80,8 @@ payment or customer licensing system; see
 between a grant and a completed feature. Deployment tokens, safe network binding
 and configuration are documented in
 [docs/DEPLOYMENT_CONFIGURATION.md](docs/DEPLOYMENT_CONFIGURATION.md).
+
+
+## Organizations and memberships
+
+A local SQLite organization registry supports organization records, membership lookup and role metadata with a last-owner safety invariant. It is not yet an authentication system or tenant-isolation boundary; see [docs/ORGANIZATIONS_AND_MEMBERSHIPS.md](docs/ORGANIZATIONS_AND_MEMBERSHIPS.md).
