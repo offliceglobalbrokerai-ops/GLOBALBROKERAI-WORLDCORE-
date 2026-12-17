@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 
-from worldcore.app import app, module_registry
+from worldcore.app import app
+
+module_registry = app.state.module_registry
 
 client = TestClient(app)
 
