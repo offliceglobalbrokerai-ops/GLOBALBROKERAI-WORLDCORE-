@@ -31,17 +31,15 @@ Install the project and development tools with `pip install -e ".[dev]"`. Run `p
 
 The local plugin package manager is available as `worldcore-plugins`. See [docs/PLUGIN_PACKAGES.md](docs/PLUGIN_PACKAGES.md) for the package format and commands. Plugin archives are treated as data and are never executed by the installer.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress and [docs/ENTERPRISE_KERNEL_ROADMAP.md](docs/ENTERPRISE_KERNEL_ROADMAP.md) for the enterprise kernel product roadmap.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
 
-
 ## Local AI worker
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
-
 
 ## WORLDCORE IDE frontend
 
@@ -55,16 +53,13 @@ npm run dev
 
 The Vite development server proxies API calls to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` when the backend is hosted at a different explicit address. See [docs/WORLDCORE_IDE.md](docs/WORLDCORE_IDE.md).
 
-
 ## PICO Intelligence
 
 PICO provides deterministic descriptive analytics through `POST /pico/analyze`. It preserves source provenance and does not forecast or make decisions. See [docs/PICO_INTELLIGENCE.md](docs/PICO_INTELLIGENCE.md).
 
-
 ## Termux
 
 On an Android device with Termux installed, run `bash scripts/termux/install.sh` and then `bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"`. The API listens on loopback only. The supported `worldcore-serve` command refuses non-loopback binding unless `WORLDCORE_API_TOKEN` is set to at least 32 characters; when configured, send `Authorization: Bearer $WORLDCORE_API_TOKEN` on API requests (except `/health`). See [docs/TERMUX.md](docs/TERMUX.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
 
 ## Secure API server
 
