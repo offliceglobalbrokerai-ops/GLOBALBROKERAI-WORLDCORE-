@@ -1,0 +1,123 @@
+"""Kernel façade coordinating lifecycle, policy, persistence and events."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.events import Event, EventBus
+from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
+from worldcore.kernel.store import KernelStore
+
+
+@dataclass(frozen=True)
+class ModuleDescriptor:
+    module_id: str
+    version: str
+    dependencies: tuple[str, ...] = ()
+
+
+class Kernel:
+    """Local kernel service; module registration remains declarative and inert."""
+
+    def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+        self.registry = ModuleRegistry()
+        self.policy = CapabilityPolicy()
+        self.events = EventBus()
+        self.store = KernelStore(database_path)
+        self._restore()
+
+    def register_module(
+        self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
+    ) -> RegisteredModule:
+        entry = self.registry.register(
+            ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
+        )
+        self.store.save_module(
+            entry.module_id, entry.version, entry.state.value, entry.dependencies
+        )
+        self.events.publish(
+            Event("kernel.module.registered", {"module_id": module_id, "version": version})
+        )
+        return entry
+
+    def enable_module(self, module_id: str) -> RegisteredModule:
+        entry = self.registry.enable(module_id)
+        self._persist(entry)
+        self.events.publish(Event("kernel.module.enabled", {"module_id": module_id}))
+        return entry
+
+    def disable_module(self, module_id: str) -> RegisteredModule:
+        entry = self.registry.disable(module_id)
+        self._persist(entry)
+        self.events.publish(Event("kernel.module.disabled", {"module_id": module_id}))
+        return entry
+
+    def grant_capability(self, module_id: str, capability: str) -> bool:
+        if self.registry.get(module_id) is None:
+            raise KeyError(f"unknown module: {module_id}")
+        changed = self.policy.grant(module_id, capability)
+        if changed:
+            self.store.save_grant(module_id, capability)
+            self.events.publish(
+                Event(
+                    "kernel.capability.granted",
+                    {"module_id": module_id, "capability": capability},
+                )
+            )
+        return changed
+
+    def revoke_capability(self, module_id: str, capability: str) -> bool:
+        if self.registry.get(module_id) is None:
+            raise KeyError(f"unknown module: {module_id}")
+        changed = self.policy.revoke(module_id, capability)
+        if changed:
+            self.store.delete_grant(module_id, capability)
+            self.events.publish(
+                Event(
+                    "kernel.capability.revoked",
+                    {"module_id": module_id, "capability": capability},
+                )
+            )
+        return changed
+
+    def list_modules(self) -> list[RegisteredModule]:
+        return self.registry.list_modules()
+
+    def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
+        return self.policy.list_grants(module_id)
+
+    def _persist(self, entry: RegisteredModule) -> None:
+        self.store.save_module(
+            entry.module_id, entry.version, entry.state.value, entry.dependencies
+        )
+
+    def _restore(self) -> None:
+        saved = self.store.list_modules()
+        for item in saved:
+            self.registry.register(
+                ModuleDescriptor(item["module_id"], item["version"], item["dependencies"]),
+                dependencies=item["dependencies"],
+            )
+        pending = {item["module_id"]: item for item in saved}
+        while pending:
+            progressed = False
+            for module_id, item in tuple(pending.items()):
+                dependencies = item["dependencies"]
+                if any(
+                    self.registry.get(dependency).state is not ModuleState.ENABLED
+                    for dependency in dependencies
+                ):
+                    if item["state"] == "enabled":
+                        continue
+                try:
+                    state = ModuleState(item["state"])
+                    self.registry.restore(module_id, state)
+                except ValueError:
+                    continue
+                pending.pop(module_id)
+                progressed = True
+            if not progressed:
+                raise RuntimeError("Persisted kernel module states contain invalid dependencies")
+        for module_id, capability in self.store.list_grants():
+            if self.registry.get(module_id) is not None:
+                self.policy.grant(module_id, capability)
