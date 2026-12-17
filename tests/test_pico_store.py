@@ -1,3 +1,7 @@
+import math
+
+import pytest
+
 from worldcore.pico.analytics import MetricSeries
 from worldcore.pico.store import PicoStore
 
@@ -16,9 +20,6 @@ def test_pico_store_persists_observations_across_instances(tmp_path):
 
 def test_pico_store_rejects_invalid_series_without_partial_write(tmp_path):
     store = PicoStore(tmp_path / "worldcore.db")
-    import math
-    import pytest
-
     with pytest.raises(ValueError):
         store.record_series(MetricSeries("cpu.load", "local-agent", (1.0, math.nan)))
     assert store.list_observations("cpu.load") == []
