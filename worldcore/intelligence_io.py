@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 """Consent-gated CSV ingestion and export for WORLDCORE intelligence records.
 
 This module deliberately supports local CSV content only; it performs no network access.
