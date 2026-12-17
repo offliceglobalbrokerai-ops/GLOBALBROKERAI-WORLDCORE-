@@ -50,6 +50,13 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_config (
+                    config_key TEXT PRIMARY KEY,
+                    config_value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_plugin_manifests (
                     plugin_id TEXT PRIMARY KEY,
                     version TEXT NOT NULL,
@@ -146,6 +153,54 @@ class KernelStore:
             }
             for row in rows
         ]
+
+    def save_config(self, key: str, value: object, updated_at: str) -> None:
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """INSERT INTO kernel_config(config_key, config_value, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(config_key) DO UPDATE SET
+                   config_value=excluded.config_value, updated_at=excluded.updated_at""",
+                (key, encoded, updated_at),
+            )
+
+    def get_config(self, key: str) -> dict[str, object] | None:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT config_key, config_value, updated_at FROM kernel_config WHERE config_key = ?",
+                (key,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {"key": row["config_key"], "value": json.loads(row["config_value"]), "updated_at": row["updated_at"]}
+
+    def list_config(self) -> list[dict[str, object]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT config_key, config_value, updated_at FROM kernel_config ORDER BY config_key"
+            ).fetchall()
+        return [
+            {"key": row["config_key"], "value": json.loads(row["config_value"]), "updated_at": row["updated_at"]}
+            for row in rows
+        ]
+
+    def delete_config(self, key: str) -> bool:
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute("DELETE FROM kernel_config WHERE config_key = ?", (key,))
+        return cursor.rowcount == 1
+
+    def integrity_check(self) -> dict[str, object]:
+        with self._lock, self._connect() as connection:
+            result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            counts = {
+                "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
+                "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
+                "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
+                "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
+                "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
+            }
+        return {"ok": result == "ok", "integrity": result, "counts": counts}
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
