@@ -13,7 +13,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Plugin Engine | 55% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile and CLI exist; API integration, signed publishers, upgrades, sandbox and persistent kernel integration remain. |
 | WORLDCORE IDE | 20% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status and module/plugin views exist; automated frontend build, editor/terminal, authentication and responsive end-to-end testing remain. |
 | PICO Intelligence | 20% | Deterministic descriptive analytics, provenance tracking and API endpoint exist; persistent ingestion, alerting, streaming, access control and visualization remain. |
-| Termux installer and packaging | 0% | Installer and device setup not implemented. |
+| Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
 | Deployment and operations | 0% | No production deployment, monitoring or backup workflow verified. |
 
 **Overall project estimate: approximately 32%.** This is a rough weighted planning estimate across the platform, not a measured completion metric. UI, installer, plugin engine and production operations are still missing.
@@ -75,8 +75,11 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add durable ingestion, alert rules and visualization
 
 ## Milestone 7 — Termux and packaging
-- [ ] Add idempotent Termux setup scripts
-- [ ] Detect dependencies and architecture
-- [ ] Never install paid services or enable remote services without consent
+- [x] Add safe Termux setup and local launcher scripts
+- [x] Detect Termux environment and install Python/Git dependencies
+- [x] Use isolated virtual environment and loopback-only API binding
+- [x] Never install paid services or enable remote services without consent
+- [ ] Validate on a real Android/Termux device
+- [ ] Add backup, service supervision and APK packaging
 
 A milestone is complete only after implementation, tests, and documentation are verified. Local SQLite is the default; no paid API or hosted runtime is required.
