@@ -4,6 +4,8 @@ Percentages below are engineering estimates from the code currently present in t
 
 ## Current progress
 
+| Free Core protection | 75% | Permanent local Free entitlement catalogue, default-deny optional Premium identifiers, public `/entitlements` endpoint and policy/API tests committed; feature-by-feature runtime gates and trusted grant infrastructure remain. |
+
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
