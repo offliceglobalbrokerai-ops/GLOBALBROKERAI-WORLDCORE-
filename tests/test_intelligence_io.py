@@ -42,7 +42,7 @@ def test_csv_import_is_idempotent_per_source_and_reports_duplicates(tmp_path):
     path = tmp_path / "idempotent.sqlite"
     store = IntelligenceStore(path)
     service = IntelligenceIO(path)
-    csv_text = "kind,name,description,tags\\ncompany,Northstar,Robotics,eu"
+    csv_text = "kind,name,description,tags\ncompany,Northstar,Robotics,eu"
 
     first = service.import_csv(
         store, source_id="registry-a", csv_text=csv_text, consent_confirmed=True
@@ -63,7 +63,7 @@ def test_csv_import_deduplicates_names_case_insensitively(tmp_path):
     path = tmp_path / "case.sqlite"
     store = IntelligenceStore(path)
     service = IntelligenceIO(path)
-    csv_text = "kind,name\\ncompany,Northstar\\ncompany,NORTHSTAR"
+    csv_text = "kind,name\ncompany,Northstar\ncompany,NORTHSTAR"
 
     result = service.import_csv(
         store, source_id="registry-a", csv_text=csv_text, consent_confirmed=True
