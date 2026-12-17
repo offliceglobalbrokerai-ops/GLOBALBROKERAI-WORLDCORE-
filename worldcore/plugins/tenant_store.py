@@ -1,0 +1,124 @@
+"""Organization-scoped plugin declarations and permission grants.
+
+This store contains metadata only. It does not install packages, execute plugin
+code, or grant access to the process-wide plugin runtime.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+
+
+class TenantPluginStore:
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database_path, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugins (
+                tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL, version TEXT NOT NULL,
+                description TEXT NOT NULL, permissions TEXT NOT NULL,
+                created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, plugin_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugin_grants (
+                tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL, permission TEXT NOT NULL,
+                granted_by TEXT NOT NULL, granted_at TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, plugin_id, permission),
+                FOREIGN KEY (tenant_id, plugin_id) REFERENCES tenant_plugins(tenant_id, plugin_id)
+                ON DELETE CASCADE)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugin_audit (
+                event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
+                action TEXT NOT NULL, permission TEXT, actor_id TEXT NOT NULL, occurred_at TEXT NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_audit ON tenant_plugin_audit(tenant_id, occurred_at)")
+
+    @staticmethod
+    def _now() -> str:
+        from datetime import datetime, timezone
+        return datetime.now(timezone.utc).isoformat()
+
+    @staticmethod
+    def _audit(db: sqlite3.Connection, tenant_id: str, plugin_id: str, action: str, permission: str | None, actor_id: str) -> None:
+        db.execute("INSERT INTO tenant_plugin_audit VALUES (?,?,?,?,?,?,?)",
+                   (str(uuid4()), tenant_id, plugin_id, action, permission, actor_id, TenantPluginStore._now()))
+
+    def register(self, tenant_id: str, plugin_id: str, version: str, description: str, permissions: list[str], actor_id: str) -> dict[str, Any]:
+        if not tenant_id or not actor_id or not _IDENTIFIER.fullmatch(plugin_id):
+            raise ValueError("tenant, actor and valid lowercase plugin_id are required")
+        if not version.strip() or len(description) > 500:
+            raise ValueError("invalid version or description")
+        if len(permissions) > 50 or len(set(permissions)) != len(permissions) or any(not isinstance(p, str) or not _IDENTIFIER.fullmatch(p) for p in permissions):
+            raise ValueError("permissions must be unique lowercase capability identifiers")
+        with self._connect() as db:
+            try:
+                db.execute("INSERT INTO tenant_plugins VALUES (?,?,?,?,?,?,?)",
+                           (tenant_id, plugin_id, version, description, ",".join(sorted(permissions)), actor_id, self._now()))
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("plugin already registered in this organization") from exc
+            self._audit(db, tenant_id, plugin_id, "registered", None, actor_id)
+        return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
+
+    def get(self, tenant_id: str, plugin_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            if row is None:
+                return None
+            grants = db.execute("SELECT permission FROM tenant_plugin_grants WHERE tenant_id=? AND plugin_id=? ORDER BY permission", (tenant_id, plugin_id)).fetchall()
+        return {**dict(row), "permissions": [p for p in row["permissions"].split(",") if p],
+                "granted_permissions": [g["permission"] for g in grants], "state": "metadata_only"}
+
+    def list_plugins(self, tenant_id: str) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            ids = db.execute("SELECT plugin_id FROM tenant_plugins WHERE tenant_id=? ORDER BY plugin_id", (tenant_id,)).fetchall()
+        return [self.get(tenant_id, row["plugin_id"]) for row in ids]  # type: ignore[list-item]
+
+    def grant(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
+        if not _IDENTIFIER.fullmatch(permission):
+            raise ValueError("invalid permission identifier")
+        with self._connect() as db:
+            row = db.execute("SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            if row is None:
+                raise KeyError("Plugin not found")
+            if permission not in row["permissions"].split(","):
+                raise ValueError("permission is not declared in plugin manifest")
+            db.execute("INSERT OR IGNORE INTO tenant_plugin_grants VALUES (?,?,?,?,?)",
+                       (tenant_id, plugin_id, permission, actor_id, self._now()))
+            self._audit(db, tenant_id, plugin_id, "permission_granted", permission, actor_id)
+        return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
+
+    def revoke(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
+        with self._connect() as db:
+            exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            if exists is None:
+                raise KeyError("Plugin not found")
+            db.execute("DELETE FROM tenant_plugin_grants WHERE tenant_id=? AND plugin_id=? AND permission=?", (tenant_id, plugin_id, permission))
+            self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
+        return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
+
+    def delete(self, tenant_id: str, plugin_id: str, actor_id: str) -> bool:
+        with self._connect() as db:
+            exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            if exists is None:
+                raise KeyError("Plugin not found")
+            db.execute("DELETE FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id))
+            self._audit(db, tenant_id, plugin_id, "deleted", None, actor_id)
+        return True
+
+    def list_audit(self, tenant_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            rows = db.execute("SELECT event_id, plugin_id, action, permission, actor_id, occurred_at FROM tenant_plugin_audit WHERE tenant_id=? ORDER BY occurred_at DESC LIMIT ?", (tenant_id, limit)).fetchall()
+        return [dict(row) for row in rows]
