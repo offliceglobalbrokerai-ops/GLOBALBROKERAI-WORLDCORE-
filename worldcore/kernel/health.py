@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from worldcore.kernel.registry import ModuleState
+from worldcore.kernel.registry import ModuleState\nfrom worldcore.plugins.sandbox import PluginProcessSupervisor
 
 
 class KernelHealthMonitor:
@@ -41,11 +41,17 @@ class KernelHealthMonitor:
             "subscribers": self.kernel.events.subscriber_count(),
             "mode": "in_process_synchronous",
         }
+        try:
+            sandbox_configured = PluginProcessSupervisor.from_environment().enabled
+            sandbox_config_valid = True
+        except ValueError:
+            sandbox_configured = False
+            sandbox_config_valid = False
         checks["execution"] = {
-            "ok": True,
+            "ok": sandbox_config_valid,
             "mode": "metadata_only",
-            "plugin_sandbox_configured": False,
-            "note": "The kernel does not execute plugin code; OS sandboxing is external.",
+            "sandbox_launcher_configured": sandbox_configured,
+            "note": "A configured launcher is not proof of OS isolation; the kernel does not execute plugin code.",
         }
         ok = all(bool(item["ok"]) for item in checks.values())
         return {"status": "healthy" if ok else "degraded", "ok": ok, "checks": checks}
