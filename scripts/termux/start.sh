@@ -11,4 +11,4 @@ if [ ! -x "$PYTHON" ]; then
 fi
 
 cd "$INSTALL_DIR"
-exec "$PYTHON" -m uvicorn worldcore.app:app --host 127.0.0.1 --port 8000
+exec "$INSTALL_DIR/.venv/bin/worldcore-serve" --host 127.0.0.1 --port 8000
