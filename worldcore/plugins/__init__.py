@@ -1,9 +1,7 @@
-"""WORLDCORE plugin metadata and lifecycle management.
-
-This engine registers declarative manifests only. It never imports or executes
-plugin-supplied Python code; process isolation is a separate future milestone.
-"""
+"""WORLDCORE plugin engine and local package manager."""
 
 from worldcore.plugins.engine import PluginEngine, PluginManifest
+from worldcore.plugins.manager import PluginManager
+from worldcore.plugins.package_manifest import PackageManifest
 
-__all__ = ["PluginEngine", "PluginManifest"]
+__all__ = ["PluginEngine", "PluginManifest", "PluginManager", "PackageManifest"]
