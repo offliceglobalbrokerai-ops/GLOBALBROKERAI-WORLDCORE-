@@ -110,3 +110,8 @@ PICO observations, Intelligence records and graph links support organization-sco
 ## Intelligence tenant isolation
 
 Organization-scoped Intelligence includes discovery, matching, metadata-only agents, approvals, event history and consent-gated CSV import/export. Tenant-owned records are excluded from legacy global read APIs. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for remaining deployment boundaries.
+
+
+## Organization plugin catalogue
+
+GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for plugin declarations, declared capabilities, explicit grants and audit history. It is separate from the local process-wide plugin installer and does not execute plugin code. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for the security boundary and remaining runtime work.
