@@ -10,8 +10,8 @@ from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.kernel import CapabilityPolicy, EventBus, ModuleRegistry
-from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.pico import MetricSeries, analyze_series
+from worldcore.plugins import PluginEngine, PluginManifest
 
 
 class TaskCreate(BaseModel):
