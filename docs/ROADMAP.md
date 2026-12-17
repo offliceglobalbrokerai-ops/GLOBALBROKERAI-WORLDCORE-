@@ -6,7 +6,7 @@ Percentages below are engineering estimates from the code currently present in t
 
 | Area | Estimated implementation | Evidence / remaining work |
 |---|---:|---|
-| Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; frontend production build and shell syntax pass; backend tests are being repaired and re-run. |
+| Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 130 passed backend install, shell syntax, Ruff lint, pytest, and frontend production build. |
 | WORLDCORE Kernel | 60% | In-memory module registry, deny-by-default capability policy, event bus and plugin lifecycle integration exist; persistence, structured logging, isolation and hardening remain. |
 | AI Orchestrator | 65% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
 | Database and API | 65% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle and create/list/read/run endpoints exist; formal migrations, authentication, authorization and optional PostgreSQL remain. |
