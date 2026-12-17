@@ -260,6 +260,7 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [x] Require a healthy installed package before execution.
 - [x] Refuse execution when no operator-configured external sandbox launcher is present.
 - [x] Pass tenant context explicitly to the external process protocol.
+- [x] Wire the fail-closed policy and opt-in supervisor into application state without exposing a public execution route.
 - [x] Add focused regression tests for cross-tenant denial, grants, package version, and fail-closed behavior.
 - [ ] Integrate the gate into a production plugin invocation API after independent review of the external sandbox launcher.
 - [ ] Validate an actual OS sandbox profile (filesystem, network, syscall and resource limits) on supported deployment targets.
