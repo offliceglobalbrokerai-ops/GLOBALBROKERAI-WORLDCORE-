@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import platform
 import re
 import sys
 
@@ -63,6 +64,52 @@ class LinuxSeccompPolicy:
         self.architectures = tuple(architectures)
         self.errno_ret = errno_ret
         self.allowed_syscalls = tuple(allowed_syscalls) if allowed_syscalls is not None else None
+
+    def build_exec_argv(
+        self,
+        command: Sequence[str],
+        *,
+        python_executable: str = "/usr/bin/python3",
+    ) -> list[str]:
+        """Build an in-sandbox installer command; libseccomp loads before plugin exec."""
+        if (
+            not isinstance(python_executable, str)
+            or not python_executable.startswith("/")
+            or python_executable != python_executable.strip()
+            or "\\x00" in python_executable
+        ):
+            raise ValueError("python_executable must be an absolute NUL-free path")
+        if (
+            isinstance(command, (str, bytes))
+            or not isinstance(command, Sequence)
+            or not command
+            or any(not isinstance(item, str) or not item or "\\x00" in item for item in command)
+        ):
+            raise ValueError("command must be a non-empty sequence of NUL-free strings")
+        native = {
+            "x86_64": "SCMP_ARCH_X86_64",
+            "aarch64": "SCMP_ARCH_AARCH64",
+            "armv7l": "SCMP_ARCH_ARM",
+            "i386": "SCMP_ARCH_X86",
+            "i686": "SCMP_ARCH_X86",
+        }.get(platform.machine().lower())
+        if native is None or self.architectures != (native,):
+            raise LinuxSeccompUnavailableError(
+                "the in-process libseccomp installer supports only the detected native architecture"
+            )
+        names = self.allowed_syscalls if self.allowed_syscalls is not None else self.DENIED_SYSCALLS
+        argv = [
+            python_executable,
+            "-m",
+            "worldcore.kernel.linux_seccomp_exec",
+            "--mode",
+            self.mode,
+            "--errno-ret",
+            str(self.errno_ret),
+        ]
+        for name in names:
+            argv.extend(("--syscall", name))
+        return [*argv, "--", *command]
 
     @property
     def mode(self) -> str:
