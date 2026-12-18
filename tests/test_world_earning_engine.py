@@ -24,6 +24,13 @@ def test_opportunity_skill_microbusiness_and_dashboard(tmp_path, monkeypatch):
         assert opportunity.status_code == 201
         assert opportunity.json()["country_code"] == "CZ"
         assert opportunity.json()["status"] == "pending_review"
+        owner = client.app.state.auth_service.authenticate(token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(owner["user_id"]))
+        self_approval = client.post(
+            f"/hub/earning/review/opportunities/{opportunity.json()['opportunity_id']}/decision",
+            headers=headers, json={"decision": "approved"}
+        )
+        assert self_approval.status_code == 403
         reviewer_token = _account(client, "earning-reviewer@example.test")
         reviewer = client.app.state.auth_service.authenticate(reviewer_token)
         reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
