@@ -130,15 +130,18 @@ class KernelStore:
                         result TEXT,
                         error_code TEXT,
                         created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
+                        updated_at TEXT NOT NULL,
+                        owner_token TEXT,
+                        heartbeat_at TEXT,
+                        lease_expires_at TEXT
                     )"""
                 )
                 connection.execute(
                     """INSERT INTO kernel_executions
                        (execution_id,tenant_id,module_id,status,request_hash,result,error_code,
-                        created_at,updated_at)
+                        created_at,updated_at,owner_token,heartbeat_at,lease_expires_at)
                        SELECT execution_id,tenant_id,module_id,status,request_hash,result,
-                              error_code,created_at,updated_at
+                              error_code,created_at,updated_at,owner_token,heartbeat_at,lease_expires_at
                        FROM kernel_executions_legacy"""
                 )
                 connection.execute("DROP TABLE kernel_executions_legacy")
@@ -452,6 +455,9 @@ class KernelStore:
             "result": json.loads(row["result"]) if row["result"] else None,
             "error_code": row["error_code"], "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "owner_token": row["owner_token"],
+            "heartbeat_at": row["heartbeat_at"],
+            "lease_expires_at": row["lease_expires_at"],
         } for row in rows]
 
     def get_execution(self, execution_id: str) -> dict[str, object] | None:
@@ -469,7 +475,8 @@ class KernelStore:
             "request_hash": row["request_hash"],
             "result": json.loads(row["result"]) if row["result"] else None,
             "error_code": row["error_code"], "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
+            "updated_at": row["updated_at"], "owner_token": row["owner_token"],
+            "heartbeat_at": row["heartbeat_at"], "lease_expires_at": row["lease_expires_at"],
         }
 
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
