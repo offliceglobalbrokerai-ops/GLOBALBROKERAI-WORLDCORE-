@@ -79,6 +79,13 @@ export default function EarningPanel() {
   const [radarCategory, setRadarCategory] = useState("");
   const [radarMinBudget, setRadarMinBudget] = useState("");
   const [radarMaxBudget, setRadarMaxBudget] = useState("");
+  const [opportunityTitle, setOpportunityTitle] = useState("");
+  const [opportunityDescription, setOpportunityDescription] = useState("");
+  const [opportunityCategory, setOpportunityCategory] = useState("digital-services");
+  const [opportunityCountry, setOpportunityCountry] = useState("CZ");
+  const [opportunityLanguage, setOpportunityLanguage] = useState("cs");
+  const [opportunityBudget, setOpportunityBudget] = useState("");
+  const [opportunityCurrency, setOpportunityCurrency] = useState("EUR");
 
   const refresh = useCallback(async (session: string) => {
     setError("");
@@ -174,6 +181,30 @@ export default function EarningPanel() {
   }
 
 
+
+  async function createOpportunity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await call<{ opportunity_id: string; status: string }>(
+        "/hub/earning/opportunities", token,
+        { method: "POST", body: JSON.stringify({
+          title: opportunityTitle,
+          description: opportunityDescription,
+          category: opportunityCategory,
+          country_code: opportunityCountry.toUpperCase(),
+          language: opportunityLanguage.toLowerCase(),
+          budget_amount: opportunityBudget ? Number(opportunityBudget) : null,
+          currency: opportunityCurrency.toUpperCase()
+        }) }
+      );
+      setOpportunityTitle(""); setOpportunityDescription(""); setOpportunityBudget("");
+      setNotice(`Demand submitted for moderation (${result.status}). It appears in the public radar only after independent approval.`);
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit opportunity");
+    } finally { setBusy(false); }
+  }
 
   async function applyRadarFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -415,6 +446,21 @@ export default function EarningPanel() {
           })}
         </div>
         <div>
+          <div className="subheading">SUBMIT A WORK OPPORTUNITY</div>
+          <form className="earning-opportunity-form" onSubmit={createOpportunity}>
+            <label htmlFor="earning-opportunity-title">Opportunity title</label>
+            <input id="earning-opportunity-title" value={opportunityTitle} onChange={(event) => setOpportunityTitle(event.target.value)} minLength={4} maxLength={180} required />
+            <label htmlFor="earning-opportunity-description">Description</label>
+            <textarea id="earning-opportunity-description" value={opportunityDescription} onChange={(event) => setOpportunityDescription(event.target.value)} minLength={10} maxLength={5000} rows={3} required />
+            <div className="earning-country-row">
+              <div><label htmlFor="earning-opportunity-category">Category</label><input id="earning-opportunity-category" value={opportunityCategory} onChange={(event) => setOpportunityCategory(event.target.value)} minLength={2} maxLength={60} required /></div>
+              <div><label htmlFor="earning-opportunity-country">Country</label><input id="earning-opportunity-country" value={opportunityCountry} onChange={(event) => setOpportunityCountry(event.target.value.toUpperCase())} minLength={2} maxLength={2} required /></div>
+              <div><label htmlFor="earning-opportunity-language">Language</label><input id="earning-opportunity-language" value={opportunityLanguage} onChange={(event) => setOpportunityLanguage(event.target.value.toLowerCase())} minLength={2} maxLength={12} required /></div>
+              <div><label htmlFor="earning-opportunity-budget">Budget</label><input id="earning-opportunity-budget" type="number" min="0.01" step="0.01" value={opportunityBudget} onChange={(event) => setOpportunityBudget(event.target.value)} /></div>
+              <div><label htmlFor="earning-opportunity-currency">Currency</label><input id="earning-opportunity-currency" value={opportunityCurrency} onChange={(event) => setOpportunityCurrency(event.target.value.toUpperCase())} minLength={3} maxLength={3} required /></div>
+            </div>
+            <button className="secondary" type="submit" disabled={busy}>Submit opportunity for review</button>
+          </form>
           <div className="subheading">WORLD OPPORTUNITY RADAR</div>
           <form className="earning-radar-filters" onSubmit={applyRadarFilters}>
             <input aria-label="Country code" placeholder="Country (e.g. CZ)" value={radarCountry} onChange={(event) => setRadarCountry(event.target.value)} maxLength={2} />
