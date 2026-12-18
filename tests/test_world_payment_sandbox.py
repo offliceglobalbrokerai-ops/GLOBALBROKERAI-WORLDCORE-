@@ -107,3 +107,13 @@ def test_sandbox_webhook_rejects_invalid_signature(tmp_path, monkeypatch):
             headers={"Content-Type": "application/json", "X-Worldcore-Signature": "invalid"}
         )
         assert response.status_code == 401
+
+def test_sandbox_webhook_requires_integer_minor_units(tmp_path, monkeypatch):
+    secret = "local-sandbox-webhook-secret"
+    monkeypatch.setenv("WORLDCORE_SANDBOX_WEBHOOK_SECRET", secret)
+    with TestClient(create_app(tmp_path / "payment-fractional.sqlite3")) as client:
+        response = _signed_post(client, {
+            "id": "evt_fractional", "type": "payment.succeeded",
+            "data": {"order_id": "missing-order", "amount_minor": 1250.5, "currency": "EUR"}
+        }, secret)
+        assert response.status_code == 422
