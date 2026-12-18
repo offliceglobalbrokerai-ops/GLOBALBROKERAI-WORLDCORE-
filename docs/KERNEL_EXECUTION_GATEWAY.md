@@ -59,3 +59,23 @@ Connections configure a 10-second SQLite busy timeout.
 These guarantees apply to SQLite transaction coordination on the shared
 database file. They do not provide distributed worker ownership, leases,
 leader election, or safe automatic recovery while another process is alive.
+
+
+## Cancellation state and schema migration
+
+Running external executions can be cancelled by execution ID through the worker
+pool, execution supervisor, gateway and process supervisor. The process
+supervisor records `cancelled` only after the operating system accepts the
+termination request. The durable state transition is compare-and-set from
+`running` to `cancelled`; quota accounting is released by the gateway's
+normal `finally` path.
+
+The SQLite execution table permits `cancelled` as a terminal state. On opening
+an existing database whose execution-table CHECK constraint predates this
+state, the store performs a transactional table rebuild and copies all
+existing execution records before replacing the old table. No existing
+execution rows are intentionally discarded by this migration.
+
+Cancellation remains best-effort process control. POSIX process groups are
+terminated as a unit; non-POSIX platforms currently terminate only the direct
+child. Windows Job Objects and enforced OS resource limits remain future work.
