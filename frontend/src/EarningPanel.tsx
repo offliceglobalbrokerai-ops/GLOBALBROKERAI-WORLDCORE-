@@ -13,6 +13,7 @@ type Business = { business_id: string; name: string; category: string; descripti
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
 type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
 type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
+type AssessmentAttempt = { attempt_id: string; course_id: string; score_percent: number; passed: boolean; submitted_at: string };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
@@ -59,6 +60,7 @@ export default function EarningPanel() {
   const [notice, setNotice] = useState("");
   const [courses, setCourses] = useState<Course[]>([]);
   const [learning, setLearning] = useState<Learning[]>([]);
+  const [assessmentHistory, setAssessmentHistory] = useState<AssessmentAttempt[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [publicBusinesses, setPublicBusinesses] = useState<Business[]>([]);
   const [businessInquiries, setBusinessInquiries] = useState<BusinessInquiry[]>([]);
@@ -102,9 +104,10 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, assessmentHistoryResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
+        call<{ items: AssessmentAttempt[] }>("/hub/earning/learning/assessment-attempts/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/public", session),
         call<{ items: BusinessInquiry[] }>("/hub/earning/microbusinesses/inquiries/me", session),
@@ -118,6 +121,7 @@ export default function EarningPanel() {
       ]);
       setCourses(courseResult.items);
       setLearning(learningResult.items);
+      setAssessmentHistory(assessmentHistoryResult.items);
       setBusinesses(businessResult.items);
       setPublicBusinesses(publicBusinessResult.items);
       setBusinessInquiries(inquiryResult.items);
@@ -525,6 +529,7 @@ export default function EarningPanel() {
                 <button className="text-button" disabled={busy || (lessonReflections[course.course_id] ?? "").trim().length < 10} onClick={() => void completeNextLesson(course.course_id, lessonReflections[course.course_id] ?? "")}>Save reflection and complete lesson</button>
               </div>}
               {progress && <button className="text-button" disabled={busy} onClick={() => void openAssessment(course.course_id)}>Knowledge check</button>}
+              {assessmentHistory.filter((attempt) => attempt.course_id === course.course_id).slice(0, 3).map((attempt) => <small key={attempt.attempt_id}>Assessment: {attempt.score_percent}% · {attempt.passed ? "passed" : "not passed"}</small>)}
               {assessmentCourse === course.course_id && <form className="earning-assessment" onSubmit={submitAssessment}>
                 {assessmentQuestions.map((question) => <div key={question.question_id}>
                   <label htmlFor={`assessment-${question.question_id}`}>{question.prompt}</label>
