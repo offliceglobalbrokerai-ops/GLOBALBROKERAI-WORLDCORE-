@@ -280,14 +280,13 @@ class IntelligenceStore:
                     matched_terms.update(intersection)
                     weighted_overlap += weight * (len(intersection) / max(len(union), 1))
             same_kind = bool(source.get("kind") and source.get("kind") == candidate.get("kind"))
-            if available_weight == 0 and not same_kind:
+            # A shared record type alone is too weak to recommend a match.
+            if not matched_terms:
                 continue
             score = weighted_overlap / available_weight if available_weight else 0.0
             if same_kind:
                 score = min(1.0, score + 0.05)
                 matched_fields.append("kind")
-            if not matched_terms and not same_kind:
-                continue
             ranked.append({
                 "record": candidate,
                 "score": round(score, 4),
