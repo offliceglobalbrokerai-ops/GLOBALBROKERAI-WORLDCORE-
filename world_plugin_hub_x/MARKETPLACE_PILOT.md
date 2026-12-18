@@ -34,6 +34,9 @@ All endpoints below require an existing WORLDCORE account bearer token:
 
 Categories use lowercase URL-safe identifiers such as `web-development`,
 `design`, `translation`, or `automation`. Currency is normalized to uppercase.
+A quote must use the demand currency and cannot exceed the buyer's stated budget
+when a budget is provided. Only the demand owner can accept a quote; acceptance
+rejects other pending quotes for that demand.
 
 ## Commercial model and safe boundaries
 
