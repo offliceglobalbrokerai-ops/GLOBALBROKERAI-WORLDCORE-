@@ -4,9 +4,47 @@ import json
 
 from fastapi.testclient import TestClient
 
-from tests.test_world_workflows import _create_order, _login
 from worldcore.app import create_app
 
+
+
+def _login(client, email):
+    password = "test-password-long-enough"
+    registered = client.post("/auth/register", json={
+        "email": email, "display_name": "Payment Test User", "password": password
+    })
+    assert registered.status_code == 201
+    logged_in = client.post("/auth/login", json={"email": email, "password": password})
+    assert logged_in.status_code == 200
+    return logged_in.json()["access_token"]
+
+
+def _create_order(client, buyer_headers, provider_headers):
+    listing = client.post("/hub/listings", headers=provider_headers, json={
+        "title": "Responsive business website",
+        "description": "A responsive website package for a small local business.",
+        "category": "web-development", "price_amount": 400,
+        "currency": "EUR", "delivery_days": 10
+    })
+    assert listing.status_code == 201
+    demand = client.post("/hub/demands", headers=buyer_headers, json={
+        "title": "Need a business website",
+        "description": "A small business needs a responsive website and contact form.",
+        "category": "web-development", "budget_amount": 500, "currency": "EUR"
+    })
+    assert demand.status_code == 201
+    quote = client.post(
+        f"/hub/demands/{demand.json()['demand_id']}/quotes?listing_id={listing.json()['listing_id']}",
+        headers=provider_headers,
+        json={"amount": 400, "currency": "EUR", "delivery_days": 10,
+              "message": "I can deliver the agreed responsive website package."}
+    )
+    assert quote.status_code == 201
+    accepted = client.post(
+        f"/hub/quotes/{quote.json()['quote_id']}/accept", headers=buyer_headers
+    )
+    assert accepted.status_code == 201
+    return accepted.json()
 
 def _signed_post(client, payload, secret):
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
