@@ -49,3 +49,21 @@ def test_fee_quote_is_estimate_only():
         assert response.json()["platform_fee"] == 5
         assert response.json()["provider_net_estimate"] == 95
         assert response.json()["is_payment"] is False
+
+
+def test_fee_quote_respects_zero_and_three_decimal_currencies():
+    with TestClient(create_app()) as client:
+        jpy = client.get("/hub/earning/fee-quote?amount=1000&currency=JPY")
+        assert jpy.status_code == 200
+        assert jpy.json()["currency_minor_unit_exponent"] == 0
+        assert jpy.json()["platform_fee"] == 50
+        assert jpy.json()["provider_net_estimate"] == 950
+
+        bhd = client.get("/hub/earning/fee-quote?amount=100.123&currency=BHD")
+        assert bhd.status_code == 200
+        assert bhd.json()["currency_minor_unit_exponent"] == 3
+        assert bhd.json()["platform_fee"] == 5.006
+        assert bhd.json()["provider_net_estimate"] == 95.117
+
+        invalid = client.get("/hub/earning/fee-quote?amount=100&currency=12$")
+        assert invalid.status_code == 422
