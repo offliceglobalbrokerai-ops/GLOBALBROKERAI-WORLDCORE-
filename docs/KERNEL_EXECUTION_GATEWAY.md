@@ -107,3 +107,13 @@ limits. These counters are observational, not a transactional accounting
 view: task completion and submission can race with the snapshot, so consumers
 must not use the values for admission decisions. Capacity enforcement remains
 the bounded semaphore, not the diagnostic counters.
+
+
+## Cancellation identity race protection
+
+A worker-pool cancellation request retains the Future instance observed at
+lookup time. If that Future completes and the execution ID is subsequently
+reused, the pool verifies that the same Future is still registered before
+forwarding cancellation to the supervisor. This prevents a delayed cancellation
+request for an earlier submission from being redirected to a later submission
+with the same ID.
