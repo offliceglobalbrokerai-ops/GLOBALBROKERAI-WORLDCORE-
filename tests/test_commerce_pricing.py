@@ -25,6 +25,13 @@ def test_draft_price_is_versioned_and_never_public(tmp_path):
     assert draft["currency_code"] == "EUR"
     assert draft["amount_minor"] == 1299
     assert draft["version"] == 1
+    subnational = store.create_draft(
+        offering_id="pico.intelligence", country_code="CZ", jurisdiction_code="CZ-10",
+        currency_code="EUR", amount_minor=1399, billing_interval="month",
+        created_by="admin-1", effective_from="2026-01-01T00:00:00Z",
+    )
+    assert subnational["version"] == 1
+    assert subnational["jurisdiction_code"] == "CZ-10"
     assert store.get_active(
         offering_id="pico.intelligence", country_code="CZ", currency_code="EUR"
     ) is None
@@ -57,6 +64,7 @@ def test_unknown_offering_and_invalid_price_data_are_rejected(tmp_path):
         raise AssertionError("Unknown offering accepted")
     for changes in ({"amount_minor": 0}, {"currency_code": "EURO"},
                     {"billing_interval": "daily"},
+                    {"jurisdiction_code": "US-CA"},
                     {"effective_until": "2025-01-01T00:00:00Z"}):
         values = {**base, **changes}
         try:
