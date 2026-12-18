@@ -65,6 +65,7 @@ class LinuxSandboxProfile:
         *,
         python_executable: str,
         command: Sequence[str],
+        seccomp_python_executable: str = "/usr/bin/python3",
     ) -> list[str]:
         """Build cgroup-shim -> Bubblewrap -> plugin command, with no shell.
 
@@ -73,7 +74,10 @@ class LinuxSandboxProfile:
         """
         python = self._validate_executable(python_executable, "python_executable")
         child = self._validate_command(command)
-        bubblewrap_argv = self.filesystem.build_argv(child)
+        filtered_child = self.seccomp.build_exec_argv(
+            child, python_executable=seccomp_python_executable
+        )
+        bubblewrap_argv = self.filesystem.build_argv(filtered_child)
         return [
             python,
             "-m",
@@ -95,6 +99,7 @@ class LinuxSandboxProfile:
             "bubblewrap_filesystem_argv_available": True,
             "bubblewrap_namespace_argv_available": True,
             "oci_seccomp_profile_available": True,
+            "seccomp_installer_argv_available": True,
             "seccomp_installed_by_this_profile": False,
             "complete_sandbox_verified": False,
         }
@@ -102,6 +107,6 @@ class LinuxSandboxProfile:
     def require_complete_enforcement(self) -> None:
         """Fail closed until seccomp installation and runtime verification exist."""
         raise LinuxSandboxProfileError(
-            "complete Linux sandbox is unavailable: OCI seccomp profile is not "
-            "installed by the Bubblewrap launcher adapter"
+            "complete Linux sandbox is unavailable: seccomp installer argv is "
+            "composed but runtime installation and kernel-level verification are not proven"
         )
