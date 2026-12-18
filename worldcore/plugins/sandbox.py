@@ -197,12 +197,44 @@ class PluginProcessSupervisor:
         if execution_id is not None:
             with self._active_lock:
                 self._starting_ids.discard(execution_id)
-                if execution_id in self._cancelled_ids:
+                startup_cancelled = execution_id in self._cancelled_ids
+                if not startup_cancelled:
+                    self._active_processes[execution_id] = process
+            if startup_cancelled:
+                termination_error: OSError | None = None
+                try:
                     self._terminate_process(process)
-                    process.wait()
-                    self._cancelled_ids.discard(execution_id)
-                    raise SandboxExecutionCancelled("plugin execution was cancelled during process startup")
-                self._active_processes[execution_id] = process
+                except OSError as exc:
+                    termination_error = exc
+                    # Best-effort direct-child cleanup if process-group control
+                    # is unavailable. Do not claim that descendant containment
+                    # succeeded when the OS rejected the group signal.
+                    if process.poll() is None:
+                        try:
+                            process.kill()
+                        except OSError:
+                            pass
+                try:
+                    process.wait(timeout=max(0.1, min(self.timeout_seconds, 1.0)))
+                except subprocess.TimeoutExpired:
+                    if process.poll() is None:
+                        try:
+                            process.kill()
+                            process.wait(timeout=1.0)
+                        except (OSError, subprocess.TimeoutExpired):
+                            pass
+                finally:
+                    with self._active_lock:
+                        self._active_processes.pop(execution_id, None)
+                        self._starting_ids.discard(execution_id)
+                        self._cancelled_ids.discard(execution_id)
+                if termination_error is not None:
+                    raise SandboxExecutionError(
+                        "cancellation during startup could not terminate the full process boundary"
+                    ) from termination_error
+                raise SandboxExecutionCancelled(
+                    "plugin execution was cancelled during process startup"
+                )
         captured: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
         overflow = threading.Event()
 
