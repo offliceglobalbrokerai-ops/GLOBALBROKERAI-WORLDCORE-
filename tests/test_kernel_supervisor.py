@@ -244,3 +244,29 @@ def test_recovery_requires_explicit_stale_cutoff(tmp_path):
     gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
     with pytest.raises(ValueError, match="recovery_before is required"):
         ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
+
+
+def test_recovery_compares_timezone_offsets_as_instants(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-offset-stale", "tenant.example", "plugin.sample", "f" * 64,
+        "2026-12-18T10:00:00+02:00",
+    )
+    kernel.store.transition_execution(
+        "exec-offset-stale", "queued", "running", "2026-12-18T10:00:00+02:00"
+    )
+    kernel.store.create_execution(
+        "exec-offset-fresh", "tenant.example", "plugin.sample", "1" * 64,
+        "2026-12-18T10:00:00-02:00",
+    )
+    kernel.store.transition_execution(
+        "exec-offset-fresh", "queued", "running", "2026-12-18T10:00:00-02:00"
+    )
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    recovery = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-12-18T09:00:00+00:00",
+    )
+    assert recovery.recovered_on_startup == 1
+    assert recovery.get("exec-offset-stale")["status"] == "interrupted"
+    assert recovery.get("exec-offset-fresh")["status"] == "running"
