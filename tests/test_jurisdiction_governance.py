@@ -62,4 +62,42 @@ def test_proposal_and_approval_history_is_readable(tmp_path):
 def test_status_counts(tmp_path):
     workflow = JurisdictionRuleGovernance(tmp_path / "governance.db")
     workflow.propose(proposed_rule(), proposer="author")
-    assert workflow.status() == {"pending": 1, "approved": 0, "rejected": 0}
+    assert workflow.status() == {"pending": 1, "approved": 0, "rejected": 0, "pending_audit_events": 1}
+
+
+
+def test_proposal_and_review_queue_audit_events_durably(tmp_path):
+    workflow = JurisdictionRuleGovernance(tmp_path / "governance.db")
+    proposal = workflow.propose(proposed_rule(), proposer="author")
+    workflow.approve(proposal["proposal_id"], approver="reviewer-a")
+    events = workflow.pending_audit_events()
+    assert [event["event_type"] for event in events] == [
+        "jurisdiction_rule.proposed", "jurisdiction_rule.review_decided"
+    ]
+    assert events[0]["payload"]["rule_hash"] == proposal["rule_hash"]
+
+
+def test_audit_dispatch_marks_events_only_after_recorder_succeeds(tmp_path):
+    workflow = JurisdictionRuleGovernance(tmp_path / "governance.db")
+    workflow.propose(proposed_rule(), proposer="author")
+
+    def fail(_event_type, _payload):
+        raise RuntimeError("audit journal unavailable")
+
+    with pytest.raises(RuntimeError, match="audit journal unavailable"):
+        workflow.dispatch_audit_events(fail)
+    assert len(workflow.pending_audit_events()) == 1
+
+    recorded = []
+    result = workflow.dispatch_audit_events(
+        lambda event_type, payload: recorded.append((event_type, payload))
+    )
+    assert result == {"delivered": 1, "remaining": 0}
+    assert recorded[0][1]["audit_event_id"]
+    assert workflow.pending_audit_events() == []
+
+
+def test_audit_outbox_limit_is_validated(tmp_path):
+    workflow = JurisdictionRuleGovernance(tmp_path / "governance.db")
+    with pytest.raises(ValueError):
+        workflow.pending_audit_events(0)
