@@ -79,3 +79,6 @@ The workforce UI and sequential three-pass specialist workflow have been added t
 
 - [ ] Stale running requests older than 15 minutes are marked failed on queue access; stale cancellation requests are marked cancelled.
 - [ ] Provider failure during a requested cancellation leaves the request cancelled rather than stuck in cancel_requested.
+
+- [ ] Current specialist step is persisted and exposed in request history; UI progress matches the stored step number.
+- [ ] Existing SQLite databases receive the current_step column through a safe startup migration.
