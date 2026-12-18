@@ -1,0 +1,59 @@
+"""SQLite schema migration tests for durable kernel executions."""
+import sqlite3
+
+from worldcore.kernel.store import KernelStore
+
+
+def test_legacy_execution_table_migrates_without_losing_records(tmp_path):
+    database = tmp_path / "legacy-kernel.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """CREATE TABLE kernel_executions (
+            execution_id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            module_id TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN (
+                'queued','running','succeeded','failed','interrupted'
+            )),
+            request_hash TEXT NOT NULL,
+            result TEXT,
+            error_code TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )"""
+    )
+    connection.execute(
+        """INSERT INTO kernel_executions
+           (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
+           VALUES ('legacy-running','tenant-a','module-a','running',?,'t0','t1')""",
+        ("a" * 64,),
+    )
+    connection.commit()
+    connection.close()
+
+    store = KernelStore(database)
+    record = store.get_execution("legacy-running")
+    assert record is not None
+    assert record["status"] == "running"
+    assert record["request_hash"] == "a" * 64
+
+    assert store.transition_execution(
+        "legacy-running", "running", "cancelled", "t2",
+        error_code="SandboxExecutionCancelled",
+    )
+    assert store.get_execution("legacy-running")["status"] == "cancelled"
+
+
+def test_new_execution_table_accepts_cancelled_terminal_state(tmp_path):
+    store = KernelStore(tmp_path / "fresh-kernel.sqlite3")
+    assert store.create_execution(
+        "fresh-execution", "tenant-b", "module-b", "b" * 64, "t0"
+    )
+    assert store.transition_execution(
+        "fresh-execution", "queued", "running", "t1"
+    )
+    assert store.transition_execution(
+        "fresh-execution", "running", "cancelled", "t2",
+        error_code="SandboxExecutionCancelled",
+    )
+    assert store.get_execution("fresh-execution")["status"] == "cancelled"
