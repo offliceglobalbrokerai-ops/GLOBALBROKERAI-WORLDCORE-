@@ -246,6 +246,27 @@ def test_recovery_requires_explicit_stale_cutoff(tmp_path):
         ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
 
 
+@pytest.mark.parametrize("bad_timestamp", [
+    "", "not-a-date", "2026-12-18T10:00:00", "2026-12-18T10:00:00Zjunk",
+])
+def test_execution_writes_reject_invalid_or_naive_timestamps(tmp_path, bad_timestamp):
+    kernel = _kernel(tmp_path)
+    with pytest.raises(ValueError):
+        kernel.store.create_execution(
+            "exec-bad-created-at", "tenant.example", "plugin.sample", "a" * 64,
+            bad_timestamp,
+        )
+    kernel.store.create_execution(
+        "exec-valid-time", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    with pytest.raises(ValueError):
+        kernel.store.transition_execution(
+            "exec-valid-time", "queued", "running", bad_timestamp,
+        )
+    assert kernel.store.get_execution("exec-valid-time")["status"] == "queued"
+
+
 def test_recovery_compares_timezone_offsets_as_instants(tmp_path):
     kernel = _kernel(tmp_path)
     kernel.store.create_execution(
