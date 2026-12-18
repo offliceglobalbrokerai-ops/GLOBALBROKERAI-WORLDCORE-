@@ -67,3 +67,36 @@ def test_intelligence_api_validation_and_missing_entities(tmp_path):
     assert client.post("/intelligence/graph/links", json={
         "source_id": "missing-a", "target_id": "missing-b", "relation": "related"
     }).status_code == 404
+
+
+def test_opportunity_intelligence_recommendations_and_network_api(tmp_path):
+    client = TestClient(create_app(tmp_path / "opportunity-api.sqlite"))
+    opportunity = client.post("/intelligence/records", json={
+        "kind": "opportunity", "name": "Robotics procurement",
+        "attributes": {"tags": ["robotics", "automation"], "industry": ["manufacturing"],
+                       "potential": 80, "value": 70, "urgency": 60, "risk": 20},
+    })
+    supplier = client.post("/intelligence/records", json={
+        "kind": "supplier", "name": "Robotics supplier",
+        "attributes": {"tags": ["robotics", "automation"], "industry": ["manufacturing"]},
+    })
+    assert opportunity.status_code == 201 and supplier.status_code == 201
+    opportunity_id = opportunity.json()["record_id"]
+    supplier_id = supplier.json()["record_id"]
+
+    recommendations = client.get(
+        f"/intelligence/opportunities/{opportunity_id}/recommendations"
+    )
+    assert recommendations.status_code == 200
+    assert recommendations.json()["recommendations"][0]["record"]["record_id"] == supplier_id
+
+    network = client.get(f"/intelligence/opportunities/{opportunity_id}/network")
+    assert network.status_code == 200
+    assert network.json()["opportunity"]["record_id"] == opportunity_id
+
+    scores = client.get("/intelligence/opportunities/scores")
+    assert scores.status_code == 200
+    assert scores.json()["opportunities"][0]["record"]["record_id"] == opportunity_id
+
+    assert client.get("/intelligence/opportunities/missing/recommendations").status_code == 404
+    assert client.get(f"/intelligence/opportunities/{opportunity_id}/recommendations?limit=0").status_code == 422

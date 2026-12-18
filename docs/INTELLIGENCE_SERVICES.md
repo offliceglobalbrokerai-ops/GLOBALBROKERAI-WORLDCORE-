@@ -42,3 +42,11 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - `recommend_opportunity_parties(record_id, limit=20)` ranks companies, suppliers, investors, customers, people, products, tenders and patents against an opportunity using the existing weighted matching engine. `recommend_tenant_opportunity_parties(tenant_id, record_id, limit=20)` uses only records and links owned by that tenant.
 - Each result includes a 0..100 attribute-similarity score, matched fields and terms, and whether an explicit direct link already exists. Candidates without shared matching evidence are omitted.
 - Similarity is not a verified relationship, probability of success or certification of suitability. Recommendations require human review; no outreach, offer or transaction is initiated.
+
+
+## Opportunity Intelligence API
+- `GET /intelligence/opportunities/{record_id}/recommendations?limit=20` returns explainable global counterparty recommendations.
+- `GET /intelligence/opportunities/{record_id}/network?limit=50` returns direct parties and separately labelled indirect graph candidates.
+- `GET /intelligence/opportunities/scores?limit=50` returns ranked heuristic opportunity scores.
+- Organization-scoped recommendations are available at `GET /organizations/{organization_id}/intelligence/opportunities/{record_id}/recommendations?limit=20`. This route resolves the signed-in account and requires viewer access; it reads only that organization's records and links.
+- Recommendation and network routes are read-only. They do not contact candidates, create offers or execute transactions.

@@ -956,6 +956,19 @@ def create_app(
         except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/opportunities/{record_id}/recommendations", tags=["tenant-intelligence"])
+    def recommend_tenant_opportunity_parties(organization_id: str, record_id: str, request: Request, limit: int = Query(default=20, ge=1, le=100)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return application.state.intelligence_store.recommend_tenant_opportunity_parties(ctx.organization_id, record_id, limit)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.post("/organizations/{organization_id}/intelligence/agents", status_code=201, tags=["tenant-intelligence"])
     def register_tenant_intelligence_agent(organization_id: str, payload: IntelligenceAgentCreate, request: Request):
         user, _ = require_account(request)
@@ -1117,6 +1130,31 @@ def create_app(
             return {"matches": application.state.intelligence_store.match(record_id, limit)}
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/intelligence/opportunities/{record_id}/recommendations", tags=["opportunity-intelligence"])
+    def recommend_opportunity_parties(record_id: str, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.recommend_opportunity_parties(record_id, limit)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/opportunities/{record_id}/network", tags=["opportunity-intelligence"])
+    def analyze_opportunity_network(record_id: str, limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.analyze_opportunity_network(record_id, limit)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/opportunities/scores", tags=["opportunity-intelligence"])
+    def score_opportunities(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+        try:
+            return {"opportunities": application.state.intelligence_store.score_opportunities(limit)}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/intelligence/agents", status_code=201, tags=["agents"])
     def register_intelligence_agent(payload: IntelligenceAgentCreate) -> dict[str, object]:
