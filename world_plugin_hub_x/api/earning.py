@@ -79,11 +79,11 @@ class EarningStore:
         with self.connect() as db:
             db.execute("""INSERT INTO hub_opportunity_signals
                 (opportunity_id,owner_user_id,title,description,category,country_code,
-                 language,budget_amount,currency,source_type)
-                VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                 language,budget_amount,currency,source_type,status)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (oid,user_id,p.title.strip(),p.description.strip(),p.category.lower(),
                  p.country_code.upper(),p.language.lower(),p.budget_amount,
-                 p.currency.upper(),p.source_type))
+                 p.currency.upper(),p.source_type,"pending_review"))
             row = db.execute("SELECT * FROM hub_opportunity_signals WHERE opportunity_id=?", (oid,)).fetchone()
         return dict(row)
 
@@ -135,9 +135,12 @@ class EarningStore:
         with self.connect() as db:
             skills = db.execute("SELECT COUNT(*) FROM hub_skill_evidence WHERE user_id=?", (user_id,)).fetchone()[0]
             businesses = db.execute("SELECT COUNT(*) FROM hub_microbusinesses WHERE owner_user_id=?", (user_id,)).fetchone()[0]
-            opportunities = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=?", (user_id,)).fetchone()[0]
+            opportunities = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='open'", (user_id,)).fetchone()[0]
+            pending_opportunities = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='pending_review'", (user_id,)).fetchone()[0]
         return {"skill_evidence_count": skills, "microbusiness_count": businesses,
-                "published_opportunity_count": opportunities, "income_guaranteed": False}
+                "published_opportunity_count": opportunities,
+                "pending_opportunity_review_count": pending_opportunities,
+                "income_guaranteed": False}
 
 def current_user(request: Request):
     authorization = request.headers.get("authorization", "")
