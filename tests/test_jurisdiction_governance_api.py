@@ -131,5 +131,6 @@ def test_global_role_management_api_requires_admin_and_audits_changes(tmp_path):
     revoked = client.delete(f"/jurisdiction/governance/roles/{reviewer_id}", headers=admin)
     assert revoked.status_code == 200
     assert revoked.json()["revoked"] is True
-    assert any(item["action"] == "revoke" for item in client.app.state.kernel.list_audit(100)
+    assert any(item["payload"]["action"] == "role_revoked"
+               for item in client.app.state.kernel.list_audit(100)
                if item["action"] == "jurisdiction_global_role.changed")
