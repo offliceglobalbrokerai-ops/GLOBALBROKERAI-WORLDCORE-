@@ -12,7 +12,7 @@ def test_earning_endpoints_require_account_session(tmp_path):
     with TestClient(create_app(tmp_path / "earning-auth.sqlite3")) as client:
         assert client.get("/hub/earning/dashboard").status_code == 401
 
-def test_opportunity_skill_microbusiness_and_dashboard(tmp_path):
+def test_opportunity_skill_microbusiness_and_dashboard(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "earning-flow.sqlite3")) as client:
         token = _account(client, "earning-user@example.test")
         headers = {"Authorization": f"Bearer {token}"}
@@ -23,6 +23,20 @@ def test_opportunity_skill_microbusiness_and_dashboard(tmp_path):
             "budget_amount": 500, "currency": "eur"})
         assert opportunity.status_code == 201
         assert opportunity.json()["country_code"] == "CZ"
+        assert opportunity.json()["status"] == "pending_review"
+        reviewer_token = _account(client, "earning-reviewer@example.test")
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        queue = client.get("/hub/earning/review/queue", headers=reviewer_headers)
+        assert queue.status_code == 200
+        assert queue.json()["opportunities"][0]["opportunity_id"] == opportunity.json()["opportunity_id"]
+        approved = client.post(
+            f"/hub/earning/review/opportunities/{opportunity.json()['opportunity_id']}/decision",
+            headers=reviewer_headers, json={"decision": "approved", "note": "Demand reviewed"}
+        )
+        assert approved.status_code == 200
+        assert approved.json()["visible_in_radar"] is True
         listed = client.get("/hub/earning/opportunities?country_code=CZ", headers=headers)
         assert listed.status_code == 200
         assert listed.json()["items"][0]["opportunity_id"] == opportunity.json()["opportunity_id"]
