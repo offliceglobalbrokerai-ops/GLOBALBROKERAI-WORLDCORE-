@@ -1,6 +1,6 @@
 import pytest
 
-from worldcore.kernel.linux_seccomp import LinuxSeccompPolicy
+from worldcore.kernel.linux_seccomp import LinuxSeccompPolicy, LinuxSeccompUnavailableError
 
 
 def test_seccomp_policy_builds_oci_deny_profile():
@@ -76,7 +76,7 @@ def test_seccomp_installer_argv_places_filter_stage_before_target_exec():
 
 def test_seccomp_allowlist_exec_argv_requires_execve():
     policy = LinuxSeccompPolicy(allowed_syscalls=("read", "write"))
-    with pytest.raises(Exception, match="must include execve"):
+    with pytest.raises(LinuxSeccompUnavailableError, match="must include execve"):
         policy.build_exec_argv(["/usr/bin/true"])
 
 
