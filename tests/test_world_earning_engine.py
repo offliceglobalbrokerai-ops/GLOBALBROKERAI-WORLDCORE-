@@ -209,6 +209,9 @@ def test_public_business_inquiries_are_scoped_and_owner_replied(tmp_path, monkey
         )
         assert reply.status_code == 200
         assert reply.json()["status"] == "replied"
+        sent = client.get("/hub/earning/microbusinesses/inquiries/sent", headers=requester_headers)
+        assert sent.status_code == 200
+        assert sent.json()["items"][0]["reply"] == "Thank you. I will send the project brief."
         duplicate = client.post(
             f"/hub/earning/microbusinesses/inquiries/{inquiry_id}/reply",
             headers=owner_headers, json={"message": "A second reply"}
