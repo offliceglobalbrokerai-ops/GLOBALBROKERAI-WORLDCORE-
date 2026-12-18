@@ -27,7 +27,7 @@ function save(key: string, value: string) {
   try { localStorage.setItem("worldcore.entry."+key, value); } catch { /* storage may be unavailable */ }
 }
 
-export default function GlobalEntry() {
+export default function GlobalEntry({ onContinue }: { onContinue: () => void }) {
   const browserLocale = typeof navigator !== "undefined" ? navigator.language : "cs-CZ";
   const localeGuess = (browserLocale.slice(0,2) as Locale);
   const initialLocale: Locale = ["cs","en","de","es","fr"].includes(localeGuess) ? localeGuess : "en";
@@ -38,10 +38,10 @@ export default function GlobalEntry() {
   const t = translations[locale] || translations.en;
   const countryOptions = useMemo(()=>countryCodes.map(code=>({code,name:countryNames.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)),[locale]);
   useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); },[country,locale,currency,customer]);
-  function changeCountry(next: string) { setCountry(next); setCurrency(currencyByCountry[next] || "USD"); }
+  function changeCountry(next: string) { setCountry(next); if (currencyByCountry[next]) setCurrency(currencyByCountry[next]); }
   function enterWorkspace() {
-    window.dispatchEvent(new CustomEvent("worldcore:entry-selected",{detail:{country,locale,currency,customer}}));
-    document.getElementById("produkty")?.scrollIntoView({behavior:"smooth"});
+    save("country",country); save("locale",locale); save("currency",currency); save("customer",customer);
+    onContinue();
   }
   const customerLabel = t[customer];
   return <section className="global-entry" aria-labelledby="global-entry-title" id="global-entry">
