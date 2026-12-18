@@ -77,3 +77,12 @@ def test_repeating_same_status_does_not_create_duplicate_audit_event(tmp_path):
     enquiry = store.create(customer_id="customer-1", offering_id="pico.intelligence")
     store.update_status(enquiry["enquiry_id"], status="open", actor_id="global-admin-1")
     assert store.audit_history(enquiry_id=enquiry["enquiry_id"]) == []
+
+def test_in_memory_database_persists_across_connections():
+    store = CommerceEnquiryStore(":memory:")
+    enquiry = store.create(customer_id="memory-customer", offering_id="pico.intelligence")
+    assert store.get(enquiry["enquiry_id"], customer_id="memory-customer") is not None
+    assert store.list_for_customer("memory-customer")[0]["enquiry_id"] == enquiry["enquiry_id"]
+    updated = store.update_status(enquiry["enquiry_id"], status="qualified", actor_id="admin-1")
+    assert updated["status"] == "qualified"
+    assert len(store.audit_history(enquiry_id=enquiry["enquiry_id"])) == 1
