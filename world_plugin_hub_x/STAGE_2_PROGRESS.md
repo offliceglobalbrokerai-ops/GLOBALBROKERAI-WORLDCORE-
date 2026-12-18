@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 58%
+## Overall implementation estimate: 59%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -13,13 +13,13 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.1 Earning Engine foundation | 80% | Authenticated API, SQLite storage, personal dashboard, platform-configured decimal fee quote | Organization tenancy, event audit, migrations, production operations |
 | 2.2 Opportunity Radar | 45% | Opportunity intake, country/category filters, transparent skill-keyword matching | Licensed external demand feeds, ranking quality, language/budget/availability matching, abuse moderation |
 | 2.3 WORLD LEARN | 60% | Starter course catalogue, enrollment, idempotent lesson completion, progress tracking | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
-| 2.4 WORLD TRUST | 55% | User-owned skill evidence, review queue, environment-allowlisted decisions and audit records | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
+| 2.4 WORLD TRUST | 60% | User-owned skill evidence, evidence-aware reviewer queue, allowlisted decisions, audit records and basic reviewer UI | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 75% | Existing marketplace plus role-checked order transitions, participant messaging, reviewer dispute queue and audited dispute resolution | Payment settlement, notifications, service-level tooling and production case management |
 | 2.6 WORLD MICROBUSINESS | 55% | Draft creation, account listing, publication request and reviewer approval/rejection workflow | Public storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
-| 2.7 WORLD PLUGIN | 55% | Seller submission metadata, version uniqueness, pricing model, review queue and reviewer decision audit | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
+| 2.7 WORLD PLUGIN | 60% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and basic moderation UI | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 50% | Server-controlled fee policy, decimal estimates, signed sandbox webhook, idempotent capture/full-refund ledger and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 67% | Routers mounted, React workspace integrated, reviewer queues, marketplace lifecycle and signed sandbox ledger contract, test suites authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 72% | Routers mounted, React workspace and reviewer UI integrated, marketplace lifecycle, signed sandbox ledger contract, test suites authored and documented | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -29,7 +29,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `world_plugin_hub_x/api/earning.py`: fee policy is server-controlled via `WORLDCORE_PLATFORM_FEE_BPS`; decimal rounding is used and caller-supplied fee rates are no longer accepted.
 - `tests/test_world_earning_extended.py`: deferred integration tests for learning, trust ownership, radar matching, plugin review, business publication, revenue disclosure and fee configuration.
 - `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
-- `frontend/src/EarningPanel.tsx`: account sign-in, learning enrollment, skill evidence and microbusiness draft UI; token held in memory only.
+- `frontend/src/EarningPanel.tsx`: account sign-in, learning enrollment, skill evidence, microbusiness draft and allowlisted reviewer queue UI; token held in memory only.
 - `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
 - `WORLDCORE_EARNING_REVIEWER_IDS`: server-side allowlist for earning submission decisions; decisions are persisted in an audit table.
 - `WORLDCORE_MARKETPLACE_REVIEWER_IDS`: server-side allowlist for marketplace dispute resolution; decisions are persisted on dispute records.
