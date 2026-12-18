@@ -16,6 +16,7 @@ type AssessmentQuestion = { question_id: string; prompt: string; options: string
 type AssessmentAttempt = { attempt_id: string; course_id: string; score_percent: number; passed: boolean; submitted_at: string };
 type LearningProject = { project_id: string; course_id: string; lesson_id: string; title: string; description: string; status: string };
 type LearningProjectDraft = { lesson_id: string; title: string; description: string; artifact_url: string };
+type OpportunityReportDraft = { reason: string; description: string };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type UserNotification = { notification_id: string; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
@@ -27,6 +28,7 @@ type ReviewQueue = {
   plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string }>;
   opportunities: Array<{ opportunity_id: string; title: string; description: string; category: string; country_code: string; owner_user_id: string }>;
   learning_projects: Array<{ project_id: string; user_id: string; course_id: string; lesson_id: string; title: string; description: string; artifact_url: string | null }>;
+  opportunity_reports: Array<{ report_id: string; opportunity_id: string; opportunity_title: string; reason: string; description: string; owner_user_id: string; reporter_user_id: string }>;
   disputes: Array<{ dispute_id: string; order_id: string; reason: string; description: string; buyer_user_id: string; provider_user_id: string }>;
 };
 
@@ -101,6 +103,7 @@ export default function EarningPanel() {
   const [radarMinBudget, setRadarMinBudget] = useState("");
   const [radarMaxBudget, setRadarMaxBudget] = useState("");
   const [radarCurrency, setRadarCurrency] = useState("");
+  const [opportunityReportDrafts, setOpportunityReportDrafts] = useState<Record<string, OpportunityReportDraft>>({});
   const [opportunityTitle, setOpportunityTitle] = useState("");
   const [opportunityDescription, setOpportunityDescription] = useState("");
   const [opportunityCategory, setOpportunityCategory] = useState("digital-services");
@@ -145,7 +148,7 @@ export default function EarningPanel() {
       setLedger(ledgerResult.items);
       setNotifications(notificationResult.items);
       setUnreadNotifications(notificationResult.unread_count);
-      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], learning_projects: [], disputes: [] };
+      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], learning_projects: [], opportunity_reports: [], disputes: [] };
       let reviewer = false;
       try {
         const earningQueue = await call<Omit<ReviewQueue, "disputes">>("/hub/earning/review/queue", session);
@@ -318,6 +321,22 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
+  async function submitOpportunityReport(opportunityId: string) {
+    const draft = opportunityReportDrafts[opportunityId];
+    if (!draft || draft.description.trim().length < 10) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/opportunities/${encodeURIComponent(opportunityId)}/reports`, token, {
+        method: "POST", body: JSON.stringify(draft)
+      });
+      setOpportunityReportDrafts((current) => ({ ...current, [opportunityId]: { reason: "other", description: "" } }));
+      setNotice("Opportunity report submitted for independent review.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not report opportunity");
+    } finally { setBusy(false); }
+  }
+
   async function submitLearningProject(courseId: string) {
     const draft = projectDrafts[courseId];
     if (!draft || draft.title.trim().length < 5 || draft.description.trim().length < 20) return;
@@ -483,7 +502,7 @@ export default function EarningPanel() {
     setNotice("Editing draft. Submit the form to save changes.");
   }
 
-  async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "learning_project" | "dispute", id: string, decision: string) {
+  async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "learning_project" | "opportunity_report" | "dispute", id: string, decision: string) {
     setBusy(true); setError(""); setNotice("");
     const paths = {
       trust: `/hub/earning/review/trust/${encodeURIComponent(id)}/decision`,
@@ -491,6 +510,7 @@ export default function EarningPanel() {
       plugin: `/hub/earning/review/plugins/${encodeURIComponent(id)}/decision`,
       opportunity: `/hub/earning/review/opportunities/${encodeURIComponent(id)}/decision`,
       learning_project: `/hub/earning/review/learning-projects/${encodeURIComponent(id)}/decision`,
+      opportunity_report: `/hub/earning/review/opportunity-reports/${encodeURIComponent(id)}/decision`,
       dispute: `/hub/disputes/${encodeURIComponent(id)}/decision`
     };
     try {
@@ -543,6 +563,10 @@ export default function EarningPanel() {
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "approved")}>Approve</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "rejected")}>Reject</button></div>
         </article>)}
 
+        {reviewQueue.opportunity_reports.map((item) => <article className="earning-review-item" key={item.report_id}>
+          <div><strong>Opportunity report: {item.opportunity_title}</strong><p>{item.reason} · {item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("opportunity_report", item.report_id, "upheld")}>Uphold and suspend</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("opportunity_report", item.report_id, "dismissed")}>Dismiss report</button></div>
+        </article>)}
         {reviewQueue.learning_projects.map((item) => <article className="earning-review-item" key={item.project_id}>
           <div><strong>Learning project: {item.title}</strong><p>{item.course_id} · {item.lesson_id} · {item.description}</p>{item.artifact_url && <a href={item.artifact_url} target="_blank" rel="noreferrer">Open submitted artifact</a>}</div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("learning_project", item.project_id, "approved")}>Approve skill evidence</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("learning_project", item.project_id, "rejected")}>Reject</button></div>
@@ -559,7 +583,7 @@ export default function EarningPanel() {
           <div><strong>Order dispute: {item.reason}</strong><p>{item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_buyer")}>Resolve for buyer</button><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_provider")}>Resolve for provider</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "closed_no_action")}>Close</button></div>
         </article>)}
-        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.opportunities.length && !reviewQueue.learning_projects.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
+        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.opportunities.length && !reviewQueue.learning_projects.length && !reviewQueue.opportunity_reports.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
       </div>}
       <div className="earning-stats">
         <div><span>Skills recorded</span><strong>{skills.length}</strong></div>
@@ -646,6 +670,14 @@ export default function EarningPanel() {
           {matches.length ? matches.slice(0, 5).map((match) => <article className="earning-item" key={match.opportunity.opportunity_id}>
             <strong>{match.opportunity.title}</strong><p>{match.opportunity.category} · {match.opportunity.country_code}</p>
             <small>{match.match_score}% keyword match · not a hiring decision</small>
+            <details className="earning-report-form">
+              <summary>Report listing</summary>
+              <select aria-label="Report reason" value={opportunityReportDrafts[match.opportunity.opportunity_id]?.reason ?? "other"} onChange={(event) => setOpportunityReportDrafts((current) => ({ ...current, [match.opportunity.opportunity_id]: { reason: event.target.value, description: current[match.opportunity.opportunity_id]?.description ?? "" } }))}>
+                <option value="spam">Spam</option><option value="misleading">Misleading</option><option value="fraud">Suspected fraud</option><option value="inappropriate">Inappropriate</option><option value="other">Other</option>
+              </select>
+              <textarea aria-label="Report details" rows={2} minLength={10} maxLength={2000} placeholder="Explain the concern..." value={opportunityReportDrafts[match.opportunity.opportunity_id]?.description ?? ""} onChange={(event) => setOpportunityReportDrafts((current) => ({ ...current, [match.opportunity.opportunity_id]: { reason: current[match.opportunity.opportunity_id]?.reason ?? "other", description: event.target.value } }))} />
+              <button className="text-button" disabled={busy || (opportunityReportDrafts[match.opportunity.opportunity_id]?.description ?? "").trim().length < 10} onClick={() => void submitOpportunityReport(match.opportunity.opportunity_id)}>Submit report</button>
+            </details>
           </article>) : <p className="muted">No matching opportunity signals yet. Add skill evidence or create demand records.</p>}
         </div>
       </div>
