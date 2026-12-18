@@ -9,16 +9,19 @@ Earning endpoints are mounted under `/hub/earning`; marketplace and payment endp
 
 ### Earning engine and opportunity intake
 - `GET /health`
-- `POST /opportunities`
-- `GET /opportunities?country_code=CZ&category=web-development`
-- `GET /radar/matches`
+- `POST /opportunities` (new submissions enter `pending_review`)
+- `GET /opportunities?country_code=CZ&category=web-development` (approved/open opportunities only)
+- `GET /opportunities/me` (owner-scoped moderation status)
+- `POST /opportunities/{opportunity_id}/withdraw` (owner-only withdrawal)
+- `GET /radar/matches?country_code=CZ&language=cs&category=web-development&min_budget=100&max_budget=1000`
+- `POST /review/opportunities/{opportunity_id}/decision` (allowlisted reviewer; audited)
 - `GET /dashboard`
 - `GET /fee-quote?amount=100&currency=EUR`
 - `GET /revenue/policy`
 - `POST /hub/payments/webhooks/sandbox`
 - `GET /hub/my/revenue-ledger`
 
-Radar matches are a transparent keyword baseline against self-submitted skill names and user-submitted opportunities. It is not autonomous global market intelligence, external demand discovery, an employment decision, or a verified skill assessment.
+New user-submitted opportunities remain private in `pending_review` until an independent reviewer approves them. Authors cannot approve their own submissions. Owners can inspect status and withdraw pending or open opportunities. Radar filters support country, language, category and budget. Matching uses text overlap from submitted skill names/descriptions, with additional weight for evidence marked verified by a reviewer. It remains a transparent discovery heuristic, not autonomous global market intelligence, a hiring decision, or a guarantee of work.
 
 ### WORLD LEARN
 - `GET /learning/courses`
@@ -36,11 +39,12 @@ Includes three starter learning paths, enrollment, idempotent lesson completion,
 - `POST /trust/reviews`
 - `GET /trust/me`
 - `GET /review/queue`
+- `POST /review/opportunities/{opportunity_id}/decision`
 - `POST /review/trust/{review_id}/decision`
 - `POST /review/businesses/{business_id}/decision`
 - `POST /review/plugins/{submission_id}/decision`
 
-Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Self-review is blocked for skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Duplicate concurrent review decisions are guarded by conditional state transitions. Self-review is blocked for opportunities, skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -77,7 +81,7 @@ The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
 - Learning catalogue, enrollment, lesson completion and interactive knowledge checks.
 - Skill evidence submission and review request.
-- Opportunity match display with heuristic disclaimer.
+- Opportunity submission with moderation status, owner withdrawal, country/language/category/budget filters and opportunity match display with heuristic disclaimer.
 - Microbusiness draft creation, editable country/currency and publication-review request.
 - Plugin seller submission and package-review request.
 - Sandbox ledger readout and progress milestones.
@@ -89,7 +93,7 @@ The panel is integrated into the existing application shell and conditionally ex
 - Uses SQLite tables with indexes and uniqueness constraints; repeated lesson completion and review requests are idempotent.
 - All personal learning, evidence, business and plugin records are scoped to the authenticated user.
 - Trust review requests validate that the evidence belongs to the requesting user.
-- Platform fee rate is read from server configuration `WORLDCORE_PLATFORM_FEE_BPS` (default 500 basis points, permitted range 0–2000); callers cannot override it.
+- Platform fee rate is read from server configuration `WORLDCORE_PLATFORM_FEE_BPS` (default 500 basis points, permitted range 0–2000); callers cannot override it. Fee estimates use the currency's zero-, two- or three-decimal minor-unit exponent.
 - Fee calculations use decimal rounding. Quotes are estimates only.
 - Organization-level tenancy, full reviewer console, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
@@ -105,4 +109,4 @@ The panel is integrated into the existing application shell and conditionally ex
 - API and integration test files are committed but **have not been executed**.
 - GitHub Actions/workflows have **not** been run.
 - No deployment, production migration or public launch has been performed.
-- Manual code review, lint, test suite, frontend build, tenant-isolation review, dependency/security review and jurisdiction review remain mandatory before merge.
+- Manual code review, lint, test suite, frontend build, tenant-isolation review, dependency/security review and jurisdiction review remain mandatory before merge. Tests are authored but intentionally unexecuted.
