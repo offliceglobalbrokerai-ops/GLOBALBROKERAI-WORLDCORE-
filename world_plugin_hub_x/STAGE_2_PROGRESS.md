@@ -33,6 +33,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `world_plugin_hub_x/api/earning.py`: fee policy is server-controlled via `WORLDCORE_PLATFORM_FEE_BPS`; decimal rounding is used and caller-supplied fee rates are no longer accepted.
 - `tests/test_world_earning_extended.py`: deferred integration tests for course completion gates, learning assessments, trust ownership, opportunity moderation and ownership, radar filters, plugin review, business publication, revenue disclosure and currency-aware fee configuration.
 - `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
+- `world_plugin_hub_x/STAGE_2_TEST_PLAN.md`: separate-environment validation matrix, 26-test inventory, security/privacy checks and external release gates.
 - `frontend/src/EarningPanel.tsx`: account sign-in, interactive knowledge checks, lesson completion, skill review requests, opportunity submission/status/withdrawal and radar filters, microbusiness drafts, plugin submissions, sandbox ledger readout and allowlisted reviewer queue UI; token held in memory only.
 - `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
 - `WORLDCORE_EARNING_REVIEWER_IDS`: server-side allowlist for earning submission decisions; decisions are persisted in an audit table.
