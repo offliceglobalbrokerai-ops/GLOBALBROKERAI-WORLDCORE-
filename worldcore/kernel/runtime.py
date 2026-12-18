@@ -9,6 +9,7 @@ from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
+from worldcore.kernel.resources import ResourceManager
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Kernel:
         self.events = EventBus()
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store)
+        self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self._restore()
 
