@@ -61,6 +61,12 @@ class IntelligenceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_signal_reviews_scope
                     ON intelligence_signal_reviews(tenant_id, event_id, created_at);
+                CREATE TRIGGER IF NOT EXISTS trg_signal_reviews_no_update
+                BEFORE UPDATE ON intelligence_signal_reviews
+                BEGIN SELECT RAISE(ABORT, 'signal review history is append-only'); END;
+                CREATE TRIGGER IF NOT EXISTS trg_signal_reviews_no_delete
+                BEFORE DELETE ON intelligence_signal_reviews
+                BEGIN SELECT RAISE(ABORT, 'signal review history is append-only'); END;
                 CREATE TABLE IF NOT EXISTS intelligence_publisher_hosts (
                     host TEXT PRIMARY KEY, publisher_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,

@@ -490,3 +490,20 @@ def test_signal_review_rejects_self_evidence_and_duplicate_evidence(tmp_path):
     signal = store.record_event("market.signal", "Claim", {})
     with pytest.raises(ValueError):
         store.record_signal_review(signal["event_id"], "under_review", "Review", [signal["event_id"]], "reviewer")
+
+
+def test_signal_review_history_cannot_be_updated_or_deleted(tmp_path):
+    import sqlite3
+
+    store = IntelligenceStore(tmp_path / "signal-reviews-immutable.sqlite")
+    signal = store.record_event("market.signal", "Claim", {})
+    review = store.record_signal_review(
+        signal["event_id"], "under_review", "Initial review", [], "reviewer"
+    )
+    with store._connect() as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("UPDATE intelligence_signal_reviews SET rationale='rewritten' WHERE review_id=?",
+                       (review["review_id"],))
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("DELETE FROM intelligence_signal_reviews WHERE review_id=?",
+                       (review["review_id"],))
