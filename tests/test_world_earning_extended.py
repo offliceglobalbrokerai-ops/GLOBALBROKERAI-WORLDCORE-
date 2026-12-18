@@ -49,7 +49,7 @@ def test_learning_enrollment_and_idempotent_lesson_completion(tmp_path):
         )
         again = client.post(
             "/hub/earning/learning/lessons/complete", headers=headers,
-            json={"lesson_id": "offer-design", "reflection": "Retry"}
+            json={"lesson_id": "offer-design", "reflection": "Retry with a short note"}
         )
         assert first.status_code == 200
         assert again.json()["completed_lessons"] == 1
@@ -63,7 +63,7 @@ def test_learning_requires_enrollment_and_authentication(tmp_path):
         response = client.post(
             "/hub/earning/learning/lessons/complete",
             headers={"Authorization": f"Bearer {token}"},
-            json={"lesson_id": "offer-design"}
+            json={"lesson_id": "offer-design", "reflection": "Attempt before enrollment"}
         )
         assert response.status_code == 409
 
@@ -344,7 +344,7 @@ def test_course_requires_lessons_and_passed_assessment_for_completion(tmp_path):
         for lesson_id in ["offer-design", "portfolio-basics", "client-briefs", "delivery-quality"]:
             response = client.post(
                 "/hub/earning/learning/lessons/complete", headers=headers,
-                json={"lesson_id": lesson_id}
+                json={"lesson_id": lesson_id, "reflection": f"Completed practical work for {lesson_id}"}
             )
             assert response.status_code == 200
         before_assessment = client.get("/hub/earning/learning/me", headers=headers).json()["items"][0]
