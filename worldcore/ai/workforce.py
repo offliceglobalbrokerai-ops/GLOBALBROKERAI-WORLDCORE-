@@ -100,6 +100,7 @@ class WorkforceStore:
                     status TEXT NOT NULL,
                     result TEXT,
                     error_code TEXT,
+                    current_step INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
@@ -108,6 +109,9 @@ class WorkforceStore:
                 CREATE INDEX IF NOT EXISTS idx_workforce_owner_created
                 ON workforce_requests(owner_id, created_at DESC)
             """)
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(workforce_requests)").fetchall()}
+            if "current_step" not in columns:
+                connection.execute("ALTER TABLE workforce_requests ADD COLUMN current_step INTEGER NOT NULL DEFAULT 0")
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS workforce_approvals (
                     approval_id TEXT PRIMARY KEY,
@@ -253,6 +257,24 @@ class WorkforceStore:
                 """UPDATE workforce_requests SET status = 'running', updated_at = ?
                 WHERE request_id = ? AND owner_id = ? AND status IN ('planned', 'approved')""",
                 (now, request_id, owner_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+        return self._request(row)
+
+    def update_progress(self, request_id: str, *, owner_id: str, current_step: int) -> dict[str, Any] | None:
+        if current_step < 0 or current_step > 4:
+            raise ValueError("Current step is outside the supported workflow range")
+        now = _now()
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE workforce_requests SET current_step = ?, updated_at = ?
+                WHERE request_id = ? AND owner_id = ? AND status = 'running'""",
+                (current_step, now, request_id, owner_id),
             )
             if cursor.rowcount != 1:
                 return None
