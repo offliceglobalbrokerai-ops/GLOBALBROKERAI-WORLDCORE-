@@ -4,14 +4,14 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 75%
+## Overall implementation estimate: 76%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
 | Workstream | Completion | Delivered | Remaining |
 |---|---:|---|---|
 | 2.1 Earning Engine foundation | 84% | Authenticated API, SQLite storage, owner-scoped opportunity lifecycle, personal dashboard, server-controlled fee policy and currency-aware decimal fee quote | Organization tenancy, generalized event audit, migrations, production operations |
-| 2.2 Opportunity Radar | 65% | Opportunity intake with pending moderation, reviewer approval/rejection, owner status and withdrawal, country/language/category/budget filters, skill-description matching and evidence-weighted transparent scores | Licensed external demand feeds, advanced ranking, availability matching, reporting and anti-abuse operations |
+| 2.2 Opportunity Radar | 72% | Moderated opportunity intake, owner status/withdrawal, country/language/category/currency-qualified budget filters, transparent evidence-weighted matching, authenticated abuse reports and independent reviewer suspension workflow | Licensed external demand feeds, advanced ranking, availability matching, reporting and anti-abuse operations |
 | 2.3 WORLD LEARN | 90% | Three practical paths with lesson content, exercises and deliverables, required reflections, interactive assessments/history, lesson project submissions and independent project review | Course authoring/admin, practical project review, accessible content, accredited partners |
 | 2.4 WORLD TRUST | 80% | User-owned skill evidence, review requests, independent learning-project review that can create verified project evidence, allowlisted decisions, audit records and self-review protection | Full case-management console, independent verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 83% | Existing marketplace plus role-checked order transitions, participant messaging, reviewer dispute queue, audited dispute resolution and self-resolution protection | Payment settlement, notifications, service-level tooling and production case management |
@@ -19,7 +19,7 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.7 WORLD PLUGIN | 65% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and frontend seller/reviewer actions | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 52% | Account-scoped counts and milestones for reviewed skills, approved opportunities/businesses/plugins, learning, completed provider orders and two-way business inquiries | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 60% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger, in-app notifications and 31 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger, in-app notifications and 32 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
