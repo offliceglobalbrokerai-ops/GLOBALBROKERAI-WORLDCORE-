@@ -31,15 +31,24 @@ class KernelWorkerPool:
     def __init__(
         self, supervisor: Any, *, max_workers: int = 4, max_pending: int = 16,
         thread_name_prefix: str = "worldcore-worker",
+        max_pending_per_tenant: int | None = None,
     ) -> None:
         for name, value in (("max_workers", max_workers), ("max_pending", max_pending)):
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
         if max_pending < max_workers:
             raise ValueError("max_pending must be greater than or equal to max_workers")
+        if max_pending_per_tenant is None:
+            max_pending_per_tenant = max_pending
+        if (isinstance(max_pending_per_tenant, bool)
+                or not isinstance(max_pending_per_tenant, int)
+                or max_pending_per_tenant <= 0
+                or max_pending_per_tenant > max_pending):
+            raise ValueError("max_pending_per_tenant must be a positive integer no greater than max_pending")
         self.supervisor = supervisor
         self.max_workers = max_workers
         self.max_pending = max_pending
+        self.max_pending_per_tenant = max_pending_per_tenant
         self._slots = BoundedSemaphore(max_pending)
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix=thread_name_prefix
@@ -47,6 +56,8 @@ class KernelWorkerPool:
         self._lock = Lock()
         self._closed = False
         self._futures: dict[str, Future] = {}
+        self._future_tenants: dict[str, str] = {}
+        self._tenant_pending: dict[str, int] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
@@ -61,6 +72,12 @@ class KernelWorkerPool:
                 raise WorkerPoolClosed("worker pool is shut down")
             if execution_id in self._futures:
                 raise ValueError("execution_id is already submitted to this worker pool")
+            tenant_id = getattr(request, "tenant_id", None)
+            if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+                raise ValueError("request tenant_id must be a non-empty string of at most 128 characters")
+            tenant_pending = self._tenant_pending.get(tenant_id, 0)
+            if tenant_pending >= self.max_pending_per_tenant:
+                raise WorkerPoolFull("tenant worker-pool capacity reached")
             if not self._slots.acquire(blocking=False):
                 raise WorkerPoolFull("worker pool capacity reached")
             try:
@@ -69,10 +86,19 @@ class KernelWorkerPool:
                 self._slots.release()
                 raise
             self._futures[execution_id] = future
+            self._future_tenants[execution_id] = tenant_id
+            self._tenant_pending[tenant_id] = tenant_pending + 1
 
             def finished(done: Future) -> None:
                 with self._lock:
                     self._futures.pop(execution_id, None)
+                    completed_tenant = self._future_tenants.pop(execution_id, None)
+                    if completed_tenant is not None:
+                        remaining = self._tenant_pending.get(completed_tenant, 1) - 1
+                        if remaining > 0:
+                            self._tenant_pending[completed_tenant] = remaining
+                        else:
+                            self._tenant_pending.pop(completed_tenant, None)
                 self._slots.release()
 
         future.add_done_callback(finished)
@@ -116,6 +142,8 @@ class KernelWorkerPool:
         return {
             "max_workers": self.max_workers,
             "max_pending": self.max_pending,
+            "max_pending_per_tenant": self.max_pending_per_tenant,
+            "tenant_pending": dict(self._tenant_pending),
             "pending": len(futures),
             "queued": queued,
             "running": running,
