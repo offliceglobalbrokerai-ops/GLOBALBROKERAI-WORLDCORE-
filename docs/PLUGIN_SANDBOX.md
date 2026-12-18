@@ -189,3 +189,32 @@ actual isolation runtime as its child command. The cgroup must be created
 before launch and removed only after the process boundary is empty. A launcher
 must treat failure to attach as fatal. The downstream runtime still needs
 separate namespace, syscall, filesystem, network and identity restrictions.
+
+
+## Supervisor integration for per-execution cgroup limits
+
+`PluginProcessSupervisor` can now receive both a `CgroupV2Manager` and
+`CgroupV2Limits`. Both are required together. In this mode every invocation
+must have a durable execution ID, and the configured launcher argv must
+contain exactly one `{cgroup_path}` token. The supervisor creates the
+execution cgroup before process launch, substitutes its path into the trusted
+launcher argv, and removes the group after the process boundary has finished.
+Failure to remove the group is surfaced as an execution error rather than
+silently treated as successful cleanup.
+
+A typical trusted argv prefix is conceptually:
+
+`python -m worldcore.kernel.cgroup_exec {cgroup_path} -- <trusted-isolation-runtime> ...`
+
+The cgroup shim joins the group before replacing itself with the isolation
+runtime. The isolation runtime must then start the plugin entrypoint and enforce
+its own namespace, seccomp, filesystem, network and identity policy. The
+cgroup limits apply to processes that remain in that cgroup; the manager does
+not provide a mechanism to move escaped descendants back into it.
+
+This integration is opt-in and requires a real delegated Linux cgroup v2
+hierarchy with cpu, memory and pids controllers. A normal temporary directory
+is not a valid integration environment. The automated tests mock group
+creation/removal and verify supervisor lifecycle ordering; they do not prove
+kernel-level resource enforcement. The cgroup path placeholder must only be
+used in a trusted launcher configuration controlled by the operator.
