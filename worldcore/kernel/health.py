@@ -54,13 +54,13 @@ class KernelHealthMonitor:
             raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
             launcher = json.loads(raw_launcher) if raw_launcher else []
             sandbox_configured = bool(launcher)
-            sandbox_config_valid = isinstance(launcher, list) and all(isinstance(item, str) and item for item in launcher)
+            sandbox_config_valid = isinstance(launcher, list) and bool(launcher) and all(isinstance(item, str) and item for item in launcher)
         except (ValueError, TypeError):
             sandbox_configured = False
             sandbox_config_valid = False
         checks["execution"] = {
             "ok": sandbox_config_valid,
-            "mode": "metadata_only",
+            "mode": "external_launcher" if sandbox_configured and sandbox_config_valid else "disabled",
             "sandbox_launcher_configured": sandbox_configured,
             "note": "A configured launcher is not proof of OS isolation; the kernel does not execute plugin code.",
         }
