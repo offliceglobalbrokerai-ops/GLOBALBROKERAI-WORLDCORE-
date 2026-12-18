@@ -22,6 +22,7 @@ class KernelStore:
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.execute("PRAGMA busy_timeout = 10000")
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -294,6 +295,7 @@ class KernelStore:
             raise ValueError("invalid execution state transition")
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status=?,result=?,error_code=?,updated_at=?
                    WHERE execution_id=? AND status=?""",
@@ -343,6 +345,7 @@ class KernelStore:
     def recover_interrupted_executions(self, updated_at: str) -> int:
         """Mark in-flight work interrupted; never replay arbitrary work automatically."""
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status='interrupted',
                    error_code='process_restart',updated_at=? WHERE status IN ('queued','running')""",
