@@ -97,3 +97,11 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - When a registered host matches, its registry publisher ID and canonical name override caller-supplied identity metadata. Otherwise the caller-supplied ID remains explicitly labelled as such, or the exact hostname is used as fallback.
 - Registry evidence notes are operator-provided and are not independently validated. Registry matching improves identity consistency; it does not prove the truth of a signal or independence of sources.
 - Endpoints: `POST /intelligence/publishers` and `GET /intelligence/publishers`.
+
+
+## Evidence Provenance
+- Global and tenant market-signal APIs expose a read-only provenance view at `/intelligence/signals/{event_id}/provenance` and `/organizations/{organization_id}/intelligence/signals/{event_id}/provenance`.
+- The view records the submitted source reference, parsed host, publisher identity and identity method, signal subject/type, observation time, and event recording time.
+- A canonical JSON representation receives a SHA-256 evidence fingerprint for stable comparison. Repeated reads of unchanged evidence return the same fingerprint.
+- Tenant provenance reads resolve membership and fetch the event using the tenant-scoped store method.
+- Provenance is a traceability aid, not source authentication, legal publisher verification, proof that a URL's contents were captured, or proof that a claim is true. Signal verification remains `unverified`.

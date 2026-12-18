@@ -56,6 +56,37 @@ def _market_signal_integrity_result(event: dict[str, object]) -> dict[str, objec
         "meaning": "Snapshot integrity only; this does not verify the source or truth of the signal.",
     }
 
+def _market_signal_provenance_result(event: dict[str, object]) -> dict[str, object]:
+    """Return a reproducible provenance snapshot without claiming source authenticity."""
+    details = event.get("details")
+    if not isinstance(details, dict):
+        return {"provenance_status": "invalid_record", "verification_status": "unverified"}
+    evidence = {
+        "event_id": event.get("event_id"),
+        "event_type": event.get("event_type"),
+        "subject": event.get("subject"),
+        "recorded_at": event.get("occurred_at"),
+        "source_name": details.get("source_name"),
+        "source_reference": details.get("source_reference"),
+        "source_host": details.get("source_host"),
+        "source_publisher_id": details.get("source_publisher_id"),
+        "source_publisher_name": details.get("source_publisher_name"),
+        "source_identity_method": details.get("source_identity_method"),
+        "observed_at": details.get("observed_at"),
+        "signal_type": details.get("signal_type"),
+    }
+    canonical = json.dumps(evidence, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False)
+    return {
+        "event_id": event.get("event_id"),
+        "provenance_status": "source_reference_present" if evidence["source_reference"] else "source_reference_missing",
+        "evidence": evidence,
+        "evidence_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "verification_status": details.get("verification_status", "unverified"),
+        "meaning": "This records the submitted source trail and its fingerprint; it does not prove source authenticity, publisher ownership, publication contents, or truth.",
+    }
+
+
 def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, object]:
     """Group signals by normalized type and subject; never imply source verification."""
     groups: dict[tuple[str, str], list[dict[str, object]]] = {}
@@ -1248,6 +1279,18 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/{event_id}/provenance", tags=["tenant-intelligence"])
+    def inspect_tenant_market_signal_provenance(organization_id: str, event_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            event = application.state.intelligence_store.get_tenant_event(ctx.organization_id, event_id)
+            if event is None or event["event_type"] != "market.signal":
+                raise HTTPException(status_code=404, detail="Market signal not found")
+            return _market_signal_provenance_result(event)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals", tags=["tenant-intelligence"])
     def list_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1490,6 +1533,13 @@ def create_app(
         if event is None or event["event_type"] != "market.signal":
             raise HTTPException(status_code=404, detail="Market signal not found")
         return _market_signal_integrity_result(event)
+
+    @application.get("/intelligence/signals/{event_id}/provenance", tags=["market-intelligence"])
+    def inspect_market_signal_provenance(event_id: str) -> dict[str, object]:
+        event = application.state.intelligence_store.get_event(event_id)
+        if event is None or event["event_type"] != "market.signal":
+            raise HTTPException(status_code=404, detail="Market signal not found")
+        return _market_signal_provenance_result(event)
 
     @application.get("/intelligence/signals", tags=["market-intelligence"])
     def list_market_signals(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:

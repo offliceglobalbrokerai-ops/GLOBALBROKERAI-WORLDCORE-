@@ -284,3 +284,34 @@ def test_publisher_registry_rejects_duplicate_host_and_invalid_host(tmp_path):
     })
     assert duplicate.status_code == 409
     assert invalid.status_code == 409
+
+
+def test_market_signal_provenance_returns_stable_evidence_fingerprint(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-signal-provenance.sqlite"))
+    created = client.post("/intelligence/signals", json={
+        "signal_type": "market_change",
+        "subject": "Industrial battery demand",
+        "summary": "Demand reportedly increased.",
+        "source_name": "Industry bulletin",
+        "source_reference": "https://bulletin.example.test/reports/demand",
+        "observed_at": "2026-12-18T10:00:00Z",
+    })
+    assert created.status_code == 201
+    event_id = created.json()["event_id"]
+    provenance = client.get(f"/intelligence/signals/{event_id}/provenance")
+    assert provenance.status_code == 200
+    body = provenance.json()
+    assert body["provenance_status"] == "source_reference_present"
+    assert body["evidence"]["source_host"] == "bulletin.example.test"
+    assert body["evidence"]["source_reference"] == "https://bulletin.example.test/reports/demand"
+    assert len(body["evidence_sha256"]) == 64
+    assert body["verification_status"] == "unverified"
+    assert "does not prove source authenticity" in body["meaning"]
+    again = client.get(f"/intelligence/signals/{event_id}/provenance")
+    assert again.json()["evidence_sha256"] == body["evidence_sha256"]
+
+
+def test_market_signal_provenance_does_not_expose_other_event(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-signal-provenance-not-found.sqlite"))
+    missing = client.get("/intelligence/signals/not-an-event/provenance")
+    assert missing.status_code == 404
