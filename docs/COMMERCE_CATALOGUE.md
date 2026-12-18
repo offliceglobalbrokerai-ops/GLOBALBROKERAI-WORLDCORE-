@@ -66,9 +66,13 @@ updates require organization admin access; reads require membership. Organizatio
 IDs in these routes are path selectors only and are checked against the caller's
 membership before data is returned. These endpoints do not process payments.
 
+## Authenticated pre-release enquiries
+
+Customers with an authenticated session and an existing personal commerce profile can submit a non-binding enquiry for a planned offering through `POST /commerce/enquiries`, list their own enquiries through `GET /commerce/enquiries`, and read an individual enquiry through `GET /commerce/enquiries/{enquiry_id}`. The customer ID is resolved from the authenticated user's server-side commerce profile; callers cannot select another customer ID. Detail reads are customer-scoped and return not-found for records owned by another customer. Enquiries cannot be submitted for Free Core or offerings that are unknown, available, beta or retired. These routes do not create orders or accept payment.
+
 ## Not implemented yet
 
-- Authenticated customer-account API and authorization integration.
+- Business-organization enquiry routes and staff enquiry management.
 - Quotes, checkout, orders, subscriptions, invoices, credits and refunds.
 - Payment provider integrations, usage metering and reconciliation.
 - Signed customer entitlements and renewal/cancellation lifecycle.
@@ -91,8 +95,4 @@ subscription, checkout session or payment record.
 - Status values are limited to open, qualified, closed and withdrawn.
 - No payment details, tax identifiers, prices or billing credentials are stored.
 
-The store is a persistence primitive only. It is not exposed as an HTTP endpoint
-until authenticated customer resolution and organization authorization are
-implemented for each route. Staff status updates also require a separately
-authorized administrative interface. No customer payments should be collected
-through this component.
+The store is exposed only through authenticated personal-customer routes that resolve the customer profile from the session. Organization enquiry routes and staff status updates are not exposed; those require explicit organization and staff authorization. No customer payments should be collected through this component.
