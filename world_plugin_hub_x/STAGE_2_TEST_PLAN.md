@@ -6,7 +6,7 @@ This plan is intended for the separate validation environment. It does not imply
 
 ## 1. Current automated test inventory
 
-The branch contains 33 authored tests across:
+The branch contains 32 authored tests across:
 
 | File | Test cases | Coverage |
 |---|---:|---|
