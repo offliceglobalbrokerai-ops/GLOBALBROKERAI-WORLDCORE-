@@ -56,6 +56,13 @@ def test_price_book_api_has_separate_global_roles_and_never_publishes_drafts(tmp
     created = client.post("/commerce/admin/prices", headers=creator_headers, json=payload)
     assert created.status_code == 201
     price_id = created.json()["price_id"]
+    subnational = client.post(
+        "/commerce/admin/prices", headers=creator_headers,
+        json={**payload, "jurisdiction_code": "CZ-10", "amount_minor": 1399},
+    )
+    assert subnational.status_code == 201
+    assert subnational.json()["jurisdiction_code"] == "CZ-10"
+    assert subnational.json()["version"] == 1
     public = client.get("/commerce/prices/pico.intelligence?country_code=CZ&currency_code=EUR")
     assert public.status_code == 404
 
