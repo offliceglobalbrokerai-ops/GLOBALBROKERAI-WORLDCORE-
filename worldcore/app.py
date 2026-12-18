@@ -543,6 +543,7 @@ def create_app(
         readiness = evaluate_commerce_region(
             application.state.jurisdiction_rule_registry,
             country_code=draft["country_code"],
+            jurisdiction_code=draft["jurisdiction_code"],
         )
         if readiness["decision"] != "allow":
             raise HTTPException(
@@ -564,11 +565,21 @@ def create_app(
 
     @application.get("/commerce/prices/{offering_id}", tags=["commerce"])
     def get_public_commerce_price(
-        offering_id: str, country_code: str, currency_code: str
+        offering_id: str, country_code: str, currency_code: str,
+        jurisdiction_code: str = "COUNTRY",
     ):
+        try:
+            readiness = evaluate_commerce_region(
+                application.state.jurisdiction_rule_registry,
+                country_code=country_code, jurisdiction_code=jurisdiction_code,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if readiness["decision"] != "allow":
+            raise HTTPException(status_code=404, detail="No active regional price is available")
         price = application.state.commerce_pricing_store.get_active(
             offering_id=offering_id, country_code=country_code,
-            currency_code=currency_code,
+            jurisdiction_code=jurisdiction_code, currency_code=currency_code,
         )
         if price is None:
             raise HTTPException(status_code=404, detail="No active regional price is configured")
@@ -578,6 +589,7 @@ def create_app(
         return {
             "offering_id": price["offering_id"],
             "country_code": price["country_code"],
+            "jurisdiction_code": price["jurisdiction_code"],
             "currency_code": price["currency_code"],
             "minor_unit": currency["minor_unit"],
             "amount_minor": price["amount_minor"],
