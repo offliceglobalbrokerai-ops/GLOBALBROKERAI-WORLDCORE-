@@ -39,3 +39,8 @@ other platforms, the immediate process is terminated. This remains process
 lifecycle hardening, not an OS security sandbox. Output size is checked after
 the child exits; deployments must still use an OS-level sandbox/runtime that
 limits output, memory, CPU, filesystem and network access.
+
+
+### Bounded output capture
+
+The process supervisor drains stdout and stderr concurrently in fixed-size chunks. It retains at most the configured output limit plus one detection byte per stream and terminates the process group immediately when a stream exceeds the limit. This prevents unbounded in-memory `communicate()` capture. OS sandbox policy and CPU/RAM enforcement remain the responsibility of the configured launcher.
