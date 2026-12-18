@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 type CustomerType = "personal" | "business" | "enterprise" | "education" | "developer" | "freelancer";
 type Locale = "cs" | "en" | "de" | "es" | "fr";
-const countryCodes = "AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KR KW KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VN VU WS YE ZA ZM ZW".split(" ");
+const countryCodes = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
 const countryNames = new Intl.DisplayNames(["cs"], { type: "region" });
 const currencyByCountry: Record<string, string> = {
   CZ:"CZK", SK:"EUR", DE:"EUR", AT:"EUR", FR:"EUR", ES:"EUR", IT:"EUR", NL:"EUR", BE:"EUR", FI:"EUR", IE:"EUR", PT:"EUR", GR:"EUR", SI:"EUR", EE:"EUR", LV:"EUR", LT:"EUR", LU:"EUR", CY:"EUR", MT:"EUR", HR:"EUR",
@@ -37,7 +37,7 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
   const [customer,setCustomer] = useState<CustomerType>(()=>readSaved("customer","personal") as CustomerType);
   const t = translations[locale] || translations.en;
   const countryOptions = useMemo(()=>countryCodes.map(code=>({code,name:countryNames.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)),[locale]);
-  useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); },[country,locale,currency,customer]);
+  useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify({country,locale,currency,customer})); },[country,locale,currency,customer]);
   function changeCountry(next: string) { setCountry(next); if (currencyByCountry[next]) setCurrency(currencyByCountry[next]); }
   function enterWorkspace() {
     save("country",country); save("locale",locale); save("currency",currency); save("customer",customer);
