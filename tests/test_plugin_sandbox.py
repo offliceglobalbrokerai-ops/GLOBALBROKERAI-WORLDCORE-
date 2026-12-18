@@ -144,3 +144,24 @@ def test_supervisor_kills_descendant_that_keeps_output_pipes_open(tmp_path):
             payload={},
         )
     assert time.monotonic() - started < 2
+
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"timeout_seconds": float("nan")},
+        {"timeout_seconds": float("inf")},
+        {"timeout_seconds": True},
+        {"timeout_seconds": 0},
+        {"max_output_bytes": True},
+        {"max_input_bytes": 1.5},
+        {"max_output_bytes": 0},
+        {"launcher": "python -c pass"},
+        {"launcher": ["python", ""]},
+        {"launcher": []},
+    ],
+)
+def test_supervisor_rejects_invalid_configuration(kwargs):
+    with pytest.raises(ValueError):
+        PluginProcessSupervisor(**kwargs)
