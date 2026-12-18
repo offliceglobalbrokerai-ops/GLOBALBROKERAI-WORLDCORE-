@@ -15,10 +15,10 @@ class OpportunityCreate(BaseModel):
     title: str = Field(min_length=4, max_length=180)
     description: str = Field(min_length=10, max_length=5000)
     category: str = Field(min_length=2, max_length=60)
-    country_code: str = Field(min_length=2, max_length=2)
-    language: str = Field(default="en", min_length=2, max_length=12)
+    country_code: str = Field(min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
+    language: str = Field(default="en", min_length=2, max_length=12, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
     budget_amount: float | None = Field(default=None, gt=0)
-    currency: str = Field(default="EUR", min_length=3, max_length=3)
+    currency: str = Field(default="EUR", min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
     source_type: str = Field(default="user_demand", pattern="^(user_demand|verified_partner|public_dataset)$")
 
 class SkillEvidenceCreate(BaseModel):
