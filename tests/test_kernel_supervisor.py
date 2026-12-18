@@ -423,3 +423,52 @@ def test_supervisor_rejects_invalid_lease_timing(tmp_path, lease, interval):
             kernel, gateway, lease_seconds=lease,
             heartbeat_interval_seconds=interval,
         )
+
+
+def test_expired_lease_recovery_fences_previous_worker(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-expired-fence", "tenant.example", "plugin.sample", "2" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-expired-fence", "old-worker", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:01:00Z",
+    )
+    recovered = kernel.store.recover_interrupted_executions(
+        "2026-12-18T10:02:00Z", older_than="2026-12-18T10:00:00Z",
+    )
+    assert recovered == 1
+    record = kernel.store.get_execution("exec-expired-fence")
+    assert record["status"] == "interrupted"
+    assert record["owner_token"] is None
+    assert record["lease_expires_at"] is None
+    assert not kernel.store.heartbeat_execution(
+        "exec-expired-fence", "old-worker", "2026-12-18T10:02:01Z",
+        "2026-12-18T10:03:00Z",
+    )
+    assert not kernel.store.transition_execution_owned(
+        "exec-expired-fence", "old-worker", "running", "succeeded",
+        "2026-12-18T10:02:02Z", result={"late": True},
+    )
+    assert kernel.store.get_execution("exec-expired-fence")["status"] == "interrupted"
+
+
+def test_recovery_preserves_unexpired_lease_even_if_created_before_cutoff(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-live-lease", "tenant.example", "plugin.sample", "3" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-live-lease", "live-worker", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:10:00Z",
+    )
+    recovered = kernel.store.recover_interrupted_executions(
+        "2026-12-18T10:05:00Z", older_than="2026-12-18T10:01:00Z",
+    )
+    assert recovered == 0
+    record = kernel.store.get_execution("exec-live-lease")
+    assert record["status"] == "running"
+    assert record["owner_token"] == "live-worker"
+    assert record["lease_expires_at"] == "2026-12-18T10:10:00Z"
