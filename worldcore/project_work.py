@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import date, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -247,7 +247,7 @@ class ProjectWorkStore:
             raise ValueError(f"{field} must be an ISO-8601 timestamp with timezone") from exc
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError(f"{field} must include a timezone offset")
-        return parsed.isoformat()
+        return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
     def create_calendar_event(self, *, tenant_id: str, actor_id: str, title: str,
                               starts_at: str, ends_at: str, description: str = "",
