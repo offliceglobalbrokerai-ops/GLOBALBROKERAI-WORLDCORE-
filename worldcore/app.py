@@ -591,6 +591,102 @@ class JurisdictionRoleGrant(BaseModel):
     role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
 
 
+
+def _forecast_market_signal_metrics(events: list[dict[str, object]], horizon_days: int = 7) -> dict[str, object]:
+    """Forecast explicitly submitted numeric metrics with a deterministic linear baseline."""
+    from datetime import datetime, timezone, timedelta
+    from math import isfinite
+
+    if not 1 <= horizon_days <= 90:
+        raise ValueError("horizon_days must be between 1 and 90")
+    groups: dict[tuple[str, str, str, str], list[tuple[datetime, float, str]]] = {}
+    invalid = 0
+    for event in events:
+        details = event.get("details") or {}
+        if not isinstance(details, dict):
+            invalid += 1
+            continue
+        signal_type = str(details.get("signal_type", "")).strip().casefold()
+        subject = " ".join("".join(ch if ch.isalnum() else " " for ch in str(event.get("subject", "")).casefold()).split())
+        geography = str(details.get("geography") or "unspecified").strip().casefold()
+        unit = str(details.get("unit") or "unspecified").strip()
+        raw_value = details.get("metric_value", details.get("value"))
+        raw_time = details.get("observed_at") or event.get("occurred_at")
+        if (not signal_type or not subject or isinstance(raw_value, bool)
+                or not isinstance(raw_value, (int, float)) or not isfinite(float(raw_value))
+                or not isinstance(raw_time, str)):
+            invalid += 1
+            continue
+        try:
+            observed = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                observed = observed.replace(tzinfo=timezone.utc)
+            observed = observed.astimezone(timezone.utc)
+        except ValueError:
+            invalid += 1
+            continue
+        groups.setdefault((signal_type, subject, geography, unit), []).append((observed, float(raw_value), str(event.get("event_id", ""))))
+
+    forecasts, insufficient = [], 0
+    for (signal_type, subject, geography, unit), observations in groups.items():
+        observations.sort(key=lambda item: (item[0], item[2]))
+        by_time: dict[datetime, list[float]] = {}
+        for observed, value, _event_id in observations:
+            by_time.setdefault(observed, []).append(value)
+        points = [(when, sum(values) / len(values)) for when, values in sorted(by_time.items())]
+        if len(points) < 3:
+            insufficient += 1
+            forecasts.append({
+                "signal_type": signal_type, "subject": subject, "geography": geography, "unit": unit,
+                "observation_count": len(points), "forecast_status": "insufficient_data",
+                "forecast_value": None, "trend": "undetermined", "required_distinct_observations": 3,
+            })
+            continue
+        origin = points[0][0]
+        xs = [(when - origin).total_seconds() / 86400.0 for when, _ in points]
+        ys = [value for _, value in points]
+        mean_x, mean_y = sum(xs) / len(xs), sum(ys) / len(ys)
+        denominator = sum((x - mean_x) ** 2 for x in xs)
+        if denominator <= 0:
+            insufficient += 1
+            continue
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / denominator
+        intercept = mean_y - slope * mean_x
+        last_time = points[-1][0]
+        target_x = (last_time + timedelta(days=horizon_days) - origin).total_seconds() / 86400.0
+        forecast_value = intercept + slope * target_x
+        mae = sum(abs(y - (intercept + slope * x)) for x, y in zip(xs, ys)) / len(xs)
+        span_days = max(xs) - min(xs)
+        reliability = "better_supported" if len(points) >= 10 and span_days >= 30 else "moderate" if len(points) >= 6 and span_days >= 14 else "low"
+        forecasts.append({
+            "signal_type": signal_type, "subject": subject, "geography": geography, "unit": unit,
+            "observation_count": len(points),
+            "first_observed_at": points[0][0].isoformat().replace("+00:00", "Z"),
+            "last_observed_at": last_time.isoformat().replace("+00:00", "Z"),
+            "horizon_days": horizon_days,
+            "forecast_for": (last_time + timedelta(days=horizon_days)).isoformat().replace("+00:00", "Z"),
+            "forecast_value": round(forecast_value, 6), "slope_per_day": round(slope, 6),
+            "trend": "rising" if slope > 1e-9 else "falling" if slope < -1e-9 else "flat",
+            "in_sample_mean_absolute_error": round(mae, 6),
+            "forecast_reliability_label": reliability, "forecast_status": "baseline_estimate",
+            "verification_status": "unverified", "method": "ordinary_least_squares_linear_trend",
+        })
+    forecasts.sort(key=lambda item: (str(item["subject"]), str(item["signal_type"]), str(item["geography"])))
+    return {
+        "forecasts": forecasts, "forecast_count": len(forecasts),
+        "insufficient_data_count": insufficient, "invalid_observation_count": invalid,
+        "horizon_days": horizon_days,
+        "method": "Deterministic linear regression over explicitly submitted numeric metric_value/value observations.",
+        "limitations": [
+            "Forecasts estimate the submitted metric only; they do not predict truth, causality, business success, or an entire market.",
+            "At least three distinct observation timestamps are required; sparse or irregular observations can make estimates unstable.",
+            "Reliability labels describe sample size and time coverage, not calibrated probabilities or guaranteed accuracy.",
+            "Metrics are never combined across different signal types, subjects, geographies, or units.",
+            "No external data, paid API, machine-learning model, or automatic business action is used.",
+        ],
+    }
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -1529,6 +1625,21 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/forecast", tags=["tenant-intelligence"])
+    def forecast_tenant_market_signals(
+        organization_id: str, request: Request,
+        limit: int = Query(default=500, ge=1, le=500),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _forecast_market_signal_metrics(signals, horizon_days)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/conflicts", tags=["tenant-intelligence"])
     def detect_tenant_market_signal_conflicts(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1832,6 +1943,15 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_timeline(signals)
+
+    @application.get("/intelligence/signals/forecast", tags=["market-intelligence"])
+    def forecast_market_signals(
+        limit: int = Query(default=500, ge=1, le=500),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+    ) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _forecast_market_signal_metrics(signals, horizon_days)
 
     @application.get("/intelligence/signals/conflicts", tags=["market-intelligence"])
     def detect_market_signal_conflicts(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:

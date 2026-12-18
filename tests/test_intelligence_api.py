@@ -507,3 +507,44 @@ def test_signal_review_history_cannot_be_updated_or_deleted(tmp_path):
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM intelligence_signal_reviews WHERE review_id=?",
                        (review["review_id"],))
+
+
+def test_market_signal_forecast_uses_numeric_observations_and_labels_estimates(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-forecast.sqlite"))
+    common = {
+        "signal_type": "market_metric", "subject": "Industrial battery demand",
+        "source_name": "Industry bulletin", "source_reference": "https://bulletin.example.test/metric",
+    }
+    for day, value in (("2026-12-01T00:00:00Z", 100), ("2026-12-08T00:00:00Z", 110),
+                       ("2026-12-15T00:00:00Z", 120)):
+        response = client.post("/intelligence/signals", json={
+            **common, "summary": "Reported numeric metric.", "observed_at": day,
+            "details": {"unit": "index", "geography": "EU", "metric_value": value},
+        })
+        assert response.status_code == 201
+    result = client.get("/intelligence/signals/forecast?horizon_days=7")
+    assert result.status_code == 200
+    forecast = next(item for item in result.json()["forecasts"] if item["subject"] == "industrial battery demand")
+    assert forecast["forecast_status"] == "baseline_estimate"
+    assert forecast["forecast_value"] == 130.0
+    assert forecast["trend"] == "rising"
+    assert forecast["verification_status"] == "unverified"
+    assert forecast["forecast_reliability_label"] == "low"
+    assert client.get("/intelligence/signals/forecast?horizon_days=0").status_code == 422
+
+
+def test_market_signal_forecast_marks_sparse_series_insufficient(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-forecast-sparse.sqlite"))
+    response = client.post("/intelligence/signals", json={
+        "signal_type": "market_metric", "subject": "Copper demand",
+        "summary": "One numeric observation.", "source_name": "Source",
+        "source_reference": "https://source.example.test/metric",
+        "observed_at": "2026-12-10T00:00:00Z",
+        "details": {"metric_value": 42, "unit": "index"},
+    })
+    assert response.status_code == 201
+    result = client.get("/intelligence/signals/forecast")
+    assert result.status_code == 200
+    forecast = next(item for item in result.json()["forecasts"] if item["subject"] == "copper demand")
+    assert forecast["forecast_status"] == "insufficient_data"
+    assert forecast["forecast_value"] is None

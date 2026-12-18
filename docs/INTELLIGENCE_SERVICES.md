@@ -135,3 +135,12 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Reviewer identity comes from the authenticated account, not the request body. Each entry stores rationale, timestamp, reviewer ID, and linked evidence event IDs.
 - Evidence links must point to market-signal events in the same global or tenant scope. Unknown, cross-tenant, duplicate, or self-referential evidence is rejected.
 - These are human review labels with recorded rationale, not automatic truth certification. Reviewers remain responsible for assessing source contents and context.
+
+
+## Predictive Intelligence Engine (numeric trend baseline)
+- GET /intelligence/signals/forecast?limit=500&horizon_days=7 produces a deterministic baseline forecast from numeric details.metric_value (or details.value) fields on market signals.
+- Organization-scoped forecasting is available at /organizations/{organization_id}/intelligence/signals/forecast?limit=500&horizon_days=7; it requires viewer access and reads only that organization's signal events.
+- Series are separated by normalized signal type, subject, geography, and unit. At least three distinct observation timestamps are required; duplicate timestamps are averaged and do not inflate the sample count.
+- The first version uses ordinary least-squares linear regression and returns the projected metric, slope, in-sample mean absolute error, observation count, horizon, and a sample-coverage reliability label.
+- Reliability labels are not calibrated probabilities. Forecasts are estimates of submitted metrics only, remain unverified, and do not establish causality or predict business success. Sparse, irregular, or biased source data can produce misleading results.
+- The engine uses no external service, paid API, hosted model, or automatic transaction/action. Numeric metrics must be supplied by an authorized source or integration; the engine does not scrape the web.
