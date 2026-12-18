@@ -141,3 +141,8 @@ Versioned jurisdiction rules use evidence and review metadata with fail-safe dec
 ## ISO country catalogue
 
 The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
+
+
+## WORLD PLUGIN HUB X marketplace pilot
+
+An authenticated early marketplace pilot is mounted at `/hub/*` in the existing WORLDCORE API. It supports provider listings, buyer demand posts, category matching and provider-interest records using the existing account bearer sessions. It does not yet support payments, escrow, provider verification, organization-level tenant isolation, moderation or dispute handling. See [world_plugin_hub_x/MARKETPLACE_PILOT.md](world_plugin_hub_x/MARKETPLACE_PILOT.md) and [world_plugin_hub_x/ROADMAP.md](world_plugin_hub_x/ROADMAP.md). Automated tests have been added but are not yet confirmed passing.
