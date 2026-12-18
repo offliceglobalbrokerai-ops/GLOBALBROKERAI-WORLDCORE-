@@ -138,11 +138,22 @@ class KernelStore:
         return cursor.rowcount == 1
 
     def append_event(
-        self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str
-    ) -> None:
+        self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
+        actor_id: str = "system",
+    ) -> bool:
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
+                   JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
+                (event_id,),
+            ).fetchone()
+            if existing is not None:
+                if (existing["event_name"] != event_name or existing["payload"] != encoded
+                        or existing["actor_id"] != actor_id):
+                    raise ValueError("event_id already exists with different audit content")
+                return False
             connection.execute(
                 """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
                    VALUES (?, ?, ?, ?)""",
@@ -154,7 +165,7 @@ class KernelStore:
             previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
             audit_body = {
                 "event_id": event_id,
-                "actor_id": "system",
+                "actor_id": actor_id,
                 "action": event_name,
                 "payload": json.loads(encoded),
                 "occurred_at": occurred_at,
@@ -166,8 +177,9 @@ class KernelStore:
                 """INSERT INTO kernel_audit_log
                    (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (event_id, "system", event_name, encoded, occurred_at, previous_hash, entry_hash),
+                (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
             )
+            return True
 
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
