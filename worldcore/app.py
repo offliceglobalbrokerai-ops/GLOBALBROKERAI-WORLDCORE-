@@ -1322,7 +1322,10 @@ def create_app(
         user, _ = require_account(request)
         actor_id = str(user["user_id"])
         require_jurisdiction_role(actor_id, "global_admin")
-        previous = application.state.jurisdiction_access.role(subject_user_id)
+        try:
+            previous = application.state.jurisdiction_access.role(subject_user_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Global role not found")
         if previous is None:
             raise HTTPException(status_code=404, detail="Global role not found")
         try:
@@ -1338,13 +1341,13 @@ def create_app(
     @application.get("/jurisdiction/governance/review-schedule", tags=["jurisdiction-governance"])
     def jurisdiction_review_schedule(request: Request, window_days: int = Query(default=30, ge=0, le=365)):
         user, _ = require_account(request)
-        require_jurisdiction_reviewer(str(user["user_id"]))
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
         return application.state.jurisdiction_rule_registry.review_schedule(window_days=window_days)
 
     @application.post("/jurisdiction/governance/audit/dispatch", tags=["jurisdiction-governance"])
     def dispatch_pending_jurisdiction_audit(request: Request):
         user, _ = require_account(request)
-        require_jurisdiction_reviewer(str(user["user_id"]))
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
         return dispatch_jurisdiction_audit()
 
     def check_auth_rate(request: Request) -> None:
