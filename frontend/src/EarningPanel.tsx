@@ -62,6 +62,7 @@ export default function EarningPanel() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [publicBusinesses, setPublicBusinesses] = useState<Business[]>([]);
   const [businessInquiries, setBusinessInquiries] = useState<BusinessInquiry[]>([]);
+  const [sentBusinessInquiries, setSentBusinessInquiries] = useState<BusinessInquiry[]>([]);
   const [inquiryDrafts, setInquiryDrafts] = useState<Record<string, string>>({});
   const [inquiryReplies, setInquiryReplies] = useState<Record<string, string>>({});
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -101,12 +102,13 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, publicBusinessResult, inquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/public", session),
         call<{ items: BusinessInquiry[] }>("/hub/earning/microbusinesses/inquiries/me", session),
+        call<{ items: BusinessInquiry[] }>("/hub/earning/microbusinesses/inquiries/sent", session),
         call<{ items: Skill[] }>("/hub/earning/skills/me", session),
         call<{ items: Match[] }>("/hub/earning/radar/matches", session),
         call<typeof growth>("/hub/earning/growth/me", session),
@@ -119,6 +121,7 @@ export default function EarningPanel() {
       setBusinesses(businessResult.items);
       setPublicBusinesses(publicBusinessResult.items);
       setBusinessInquiries(inquiryResult.items);
+      setSentBusinessInquiries(sentInquiryResult.items);
       setSkills(skillResult.items);
       setMatches(matchResult.items);
       setMyOpportunities(opportunityResult.items);
@@ -613,6 +616,11 @@ export default function EarningPanel() {
               <button className="text-button" disabled={busy || (inquiryReplies[inquiry.inquiry_id] ?? "").trim().length < 2} onClick={() => void replyBusinessInquiry(inquiry.inquiry_id)}>Reply</button>
             </> : <p>{inquiry.reply}</p>}
           </article>) : <p className="muted">No customer inquiries received.</p>}
+          <div className="subheading">MY SENT BUSINESS INQUIRIES</div>
+          {sentBusinessInquiries.length ? sentBusinessInquiries.slice(0, 10).map((inquiry) => <article className="earning-item" key={inquiry.inquiry_id}>
+            <strong>{inquiry.business_name} · {inquiry.status}</strong><p>{inquiry.message}</p>
+            {inquiry.reply && <p><strong>Owner reply:</strong> {inquiry.reply}</p>}
+          </article>) : <p className="muted">No sent inquiries yet.</p>}
         </div>
       </div>
       <div className="earning-columns">
