@@ -226,6 +226,16 @@ class PluginProcessSupervisor:
                     self._active_processes.pop(execution_id, None)
                     self._cancelled_ids.discard(execution_id)
 
+        def finish_process() -> bool:
+            """Atomically close cancellation registration and consume its outcome."""
+            if execution_id is None:
+                return False
+            with self._active_lock:
+                was_cancelled = execution_id in self._cancelled_ids
+                self._active_processes.pop(execution_id, None)
+                self._cancelled_ids.discard(execution_id)
+                return was_cancelled
+
         def bounded_cleanup() -> None:
             terminate_process()
             try:
@@ -288,11 +298,10 @@ class PluginProcessSupervisor:
                 raise SandboxExecutionError(
                     "plugin process input pipe did not close after launcher exit"
                 )
-        was_cancelled = False
-        if execution_id is not None:
-            with self._active_lock:
-                was_cancelled = execution_id in self._cancelled_ids
-            unregister_process()
+        # Checking cancellation and unregistering must be one atomic operation.
+        # Otherwise cancel() could report success between the check and unregister,
+        # while this invocation incorrectly returns a successful result.
+        was_cancelled = finish_process()
         if was_cancelled:
             raise SandboxExecutionCancelled("plugin execution was cancelled")
         if overflow.is_set():
