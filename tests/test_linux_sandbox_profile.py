@@ -38,6 +38,12 @@ def test_cgroup_bubblewrap_argv_orders_cgroup_before_runtime():
     assert "--tmpfs" in argv
     assert "--unshare-all" in argv
     assert "unshare" not in argv
+    assert "worldcore.kernel.linux_seccomp_exec" in argv
+    assert "--mode" in argv
+    assert "denylist" in argv
+    assert "--syscall" in argv
+    assert "ptrace" in argv
+    assert argv.index("--unshare-all") < argv.index("worldcore.kernel.linux_seccomp_exec")
 
 
 def test_seccomp_artifact_is_available_but_not_claimed_as_installed():
@@ -51,7 +57,7 @@ def test_seccomp_artifact_is_available_but_not_claimed_as_installed():
 
 
 def test_complete_enforcement_fails_closed_until_seccomp_adapter_exists():
-    with pytest.raises(LinuxSandboxProfileError, match="seccomp profile is not installed"):
+    with pytest.raises(LinuxSandboxProfileError, match="runtime installation"):
         make_profile().require_complete_enforcement()
 
 
