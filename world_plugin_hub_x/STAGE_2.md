@@ -40,7 +40,7 @@ Includes three starter learning paths, enrollment, idempotent lesson completion,
 - `POST /review/businesses/{business_id}/decision`
 - `POST /review/plugins/{submission_id}/decision`
 
-Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Self-review is blocked for skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -52,7 +52,7 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 - `GET /hub/review/disputes`
 - `POST /hub/disputes/{dispute_id}/decision`
 - Order workflow: accepted → in progress → delivered → completed, with actor checks for provider/buyer.
-- Messaging and disputes are restricted to order participants. The open-dispute queue and resolution endpoint are restricted by `WORLDCORE_MARKETPLACE_REVIEWER_IDS`.
+- Messaging and disputes are restricted to order participants. The open-dispute queue and resolution endpoint are restricted by `WORLDCORE_MARKETPLACE_REVIEWER_IDS`; order participants cannot resolve their own disputes.
 - `POST /microbusinesses`
 - `GET /microbusinesses/me`
 - `POST /microbusinesses/{business_id}/request-publication`
