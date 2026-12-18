@@ -1,6 +1,7 @@
 import pytest
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
+from worldcore.app import _build_market_intelligence_brief, _build_opportunity_evidence_bundles
 
 def test_tenant_discovery_matching_and_legacy_listing_are_scoped(tmp_path):
     store=IntelligenceStore(tmp_path/"intel.sqlite")
@@ -372,3 +373,56 @@ def test_opportunity_party_recommendations_include_all_graph_party_types(tmp_pat
         "product", "tender", "patent",
     }
     assert all(item["match_score"] > 0 for item in result["recommendations"])
+
+
+
+def test_opportunity_evidence_bundles_respect_tenant_data_boundaries(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-opportunity-evidence.sqlite")
+    own_opportunity = store.create_tenant_record(
+        tenant_id="org-a", kind="opportunity", name="Regional robotics tender",
+        description="Robotics automation procurement",
+        attributes={"tags": ["robotics", "automation"]},
+    )
+    store.create_tenant_record(
+        tenant_id="org-b", kind="opportunity", name="Regional robotics tender",
+        description="Robotics automation procurement",
+        attributes={"tags": ["robotics", "automation"]},
+    )
+    own_event = store.record_tenant_event(
+        "org-a", "market.signal", "Regional robotics tender",
+        {
+            "signal_type": "tender_opportunity",
+            "source_name": "Org A procurement feed",
+            "source_reference": "https://a.example.test/tender/1",
+            "source_host": "a.example.test",
+            "entities": ["robotics automation"],
+            "verification_status": "unverified",
+        },
+    )
+    store.record_tenant_event(
+        "org-b", "market.signal", "Regional robotics tender",
+        {
+            "signal_type": "tender_opportunity",
+            "source_name": "Org B private feed",
+            "source_reference": "https://b.example.test/tender/2",
+            "source_host": "b.example.test",
+            "entities": ["robotics automation"],
+            "verification_status": "unverified",
+        },
+    )
+
+    tenant_events = store.list_tenant_events("org-a")
+    tenant_records = store.list_tenant_records("org-a")
+    brief = _build_market_intelligence_brief(tenant_events, records=tenant_records)
+    bundles = _build_opportunity_evidence_bundles(tenant_events, tenant_records, brief)
+
+    assert bundles["opportunity_count"] == 1
+    assert bundles["opportunities_with_signals"] == 1
+    bundle = bundles["bundles"][0]
+    assert bundle["opportunity"]["record_id"] == own_opportunity["record_id"]
+    assert [item["event_id"] for item in bundle["signals"]] == [own_event["event_id"]]
+    assert bundle["signals"][0]["source_provenance"]["evidence"]["source_host"] == "a.example.test"
+    assert bundle["signals"][0]["verification_status"] == "unverified"
+    assert "b.example.test" not in str(bundles)
+    assert store.get_tenant_event("org-a", own_event["event_id"]) is not None
+    assert store.get_tenant_event("org-b", own_event["event_id"]) is None
