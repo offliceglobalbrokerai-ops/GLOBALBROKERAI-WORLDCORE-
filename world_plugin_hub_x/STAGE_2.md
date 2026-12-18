@@ -31,8 +31,12 @@ Includes three starter learning paths, enrollment, idempotent lesson completion 
 - `GET /skills/me`
 - `POST /trust/reviews`
 - `GET /trust/me`
+- `GET /review/queue`
+- `POST /review/trust/{review_id}/decision`
+- `POST /review/businesses/{business_id}/decision`
+- `POST /review/plugins/{submission_id}/decision`
 
-Evidence remains unverified. A review request is queued as `pending_review`; no reviewer console, identity verification, accreditation or automated fraud decision is implemented. Evidence ownership is checked before a review request is accepted.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. No reviewer frontend, identity-provider verification, accreditation or automated fraud decision is implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -40,14 +44,14 @@ Evidence remains unverified. A review request is queued as `pending_review`; no 
 - `GET /microbusinesses/me`
 - `POST /microbusinesses/{business_id}/request-publication`
 
-Microbusiness publication requests enter `pending_review`; this does not create a public storefront or register a legal business. Existing marketplace data is not duplicated.
+Microbusiness publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approval does not yet create a public storefront or register a legal business. Existing marketplace data is not duplicated.
 
 ### WORLD PLUGIN
 - `POST /plugins/submissions`
 - `GET /plugins/submissions/me`
 - `POST /plugins/submissions/{submission_id}/request-review`
 
-Seller submissions support version, category and pricing metadata. Publication and installation remain disabled pending package scanning, permission review, compatibility checks, licensing and billing.
+Seller submissions support version, category and pricing metadata. A reviewer can approve a submission for the next package-review phase; executable publication and installation remain disabled pending package upload/scanning, permission review, compatibility checks, licensing and billing.
 
 ### WORLD GROWTH
 - `GET /growth/me`
@@ -72,7 +76,7 @@ The panel is integrated into the existing application shell. Frontend build and 
 - Trust review requests validate that the evidence belongs to the requesting user.
 - Platform fee rate is read from server configuration `WORLDCORE_PLATFORM_FEE_BPS` (default 500 basis points, permitted range 0–2000); callers cannot override it.
 - Fee calculations use decimal rounding. Quotes are estimates only.
-- Organization-level tenancy, reviewer authorization, moderation, retention/export/deletion workflows and production migrations remain release blockers.
+- Organization-level tenancy, reviewer frontend, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
 ## Explicitly not implemented
 - No payment provider, card charging, escrow, custody, payout, refunds, chargebacks or real financial ledger.
