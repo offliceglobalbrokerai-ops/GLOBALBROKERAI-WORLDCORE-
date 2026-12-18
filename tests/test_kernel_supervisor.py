@@ -1,0 +1,89 @@
+"""Durable worker supervisor and conservative recovery tests."""
+import sys
+
+import pytest
+
+from worldcore.kernel import Kernel
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
+from worldcore.plugins.sandbox import PluginProcessSupervisor
+
+
+def _request(tmp_path):
+    (tmp_path / "main.py").write_text("# launcher-owned entrypoint\n")
+    return ExecutionRequest(
+        tenant_id="tenant.example",
+        module_id="plugin.sample",
+        plugin_id="sample.plugin",
+        version="1.0.0",
+        permission="plugin.execute",
+        package_root=str(tmp_path),
+        entrypoint="main.py",
+        payload={"value": 7},
+        cpu_units=1,
+        memory_mb=16,
+    )
+
+
+def _kernel(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    return kernel
+
+
+def _supervisor(kernel):
+    launcher = [
+        sys.executable, "-c",
+        "import json,sys; req=json.load(sys.stdin); "
+        "print(json.dumps({'tenant':req['payload']['tenant_id']}))",
+    ]
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
+    return ExecutionSupervisor(kernel, gateway)
+
+
+def test_supervisor_persists_success_and_is_idempotent(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    request = _request(tmp_path)
+    first = supervisor.run("exec-001", request)
+    second = supervisor.run("exec-001", request)
+    assert first["status"] == "succeeded"
+    assert second == first
+    assert first["result"]["output"] == {"tenant": "tenant.example"}
+
+
+def test_supervisor_rejects_execution_id_reuse_with_different_request(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    supervisor.run("exec-002", _request(tmp_path))
+    changed = _request(tmp_path)
+    changed.payload["value"] = 99
+    with pytest.raises(ValueError, match="different request content"):
+        supervisor.run("exec-002", changed)
+
+
+def test_supervisor_records_failure(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "raise SystemExit(4)"])
+    )
+    supervisor = ExecutionSupervisor(kernel, gateway)
+    with pytest.raises(Exception):
+        supervisor.run("exec-003", _request(tmp_path))
+    assert supervisor.get("exec-003")["status"] == "failed"
+
+
+def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-004", "tenant.example", "plugin.sample", "a" * 64, "2026-01-01T00:00:00+00:00"
+    )
+    kernel.store.transition_execution(
+        "exec-004", "queued", "running", "2026-01-01T00:00:01+00:00"
+    )
+    recovered = ExecutionSupervisor(kernel, _supervisor(kernel).gateway)
+    assert recovered.recovered_on_startup == 1
+    assert recovered.get("exec-004")["status"] == "interrupted"
