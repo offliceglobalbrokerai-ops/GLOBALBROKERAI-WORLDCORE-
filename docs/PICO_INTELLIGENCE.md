@@ -30,8 +30,12 @@ chronological order. The limit is bounded from 1 to 10,000.
 
 `DELETE /pico/metrics/{metric_id}` deletes all stored observations for that
 metric and returns the number of deleted rows. Repeating the request is safe
-and returns zero after the first successful deletion. These endpoints
-inherit the global bearer-token middleware when API tokens are configured.
+and returns zero after the first successful deletion. All personal PICO endpoints require an authenticated account bearer session.
+Personal observations are stored under a user-specific scope; one account cannot
+list, summarize or delete another account's observations. Organization PICO
+routes use a separate organization scope and require membership (viewer for
+reads, member for analysis, admin for deletion). Legacy unassigned observations
+are not exposed through authenticated personal or organization scopes.
 
 Example request:
 
