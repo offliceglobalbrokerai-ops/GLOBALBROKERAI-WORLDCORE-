@@ -172,6 +172,20 @@ class EarningStore:
             ).fetchone()
         return dict(updated)
 
+    def public_business_directory(self, country_code, category, limit):
+        sql = (
+            "SELECT business_id,name,category,description,country_code,currency,created_at "
+            "FROM hub_microbusinesses WHERE status='approved'"
+        )
+        params = []
+        if country_code:
+            sql += " AND country_code=?"; params.append(country_code.upper())
+        if category:
+            sql += " AND category=?"; params.append(category.lower())
+        sql += " ORDER BY created_at DESC LIMIT ?"; params.append(limit)
+        with self.connect() as db:
+            return [dict(row) for row in db.execute(sql, params).fetchall()]
+
     def businesses(self, user_id):
         with self.connect() as db:
             return [dict(r) for r in db.execute(
@@ -235,6 +249,20 @@ def add_skill_evidence(payload: SkillEvidenceCreate, request: Request):
 def my_skill_evidence(request: Request):
     user = current_user(request)
     return {"items": request.app.state.earning_store.evidence(str(user["user_id"]))}
+
+@router.get("/microbusinesses/public")
+def public_microbusiness_directory(
+    request: Request,
+    country_code: str | None = Query(default=None, min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$"),
+    category: str | None = Query(default=None, min_length=2, max_length=60),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    return {
+        "items": request.app.state.earning_store.public_business_directory(country_code, category, limit),
+        "directory_only": True,
+        "business_registration": False,
+        "full_storefront": False,
+    }
 
 @router.post("/microbusinesses", status_code=201)
 def create_microbusiness(payload: MicrobusinessCreate, request: Request):
