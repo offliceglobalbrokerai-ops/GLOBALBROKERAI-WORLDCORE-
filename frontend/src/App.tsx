@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import SalesCatalogue from "./SalesCatalogue";
 
 type Snapshot = {
   healthy: boolean;
@@ -247,6 +248,8 @@ function App() {
           <article><span>MODULE 10</span><h3>White-label & Platform Partnerships</h3><p>Možnosti partnerského nasazení, integrace a přizpůsobení platformy značce partnera.</p><small>PARTNERSKÁ NABÍDKA</small></article>
         </div>
       </section>
+
+      <SalesCatalogue />
 
       <section className="home-security" id="bezpecnost">
         <div className="security-copy"><div className="section-index">04 — DŮVĚRA A SPRÁVA</div><h2>Globální systém.<br/><em>Jasná pravidla.</em></h2><p>Bezpečnost a důvěra jsou součástí návrhu platformy. Identita, oprávnění, oddělení organizací a ověřování pluginů tvoří základ dalšího rozvoje.</p><button className="home-secondary-button" onClick={() => setWorkspaceOpen(true)}>Otevřít pracovní prostředí →</button></div>
