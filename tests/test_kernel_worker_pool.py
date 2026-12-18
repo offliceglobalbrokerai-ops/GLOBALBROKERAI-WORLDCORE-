@@ -195,3 +195,43 @@ def test_stale_cancel_does_not_target_reused_execution_id():
     supervisor.release[1].set()
     assert second.result(timeout=2)["run"] == 1
     pool.shutdown()
+
+
+def test_worker_pool_enforces_per_tenant_pending_limit_and_releases_it():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(
+        supervisor, max_workers=1, max_pending=3, max_pending_per_tenant=1,
+    )
+
+    class TenantRequest:
+        def __init__(self, tenant_id):
+            self.tenant_id = tenant_id
+
+    first = pool.submit("tenant-a-1", TenantRequest("tenant-a"))
+    assert supervisor.started.wait(timeout=2)
+    with pytest.raises(WorkerPoolFull, match="tenant"):
+        pool.submit("tenant-a-2", TenantRequest("tenant-a"))
+    second_tenant = pool.submit("tenant-b-1", TenantRequest("tenant-b"))
+    assert pool.snapshot()["tenant_pending"] == {"tenant-a": 1, "tenant-b": 1}
+
+    supervisor.release.set()
+    assert first.result(timeout=2)["status"] == "succeeded"
+    assert second_tenant.result(timeout=2)["status"] == "succeeded"
+    replacement = pool.submit("tenant-a-2", TenantRequest("tenant-a"))
+    assert replacement.result(timeout=2)["status"] == "succeeded"
+    pool.shutdown()
+
+
+def test_worker_pool_rejects_missing_tenant_identity():
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    with pytest.raises(ValueError, match="tenant_id"):
+        pool.submit("missing-tenant", object())
+    pool.shutdown()
+
+
+def test_worker_pool_validates_per_tenant_capacity():
+    with pytest.raises(ValueError, match="max_pending_per_tenant"):
+        KernelWorkerPool(
+            BlockingSupervisor(), max_workers=1, max_pending=2,
+            max_pending_per_tenant=3,
+        )
