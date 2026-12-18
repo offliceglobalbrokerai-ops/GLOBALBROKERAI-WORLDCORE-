@@ -443,6 +443,19 @@ def create_app(
             raise HTTPException(status_code=404, detail="Currency draft not found")
         return currency
 
+    @application.get("/commerce/admin/currencies/{currency_code}/audit", tags=["commerce-admin"])
+    def get_currency_audit(
+        currency_code: str, request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
+        if not application.state.currency_registry.list_admin(limit=500):
+            raise HTTPException(status_code=404, detail="Currency metadata not found")
+        events = application.state.currency_registry.audit_history(currency_code, limit=limit)
+        if not events:
+            raise HTTPException(status_code=404, detail="Currency audit history not found")
+        return {"events": events}
+
     @application.get("/commerce/currencies/{currency_code}", tags=["commerce"])
     def get_public_currency_metadata(currency_code: str):
         try:
