@@ -27,3 +27,6 @@
 
 
 .earning-lesson-content{display:grid;gap:7px;margin:12px 0;padding:12px;border:1px solid #293849;border-radius:8px;background:#111a25}.earning-lesson-content p{margin:0;line-height:1.5}.earning-lesson-content textarea{width:100%;min-width:0;border:1px solid #334255;border-radius:8px;background:#0d1219;color:#e8edf5;padding:9px}
+
+
+.earning-notifications{display:grid;gap:8px;margin:12px 0 18px;padding:12px;border:1px solid #293849;border-radius:8px;background:#111a25}.earning-notification{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #293849}.earning-notification p{margin:4px 0 0}.earning-notification.read{opacity:.65}
