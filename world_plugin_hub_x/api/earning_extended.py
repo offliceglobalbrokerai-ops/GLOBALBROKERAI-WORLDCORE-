@@ -271,7 +271,7 @@ class EarningExtendedStore:
                 1 for q in questions if answers.get(q["question_id"]) == q["correct"]
             )
             score = round(correct / len(questions) * 100)
-            passed = score >= 75
+            passed = score >= 67
             attempt_id = str(uuid4())
             db.execute(
                 """INSERT INTO hub_learning_assessment_attempts
