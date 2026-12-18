@@ -5,7 +5,7 @@ Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDC
 
 ## Delivered API surfaces
 
-All endpoints are mounted under `/hub/earning`. Authenticated endpoints use the existing WORLDCORE bearer account session.
+Earning endpoints are mounted under `/hub/earning`; marketplace and payment endpoints are mounted under `/hub`. Authenticated endpoints use the existing WORLDCORE bearer account session. The sandbox payment webhook uses HMAC signature authentication instead of an account session.
 
 ### Earning engine and opportunity intake
 - `GET /health`
@@ -15,8 +15,8 @@ All endpoints are mounted under `/hub/earning`. Authenticated endpoints use the 
 - `GET /dashboard`
 - `GET /fee-quote?amount=100&currency=EUR`
 - `GET /revenue/policy`
-- `POST /payments/webhooks/sandbox`
-- `GET /my/revenue-ledger`
+- `POST /hub/payments/webhooks/sandbox`
+- `GET /hub/my/revenue-ledger`
 
 Radar matches are a transparent keyword baseline against self-submitted skill names and user-submitted opportunities. It is not autonomous global market intelligence, external demand discovery, an employment decision, or a verified skill assessment.
 
@@ -42,13 +42,13 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
-- `POST /orders/{order_id}/status`
-- `GET /orders/{order_id}/messages`
-- `POST /orders/{order_id}/messages`
-- `POST /orders/{order_id}/disputes`
-- `GET /my/disputes`
-- `GET /review/disputes`
-- `POST /disputes/{dispute_id}/decision`
+- `POST /hub/orders/{order_id}/status`
+- `GET /hub/orders/{order_id}/messages`
+- `POST /hub/orders/{order_id}/messages`
+- `POST /hub/orders/{order_id}/disputes`
+- `GET /hub/my/disputes`
+- `GET /hub/review/disputes`
+- `POST /hub/disputes/{dispute_id}/decision`
 - Order workflow: accepted → in progress → delivered → completed, with actor checks for provider/buyer.
 - Messaging and disputes are restricted to order participants. The open-dispute queue and resolution endpoint are restricted by `WORLDCORE_MARKETPLACE_REVIEWER_IDS`.
 - `POST /microbusinesses`
@@ -87,10 +87,10 @@ The panel is integrated into the existing application shell and conditionally ex
 - Trust review requests validate that the evidence belongs to the requesting user.
 - Platform fee rate is read from server configuration `WORLDCORE_PLATFORM_FEE_BPS` (default 500 basis points, permitted range 0–2000); callers cannot override it.
 - Fee calculations use decimal rounding. Quotes are estimates only.
-- Organization-level tenancy, reviewer frontend, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
+- Organization-level tenancy, full reviewer console, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
 ## Explicitly not implemented
-- No real payment provider SDK or checkout, card charging, escrow, custody, payout, chargebacks or production financial ledger. The local ledger accepts only configured signed sandbox webhook events. Marketplace order status is an internal workflow and does not indicate payment settlement.
+- No real payment provider SDK or checkout, card charging, escrow, custody, payout, chargebacks or production financial ledger. The local ledger accepts only configured signed sandbox webhook events. It records gross, fee and net amounts in integer minor units, rejects event-ID payload reuse, and supports full refunds only. Marketplace order status is an internal workflow and does not indicate payment settlement.
 - No actual plugin publishing, execution or paid licensing.
 - No public microbusiness storefront or company registration.
 - No identity verification or accredited certification.
