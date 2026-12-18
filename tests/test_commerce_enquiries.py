@@ -46,11 +46,34 @@ def test_enquiry_message_and_customer_are_validated(tmp_path):
 def test_status_transition_rejects_unknown_values(tmp_path):
     store = CommerceEnquiryStore(tmp_path / "commerce.db")
     enquiry = store.create(customer_id="customer-1", offering_id="workspace.business")
-    updated = store.update_status(enquiry["enquiry_id"], status="qualified")
+    updated = store.update_status(enquiry["enquiry_id"], status="qualified", actor_id="admin-1")
     assert updated["status"] == "qualified"
     try:
-        store.update_status(enquiry["enquiry_id"], status="paid")
+        store.update_status(enquiry["enquiry_id"], status="paid", actor_id="admin-1")
     except ValueError:
         pass
     else:
         raise AssertionError("A sales enquiry must never become a paid order")
+
+
+
+def test_admin_status_change_is_audited_and_list_is_filterable(tmp_path):
+    store = CommerceEnquiryStore(tmp_path / "commerce.db")
+    enquiry = store.create(customer_id="customer-1", offering_id="pico.intelligence")
+    updated = store.update_status(
+        enquiry["enquiry_id"], status="qualified", actor_id="global-admin-1"
+    )
+    assert updated["status"] == "qualified"
+    assert store.list_all(status="qualified")[0]["enquiry_id"] == enquiry["enquiry_id"]
+    events = store.audit_history(enquiry_id=enquiry["enquiry_id"])
+    assert len(events) == 1
+    assert events[0]["actor_id"] == "global-admin-1"
+    assert events[0]["previous_status"] == "open"
+    assert events[0]["new_status"] == "qualified"
+
+
+def test_repeating_same_status_does_not_create_duplicate_audit_event(tmp_path):
+    store = CommerceEnquiryStore(tmp_path / "commerce.db")
+    enquiry = store.create(customer_id="customer-1", offering_id="pico.intelligence")
+    store.update_status(enquiry["enquiry_id"], status="open", actor_id="global-admin-1")
+    assert store.audit_history(enquiry_id=enquiry["enquiry_id"]) == []
