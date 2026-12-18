@@ -61,9 +61,12 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 - `PUT /microbusinesses/{business_id}` (owner-only; draft state only)
 - `GET /microbusinesses/me`
 - `GET /microbusinesses/public?country_code=CZ&category=design` (approved listings only; omits owner account ID)
+- `POST /microbusinesses/public/{business_id}/inquiries` (authenticated customer inquiry)
+- `GET /microbusinesses/inquiries/me` (owner-scoped inbox)
+- `POST /microbusinesses/inquiries/{inquiry_id}/reply` (owner-only single reply)
 - `POST /microbusinesses/{business_id}/request-publication`
 
-Microbusiness drafts can be edited only by their owner and only before review submission. Publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approved entries appear in a privacy-limited public directory. This is not a full storefront, checkout, legal business registration or tax registration. Existing marketplace data is not duplicated.
+Microbusiness drafts can be edited only by their owner and only before review submission. Publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approved entries appear in a privacy-limited public directory. Authenticated customers can send inquiries; only the listing owner can view the inbox and submit one reply per inquiry. This is a basic lead inbox, not a full CRM, storefront checkout, legal business registration or tax registration. Existing marketplace data is not duplicated.
 
 ### WORLD PLUGIN
 - `POST /plugins/submissions`
@@ -84,7 +87,7 @@ The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Learning catalogue, enrollment, lesson completion and interactive knowledge checks.
 - Skill evidence submission and review request.
 - Opportunity submission with moderation status, owner withdrawal, country/language/category/budget filters and opportunity match display with heuristic disclaimer.
-- Microbusiness draft creation/editing, editable country/currency, publication-review request and approved public directory.
+- Microbusiness draft creation/editing, editable country/currency, publication-review request, approved public directory, authenticated customer inquiries and owner reply inbox.
 - Plugin seller submission and package-review request.
 - Sandbox ledger readout and progress milestones.
 - Explicit sign-out; no token is persisted to local storage.
