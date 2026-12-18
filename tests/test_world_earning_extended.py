@@ -342,6 +342,10 @@ def test_learning_assessment_hides_answers_and_records_attempt(tmp_path):
         assert submitted.json()["score_percent"] == 100
         assert submitted.json()["passed"] is True
         assert submitted.json()["accredited_certificate"] is False
+        history = client.get("/hub/earning/learning/assessment-attempts/me", headers=headers)
+        assert history.status_code == 200
+        assert history.json()["items"][0]["score_percent"] == 100
+        assert history.json()["items"][0]["passed"] is True
 
 def test_course_requires_lessons_and_passed_assessment_for_completion(tmp_path):
     with TestClient(create_app(tmp_path / "course-completion.sqlite3")) as client:
