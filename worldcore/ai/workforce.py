@@ -312,9 +312,17 @@ def plan_work(objective: str, task_type: str, selected_worker_ids: list[str] | N
         matches = [worker.worker_id for worker in WORKERS if task_type.lower() in worker.supported_tasks]
         worker_ids = matches[:2] or ["personal-assistant"]
     role_names = {worker.worker_id: worker.name for worker in WORKERS}
-    steps = [
-        {"step_id": "scope", "title": "Clarify scope and constraints", "description": "Identify the requested outcome, assumptions and boundaries.", "worker_id": worker_ids[0], "worker_name": role_names[worker_ids[0]]},
-        {"step_id": "work", "title": "Complete specialist work", "description": "Prepare the requested analysis or draft using only explicitly configured provider context.", "worker_id": worker_ids[min(1, len(worker_ids) - 1)], "worker_name": role_names[worker_ids[min(1, len(worker_ids) - 1)]]},
-        {"step_id": "review", "title": "Review and package result", "description": "Review prior work, identify gaps and return a traceable deliverable.", "worker_id": worker_ids[-1], "worker_name": role_names[worker_ids[-1]]},
+    step_specs = [
+        ("scope", "Clarify scope and constraints", "Identify the requested outcome, assumptions, dependencies and boundaries."),
+        ("analysis", "Specialist analysis", "Analyze the request and prepare evidence, requirements or relevant findings."),
+        ("delivery", "Prepare the main deliverable", "Produce the substantive draft, solution or structured work product."),
+        ("review", "Review and package result", "Review prior work, identify gaps and return a traceable deliverable."),
     ]
+    steps = []
+    for index, (step_id, title, description) in enumerate(step_specs):
+        worker_id = worker_ids[index % len(worker_ids)]
+        steps.append({
+            "step_id": step_id, "title": title, "description": description,
+            "worker_id": worker_id, "worker_name": role_names[worker_id],
+        })
     return worker_ids, steps
