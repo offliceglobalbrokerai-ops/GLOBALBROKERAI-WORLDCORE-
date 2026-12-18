@@ -1225,11 +1225,13 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=401, detail="Active account required") from exc
 
-    def record_jurisdiction_access_event(actor_id: str, action: str, subject_user_id: str, role: str):
-        kernel.record_event(
-            "jurisdiction_global_role.changed",
-            {"action": action, "subject_user_id": subject_user_id, "role": role},
-            actor_id=actor_id,
+    def dispatch_jurisdiction_access_audit() -> dict[str, int]:
+        access = application.state.jurisdiction_access
+        return access.dispatch_audit_events(
+            lambda name, payload: kernel.record_event(
+                name, payload, actor_id=str(payload["actor_id"]),
+                event_id=str(payload["audit_event_id"]),
+            )
         )
 
     def dispatch_jurisdiction_audit() -> dict[str, object]:
@@ -1314,8 +1316,11 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        record_jurisdiction_access_event(actor_id, "grant_or_change", payload.user_id, payload.role)
-        return result
+        try:
+            audit = dispatch_jurisdiction_access_audit()
+        except Exception:
+            audit = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"role": result, "audit_dispatch": audit}
 
     @application.delete("/jurisdiction/governance/roles/{subject_user_id}", tags=["jurisdiction-governance"])
     def revoke_jurisdiction_role(subject_user_id: str, request: Request):
@@ -1334,9 +1339,11 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        if removed:
-            record_jurisdiction_access_event(actor_id, "revoke", subject_user_id, previous)
-        return {"revoked": removed}
+        try:
+            audit = dispatch_jurisdiction_access_audit()
+        except Exception:
+            audit = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"revoked": removed, "audit_dispatch": audit}
 
     @application.get("/jurisdiction/governance/review-schedule", tags=["jurisdiction-governance"])
     def jurisdiction_review_schedule(request: Request, window_days: int = Query(default=30, ge=0, le=365)):
@@ -1348,7 +1355,12 @@ def create_app(
     def dispatch_pending_jurisdiction_audit(request: Request):
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
-        return dispatch_jurisdiction_audit()
+        governance_result = dispatch_jurisdiction_audit()
+        try:
+            role_result = dispatch_jurisdiction_access_audit()
+        except Exception:
+            role_result = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"governance": governance_result, "global_roles": role_result}
 
     def check_auth_rate(request: Request) -> None:
         client_host = request.client.host if request.client else "unknown"
