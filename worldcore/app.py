@@ -533,6 +533,21 @@ def create_app(
     def activate_commerce_price(price_id: str, request: Request):
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        draft = application.state.commerce_pricing_store.get_by_id(price_id)
+        if draft is None:
+            raise HTTPException(status_code=404, detail="Price record not found")
+        readiness = evaluate_commerce_region(
+            application.state.jurisdiction_rule_registry,
+            country_code=draft["country_code"],
+        )
+        if readiness["decision"] != "allow":
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "Regional sales, tax and payment rules are not all approved",
+                        "readiness": readiness},
+            )
+        if application.state.currency_registry.get_active(draft["currency_code"]) is None:
+            raise HTTPException(status_code=409, detail="Currency metadata is no longer active")
         try:
             price = application.state.commerce_pricing_store.activate(
                 price_id, actor_id=str(user["user_id"])
@@ -553,11 +568,14 @@ def create_app(
         )
         if price is None:
             raise HTTPException(status_code=404, detail="No active regional price is configured")
+        currency = application.state.currency_registry.get_active(price["currency_code"])
+        if currency is None:
+            raise HTTPException(status_code=404, detail="Approved currency metadata is unavailable")
         return {
             "offering_id": price["offering_id"],
             "country_code": price["country_code"],
             "currency_code": price["currency_code"],
-            "minor_unit": (application.state.currency_registry.get_active(price["currency_code"]) or {}).get("minor_unit"),
+            "minor_unit": currency["minor_unit"],
             "amount_minor": price["amount_minor"],
             "billing_interval": price["billing_interval"],
             "version": price["version"],
