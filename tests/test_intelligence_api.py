@@ -214,3 +214,27 @@ def test_market_signal_analysis_uses_url_host_and_marks_unresolved_sources(tmp_p
     unresolved_group = next(group for group in analysis["groups"] if group["normalized_subject"] == "unresolved source item")
     assert unresolved_group["triage"] == "source_identity_unresolved"
     assert unresolved_group["verification_status"] == "unverified"
+
+
+def test_market_signal_analysis_prefers_explicit_publisher_identity(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-publisher-identity.sqlite"))
+    common = {
+        "signal_type": "market_change",
+        "summary": "A reported market change.",
+        "subject": "Industrial robotics demand",
+        "source_publisher_id": "publisher-group-42",
+    }
+    one = client.post("/intelligence/signals", json={
+        **common, "source_name": "Publisher site",
+        "source_reference": "https://news.publisher.example/article",
+    })
+    two = client.post("/intelligence/signals", json={
+        **common, "source_name": "Publisher subsite",
+        "source_reference": "https://data.publisher.example/report",
+    })
+    assert one.status_code == two.status_code == 201
+    assert one.json()["details"]["source_publisher_id"] == "publisher-group-42"
+    analysis = client.get("/intelligence/signals/analysis").json()
+    group = next(item for item in analysis["groups"] if item["normalized_subject"] == "industrial robotics demand")
+    assert group["distinct_source_count"] == 1
+    assert group["triage"] == "single_source"

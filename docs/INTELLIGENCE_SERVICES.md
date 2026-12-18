@@ -76,3 +76,9 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - New signals record `source_host` when `source_reference` is an absolute HTTP(S) URL with a valid hostname and no embedded credentials. This is parsed locally; ingestion does not fetch the URL or perform DNS/network checks.
 - Signal analysis counts distinct exact hostnames, not user-entered source labels. Signals without a parseable host are labelled `source_identity_unresolved` and do not increase the source count.
 - Hostname diversity is only a triage hint. Different subdomains or hostnames may share an owner, publisher, or upstream source; this is not proof of independent corroboration. Registrable-domain and publisher-ownership resolution is future work.
+
+
+## Explicit Publisher Identity
+- Market signal intake accepts optional `source_publisher_id` (1–200 characters). It is stored with the signal and included in its SHA-256 snapshot fingerprint.
+- During triage, a supplied publisher ID is used as the source identity; otherwise the exact parsed HTTP(S) hostname is used. This avoids counting multiple hosts as separate publishers when the submitter provides the same publisher identifier.
+- Publisher IDs are caller-supplied and are not independently validated against a publisher registry. They must not be interpreted as verified legal entities or proof of independent sourcing. A trusted publisher registry and evidence-backed ownership resolution remain future work.

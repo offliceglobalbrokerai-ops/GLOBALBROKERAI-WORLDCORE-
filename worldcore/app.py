@@ -84,6 +84,18 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
             for item in items
             if str((item.get("details") or {}).get("source_host", "")).strip()
         })
+        source_identities = {
+            ("publisher", str(details.get("source_publisher_id")).strip().casefold())
+            if isinstance(details.get("source_publisher_id"), str) and details.get("source_publisher_id").strip()
+            else ("host", str(details.get("source_host")).strip().casefold())
+            for item in items
+            for details in [item.get("details") or {}]
+            if isinstance(details, dict)
+            and (
+                (isinstance(details.get("source_publisher_id"), str) and details.get("source_publisher_id").strip())
+                or (isinstance(details.get("source_host"), str) and details.get("source_host").strip())
+            )
+        }
         confidence_values = []
         for item in items:
             value = (item.get("details") or {}).get("confidence")
@@ -94,7 +106,8 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
             "normalized_subject": normalized_subject,
             "event_ids": [item["event_id"] for item in items],
             "occurrences": len(items),
-            "distinct_source_count": len(source_hosts),
+            "distinct_source_count": len(source_identities),
+            "source_identity_count": len(source_identities),
             "source_hosts": source_hosts,
             "source_names": source_names,
             "mean_submitted_confidence": (
@@ -102,8 +115,8 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
                 if confidence_values else None
             ),
             "triage": (
-                "multi_source_candidate" if len(source_hosts) > 1
-                else "single_source" if len(source_hosts) == 1
+                "multi_source_candidate" if len(source_identities) > 1
+                else "single_source" if len(source_identities) == 1
                 else "source_identity_unresolved"
             ),
             "verification_status": "unverified",
@@ -113,9 +126,9 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
         "groups": analyses,
         "group_count": len(analyses),
         "multi_source_candidate_count": sum(1 for item in analyses if item["triage"] == "multi_source_candidate"),
-        "method": "normalized signal type and subject; exact HTTP(S) hostname diversity",
+        "method": "normalized signal type and subject; explicit publisher ID takes precedence over exact HTTP(S) hostname",
         "limitations": [
-            "Different hostnames do not prove independent ownership or independent sourcing.",
+            "Publisher IDs are caller-supplied labels, not externally verified identities; different hosts may share ownership.",
             "Submitted confidence values are not calibrated probabilities.",
             "All signals remain unverified until external evidence is reviewed."
         ],
@@ -275,6 +288,7 @@ class MarketSignalCreate(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     summary: str = Field(min_length=1, max_length=5000)
     source_name: str = Field(min_length=1, max_length=200)
+    source_publisher_id: str | None = Field(default=None, min_length=1, max_length=200)
     source_reference: str = Field(min_length=1, max_length=2000)
     observed_at: str | None = Field(default=None, max_length=80)
     geography: str | None = Field(default=None, max_length=120)
@@ -1403,6 +1417,7 @@ def create_app(
             "signal_type": payload.signal_type,
             "summary": payload.summary,
             "source_name": payload.source_name,
+            "source_publisher_id": payload.source_publisher_id,
             "source_reference": payload.source_reference,
             "observed_at": payload.observed_at,
             "geography": payload.geography,
