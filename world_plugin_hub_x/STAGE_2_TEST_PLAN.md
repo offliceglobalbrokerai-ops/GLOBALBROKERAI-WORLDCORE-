@@ -41,9 +41,10 @@ Do not infer successful validation from the existence of test files.
 - Matching explanations expose the keyword heuristic and do not claim hiring decisions or verified competence.
 - Course enrollment, idempotent lesson completion, assessment answer privacy, scoring and completion gates.
 - Skill evidence ownership, review request lifecycle, reviewer audit and self-review denial.
-- Microbusiness ownership, publication-review state and explicit absence of legal registration/public storefront.
+- Microbusiness ownership, draft editing, draft lock after publication-review submission and explicit absence of legal registration/public storefront.
 - Plugin seller ownership, version uniqueness, reviewer workflow and disabled execution/publication.
 - Marketplace buyer/provider role transitions, participant-only messaging, dispute access and independent dispute resolution.
+- WORLD GROWTH counts and milestones reconcile to account-scoped earning and marketplace records without claiming income or independently verified commercial outcomes.
 - Fee estimates use server-controlled basis points and the correct currency exponent.
 - Sandbox webhook signature verification, event ID idempotency, payload-reuse rejection, capture/refund accounting and account ledger isolation.
 - UI sign-in/sign-out, refresh, loading/error states, responsive layouts, keyboard operation and no persistent bearer-token storage.
