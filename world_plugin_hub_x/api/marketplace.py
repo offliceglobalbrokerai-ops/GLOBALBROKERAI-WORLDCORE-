@@ -625,6 +625,29 @@ class MarketplaceStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def my_revenue_summary(self, user_id: str):
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT currency,
+                          SUM(CASE WHEN provider_user_id=? THEN gross_minor ELSE 0 END) AS provider_gross_minor,
+                          SUM(CASE WHEN provider_user_id=? THEN fee_minor ELSE 0 END) AS platform_fee_minor,
+                          SUM(CASE WHEN provider_user_id=? THEN net_minor ELSE 0 END) AS provider_net_minor,
+                          SUM(CASE WHEN buyer_user_id=? THEN gross_minor ELSE 0 END) AS buyer_spend_minor,
+                          SUM(CASE WHEN entry_type='capture' AND provider_user_id=? THEN 1 ELSE 0 END) AS provider_capture_count,
+                          SUM(CASE WHEN entry_type='refund' AND provider_user_id=? THEN 1 ELSE 0 END) AS provider_refund_count
+                   FROM hub_financial_ledger
+                   WHERE buyer_user_id=? OR provider_user_id=?
+                   GROUP BY currency ORDER BY currency""",
+                (user_id,user_id,user_id,user_id,user_id,user_id,user_id,user_id),
+            ).fetchall()
+        return {
+            "items": [dict(row) for row in rows],
+            "mode": "sandbox_events_only",
+            "production_payments_enabled": False,
+            "payouts_enabled": False,
+            "currency_conversion": False,
+        }
+
     def review_disputes(self):
         with self._connect() as db:
             return [dict(row) for row in db.execute(
@@ -932,6 +955,11 @@ async def payment_webhook(provider: str, request: Request,
         )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/my/revenue-summary")
+def my_revenue_summary(request: Request):
+    user = _current_user(request)
+    return request.app.state.hub_marketplace.my_revenue_summary(str(user["user_id"]))
 
 @router.get("/my/revenue-ledger")
 def my_revenue_ledger(request: Request):
