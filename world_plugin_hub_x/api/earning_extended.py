@@ -25,10 +25,22 @@ COURSES = [
         "skill": "freelancing",
         "level": "beginner",
         "lessons": [
-            {"lesson_id": "offer-design", "title": "Design a clear service offer"},
-            {"lesson_id": "portfolio-basics", "title": "Build a proof-based portfolio"},
-            {"lesson_id": "client-briefs", "title": "Understand and scope a client brief"},
-            {"lesson_id": "delivery-quality", "title": "Deliver and document quality work"},
+            {"lesson_id": "offer-design", "title": "Design a clear service offer",
+             "content": "A sellable service explains who it helps, which problem it solves, what the client receives, what is excluded, the delivery window and how acceptance is decided. Start with one narrow customer group rather than promising everything.",
+             "exercise": "Write a one-paragraph service offer for one customer type. Include three deliverables, two exclusions and one measurable acceptance criterion.",
+             "deliverable": "A one-page service offer with scope and acceptance criteria.", "estimated_minutes": 25},
+            {"lesson_id": "portfolio-basics", "title": "Build a proof-based portfolio",
+             "content": "A useful portfolio case study records the brief, constraints, your contribution, the process, the result and evidence. Label practice projects honestly; never present a fictional client or invented metric as real work.",
+             "exercise": "Create a sample case study. Separate verified results from assumptions and add screenshots or a repository link when available.",
+             "deliverable": "One portfolio case study with context, contribution and evidence.", "estimated_minutes": 35},
+            {"lesson_id": "client-briefs", "title": "Understand and scope a client brief",
+             "content": "Before quoting, clarify the business goal, audience, required outputs, existing assets, deadlines, dependencies, budget range, decision maker and approval process. Turn vague requests into written assumptions and open questions.",
+             "exercise": "Prepare a client discovery checklist and rewrite a vague request as a short scope with assumptions, milestones and exclusions.",
+             "deliverable": "A client brief and scope checklist ready for review.", "estimated_minutes": 30},
+            {"lesson_id": "delivery-quality", "title": "Deliver and document quality work",
+             "content": "Reliable delivery uses agreed milestones, versioned files, change requests, quality checks and a documented handover. Record what was delivered, known limitations and what the client must do next.",
+             "exercise": "Create a delivery checklist with acceptance tests, handover items, change-control steps and a post-delivery follow-up.",
+             "deliverable": "A reusable delivery and handover checklist.", "estimated_minutes": 30},
         ],
     },
     {
@@ -38,10 +50,22 @@ COURSES = [
         "skill": "web-development",
         "level": "beginner",
         "lessons": [
-            {"lesson_id": "web-structure", "title": "Plan page structure and content"},
-            {"lesson_id": "html-css", "title": "Create semantic HTML and responsive CSS"},
-            {"lesson_id": "accessibility", "title": "Apply accessibility and usability checks"},
-            {"lesson_id": "publish-portfolio", "title": "Document the project in a portfolio"},
+            {"lesson_id": "web-structure", "title": "Plan page structure and content",
+             "content": "A small business site should make its purpose, offer, proof and next action clear. Plan a semantic page outline before styling: header, navigation, main content sections, contact action and footer.",
+             "exercise": "Draft a sitemap and content outline for a three-page service website. Identify the primary action on each page.",
+             "deliverable": "A sitemap and low-fidelity page outline.", "estimated_minutes": 25},
+            {"lesson_id": "html-css", "title": "Create semantic HTML and responsive CSS",
+             "content": "Use HTML elements for meaning and CSS for presentation. Build mobile-first layouts, flexible widths, readable line lengths and consistent spacing. Avoid fixed-width assumptions that break on narrow screens.",
+             "exercise": "Build a semantic landing page with a header, service section, proof section and contact action. Check it at narrow and wide viewport widths.",
+             "deliverable": "A responsive HTML/CSS landing page.", "estimated_minutes": 50},
+            {"lesson_id": "accessibility", "title": "Apply accessibility and usability checks",
+             "content": "Provide labels for form controls, keyboard-operable navigation, visible focus, meaningful link text, sufficient contrast and useful alternative text. Do not communicate meaning by color alone.",
+             "exercise": "Review your page using only a keyboard. Add labels, focus styles and alternative text; record issues and fixes.",
+             "deliverable": "An accessibility checklist with fixes documented.", "estimated_minutes": 35},
+            {"lesson_id": "publish-portfolio", "title": "Document the project in a portfolio",
+             "content": "A portfolio handoff explains the goal, technologies, design decisions, responsive behavior, accessibility choices and known limitations. Include a working preview or repository only when you have permission to share it.",
+             "exercise": "Write a project README and short case study. Include setup instructions, screenshots and a list of known limitations.",
+             "deliverable": "A project README and portfolio case study.", "estimated_minutes": 30},
         ],
     },
     {
@@ -51,10 +75,22 @@ COURSES = [
         "skill": "ai-automation",
         "level": "intermediate",
         "lessons": [
-            {"lesson_id": "workflow-map", "title": "Map a repeatable workflow"},
-            {"lesson_id": "automation-spec", "title": "Write an automation specification"},
-            {"lesson_id": "human-approval", "title": "Design human approval and fallback steps"},
-            {"lesson_id": "measure-results", "title": "Measure time, quality and failure rates"},
+            {"lesson_id": "workflow-map", "title": "Map a repeatable workflow",
+             "content": "Choose a repetitive process with a clear trigger, inputs, steps, decision points, outputs and owner. Identify exceptions and sensitive data before choosing automation technology.",
+             "exercise": "Map one workflow from trigger to outcome. Mark manual steps, exceptions, data sources and the person accountable for the result.",
+             "deliverable": "A workflow map with inputs, outputs and exception paths.", "estimated_minutes": 30},
+            {"lesson_id": "automation-spec", "title": "Write an automation specification",
+             "content": "A safe specification defines trigger conditions, validated inputs, permitted actions, output schema, retries, timeouts, audit events and failure handling. Keep credentials outside prompts and source code.",
+             "exercise": "Write an automation spec for a low-risk task. Include input validation, idempotency key, retry limit and an error log format.",
+             "deliverable": "An automation specification with testable acceptance criteria.", "estimated_minutes": 40},
+            {"lesson_id": "human-approval", "title": "Design human approval and fallback steps",
+             "content": "Require human approval for consequential, irreversible, financial, legal or uncertain actions. Give reviewers the context, proposed action, risk and safe alternatives. A failure path must stop safely rather than retry forever.",
+             "exercise": "Add approval gates and a rollback or manual fallback to your workflow map. State which actions must never run without a person.",
+             "deliverable": "A human-approval and safe-fallback decision table.", "estimated_minutes": 35},
+            {"lesson_id": "measure-results", "title": "Measure time, quality and failure rates",
+             "content": "Compare the automated process with a baseline. Track time saved, completion quality, error rate, exception rate, human review time and operating cost. Do not claim benefits without measured evidence.",
+             "exercise": "Create a measurement plan with baseline, sample size, success thresholds and stop conditions.",
+             "deliverable": "A small automation evaluation plan and metric definitions.", "estimated_minutes": 30},
         ],
     },
 ]
@@ -100,7 +136,7 @@ class EnrollmentCreate(BaseModel):
 
 class LessonComplete(BaseModel):
     lesson_id: str = Field(min_length=2, max_length=100)
-    reflection: str = Field(default="", max_length=2000)
+    reflection: str = Field(min_length=10, max_length=2000)
 
 class AssessmentSubmission(BaseModel):
     answers: dict[str, str]
