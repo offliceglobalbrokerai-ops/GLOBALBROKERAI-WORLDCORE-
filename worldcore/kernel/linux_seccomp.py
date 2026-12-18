@@ -98,6 +98,10 @@ class LinuxSeccompPolicy:
                 "the in-process libseccomp installer supports only the detected native architecture"
             )
         names = self.allowed_syscalls if self.allowed_syscalls is not None else self.DENIED_SYSCALLS
+        if self.allowed_syscalls is not None and "execve" not in names:
+            raise LinuxSeccompUnavailableError(
+                "seccomp allowlist must include execve so the filtered launcher can exec the plugin"
+            )
         argv = [
             python_executable,
             "-m",
