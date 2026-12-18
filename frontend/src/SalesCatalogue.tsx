@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+
 const products = [
   { n: "01", name: "Personal Workspace", desc: "Pokročilé osobní pracovní prostředí pro úkoly, přehledy a digitální pracovní postupy.", buyers: "Jednotlivci, profesionálové", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
   { n: "02", name: "PICO Intelligence", desc: "Rozšířená analytika, souhrny, signály a přehledy nad dostupnými daty.", buyers: "Jednotlivci, firmy, analytici", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
@@ -25,9 +28,24 @@ const customers = [
 ];
 
 export default function SalesCatalogue() {
+  const [availability, setAvailability] = useState<Record<string, string>>({});
+  const [catalogueStatus, setCatalogueStatus] = useState("OVĚŘUJI KATALOG");
+  useEffect(() => {
+    let active = true;
+    api.commerceOfferings().then((result) => {
+      if (!active) return;
+      const next: Record<string, string> = {};
+      for (const offering of result.offerings) next[offering.name] = offering.availability;
+      setAvailability(next);
+      setCatalogueStatus(result.checkout_enabled ? "CHECKOUT AKTIVNÍ" : "KATALOG AKTUALIZOVÁN · NÁKUP VYPNUT");
+    }).catch(() => {
+      if (active) setCatalogueStatus("STAV KATALOGU NELZE OVĚŘIT");
+    });
+    return () => { active = false; };
+  }, []);
   return (
     <section className="sales-catalogue" aria-labelledby="sales-products-title">
-      <div className="section-index">PRODUKTOVÝ KATALOG / WORLD CORE X</div>
+      <div className="section-index">PRODUKTOVÝ KATALOG / WORLD CORE X · {catalogueStatus}</div>
       <div className="section-heading">
         <div><h2 id="sales-products-title">Jeden globální ekosystém.<br/><em>Deset produktových oblastí.</em></h2></div>
         <p>Každá oblast má definovaného zákazníka a zamýšlený rozsah. Plánované produkty zatím nejsou dostupné k nákupu.</p>
@@ -45,7 +63,7 @@ export default function SalesCatalogue() {
       <div className="sales-product-grid">
         {products.map((product) => (
           <article className="sales-product-card" key={product.n}>
-            <div className="sales-card-top"><span>{product.n} / WORLD CORE X</span><small>{product.status}</small></div>
+            <div className="sales-card-top"><span>{product.n} / WORLD CORE X</span><small>{availability[product.name] === "available" ? "DOSTUPNÉ" : availability[product.name] ? "PLÁNOVÁNO · NENÍ V PRODEJI" : product.status}</small></div>
             <div className="sales-product-symbol" aria-hidden="true">{product.n}</div>
             <h3>{product.name}</h3>
             <p>{product.desc}</p>
