@@ -131,6 +131,22 @@ class CommerceAccountUpdate(BaseModel):
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
+class CalendarEventCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=200)
+    starts_at: str = Field(min_length=20, max_length=40)
+    ends_at: str = Field(min_length=20, max_length=40)
+    description: str = Field(default="", max_length=5000)
+    project_id: str | None = Field(default=None, max_length=100)
+    location: str = Field(default="", max_length=300)
+
+
+class CalendarEventStatusUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(scheduled|cancelled)$")
+
+
 class ProjectCreate(BaseModel):
     model_config = {"extra": "forbid"}
     name: str = Field(min_length=1, max_length=200)
@@ -2780,6 +2796,62 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+    @application.post("/organizations/{organization_id}/calendar/events", status_code=201, tags=["business-os-calendar"])
+    def create_business_calendar_event(
+        organization_id: str, payload: CalendarEventCreate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            event = application.state.project_work_store.create_calendar_event(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if event is None:
+            raise HTTPException(status_code=404, detail="Linked project not found")
+        return event
+
+    @application.get("/organizations/{organization_id}/calendar/events", tags=["business-os-calendar"])
+    def list_business_calendar_events(
+        organization_id: str, request: Request,
+        from_at: str = Query(min_length=20, max_length=40),
+        to_at: str = Query(min_length=20, max_length=40),
+        limit: int = Query(default=100, ge=1, le=200),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.project_work_store.list_calendar_events(
+                tenant_id=context.organization_id, from_at=from_at, to_at=to_at, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/calendar/events/{event_id}", tags=["business-os-calendar"])
+    def update_business_calendar_event(
+        organization_id: str, event_id: str, payload: CalendarEventStatusUpdate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            event = application.state.project_work_store.update_calendar_event(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                event_id=event_id, **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if event is None:
+            raise HTTPException(status_code=404, detail="Calendar event not found")
+        return event
 
     return application
 
