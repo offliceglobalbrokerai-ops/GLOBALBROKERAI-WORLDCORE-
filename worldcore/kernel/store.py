@@ -68,7 +68,7 @@ class KernelStore:
                     execution_id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL,
                     module_id TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted')),
+                    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted','cancelled')),
                     request_hash TEXT NOT NULL,
                     result TEXT,
                     error_code TEXT,
@@ -76,6 +76,39 @@ class KernelStore:
                     updated_at TEXT NOT NULL
                 )"""
             )
+            execution_schema = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
+            ).fetchone()
+            if execution_schema is not None and "'cancelled'" not in str(execution_schema["sql"]):
+                # SQLite cannot alter a CHECK constraint in place. Rebuild the table
+                # transactionally and copy every existing execution record unchanged.
+                connection.execute(
+                    "ALTER TABLE kernel_executions RENAME TO kernel_executions_legacy"
+                )
+                connection.execute(
+                    """CREATE TABLE kernel_executions (
+                        execution_id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        module_id TEXT NOT NULL,
+                        status TEXT NOT NULL CHECK(status IN (
+                            'queued','running','succeeded','failed','interrupted','cancelled'
+                        )),
+                        request_hash TEXT NOT NULL,
+                        result TEXT,
+                        error_code TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )"""
+                )
+                connection.execute(
+                    """INSERT INTO kernel_executions
+                       (execution_id,tenant_id,module_id,status,request_hash,result,error_code,
+                        created_at,updated_at)
+                       SELECT execution_id,tenant_id,module_id,status,request_hash,result,
+                              error_code,created_at,updated_at
+                       FROM kernel_executions_legacy"""
+                )
+                connection.execute("DROP TABLE kernel_executions_legacy")
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_config (
                     config_key TEXT PRIMARY KEY,
