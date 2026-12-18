@@ -47,6 +47,16 @@ be sold. Free Core remains permanently free and does not require billing, remote
 licence validation or a payment provider. Premium cancellation must never disable
 Free Core or lock local customer data.
 
+## Authenticated API
+
+The API now supports personal account creation/read/update at `/commerce/account`
+and business account creation/read/update at
+`/organizations/{organization_id}/commerce-account`. Personal profiles derive the
+principal from the authenticated account session. Business profile creation and
+updates require organization admin access; reads require membership. Organization
+IDs in these routes are path selectors only and are checked against the caller's
+membership before data is returned. These endpoints do not process payments.
+
 ## Not implemented yet
 
 - Authenticated customer-account API and authorization integration.
