@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from uuid import uuid4
 
@@ -513,7 +514,7 @@ class MarketplaceStore:
             raise ValueError("Only the explicitly named sandbox provider is enabled")
         if event_type not in ("payment.succeeded", "payment.refunded"):
             raise ValueError("Unsupported sandbox payment event type")
-        if amount_minor <= 0 or len(currency) != 3 or not currency.isalpha():
+        if amount_minor <= 0 or len(currency) != 3 or not currency.isascii() or not currency.isalpha():
             raise ValueError("Invalid payment amount or currency")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
