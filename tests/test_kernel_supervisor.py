@@ -524,3 +524,90 @@ def test_recovery_preview_excludes_unexpired_and_terminal_executions(tmp_path):
         "2026-12-18T10:05:00Z", older_than="2026-12-18T09:00:00Z",
     )
     assert candidates == []
+
+
+def test_explicit_retry_creates_one_same_request_child(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "retry-parent", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "retry-parent", "queued", "interrupted", "2026-12-18T10:01:00Z",
+        error_code="process_restart",
+    )
+    assert kernel.store.create_retry_execution(
+        "retry-parent", "retry-child", "2026-12-18T10:02:00Z",
+    )
+    child = kernel.store.get_execution("retry-child")
+    assert child["status"] == "queued"
+    assert child["tenant_id"] == "tenant.example"
+    assert child["module_id"] == "plugin.sample"
+    assert child["request_hash"] == "a" * 64
+    assert not kernel.store.create_retry_execution(
+        "retry-parent", "retry-child", "2026-12-18T10:03:00Z",
+    )
+    with pytest.raises(ValueError, match="already has an explicit retry"):
+        kernel.store.create_retry_execution(
+            "retry-parent", "retry-child-2", "2026-12-18T10:04:00Z",
+        )
+
+
+@pytest.mark.parametrize("parent_status", ["queued", "running", "succeeded", "cancelled"])
+def test_explicit_retry_rejects_non_retryable_parent(tmp_path, parent_status):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "retry-not-eligible", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    if parent_status == "running":
+        assert kernel.store.transition_execution(
+            "retry-not-eligible", "queued", "running", "2026-12-18T10:00:01Z",
+        )
+    elif parent_status == "succeeded":
+        assert kernel.store.transition_execution(
+            "retry-not-eligible", "queued", "running", "2026-12-18T10:00:01Z",
+        ) is True
+        assert kernel.store.transition_execution(
+            "retry-not-eligible", "running", "succeeded", "2026-12-18T10:00:02Z",
+            result={"ok": True},
+        )
+    elif parent_status == "cancelled":
+        assert kernel.store.transition_execution(
+            "retry-not-eligible", "queued", "interrupted", "2026-12-18T10:00:01Z",
+            error_code="cancelled_before_claim",
+        )
+        # A cancelled state is intentionally not retryable.
+        with pytest.raises(ValueError, match="only failed or interrupted"):
+            kernel.store.create_retry_execution(
+                "retry-not-eligible", "retry-forbidden", "2026-12-18T10:00:02Z",
+            )
+        return
+    with pytest.raises(ValueError, match="only failed or interrupted"):
+        kernel.store.create_retry_execution(
+            "retry-not-eligible", "retry-forbidden", "2026-12-18T10:00:02Z",
+        )
+
+
+def test_explicit_retry_rejects_unknown_parent_and_id_collision(tmp_path):
+    kernel = _kernel(tmp_path)
+    with pytest.raises(ValueError, match="does not exist"):
+        kernel.store.create_retry_execution(
+            "missing-parent", "retry-orphan", "2026-12-18T10:00:00Z",
+        )
+    kernel.store.create_execution(
+        "retry-collision", "tenant.other", "plugin.other", "c" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    kernel.store.create_execution(
+        "retry-parent-collision", "tenant.example", "plugin.sample", "d" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "retry-parent-collision", "queued", "interrupted", "2026-12-18T10:00:01Z",
+        error_code="process_restart",
+    )
+    with pytest.raises(ValueError, match="different request content"):
+        kernel.store.create_retry_execution(
+            "retry-parent-collision", "retry-collision", "2026-12-18T10:00:02Z",
+        )
