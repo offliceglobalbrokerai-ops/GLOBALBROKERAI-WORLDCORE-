@@ -103,7 +103,7 @@ class LessonComplete(BaseModel):
     reflection: str = Field(default="", max_length=2000)
 
 class AssessmentSubmission(BaseModel):
-    answers: dict[str, str] = Field(min_length=1, max_length=20)
+    answers: dict[str, str]
 
 class TrustReviewCreate(BaseModel):
     evidence_id: str = Field(min_length=8, max_length=80)
@@ -257,6 +257,8 @@ class EarningExtendedStore:
         questions = ASSESSMENTS.get(course_id)
         if questions is None:
             raise HTTPException(status_code=404, detail="Assessment not found")
+        if not answers or len(answers) > 20:
+            raise HTTPException(status_code=422, detail="Assessment must contain between 1 and 20 answers")
         expected_ids = {q["question_id"] for q in questions}
         if set(answers) - expected_ids:
             raise HTTPException(status_code=422, detail="Submission contains unknown question IDs")
