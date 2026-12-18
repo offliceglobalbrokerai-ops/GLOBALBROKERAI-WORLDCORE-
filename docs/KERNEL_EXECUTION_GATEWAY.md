@@ -46,3 +46,16 @@ owned by a live worker. Startup recovery is opt-in through
 by the process that has exclusive startup ownership of the store. This is not
 a distributed lease or leader election; multi-process deployments still need
 an external single-owner startup protocol before enabling recovery.
+
+## SQLite concurrency guarantees
+
+Execution creation uses an immediate SQLite write transaction so competing
+store instances serialize idempotency checks and inserts. State transitions
+also use an immediate transaction and a conditional status update, providing
+compare-and-set behavior across separate store instances sharing the same
+SQLite database. Startup recovery is serialized with these state transitions.
+Connections configure a 10-second SQLite busy timeout.
+
+These guarantees apply to SQLite transaction coordination on the shared
+database file. They do not provide distributed worker ownership, leases,
+leader election, or safe automatic recovery while another process is alive.
