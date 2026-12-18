@@ -1,4 +1,5 @@
 import os
+import sys
 import pytest
 
 from worldcore.kernel.cgroup_v2 import (
@@ -41,3 +42,9 @@ def test_cgroup_manager_accepts_delegated_controller_root(tmp_path):
 def test_cgroup_group_name_rejects_noncanonical_identity():
     with pytest.raises(ValueError):
         CgroupV2Manager._group_name(" execution ")
+
+
+def test_cgroup_manager_rejects_non_linux_platform(monkeypatch, tmp_path):
+    monkeypatch.setattr("worldcore.kernel.cgroup_v2.sys.platform", "darwin")
+    with pytest.raises(CgroupV2UnavailableError, match="Linux"):
+        CgroupV2Manager(tmp_path)
