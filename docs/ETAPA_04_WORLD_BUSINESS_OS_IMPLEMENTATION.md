@@ -73,3 +73,10 @@ Tento UI CRUD nepředstírá specializovanou doménovou implementaci. Následuj�
 - [ ] Security, privacy a performance review.
 
 Buildy, testy a GitHub Actions nebyly spuštěny záměrně.
+
+
+## Finance core — invoice and journal implementation
+
+A tenant-scoped finance module now provides invoice drafts, controlled issuance and immutable double-entry journal postings. The API reuses the existing organization membership service. See `docs/ETAPA_04_WORLD_BUSINESS_OS_FINANCE_ACCEPTANCE.md` for routes, boundaries and external acceptance scenarios.
+
+This is a finance foundation, not a certified accounting or tax product: line tax amounts are supplied as reviewed values; issuance requires a tax review reference but does not independently validate the evidence or legal treatment. Payment processing, allocation, credit notes, statutory reporting, FX and PostgreSQL remain outside this implementation.

@@ -31,6 +31,7 @@ from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
+from worldcore.business_finance import BusinessFinanceStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
@@ -147,6 +148,27 @@ class BusinessRecordUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=5000)
     status: str | None = Field(default=None, min_length=1, max_length=40)
     data: dict[str, object] | None = None
+
+
+class FinanceInvoiceLine(BaseModel):
+    model_config = {"extra": "forbid"}
+    description: str = Field(min_length=1, max_length=300)
+    net_minor: int = Field(gt=0, le=9_000_000_000_000_000, strict=True)
+    tax_minor: int = Field(default=0, ge=0, le=9_000_000_000_000_000, strict=True)
+
+
+class FinanceInvoiceCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    invoice_number: str = Field(min_length=1, max_length=80)
+    customer_ref: str | None = Field(default=None, max_length=200)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    due_date: str = Field(min_length=10, max_length=10, pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    lines: list[FinanceInvoiceLine] = Field(min_length=1, max_length=200)
+
+
+class FinanceInvoiceIssue(BaseModel):
+    model_config = {"extra": "forbid"}
+    tax_review_reference: str = Field(min_length=1, max_length=1000)
 
 class OrganizationInvite(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -318,6 +340,7 @@ def create_app(
     )
     application.state.organization_store = OrganizationStore(database_path)
     application.state.business_os_store = BusinessOSStore(database_path)
+    application.state.business_finance_store = BusinessFinanceStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
@@ -2413,6 +2436,106 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"events": application.state.organization_access.history(organization_id, limit)}
+
+
+    @application.post("/organizations/{organization_id}/finance/invoices", status_code=201, tags=["business-os-finance"])
+    def create_finance_invoice(organization_id: str, payload: FinanceInvoiceCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_finance_store.create_invoice(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                invoice_number=payload.invoice_number, customer_ref=payload.customer_ref,
+                currency_code=payload.currency_code, due_date=payload.due_date,
+                lines=[line.model_dump() for line in payload.lines],
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/finance/invoices", tags=["business-os-finance"])
+    def list_finance_invoices(
+        organization_id: str, request: Request, status: str | None = None,
+        limit: int = Query(default=50, ge=1, le=100),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"invoices": application.state.business_finance_store.list_invoices(
+                tenant_id=context.organization_id, status=status, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/finance/invoices/{invoice_id}", tags=["business-os-finance"])
+    def get_finance_invoice(organization_id: str, invoice_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            invoice = application.state.business_finance_store.get_invoice(
+                tenant_id=context.organization_id, invoice_id=invoice_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Finance invoice not found")
+        return invoice
+
+    @application.post("/organizations/{organization_id}/finance/invoices/{invoice_id}/issue", tags=["business-os-finance"])
+    def issue_finance_invoice(
+        organization_id: str, invoice_id: str, payload: FinanceInvoiceIssue, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            invoice = application.state.business_finance_store.issue_invoice(
+                tenant_id=context.organization_id, invoice_id=invoice_id,
+                actor_id=str(user["user_id"]), tax_review_reference=payload.tax_review_reference,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Finance invoice not found")
+        return invoice
+
+    @application.get("/organizations/{organization_id}/finance/journal/{journal_entry_id}", tags=["business-os-finance"])
+    def get_finance_journal_entry(organization_id: str, journal_entry_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            entry = application.state.business_finance_store.journal_entry(
+                tenant_id=context.organization_id, journal_entry_id=journal_entry_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Journal entry not found")
+        return entry
+
+    @application.get("/organizations/{organization_id}/finance/invoices/{invoice_id}/audit", tags=["business-os-finance"])
+    def finance_invoice_audit(
+        organization_id: str, invoice_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            if application.state.business_finance_store.get_invoice(
+                tenant_id=context.organization_id, invoice_id=invoice_id,
+            ) is None:
+                raise HTTPException(status_code=404, detail="Finance invoice not found")
+            return {"events": application.state.business_finance_store.audit_history(
+                tenant_id=context.organization_id, invoice_id=invoice_id, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     return application
 
