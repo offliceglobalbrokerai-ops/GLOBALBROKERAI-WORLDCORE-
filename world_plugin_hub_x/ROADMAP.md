@@ -9,13 +9,14 @@ Status: foundation branch. Items below are planned unless explicitly marked impl
 - [x] Basic automated API tests
 - [x] Business model and unit economics
 - [x] Security and regulatory boundaries
-- [ ] Run CI on this branch and resolve all failures
+- [ ] Run CI on this branch and resolve all failures (not yet executed)
 
 ## Phase 1 — first commercial pilot
-- [ ] Authentication integration with WORLDCORE identity
+- [x] Reuse existing WORLDCORE account bearer sessions for marketplace routes
 - [ ] Organisation and tenant authorisation on every private route
-- [ ] Buyer requests, provider profiles and service listings
-- [ ] Matching by verified skills, location, language and availability
+- [x] Initial personal-account buyer requests and provider service listings (pilot scope only)
+- [ ] Provider/business profiles and organization-level tenant authorization
+- [ ] Advanced matching by verified skills, location, language and availability (current pilot matches category only)
 - [ ] Order lifecycle, acceptance, cancellation and disputes
 - [ ] Payment-provider sandbox integration and signed webhooks
 - [ ] Seller onboarding, verification and payout reconciliation
