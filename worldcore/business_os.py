@@ -15,6 +15,7 @@ from uuid import uuid4
 
 
 RESOURCE_STATUSES: dict[str, frozenset[str]] = {
+    "business_profiles": frozenset({"active", "inactive", "archived"}),
     "customers": frozenset({"active", "inactive", "archived"}),
     "contacts": frozenset({"active", "inactive", "archived"}),
     "leads": frozenset({"new", "qualified", "disqualified", "converted", "archived"}),
@@ -34,7 +35,6 @@ RESOURCE_STATUSES: dict[str, frozenset[str]] = {
     "documents": frozenset({"draft", "review", "approved", "archived"}),
     "contracts": frozenset({"draft", "review", "approved", "active", "expired", "terminated", "archived"}),
     "workflows": frozenset({"draft", "active", "paused", "archived"}),
-    "notes": frozenset({"active", "archived"}),
 }
 DEFAULT_STATUS = {
     "leads": "new", "opportunities": "open", "projects": "planned",
