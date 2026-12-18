@@ -182,3 +182,15 @@ is stopped and joined on every normal completion path. This is SQLite-backed
 single-database coordination, not a consensus protocol or a substitute for
 OS-level process isolation. A hard process kill can still prevent graceful
 cleanup; expired leases are recovered only through the explicit recovery path.
+
+
+## Expired-lease recovery and stale-worker fencing
+
+Recovery evaluates leased executions against their actual lease expiry instant,
+not merely their creation age. A still-valid lease is preserved even when the
+execution itself is older than the operator cutoff. An expired lease is moved
+to `interrupted` and its owner and expiry are cleared in the same SQLite
+transaction. The former owner can no longer renew the lease or commit a
+terminal result through the owner-guarded transition API. Recovery does not
+automatically replay the work; retry policy remains an explicit higher-level
+decision.
