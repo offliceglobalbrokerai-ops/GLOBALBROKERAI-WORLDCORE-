@@ -1,3 +1,4 @@
+import sqlite3
 import pytest
 from worldcore.jurisdiction_rules import JurisdictionRule
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
@@ -30,7 +31,7 @@ def test_same_reviewer_cannot_approve_twice(tmp_path):
     workflow = JurisdictionRuleGovernance(tmp_path / "governance.db")
     proposal = workflow.propose(proposed_rule(), proposer="author")
     workflow.approve(proposal["proposal_id"], approver="reviewer-a")
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         workflow.approve(proposal["proposal_id"], approver="reviewer-a")
 
 
