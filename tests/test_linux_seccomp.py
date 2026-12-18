@@ -57,3 +57,31 @@ def test_seccomp_default_mode_remains_explicitly_permissive_denylist():
     policy = LinuxSeccompPolicy()
     assert policy.mode == "denylist"
     assert policy.build_profile()["defaultAction"] == "SCMP_ACT_ALLOW"
+
+def test_seccomp_installer_argv_places_filter_stage_before_target_exec():
+    policy = LinuxSeccompPolicy()
+    argv = policy.build_exec_argv(
+        ["/usr/bin/python3", "/plugin/entry.py"],
+        python_executable="/usr/bin/python3",
+    )
+    assert argv[:5] == [
+        "/usr/bin/python3",
+        "-m",
+        "worldcore.kernel.linux_seccomp_exec",
+        "--mode",
+        "denylist",
+    ]
+    assert argv[-3:] == ["--", "/usr/bin/python3", "/plugin/entry.py"]
+
+
+def test_seccomp_allowlist_exec_argv_requires_execve():
+    policy = LinuxSeccompPolicy(allowed_syscalls=("read", "write"))
+    with pytest.raises(Exception, match="must include execve"):
+        policy.build_exec_argv(["/usr/bin/true"])
+
+
+def test_seccomp_allowlist_exec_argv_accepts_execve():
+    policy = LinuxSeccompPolicy(allowed_syscalls=("read", "write", "execve"))
+    argv = policy.build_exec_argv(["/usr/bin/true"])
+    assert "allowlist" in argv
+    assert argv.count("--syscall") == 3
