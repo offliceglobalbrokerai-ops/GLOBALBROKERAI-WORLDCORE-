@@ -294,6 +294,18 @@ class CommercePricingStore:
         return [dict(row) for row in rows]
 
 
+    def audit_history(self, price_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                """SELECT * FROM commerce_price_audit WHERE price_id=?
+                   ORDER BY created_at DESC,audit_id DESC LIMIT ?""",
+                (price_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+
 
 def evaluate_commerce_region(
     rule_registry: Any, *, country_code: str, jurisdiction_code: str = "COUNTRY",
@@ -326,15 +338,3 @@ def evaluate_commerce_region(
         "decision": decision, "checks": checks,
         "price_book_configured": False, "legal_compliance_certified": False,
     }
-
-
-    def audit_history(self, price_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 500:
-            raise ValueError("limit must be between 1 and 500")
-        with self._lock, self._connect() as db:
-            rows = db.execute(
-                """SELECT * FROM commerce_price_audit WHERE price_id=?
-                   ORDER BY created_at DESC,audit_id DESC LIMIT ?""",
-                (price_id, limit),
-            ).fetchall()
-        return [dict(row) for row in rows]
