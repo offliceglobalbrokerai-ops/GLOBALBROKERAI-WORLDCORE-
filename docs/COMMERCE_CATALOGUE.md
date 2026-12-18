@@ -99,3 +99,16 @@ subscription, checkout session or payment record.
 - No payment details, tax identifiers, prices or billing credentials are stored.
 
 The store is exposed through authenticated personal-customer routes and organization routes that verify membership and resolve the customer profile server-side. Staff status updates are not exposed; they require a separately authorized administrative interface. No customer payments should be collected through this component.
+
+
+## Internal enquiry administration
+
+Global administrators with the separate `global_admin` jurisdiction role can list and inspect
+all enquiries through `/commerce/admin/enquiries`, update an enquiry status through
+`PATCH /commerce/admin/enquiries/{enquiry_id}/status`, and inspect its status history
+through `/commerce/admin/enquiries/{enquiry_id}/audit`. These routes require an active
+authenticated account and the global role; organization membership alone is not enough.
+Every actual status transition stores the actor, previous status, new status and timestamp
+in the same SQLite transaction as the update. Repeating the current status creates no
+duplicate audit event. Enquiry statuses remain non-commercial workflow states and cannot
+represent an order, payment or completed sale.
