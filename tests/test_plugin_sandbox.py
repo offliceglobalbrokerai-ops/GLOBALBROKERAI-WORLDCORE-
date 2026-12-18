@@ -522,3 +522,29 @@ def test_cgroup_enforcement_cleans_group_when_process_start_fails(tmp_path, monk
         )
     assert calls == [group]
     assert supervisor.cancel("failed-cgroup-start") is False
+
+
+def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeypatch):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    manager = CgroupV2Manager(tmp_path)
+    group = tmp_path / "worldcore-cleanup-failure"
+    monkeypatch.setattr(manager, "create", lambda execution_id, limits: group)
+    def fail_remove(_path):
+        raise RuntimeError("group remains populated")
+    monkeypatch.setattr(manager, "remove", fail_remove)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
+        cgroup_manager=manager,
+        cgroup_limits=CgroupV2Limits(),
+    )
+    (tmp_path / "main.py").write_text("# placeholder")
+    with pytest.raises(SandboxExecutionError, match="could not be removed"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={},
+            execution_id="cgroup-cleanup-failure",
+        )
