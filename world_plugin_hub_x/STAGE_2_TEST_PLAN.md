@@ -11,7 +11,7 @@ The branch contains 31 authored tests across:
 | File | Test cases | Coverage |
 |---|---:|---|
 | `tests/test_world_earning_engine.py` | 7 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
-| `tests/test_world_earning_extended.py` | 18 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
+| `tests/test_world_earning_extended.py` | 18 | Learning, assessment scoring, practical project review, trust ownership, opportunity moderation/reports, plugin manifests and organization ZIP upload, business directory/inquiries, revenue policy |
 | `tests/test_world_workflows.py` | 2 | Marketplace order lifecycle, participant messages, dispute review and separation of duties |
 | `tests/test_world_payment_sandbox.py` | 4 | HMAC webhook signatures, event idempotency, integer minor units, zero-decimal currency ledger |
 | **Total** | **31** | Authored only; not executed |
