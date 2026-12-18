@@ -66,3 +66,10 @@ This increment is a governed workforce foundation, not a fully autonomous multi-
 ## Updated implementation boundary
 
 The workforce UI and sequential three-pass specialist workflow have been added to the development branch. Each pass is a separate generation call, but this is not yet a parallel multi-agent runtime with independent agent memory, tool execution, delegation or external actions. Organization/tenant team workflows, tool adapters, usage accounting and budget enforcement, cancellation, stale-run recovery and production security review remain incomplete. Tests remain intentionally unrun.
+
+
+## Cancellation and operational limits — current boundary
+
+- Cancellation is cooperative between model calls. It cannot interrupt a provider request already in progress; each call currently has a 60-second timeout.
+- The current workflow has three fixed specialist steps, a maximum four specialists in the request, 20,000-character objective limit, 20,000-character per-step result cap and 60,000-character final result cap.
+- Provider token usage and monetary cost are not metered by this layer yet; configure provider-side limits until workforce usage accounting is implemented.
