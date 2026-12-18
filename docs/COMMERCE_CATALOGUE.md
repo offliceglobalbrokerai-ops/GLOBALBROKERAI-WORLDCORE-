@@ -78,7 +78,8 @@ Customers with an authenticated session and an existing personal commerce profil
 - Quotes, checkout, orders, subscriptions, invoices, credits and refunds.
 - Payment provider integrations, usage metering and reconciliation.
 - Signed customer entitlements and renewal/cancellation lifecycle.
-- Versioned regional price books, tax rules and payment-provider eligibility.
+- Tax calculation/collection, tax remittance, payment-provider integrations and eligibility automation.
+- Checkout, orders, subscriptions, invoices, credits, refunds and reconciliation.
 
 Do not collect customer payments until these components, security review, legal
 review and tests exist.
@@ -115,3 +116,39 @@ Every actual status transition stores the actor, previous status, new status and
 in the same SQLite transaction as the update. Repeating the current status creates no
 duplicate audit event. Enquiry statuses remain non-commercial workflow states and cannot
 represent an order, payment or completed sale.
+
+## Regional price books and country readiness
+
+`worldcore/commerce_pricing.py` provides versioned price drafts by offering, country,
+currency and billing interval. Amounts are stored as integer minor units; the API does not
+perform exchange-rate conversion or calculate taxes. The Free Core is explicitly excluded
+from price creation and publication.
+
+- Draft creation requires a global administrator.
+- Approval requires a different global administrator/reviewer and separate evidence
+  references for sales eligibility, tax review and payment configuration.
+- Activation requires a separate actor, an already approved price, an offering whose
+  catalogue status is `available`, and an effective date window.
+- A draft or approved price is never returned by the public price endpoint.
+- Public lookup requires an exact offering, country and currency match; there is no
+  silent country fallback or currency conversion.
+- When an offering is planned, its price cannot be activated or published.
+- Evidence references are recorded for governance; the service does not independently
+  validate external legal opinions, tax registrations or payment-provider contracts.
+
+`GET /commerce/region-readiness/{country_code}` evaluates three versioned rules:
+`commerce.sales`, `commerce.tax` and `commerce.payments`.
+Missing, inactive, expired or overdue rules produce `manual_review_required`.
+An explicit deny blocks readiness. Even when all three rules allow, the endpoint does
+not certify legal compliance and reports price-book configuration separately.
+
+Administrative endpoints:
+- `POST /commerce/admin/prices` creates a draft.
+- `GET /commerce/admin/prices` lists price records for global admins/reviewers/auditors.
+- `POST /commerce/admin/prices/{price_id}/approve` records independent review.
+- `POST /commerce/admin/prices/{price_id}/activate` activates an eligible approved price.
+- `GET /commerce/prices/{offering_id}?country_code=...&currency_code=...` exposes active prices only.
+
+No actual regional prices, tax rates, exchange rates or country approvals are seeded by this
+implementation. It creates the governance and storage workflow; commercial activation
+requires real, independently reviewed data.
