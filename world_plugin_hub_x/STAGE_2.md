@@ -38,7 +38,7 @@ Includes three starter learning paths, enrollment, idempotent lesson completion 
 - `POST /review/businesses/{business_id}/decision`
 - `POST /review/plugins/{submission_id}/decision`
 
-Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. No reviewer frontend, identity-provider verification, accreditation or automated fraud decision is implemented.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -79,7 +79,7 @@ The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Microbusiness draft creation and progress milestones.
 - Explicit sign-out; no token is persisted to local storage.
 
-The panel is integrated into the existing application shell. Frontend build and browser verification have not been run.
+The panel is integrated into the existing application shell and conditionally exposes earning moderation and marketplace dispute queues only when the server authorizes the signed-in account. Frontend build and browser verification have not been run.
 
 ## Persistence and security boundaries
 - Uses SQLite tables with indexes and uniqueness constraints; repeated lesson completion and review requests are idempotent.
