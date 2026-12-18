@@ -461,6 +461,16 @@ class MarketplaceStore:
             raise PermissionError("Only order participants can access this order")
         return row
 
+    def order_participants(self, order_id: str):
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT buyer_user_id,provider_user_id FROM hub_orders WHERE order_id=?",
+                (order_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("Order not found")
+        return dict(row)
+
     def update_order_status(self, order_id: str, user_id: str, next_status: str):
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
