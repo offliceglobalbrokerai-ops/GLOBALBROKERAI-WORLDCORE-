@@ -98,4 +98,4 @@ subscription, checkout session or payment record.
 - Status values are limited to open, qualified, closed and withdrawn.
 - No payment details, tax identifiers, prices or billing credentials are stored.
 
-The store is exposed only through authenticated personal-customer routes that resolve the customer profile from the session. Staff status updates are not exposed; they require a separately authorized administrative interface. No customer payments should be collected through this component.
+The store is exposed through authenticated personal-customer routes and organization routes that verify membership and resolve the customer profile server-side. Staff status updates are not exposed; they require a separately authorized administrative interface. No customer payments should be collected through this component.
