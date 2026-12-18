@@ -66,3 +66,31 @@ def test_supervisor_enforces_timeout(tmp_path):
             entrypoint="main.py",
             payload={},
         )
+
+
+def test_supervisor_rejects_oversized_request_before_launch(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"], max_input_bytes=32
+    )
+    with pytest.raises(SandboxExecutionError, match="input limit"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={"large": "x" * 100},
+        )
+
+
+def test_supervisor_rejects_non_finite_payload(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    with pytest.raises(ValueError, match="finite JSON"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={"bad": float("nan")},
+        )
