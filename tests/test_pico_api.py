@@ -3,9 +3,26 @@ from fastapi.testclient import TestClient
 from worldcore.app import create_app
 
 
+def authenticated_client(database):
+    client = authenticated_client(database)
+    registration = client.post("/auth/register", json={
+        "email": "pico-user@example.test",
+        "display_name": "PICO User",
+        "password": "Correct-Horse-Battery-42!",
+    })
+    assert registration.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "pico-user@example.test",
+        "password": "Correct-Horse-Battery-42!",
+    })
+    assert login.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+    return client
+
+
 def test_pico_api_persists_series_and_returns_history_after_restart(tmp_path) -> None:
     database = tmp_path / "pico-api.sqlite3"
-    first_client = TestClient(create_app(database))
+    first_client = authenticated_client(database)
     response = first_client.post(
         "/pico/analyze",
         json={
@@ -18,7 +35,7 @@ def test_pico_api_persists_series_and_returns_history_after_restart(tmp_path) ->
     assert response.status_code == 200
     assert response.json()["persisted_observations"] == 3
 
-    second_client = TestClient(create_app(database))
+    second_client = authenticated_client(database)
     history = second_client.get("/pico/metrics/cpu.load")
     assert history.status_code == 200
     payload = history.json()
@@ -28,7 +45,7 @@ def test_pico_api_persists_series_and_returns_history_after_restart(tmp_path) ->
 
 
 def test_pico_api_history_limit_is_applied(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     response = client.post(
         "/pico/analyze",
         json={
@@ -45,7 +62,7 @@ def test_pico_api_history_limit_is_applied(tmp_path) -> None:
 
 
 def test_pico_api_rejects_empty_series_and_invalid_history_limit(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     response = client.post(
         "/pico/analyze",
         json={"metric_id": "cpu.load", "source": "local-agent", "values": []},
@@ -55,7 +72,7 @@ def test_pico_api_rejects_empty_series_and_invalid_history_limit(tmp_path) -> No
 
 
 def test_pico_api_deletes_metric_history_and_is_idempotent(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     response = client.post(
         "/pico/analyze",
         json={
@@ -77,7 +94,7 @@ def test_pico_api_deletes_metric_history_and_is_idempotent(tmp_path) -> None:
 
 
 def test_pico_api_lists_metric_catalogue_with_counts_and_time_bounds(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     for metric_id, values in (("cpu.load", [1.0, 2.0]), ("memory.used", [8.0])):
         response = client.post(
             "/pico/analyze",
@@ -97,7 +114,7 @@ def test_pico_api_lists_metric_catalogue_with_counts_and_time_bounds(tmp_path) -
 
 
 def test_pico_api_returns_summary_for_stored_metric(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     created = client.post(
         "/pico/analyze",
         json={"metric_id": "cpu.load", "source": "sensor-a", "values": [2.0, 4.0, 6.0]},
@@ -114,5 +131,13 @@ def test_pico_api_returns_summary_for_stored_metric(tmp_path) -> None:
 
 
 def test_pico_api_summary_returns_404_for_unknown_metric(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico-api.sqlite3"))
+    client = authenticated_client(tmp_path / "pico-api.sqlite3")
     assert client.get("/pico/metrics/missing/summary").status_code == 404
+
+
+def test_pico_api_requires_authentication(tmp_path):
+    client = TestClient(create_app(tmp_path / "pico-unauth.sqlite3"))
+    assert client.post("/pico/analyze", json={
+        "metric_id": "private.metric", "source": "agent", "values": [1.0]
+    }).status_code == 401
+    assert client.get("/pico/metrics").status_code == 401
