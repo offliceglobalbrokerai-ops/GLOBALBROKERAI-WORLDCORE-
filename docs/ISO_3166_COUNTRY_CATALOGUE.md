@@ -1,6 +1,6 @@
 # ISO 3166-1 Country Reference Snapshot
 
-The repository includes `data/jurisdictions/iso3166_1.json`, a 249-entry alpha-2
+The repository includes `worldcore/data/jurisdictions/iso3166_1.json`, a 249-entry alpha-2
 reference snapshot, and `worldcore/jurisdiction_catalog.py`, an idempotent loader
 that creates version-1 country-level profiles in the jurisdiction registry.
 
@@ -22,6 +22,8 @@ general-purpose country code and explains that subdivision codes are a separate
 part of the standard. The snapshot's names and current status must be reconciled
 against the latest official source before production use.
 
-Run the loader explicitly from application/bootstrap code or a controlled
-maintenance command; importing the module does not mutate the database. The
-loader skips existing country profiles and never overwrites a profile.
+Run the loader explicitly with `worldcore-seed-jurisdictions --database data/worldcore.db`.
+The command writes to the selected local SQLite database only when invoked;
+importing the module does not mutate data. The loader skips existing country
+profiles and never overwrites a profile. The JSON snapshot is included as
+package data in built distributions.
