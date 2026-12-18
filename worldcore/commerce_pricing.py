@@ -72,6 +72,18 @@ class CommercePricingStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_commerce_price_lookup
                     ON commerce_price_books(offering_id,country_code,currency_code,status,version DESC);
+                CREATE TABLE IF NOT EXISTS commerce_price_audit (
+                    audit_id TEXT PRIMARY KEY,
+                    price_id TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    previous_status TEXT,
+                    new_status TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    FOREIGN KEY(price_id) REFERENCES commerce_price_books(price_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_commerce_price_audit_history
+                    ON commerce_price_audit(price_id,created_at);
             """)
 
     def _connect(self) -> sqlite3.Connection:
@@ -82,6 +94,18 @@ class CommercePricingStore:
     @staticmethod
     def _decode(row: sqlite3.Row | None) -> dict[str, Any] | None:
         return dict(row) if row is not None else None
+
+    @staticmethod
+    def _record_audit(
+        db: sqlite3.Connection, *, price_id: str, actor_id: str,
+        action: str, previous_status: str | None, new_status: str,
+    ) -> None:
+        db.execute(
+            """INSERT INTO commerce_price_audit
+               (audit_id,price_id,actor_id,action,previous_status,new_status)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), price_id, actor_id, action, previous_status, new_status),
+        )
 
     def create_draft(
         self, *, offering_id: str, country_code: str, currency_code: str,
@@ -126,6 +150,10 @@ class CommercePricingStore:
                 (price_id, offering_id, country, currency, amount_minor, billing_interval,
                  version, actor, start.isoformat(), end.isoformat() if end else None),
             )
+            self._record_audit(
+                db, price_id=price_id, actor_id=actor, action="draft_created",
+                previous_status=None, new_status="draft",
+            )
             return self._decode(db.execute(
                 "SELECT * FROM commerce_price_books WHERE price_id=?", (price_id,)
             ).fetchone()) or {}
@@ -158,6 +186,10 @@ class CommercePricingStore:
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE price_id=?""",
                 (approver, *evidence, price_id),
             )
+            self._record_audit(
+                db, price_id=price_id, actor_id=approver, action="price_approved",
+                previous_status="draft", new_status="approved",
+            )
             return self._decode(db.execute(
                 "SELECT * FROM commerce_price_books WHERE price_id=?", (price_id,)
             ).fetchone())
@@ -185,6 +217,12 @@ class CommercePricingStore:
             end = _timestamp(row["effective_until"], "effective_until") if row["effective_until"] else None
             if start > now or (end and now >= end):
                 raise ValueError("Price is outside its effective period")
+            previous_active = db.execute(
+                """SELECT price_id FROM commerce_price_books
+                   WHERE offering_id=? AND country_code=? AND currency_code=?
+                     AND billing_interval=? AND status='active'""",
+                (row["offering_id"], row["country_code"], row["currency_code"], row["billing_interval"]),
+            ).fetchall()
             db.execute(
                 """UPDATE commerce_price_books SET status='retired',
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -192,10 +230,19 @@ class CommercePricingStore:
                      AND billing_interval=? AND status='active'""",
                 (row["offering_id"], row["country_code"], row["currency_code"], row["billing_interval"]),
             )
+            for old_price in previous_active:
+                self._record_audit(
+                    db, price_id=old_price["price_id"], actor_id=actor,
+                    action="price_replaced", previous_status="active", new_status="retired",
+                )
             db.execute(
                 """UPDATE commerce_price_books SET status='active',activated_by=?,
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE price_id=?""",
                 (actor, price_id),
+            )
+            self._record_audit(
+                db, price_id=price_id, actor_id=actor, action="price_activated",
+                previous_status="approved", new_status="active",
             )
             return self._decode(db.execute(
                 "SELECT * FROM commerce_price_books WHERE price_id=?", (price_id,)
@@ -272,3 +319,15 @@ def evaluate_commerce_region(
         "decision": decision, "checks": checks,
         "price_book_configured": False, "legal_compliance_certified": False,
     }
+
+
+    def audit_history(self, price_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                """SELECT * FROM commerce_price_audit WHERE price_id=?
+                   ORDER BY created_at DESC,audit_id DESC LIMIT ?""",
+                (price_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
