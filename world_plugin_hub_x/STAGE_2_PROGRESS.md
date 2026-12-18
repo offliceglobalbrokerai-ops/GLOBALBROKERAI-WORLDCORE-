@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 71%
+## Overall implementation estimate: 72%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -12,14 +12,14 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 |---|---:|---|---|
 | 2.1 Earning Engine foundation | 82% | Authenticated API, SQLite storage, owner-scoped opportunity lifecycle, personal dashboard, server-controlled fee policy and currency-aware decimal fee quote | Organization tenancy, generalized event audit, migrations, production operations |
 | 2.2 Opportunity Radar | 65% | Opportunity intake with pending moderation, reviewer approval/rejection, owner status and withdrawal, country/language/category/budget filters, skill-description matching and evidence-weighted transparent scores | Licensed external demand feeds, advanced ranking, availability matching, reporting and anti-abuse operations |
-| 2.3 WORLD LEARN | 80% | Starter catalogue, enrollment, lesson completion, interactive assessments, stored attempts and completion gated on lessons plus passing score | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
+| 2.3 WORLD LEARN | 85% | Three practical paths with lesson content, exercises and deliverables, required learner reflections, interactive assessments, stored attempts and lesson-plus-score completion gate | Course authoring/admin, practical project review, accessible content, accredited partners |
 | 2.4 WORLD TRUST | 75% | User-owned skill evidence, review requests, allowlisted reviewer decisions, audit records, atomic duplicate-decision guards, self-review protection and frontend actions | Full case-management console, independent verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 78% | Existing marketplace plus role-checked order transitions, participant messaging, reviewer dispute queue, audited dispute resolution and self-resolution protection | Payment settlement, notifications, service-level tooling and production case management |
 | 2.6 WORLD MICROBUSINESS | 75% | Owner-scoped draft creation/editing, publication review, privacy-limited public directory, authenticated customer inquiries and owner reply inbox | Full storefront/checkout, CRM pipeline, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 65% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and frontend seller/reviewer actions | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 45% | Account-scoped counts and milestones for independently reviewed skills, opportunities, microbusinesses, learning, plugins and completed provider orders | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 60% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 89% | Routers mounted, React workspace with interactive learning, opportunity lifecycle, editable business drafts, public directory/inquiries, expanded growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and 28 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and 28 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -36,7 +36,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `tests/test_world_earning_extended.py`: deferred integration tests for course completion gates, learning assessments, trust ownership, opportunity moderation and ownership, radar filters, plugin review, business publication, revenue disclosure and currency-aware fee configuration.
 - `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
 - `world_plugin_hub_x/STAGE_2_TEST_PLAN.md`: separate-environment validation matrix, 26-test inventory, security/privacy checks and external release gates.
-- `frontend/src/EarningPanel.tsx`: account sign-in, interactive knowledge checks, lesson completion, skill review requests, opportunity submission/status/withdrawal and radar filters, editable microbusiness drafts, public business inquiries and owner replies, plugin submissions, sandbox ledger readout and allowlisted reviewer queue UI; token held in memory only.
+- `frontend/src/EarningPanel.tsx`: account sign-in, practical lesson reader/exercises/reflections, interactive knowledge checks, lesson completion, skill review requests, opportunity submission/status/withdrawal and radar filters, editable microbusiness drafts, public business inquiries and owner replies, plugin submissions, sandbox ledger readout and allowlisted reviewer queue UI; token held in memory only.
 - `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
 - `WORLDCORE_EARNING_REVIEWER_IDS`: server-side allowlist for earning submission decisions; decisions are persisted in an audit table.
 - `WORLDCORE_MARKETPLACE_REVIEWER_IDS`: server-side allowlist for marketplace dispute resolution; decisions are persisted on dispute records.
