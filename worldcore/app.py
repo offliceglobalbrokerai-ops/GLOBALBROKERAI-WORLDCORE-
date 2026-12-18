@@ -27,6 +27,7 @@ from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
+from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 
@@ -50,6 +51,22 @@ class AuthLogin(BaseModel):
 
 class AuthProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
+
+
+class CommerceAccountCreate(BaseModel):
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_email: str | None = Field(default=None, min_length=3, max_length=254)
+    billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CommerceAccountUpdate(BaseModel):
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_email: str | None = Field(default=None, min_length=3, max_length=254)
+    billing_name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class OrganizationCreate(BaseModel):
@@ -187,6 +204,7 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
     application.state.organization_store = OrganizationStore(database_path)
+    application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
@@ -1203,6 +1221,101 @@ def create_app(
             raise HTTPException(status_code=404, detail="Account not found")
         return updated
 
+
+
+    @application.post("/commerce/account", status_code=201, tags=["commerce"])
+    def create_person_commerce_account(payload: CommerceAccountCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.commerce_account_store.create_account(
+                principal_type="person", principal_id=str(user["user_id"]),
+                **payload.model_dump(),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409 if "already exists" in str(exc) else 422,
+                                detail=str(exc)) from exc
+
+    @application.get("/commerce/account", tags=["commerce"])
+    def get_person_commerce_account(request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        return account
+
+    @application.patch("/commerce/account", tags=["commerce"])
+    def update_person_commerce_account(payload: CommerceAccountUpdate, request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        try:
+            return application.state.commerce_account_store.update_preferences(
+                account["customer_id"], **payload.model_dump(exclude_unset=True)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/commerce-account",
+                      status_code=201, tags=["commerce"])
+    def create_business_commerce_account(organization_id: str, payload: CommerceAccountCreate,
+                                         request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "admin"
+            )
+            return application.state.commerce_account_store.create_account(
+                principal_type="business", principal_id=organization_id,
+                **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409 if "already exists" in str(exc) else 422,
+                                detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/commerce-account", tags=["commerce"])
+    def get_business_commerce_account(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        return account
+
+    @application.patch("/organizations/{organization_id}/commerce-account", tags=["commerce"])
+    def update_business_commerce_account(organization_id: str, payload: CommerceAccountUpdate,
+                                         request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "admin"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        try:
+            return application.state.commerce_account_store.update_preferences(
+                account["customer_id"], **payload.model_dump(exclude_unset=True)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/organizations", status_code=201, tags=["organizations"])
     def create_organization(payload: OrganizationCreate, request: Request):
