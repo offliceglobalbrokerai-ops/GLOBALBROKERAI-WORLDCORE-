@@ -11,6 +11,23 @@ from threading import RLock
 from typing import Any
 
 
+def _validate_timestamp(value: object, field: str) -> str:
+    """Require an ISO-8601 timestamp with an explicit UTC offset."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be a non-empty timezone-aware ISO-8601 timestamp")
+    normalized = value.strip()
+    candidate = normalized[:-1] + "+00:00" if normalized.endswith("Z") else normalized
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError as exc:
+        raise ValueError(
+            f"{field} must be a valid timezone-aware ISO-8601 timestamp"
+        ) from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must include a UTC offset")
+    return normalized
+
+
 class KernelStore:
     """Persist kernel metadata only; no module code or executable payloads."""
 
@@ -297,6 +314,7 @@ class KernelStore:
         request_hash: str, created_at: str,
     ) -> bool:
         """Create an idempotent execution record; reject ID reuse with different input."""
+        _validate_timestamp(created_at, "created_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
@@ -321,6 +339,7 @@ class KernelStore:
         self, execution_id: str, expected_status: str, status: str, updated_at: str,
         *, result: dict[str, object] | None = None, error_code: str | None = None,
     ) -> bool:
+        _validate_timestamp(updated_at, "updated_at")
         allowed_transitions = {
             "queued": {"running", "interrupted"},
             "running": {"succeeded", "failed", "interrupted", "cancelled"},
@@ -394,20 +413,8 @@ class KernelStore:
 
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
         """Mark only stale in-flight work interrupted; never replay it automatically."""
-        def validate_timestamp(value: object, field: str) -> None:
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{field} must be a non-empty timezone-aware ISO-8601 timestamp")
-            try:
-                parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-            except ValueError as exc:
-                raise ValueError(
-                    f"{field} must be a valid timezone-aware ISO-8601 timestamp"
-                ) from exc
-            if parsed.tzinfo is None or parsed.utcoffset() is None:
-                raise ValueError(f"{field} must include a UTC offset")
-
-        validate_timestamp(older_than, "older_than")
-        validate_timestamp(updated_at, "updated_at")
+        _validate_timestamp(older_than, "older_than")
+        _validate_timestamp(updated_at, "updated_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
