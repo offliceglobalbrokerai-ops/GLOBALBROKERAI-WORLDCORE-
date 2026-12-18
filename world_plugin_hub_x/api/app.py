@@ -13,7 +13,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 
 APP_NAME = "WORLD PLUGIN HUB X"
 DEFAULT_DB = Path(os.environ.get("WORLD_PLUGIN_HUB_DB", "./world_plugin_hub_x.sqlite3"))
@@ -42,7 +42,6 @@ class OpportunityCreate(BaseModel):
     language: str = Field(default="en", min_length=2, max_length=12)
     budget_amount: float | None = Field(default=None, gt=0, le=1_000_000)
     currency: str = Field(default="EUR", min_length=3, max_length=3)
-    buyer_contact_url: HttpUrl | None = None
 
 
 class Opportunity(BaseModel):
@@ -128,10 +127,10 @@ def create_opportunity(payload: OpportunityCreate) -> Opportunity:
                 payload.title.strip(),
                 payload.description.strip(),
                 payload.category,
-                payload.country_code,
+                payload.country_code.upper(),
                 payload.language,
                 payload.budget_amount,
-                payload.currency,
+                payload.currency.upper(),
                 created_at,
             ),
         )
@@ -141,10 +140,10 @@ def create_opportunity(payload: OpportunityCreate) -> Opportunity:
         title=payload.title.strip(),
         description=payload.description.strip(),
         category=payload.category,
-        country_code=payload.country_code,
+        country_code=payload.country_code.upper(),
         language=payload.language,
         budget_amount=payload.budget_amount,
-        currency=payload.currency,
+        currency=payload.currency.upper(),
         status="open",
         created_at=created_at,
     )
