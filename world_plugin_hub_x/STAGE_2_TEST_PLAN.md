@@ -6,15 +6,15 @@ This plan is intended for the separate validation environment. It does not imply
 
 ## 1. Current automated test inventory
 
-The branch contains 29 authored tests across:
+The branch contains 31 authored tests across:
 
 | File | Test cases | Coverage |
 |---|---:|---|
-| `tests/test_world_earning_engine.py` | 7 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
-| `tests/test_world_earning_extended.py` | 16 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
+| `tests/test_world_earning_engine.py` | 8 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
+| `tests/test_world_earning_extended.py` | 17 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
 | `tests/test_world_workflows.py` | 2 | Marketplace order lifecycle, participant messages, dispute review and separation of duties |
 | `tests/test_world_payment_sandbox.py` | 4 | HMAC webhook signatures, event idempotency, integer minor units, zero-decimal currency ledger |
-| **Total** | **29** | Authored only; not executed |
+| **Total** | **31** | Authored only; not executed |
 
 ## 2. Required automated checks
 
