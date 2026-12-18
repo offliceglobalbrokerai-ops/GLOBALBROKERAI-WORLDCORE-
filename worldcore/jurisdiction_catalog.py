@@ -1,11 +1,12 @@
 """Load the bundled ISO 3166-1 alpha-2 reference snapshot into the registry."""
 from __future__ import annotations
+import argparse
 import json
 from pathlib import Path
 from typing import Any
 from .jurisdictions import JurisdictionProfile, JurisdictionRegistry
 
-DEFAULT_CATALOG = Path(__file__).resolve().parent.parent / "data" / "jurisdictions" / "iso3166_1.json"
+DEFAULT_CATALOG = Path(__file__).resolve().parent / "data" / "jurisdictions" / "iso3166_1.json"
 
 def load_country_catalog(registry: JurisdictionRegistry, catalog_path: str | Path = DEFAULT_CATALOG) -> dict[str, Any]:
     """Idempotently seed country-level reference profiles; never overwrites newer data."""
@@ -39,3 +40,18 @@ def load_country_catalog(registry: JurisdictionRegistry, catalog_path: str | Pat
         inserted += 1
     return {"catalogue_entries": len(entries), "inserted": inserted, "skipped_existing": skipped,
             "source_reference": payload["source_reference"], "all_profiles_unverified": True}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Explicit maintenance command; writes only to the selected local database."""
+    parser = argparse.ArgumentParser(description="Seed WORLDCORE country jurisdiction metadata")
+    parser.add_argument("--database", default="data/worldcore.db", help="SQLite database path")
+    parser.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="ISO alpha-2 JSON snapshot")
+    args = parser.parse_args(argv)
+    result = load_country_catalog(JurisdictionRegistry(args.database), args.catalog)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
