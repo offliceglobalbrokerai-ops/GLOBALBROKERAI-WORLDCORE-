@@ -254,3 +254,36 @@ def test_microbusiness_reviewer_approval_is_not_publication(tmp_path, monkeypatc
         assert decision.status_code == 200
         assert decision.json()["status"] == "approved"
         assert decision.json()["public_storefront_enabled"] is False
+
+def test_learning_assessment_hides_answers_and_records_attempt(tmp_path):
+    with TestClient(create_app(tmp_path / "assessment.sqlite3")) as client:
+        token = _token(client, "assessment@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        not_enrolled = client.get(
+            "/hub/earning/learning/assessments/web-development-starter", headers=headers
+        )
+        assert not_enrolled.status_code == 409
+        enrolled = client.post(
+            "/hub/earning/learning/enroll/web-development-starter",
+            headers=headers, json={"learning_goal": "Build an accessible website"}
+        )
+        assert enrolled.status_code == 201
+        assessment = client.get(
+            "/hub/earning/learning/assessments/web-development-starter", headers=headers
+        )
+        assert assessment.status_code == 200
+        assert len(assessment.json()["items"]) == 3
+        assert all("correct" not in question for question in assessment.json()["items"])
+        submitted = client.post(
+            "/hub/earning/learning/assessments/web-development-starter/submit",
+            headers=headers,
+            json={"answers": {
+                "semantic": "For meaning and accessibility",
+                "responsive": "Work across screen sizes",
+                "accessibility": "Provide labels and keyboard access"
+            }}
+        )
+        assert submitted.status_code == 200
+        assert submitted.json()["score_percent"] == 100
+        assert submitted.json()["passed"] is True
+        assert submitted.json()["accredited_certificate"] is False
