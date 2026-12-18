@@ -136,7 +136,7 @@ A separate two-person approval ledger records proposed rule changes, prevents se
 
 ## Jurisdiction rule governance
 
-Versioned jurisdiction rules use evidence and review metadata with fail-safe decisions: missing, unverified, expired or overdue rules require manual review. This registry is separate from Free Core entitlements and does not certify legal compliance. A read-only review schedule reports overdue/upcoming reviews and rule expirations; governance changes also create durable audit-outbox events for explicit dispatch to the kernel hash-chain journal. See [docs/JURISDICTION_RULES.md](docs/JURISDICTION_RULES.md) and [worldcore/jurisdiction_rules.py](worldcore/jurisdiction_rules.py).
+Versioned jurisdiction rules use evidence and review metadata with fail-safe decisions: missing, unverified, expired or overdue rules require manual review. This registry is separate from Free Core entitlements and does not certify legal compliance. A read-only review schedule reports overdue/upcoming reviews and rule expirations; governance changes also create durable audit-outbox events dispatched idempotently to the kernel hash-chain journal with authenticated actor attribution. The governance API requires authenticated accounts, and global review decisions fail closed unless the account ID is configured in `WORLDCORE_JURISDICTION_REVIEWERS`. See [docs/JURISDICTION_RULES.md](docs/JURISDICTION_RULES.md) and [worldcore/jurisdiction_rules.py](worldcore/jurisdiction_rules.py).
 
 ## ISO country catalogue
 
