@@ -13,7 +13,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel, Field, HttpUrl
 
 APP_NAME = "WORLD PLUGIN HUB X"
 DEFAULT_DB = Path(os.environ.get("WORLD_PLUGIN_HUB_DB", "./world_plugin_hub_x.sqlite3"))
@@ -43,11 +43,6 @@ class OpportunityCreate(BaseModel):
     budget_amount: float | None = Field(default=None, gt=0, le=1_000_000)
     currency: str = Field(default="EUR", min_length=3, max_length=3)
     buyer_contact_url: HttpUrl | None = None
-
-    @field_validator("country_code", "currency")
-    @classmethod
-    def uppercase_codes(cls, value: str) -> str:
-        return value.upper()
 
 
 class Opportunity(BaseModel):
