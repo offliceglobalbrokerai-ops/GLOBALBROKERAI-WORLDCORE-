@@ -34,3 +34,14 @@ pool.shutdown(wait=True, cancel_pending=True)
 This pool is a single-process dispatcher, not a distributed queue or multi-host
 scheduler. Durable execution state remains in SQLite; deployments with
 multiple processes need an external queue/ownership protocol.
+
+
+## Execution cancellation
+
+The pool exposes `cancel(execution_id)`. It first attempts to cancel a Future
+that has not started. For a running task it delegates to
+`ExecutionSupervisor.cancel`, the gateway and the external process supervisor.
+The sandbox supervisor terminates the registered process group on POSIX (or the
+immediate child on other platforms) and the durable execution record becomes
+`cancelled`. This is a best-effort process-control channel, not a guarantee
+that arbitrary descendants can be controlled on every operating system.
