@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import EarningPanel from "./EarningPanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -147,6 +148,7 @@ function App() {
         )}
       </section>
 
+      <EarningPanel />
       <PicoPanel />
       <IntelligencePanel />
 

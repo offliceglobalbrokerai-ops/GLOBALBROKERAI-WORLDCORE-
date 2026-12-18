@@ -5,15 +5,37 @@ payments, escrow funds, verify providers, or guarantee transactions.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+import os
 import sqlite3
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/hub", tags=["world-plugin-hub"])
+
+_ZERO_DECIMAL_CURRENCIES = {
+    "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW",
+    "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF",
+}
+_THREE_DECIMAL_CURRENCIES = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}
+
+
+def _currency_exponent(currency: str) -> int:
+    code = currency.upper()
+    if not code.isascii() or len(code) != 3 or not code.isalpha():
+        raise ValueError("Currency must be a three-letter ISO-style code")
+    if code in _ZERO_DECIMAL_CURRENCIES:
+        return 0
+    if code in _THREE_DECIMAL_CURRENCIES:
+        return 3
+    return 2
 
 
 class ListingCreate(BaseModel):
@@ -38,6 +60,20 @@ class QuoteCreate(BaseModel):
     currency: str = Field(min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
     delivery_days: int = Field(ge=1, le=365)
     message: str = Field(min_length=20, max_length=3000)
+
+class OrderStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(in_progress|delivered|completed)$")
+
+class OrderMessageCreate(BaseModel):
+    message: str = Field(min_length=1, max_length=5000)
+
+class OrderDisputeCreate(BaseModel):
+    reason: str = Field(min_length=3, max_length=100)
+    description: str = Field(min_length=20, max_length=4000)
+
+class DisputeDecision(BaseModel):
+    decision: str = Field(pattern="^(resolved_buyer|resolved_provider|closed_no_action)$")
+    note: str = Field(default="", max_length=2000)
 
 
 class MarketplaceStore:
@@ -125,6 +161,45 @@ class MarketplaceStore:
                     payment_status TEXT NOT NULL DEFAULT 'not_integrated',
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
+
+                CREATE TABLE IF NOT EXISTS hub_order_messages (
+                    message_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES hub_orders(order_id),
+                    sender_user_id TEXT NOT NULL, message TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_order_messages
+                    ON hub_order_messages(order_id, created_at);
+                CREATE TABLE IF NOT EXISTS hub_order_disputes (
+                    dispute_id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE REFERENCES hub_orders(order_id),
+                    opened_by_user_id TEXT NOT NULL, reason TEXT NOT NULL,
+                    description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+                    resolution TEXT, reviewer_user_id TEXT, resolution_note TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    resolved_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_disputes_status
+                    ON hub_order_disputes(status, created_at);
+
+                CREATE TABLE IF NOT EXISTS hub_payment_events (
+                    event_record_id TEXT PRIMARY KEY, provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL, event_type TEXT NOT NULL,
+                    order_id TEXT NOT NULL, amount_minor INTEGER NOT NULL,
+                    currency TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(provider, provider_event_id)
+                );
+                CREATE TABLE IF NOT EXISTS hub_financial_ledger (
+                    entry_id TEXT PRIMARY KEY, provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL, order_id TEXT NOT NULL,
+                    buyer_user_id TEXT NOT NULL, provider_user_id TEXT NOT NULL,
+                    entry_type TEXT NOT NULL CHECK(entry_type IN ('capture','refund')),
+                    gross_minor INTEGER NOT NULL, fee_minor INTEGER NOT NULL,
+                    net_minor INTEGER NOT NULL, currency TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(provider, provider_event_id, entry_type)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_ledger_users
+                    ON hub_financial_ledger(buyer_user_id, provider_user_id, created_at);
             """)
 
     @staticmethod
@@ -377,6 +452,249 @@ class MarketplaceStore:
             ).fetchone()
         return dict(row)
 
+
+    def _order_for_participant(self, db: sqlite3.Connection, order_id: str, user_id: str):
+        row = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+        if row is None:
+            raise KeyError("Order not found")
+        if user_id not in (row["buyer_user_id"], row["provider_user_id"]):
+            raise PermissionError("Only order participants can access this order")
+        return row
+
+    def order_participants(self, order_id: str):
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT buyer_user_id,provider_user_id FROM hub_orders WHERE order_id=?",
+                (order_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("Order not found")
+        return dict(row)
+
+    def update_order_status(self, order_id: str, user_id: str, next_status: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            order = self._order_for_participant(db, order_id, user_id)
+            if order["status"] == "disputed":
+                raise ValueError("A disputed order cannot change status until the dispute is resolved")
+            allowed = {
+                ("accepted", "in_progress"): order["provider_user_id"],
+                ("in_progress", "delivered"): order["provider_user_id"],
+                ("delivered", "completed"): order["buyer_user_id"],
+            }
+            expected_actor = allowed.get((order["status"], next_status))
+            if expected_actor is None or expected_actor != user_id:
+                raise PermissionError("This account cannot perform the requested order transition")
+            db.execute("UPDATE hub_orders SET status=? WHERE order_id=?",
+                       (next_status, order_id))
+            updated = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+        return dict(updated)
+
+    def add_order_message(self, order_id: str, user_id: str, message: str):
+        with self._connect() as db:
+            self._order_for_participant(db, order_id, user_id)
+            message_id = str(uuid4())
+            db.execute(
+                "INSERT INTO hub_order_messages(message_id,order_id,sender_user_id,message) VALUES (?,?,?,?)",
+                (message_id, order_id, user_id, message.strip()),
+            )
+            row = db.execute("SELECT * FROM hub_order_messages WHERE message_id=?",
+                             (message_id,)).fetchone()
+        return dict(row)
+
+    def order_messages(self, order_id: str, user_id: str):
+        with self._connect() as db:
+            self._order_for_participant(db, order_id, user_id)
+            return [dict(row) for row in db.execute(
+                "SELECT * FROM hub_order_messages WHERE order_id=? ORDER BY created_at,message_id",
+                (order_id,),
+            ).fetchall()]
+
+    def open_dispute(self, order_id: str, user_id: str, reason: str, description: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            order = self._order_for_participant(db, order_id, user_id)
+            if order["status"] in ("completed", "dispute_resolved"):
+                raise ValueError("A completed order cannot be disputed through this workflow")
+            if order["status"] == "disputed":
+                raise ValueError("This order already has an open dispute")
+            dispute_id = str(uuid4())
+            try:
+                db.execute(
+                    """INSERT INTO hub_order_disputes
+                       (dispute_id,order_id,opened_by_user_id,reason,description)
+                       VALUES (?,?,?,?,?)""",
+                    (dispute_id, order_id, user_id, reason.strip(), description.strip()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("A dispute already exists for this order") from exc
+            db.execute("UPDATE hub_orders SET status='disputed' WHERE order_id=?", (order_id,))
+            row = db.execute("SELECT * FROM hub_order_disputes WHERE dispute_id=?",
+                             (dispute_id,)).fetchone()
+        return dict(row)
+
+
+    def ingest_payment_event(self, provider: str, event_id: str, event_type: str,
+                             order_id: str, amount_minor: int, currency: str,
+                             payload_sha256: str):
+        if provider != "sandbox":
+            raise ValueError("Only the explicitly named sandbox provider is enabled")
+        if event_type not in ("payment.succeeded", "payment.refunded"):
+            raise ValueError("Unsupported sandbox payment event type")
+        if amount_minor <= 0 or len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+            raise ValueError("Invalid payment amount or currency")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            duplicate = db.execute(
+                "SELECT event_record_id,payload_sha256 FROM hub_payment_events WHERE provider=? AND provider_event_id=?",
+                (provider, event_id),
+            ).fetchone()
+            if duplicate:
+                if duplicate["payload_sha256"] != payload_sha256:
+                    raise ValueError("Provider event ID was reused with a different payload")
+                return {"accepted": True, "duplicate": True, "provider_event_id": event_id}
+            order = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+            if order is None:
+                raise KeyError("Order not found")
+            if order["currency"].upper() != currency.upper():
+                raise ValueError("Webhook currency does not match the order currency")
+            exponent = _currency_exponent(currency)
+            scale = Decimal(10) ** exponent
+            expected_minor = int((Decimal(str(order["agreed_amount"])) * scale).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            ))
+            if amount_minor != expected_minor:
+                raise ValueError("Webhook amount does not match the agreed order amount")
+            rate = int(os.environ.get("WORLDCORE_PLATFORM_FEE_BPS", "500"))
+            if not 0 <= rate <= 2000:
+                raise ValueError("Platform fee configuration is outside the permitted range")
+            if event_type == "payment.succeeded":
+                if order["payment_status"] not in ("not_integrated", "pending"):
+                    raise ValueError("Order is not awaiting a payment capture")
+                fee_minor = (amount_minor * rate + 5000) // 10000
+                gross_minor, net_minor = amount_minor, amount_minor - fee_minor
+                payment_status = "paid"
+                entry_type = "capture"
+            else:
+                if order["payment_status"] != "paid":
+                    raise ValueError("Only a captured order can be refunded")
+                capture = db.execute(
+                    "SELECT gross_minor,fee_minor,net_minor FROM hub_financial_ledger "
+                    "WHERE order_id=? AND entry_type='capture' ORDER BY created_at LIMIT 1",
+                    (order_id,),
+                ).fetchone()
+                if capture is None or amount_minor != capture["gross_minor"]:
+                    raise ValueError("Only a full refund of the captured amount is supported")
+                gross_minor, fee_minor, net_minor = (
+                    -capture["gross_minor"], -capture["fee_minor"], -capture["net_minor"]
+                )
+                payment_status = "refunded"
+                entry_type = "refund"
+            db.execute(
+                """INSERT INTO hub_payment_events
+                   (event_record_id,provider,provider_event_id,event_type,order_id,
+                    amount_minor,currency,payload_sha256)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (str(uuid4()), provider, event_id, event_type, order_id,
+                 amount_minor, currency.upper(), payload_sha256),
+            )
+            db.execute(
+                """INSERT INTO hub_financial_ledger
+                   (entry_id,provider,provider_event_id,order_id,buyer_user_id,
+                    provider_user_id,entry_type,gross_minor,fee_minor,net_minor,currency)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (str(uuid4()), provider, event_id, order_id, order["buyer_user_id"],
+                 order["provider_user_id"], entry_type, gross_minor, fee_minor,
+                 net_minor, currency.upper()),
+            )
+            db.execute("UPDATE hub_orders SET payment_status=? WHERE order_id=?",
+                       (payment_status, order_id))
+        return {"accepted": True, "duplicate": False, "provider_event_id": event_id,
+                "order_id": order_id, "payment_status": payment_status,
+                "entry_type": entry_type}
+
+    def my_revenue_ledger(self, user_id: str):
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT entry_id,order_id,entry_type,gross_minor,fee_minor,net_minor,
+                          currency,created_at
+                   FROM hub_financial_ledger
+                   WHERE buyer_user_id=? OR provider_user_id=?
+                   ORDER BY created_at DESC""",
+                (user_id, user_id),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def my_revenue_summary(self, user_id: str):
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT currency,
+                          SUM(CASE WHEN provider_user_id=? THEN gross_minor ELSE 0 END) AS provider_gross_minor,
+                          SUM(CASE WHEN provider_user_id=? THEN fee_minor ELSE 0 END) AS platform_fee_minor,
+                          SUM(CASE WHEN provider_user_id=? THEN net_minor ELSE 0 END) AS provider_net_minor,
+                          SUM(CASE WHEN buyer_user_id=? THEN gross_minor ELSE 0 END) AS buyer_spend_minor,
+                          SUM(CASE WHEN entry_type='capture' AND provider_user_id=? THEN 1 ELSE 0 END) AS provider_capture_count,
+                          SUM(CASE WHEN entry_type='refund' AND provider_user_id=? THEN 1 ELSE 0 END) AS provider_refund_count
+                   FROM hub_financial_ledger
+                   WHERE buyer_user_id=? OR provider_user_id=?
+                   GROUP BY currency ORDER BY currency""",
+                (user_id,user_id,user_id,user_id,user_id,user_id,user_id,user_id),
+            ).fetchall()
+        return {
+            "items": [dict(row) for row in rows],
+            "mode": "sandbox_events_only",
+            "production_payments_enabled": False,
+            "payouts_enabled": False,
+            "currency_conversion": False,
+        }
+
+    def review_disputes(self):
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(
+                """SELECT d.dispute_id,d.order_id,d.opened_by_user_id,d.reason,
+                          d.description,d.status,d.created_at,o.buyer_user_id,
+                          o.provider_user_id,o.agreed_amount,o.currency,o.status AS order_status
+                   FROM hub_order_disputes d JOIN hub_orders o ON o.order_id=d.order_id
+                   WHERE d.status='open' ORDER BY d.created_at LIMIT 100"""
+            ).fetchall()]
+
+    def my_disputes(self, user_id: str):
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(
+                """SELECT d.*,o.buyer_user_id,o.provider_user_id,o.status AS order_status
+                   FROM hub_order_disputes d JOIN hub_orders o ON o.order_id=d.order_id
+                   WHERE o.buyer_user_id=? OR o.provider_user_id=?
+                   ORDER BY d.created_at DESC""",
+                (user_id, user_id),
+            ).fetchall()]
+
+    def resolve_dispute(self, dispute_id: str, reviewer_id: str, decision: str, note: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            dispute = db.execute(
+                "SELECT * FROM hub_order_disputes WHERE dispute_id=? AND status='open'",
+                (dispute_id,),
+            ).fetchone()
+            if dispute is None:
+                raise KeyError("Open dispute not found")
+            order = db.execute(
+                "SELECT buyer_user_id,provider_user_id FROM hub_orders WHERE order_id=?",
+                (dispute["order_id"],),
+            ).fetchone()
+            if order is not None and reviewer_id in (order["buyer_user_id"], order["provider_user_id"]):
+                raise PermissionError("Order participants cannot resolve their own dispute")
+            db.execute(
+                """UPDATE hub_order_disputes SET status='resolved',resolution=?,
+                   reviewer_user_id=?,resolution_note=?,resolved_at=CURRENT_TIMESTAMP
+                   WHERE dispute_id=?""",
+                (decision, reviewer_id, note.strip(), dispute_id),
+            )
+            db.execute("UPDATE hub_orders SET status='dispute_resolved' WHERE order_id=?",
+                       (dispute["order_id"],))
+            row = db.execute("SELECT * FROM hub_order_disputes WHERE dispute_id=?",
+                             (dispute_id,)).fetchone()
+        return dict(row)
+
     def my_orders(self, user_id: str) -> list[dict[str, Any]]:
         with self._connect() as db:
             rows = db.execute(
@@ -527,3 +845,164 @@ def accept_quote(quote_id: str, request: Request):
 def my_orders(request: Request):
     user = _current_user(request)
     return {"items": request.app.state.hub_marketplace.my_orders(str(user["user_id"]))}
+
+@router.post("/orders/{order_id}/status")
+def update_order_status(order_id: str, payload: OrderStatusUpdate, request: Request):
+    user = _current_user(request)
+    try:
+        result = request.app.state.hub_marketplace.update_order_status(
+            order_id, str(user["user_id"]), payload.status
+        )
+        other_party = result["provider_user_id"] if result["buyer_user_id"] == str(user["user_id"]) else result["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_order", "Marketplace order updated",
+            f"Order status changed to {result['status']}.", "order", order_id,
+        )
+        return result
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+@router.get("/orders/{order_id}/messages")
+def get_order_messages(order_id: str, request: Request):
+    user = _current_user(request)
+    try:
+        return {"items": request.app.state.hub_marketplace.order_messages(
+            order_id, str(user["user_id"])
+        )}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+@router.post("/orders/{order_id}/messages", status_code=201)
+def create_order_message(order_id: str, payload: OrderMessageCreate, request: Request):
+    user = _current_user(request)
+    try:
+        result = request.app.state.hub_marketplace.add_order_message(
+            order_id, str(user["user_id"]), payload.message
+        )
+        participants = request.app.state.hub_marketplace.order_participants(order_id)
+        other_party = participants["provider_user_id"] if participants["buyer_user_id"] == str(user["user_id"]) else participants["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_message", "New order message",
+            "Your order participant sent a new message.", "order", order_id,
+        )
+        return result
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+@router.post("/orders/{order_id}/disputes", status_code=201)
+def create_order_dispute(order_id: str, payload: OrderDisputeCreate, request: Request):
+    user = _current_user(request)
+    try:
+        result = request.app.state.hub_marketplace.open_dispute(
+            order_id, str(user["user_id"]), payload.reason, payload.description
+        )
+        participants = request.app.state.hub_marketplace.order_participants(order_id)
+        other_party = participants["provider_user_id"] if participants["buyer_user_id"] == str(user["user_id"]) else participants["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_dispute", "Marketplace dispute opened",
+            "A dispute was opened for an order you participate in.", "dispute", result["dispute_id"],
+        )
+        return result
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+@router.get("/my/disputes")
+def my_disputes(request: Request):
+    user = _current_user(request)
+    return {"items": request.app.state.hub_marketplace.my_disputes(str(user["user_id"]))}
+
+@router.post("/payments/webhooks/{provider}")
+async def payment_webhook(provider: str, request: Request,
+                          x_worldcore_signature: str | None = Header(default=None)):
+    secret = os.environ.get("WORLDCORE_SANDBOX_WEBHOOK_SECRET", "")
+    if provider != "sandbox" or not secret:
+        raise HTTPException(status_code=503, detail="Sandbox payment webhook is not configured")
+    raw = await request.body()
+    if len(raw) > 65536:
+        raise HTTPException(status_code=413, detail="Webhook payload is too large")
+    supplied = (x_worldcore_signature or "").removeprefix("sha256=").strip().lower()
+    expected = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(raw)
+        event_id = str(payload["id"])
+        event_type = str(payload["type"])
+        data = payload["data"]
+        order_id = str(data["order_id"])
+        raw_amount = data["amount_minor"]
+        if isinstance(raw_amount, bool) or not isinstance(raw_amount, int):
+            raise ValueError("amount_minor must be an integer")
+        amount_minor = raw_amount
+        currency = str(data["currency"]).upper()
+        if not event_id or not order_id or amount_minor <= 0:
+            raise ValueError("Missing or invalid event fields")
+        return request.app.state.hub_marketplace.ingest_payment_event(
+            provider, event_id, event_type, order_id, amount_minor, currency,
+            hashlib.sha256(raw).hexdigest()
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/my/revenue-summary")
+def my_revenue_summary(request: Request):
+    user = _current_user(request)
+    return request.app.state.hub_marketplace.my_revenue_summary(str(user["user_id"]))
+
+@router.get("/my/revenue-ledger")
+def my_revenue_ledger(request: Request):
+    user = _current_user(request)
+    return {"items": request.app.state.hub_marketplace.my_revenue_ledger(str(user["user_id"])),
+            "mode": "sandbox_webhook_events_only",
+            "production_payments_enabled": False}
+
+
+@router.get("/review/disputes")
+def review_marketplace_disputes(request: Request):
+    user = _current_user(request)
+    user_id = str(user["user_id"])
+    reviewers = {item.strip() for item in os.environ.get(
+        "WORLDCORE_MARKETPLACE_REVIEWER_IDS", ""
+    ).split(",") if item.strip()}
+    if not reviewers or user_id not in reviewers:
+        raise HTTPException(status_code=403, detail="This account is not authorized to review marketplace disputes")
+    return {"items": request.app.state.hub_marketplace.review_disputes()}
+
+@router.post("/disputes/{dispute_id}/decision")
+def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Request):
+    user = _current_user(request)
+    reviewers = {item.strip() for item in os.environ.get(
+        "WORLDCORE_MARKETPLACE_REVIEWER_IDS", ""
+    ).split(",") if item.strip()}
+    user_id = str(user["user_id"])
+    if not reviewers or user_id not in reviewers:
+        raise HTTPException(status_code=403, detail="This account is not authorized to resolve marketplace disputes")
+    try:
+        result = request.app.state.hub_marketplace.resolve_dispute(
+            dispute_id, user_id, payload.decision, payload.note
+        )
+        participants = request.app.state.hub_marketplace.order_participants(result["order_id"])
+        for recipient in {participants["buyer_user_id"], participants["provider_user_id"]}:
+            request.app.state.earning_store.create_notification(
+                recipient, "marketplace_dispute_resolved", "Marketplace dispute resolved",
+                "The reviewer recorded a decision for your order dispute.",
+                "dispute", dispute_id,
+            )
+        return result
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
