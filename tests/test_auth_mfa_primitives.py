@@ -48,10 +48,11 @@ def test_totp_matches_rfc_6238_sha1_vectors():
 
 
 def test_totp_verification_returns_matching_counter_and_rejects_bad_code():
-    secret = generate_totp_secret()
-    timestamp = 1_700_000_000
+    secret = base64.b32encode(b"12345678901234567890").decode().rstrip("=")
+    timestamp = 59
     code = totp_code(secret, timestamp=timestamp)
-    assert verify_totp(secret, code, timestamp=timestamp) == timestamp // 30
+    assert code == "287082"
+    assert verify_totp(secret, code, timestamp=timestamp, window=0) == 1
     assert verify_totp(secret, "000000", timestamp=timestamp, window=0) is None
 
 
