@@ -63,3 +63,10 @@ The current kernel is a persistent, metadata-oriented lifecycle and governance l
 | Deployment readiness | Not established |
 
 This audit is a bounded static review, not a complete repository-wide security audit.
+
+
+## Additional bounded dispatch and sandbox controls
+
+The development branch now contains a bounded in-process worker dispatcher with explicit overload rejection. The plugin process supervisor drains stdout and stderr concurrently and terminates the child process group when either stream exceeds its configured output cap, rather than collecting unbounded output through `communicate()`.
+
+These are implementation changes with source-level verification only. The test cases have been added but have not been executed in this audit. The worker pool does not provide distributed scheduling, and the launcher is not itself proof of OS sandbox isolation. Startup recovery still requires an exclusive single-owner deployment protocol; it must not be enabled independently by multiple live service processes.
