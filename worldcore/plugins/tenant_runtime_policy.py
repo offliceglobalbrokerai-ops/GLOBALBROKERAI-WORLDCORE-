@@ -73,6 +73,10 @@ class TenantPluginRuntimePolicy:
         if health.get("healthy") is not True:
             raise PermissionError("plugin package health check failed")
 
+        runtime_verifier = getattr(self.package_store, "verify_for_runtime", None)
+        if callable(runtime_verifier):
+            runtime_verifier(tenant_id, plugin_id, version)
+
         if not self.supervisor.enabled:
             raise SandboxUnavailableError(
                 "plugin execution denied: configure and independently review an OS sandbox launcher"
