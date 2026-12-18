@@ -204,3 +204,7 @@ The six consolidated engineering deliverables define one canonical architecture,
 
 These are architecture and delivery-control documents. Proposed entities and endpoints are not claims of implementation. The acceptance package is a test plan; its checks remain NOT RUN until executed in the separate test environment. See each document for scope and current limitations.
 
+## Etapa 4 — WORLD BUSINESS OS
+
+- [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
+- [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
