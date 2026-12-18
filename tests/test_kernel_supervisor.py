@@ -574,15 +574,12 @@ def test_explicit_retry_rejects_non_retryable_parent(tmp_path, parent_status):
         )
     elif parent_status == "cancelled":
         assert kernel.store.transition_execution(
-            "retry-not-eligible", "queued", "interrupted", "2026-12-18T10:00:01Z",
-            error_code="cancelled_before_claim",
+            "retry-not-eligible", "queued", "running", "2026-12-18T10:00:01Z",
         )
-        # A cancelled state is intentionally not retryable.
-        with pytest.raises(ValueError, match="only failed or interrupted"):
-            kernel.store.create_retry_execution(
-                "retry-not-eligible", "retry-forbidden", "2026-12-18T10:00:02Z",
-            )
-        return
+        assert kernel.store.transition_execution(
+            "retry-not-eligible", "running", "cancelled", "2026-12-18T10:00:02Z",
+            error_code="operator_cancelled",
+        )
     with pytest.raises(ValueError, match="only failed or interrupted"):
         kernel.store.create_retry_execution(
             "retry-not-eligible", "retry-forbidden", "2026-12-18T10:00:02Z",
