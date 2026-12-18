@@ -91,6 +91,7 @@ class TenantPluginPackageManager:
             package_path = Path(stream.name)
         installed_path: Path | None = None
         archive_path: Path | None = None
+        archive_created = False
         try:
             versions = self.list_versions(tenant_id, plugin_id)
             installed_versions = {plugin_id: item["version"] for item in versions}
@@ -110,7 +111,11 @@ class TenantPluginPackageManager:
             archive_root = tenant_root / "archives"
             archive_root.mkdir(parents=True, exist_ok=True)
             archive_path = archive_root / f"{hashlib.sha256((plugin_id + ':' + manifest.version).encode()).hexdigest()}.zip"
-            archive_path.write_bytes(package_bytes)
+            # Never overwrite an archive belonging to an earlier or concurrent install.
+            # Exclusive creation also makes cleanup ownership explicit on failure.
+            with archive_path.open("xb") as archive_stream:
+                archive_created = True
+                archive_stream.write(package_bytes)
             tree_digest = self._tree_sha256(Path(installed["path"]))
             with self._connect() as db:
                 db.execute("""INSERT INTO tenant_plugin_packages
@@ -131,7 +136,7 @@ class TenantPluginPackageManager:
         except Exception:
             if installed_path is not None:
                 shutil.rmtree(installed_path, ignore_errors=True)
-            if archive_path is not None:
+            if archive_path is not None and archive_created:
                 archive_path.unlink(missing_ok=True)
             raise
         finally:
