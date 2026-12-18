@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import sqlite3
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -27,8 +28,12 @@ from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
+from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
+from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
+from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
+from worldcore.jurisdiction_access import JurisdictionAccessControl
 
 
 class TaskCreate(BaseModel):
@@ -50,6 +55,22 @@ class AuthLogin(BaseModel):
 
 class AuthProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
+
+
+class CommerceAccountCreate(BaseModel):
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_email: str | None = Field(default=None, min_length=3, max_length=254)
+    billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CommerceAccountUpdate(BaseModel):
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    billing_email: str | None = Field(default=None, min_length=3, max_length=254)
+    billing_name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class OrganizationCreate(BaseModel):
@@ -146,6 +167,36 @@ class KernelConfigUpdate(BaseModel):
     value: object
 
 
+class JurisdictionRulePayload(BaseModel):
+    country_code: str = Field(min_length=2, max_length=2)
+    jurisdiction_code: str = Field(min_length=1, max_length=20)
+    rule_type: str = Field(min_length=1, max_length=40)
+    rule_id: str = Field(min_length=1, max_length=160)
+    version: int = Field(ge=1)
+    status: str = "unverified"
+    decision: str = "manual_review_required"
+    parameters: dict[str, object] = Field(default_factory=dict)
+    effective_from: str | None = None
+    effective_until: str | None = None
+    source_reference: str | None = None
+    source_publisher: str | None = None
+    reviewed_at: str | None = None
+    review_due_at: str | None = None
+    reviewer: str | None = None
+    owner: str | None = None
+    notes: str | None = None
+
+
+class JurisdictionReviewDecision(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class JurisdictionRoleGrant(BaseModel):
+    user_id: str = Field(min_length=1, max_length=200)
+    role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -162,7 +213,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -186,7 +237,15 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.jurisdiction_access = JurisdictionAccessControl(
+        database_path, application.state.auth_service.store
+    )
+    application.state.jurisdiction_access.seed_from_environment(
+        admins=os.environ.get("WORLDCORE_JURISDICTION_ADMINS", ""),
+        reviewers=os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", ""),
+    )
     application.state.organization_store = OrganizationStore(database_path)
+    application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
@@ -208,6 +267,8 @@ def create_app(
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
+    application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
+    application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
     application.state.capability_policy = kernel.policy
     application.state.event_bus = kernel.events
@@ -1155,6 +1216,152 @@ def create_app(
                                 headers={"WWW-Authenticate": "Bearer"})
         return user, token.strip()
 
+
+    def require_jurisdiction_role(user_id: str, *roles: str) -> str:
+        try:
+            return application.state.jurisdiction_access.require(user_id, *roles)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=401, detail="Active account required") from exc
+
+    def dispatch_jurisdiction_access_audit() -> dict[str, int]:
+        access = application.state.jurisdiction_access
+        return access.dispatch_audit_events(
+            lambda name, payload: kernel.record_event(
+                name, payload, actor_id=str(payload["actor_id"]),
+                event_id=str(payload["audit_event_id"]),
+            )
+        )
+
+    def dispatch_jurisdiction_audit() -> dict[str, object]:
+        governance = application.state.jurisdiction_rule_governance
+        try:
+            return governance.dispatch_audit_events(
+                lambda name, payload: kernel.record_event(
+                    name, payload, actor_id=str(payload["actor_id"]),
+                    event_id=str(payload["audit_event_id"]),
+                )
+            )
+        except Exception:
+            return {
+                "delivered": 0,
+                "remaining": len(governance.pending_audit_events()),
+                "delivery_pending": True,
+            }
+
+    @application.post("/jurisdiction/governance/proposals", status_code=201, tags=["jurisdiction-governance"])
+    def propose_jurisdiction_rule(payload: JurisdictionRulePayload, request: Request):
+        user, _ = require_account(request)
+        rule = JurisdictionRule(**payload.model_dump())
+        try:
+            proposal = application.state.jurisdiction_rule_governance.propose(
+                rule, proposer=str(user["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Proposal conflicts with an existing submission") from exc
+        return {
+            "proposal": proposal,
+            "audit_dispatch": dispatch_jurisdiction_audit(),
+        }
+
+    @application.get("/jurisdiction/governance/proposals/{proposal_id}", tags=["jurisdiction-governance"])
+    def get_jurisdiction_proposal(proposal_id: str, request: Request):
+        user, _ = require_account(request)
+        proposal = application.state.jurisdiction_rule_governance.get(proposal_id)
+        if proposal is None:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        role = application.state.jurisdiction_access.role(str(user["user_id"]))
+        if str(user["user_id"]) != proposal["proposer"] and role not in {"global_admin", "reviewer", "auditor"}:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        return proposal
+
+    @application.post("/jurisdiction/governance/proposals/{proposal_id}/decision", tags=["jurisdiction-governance"])
+    def decide_jurisdiction_proposal(
+        proposal_id: str, payload: JurisdictionReviewDecision, request: Request
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        try:
+            result = application.state.jurisdiction_rule_governance.approve(
+                proposal_id, approver=str(user["user_id"]),
+                decision=payload.decision, comment=payload.comment,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Proposal not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "proposal": result,
+            "audit_dispatch": dispatch_jurisdiction_audit(),
+        }
+
+
+    @application.get("/jurisdiction/governance/roles", tags=["jurisdiction-governance"])
+    def list_jurisdiction_roles(request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        return {"roles": application.state.jurisdiction_access.list_roles()}
+
+    @application.post("/jurisdiction/governance/roles", status_code=201, tags=["jurisdiction-governance"])
+    def grant_jurisdiction_role(payload: JurisdictionRoleGrant, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        require_jurisdiction_role(actor_id, "global_admin")
+        try:
+            result = application.state.jurisdiction_access.grant(
+                actor_id=actor_id, subject_user_id=payload.user_id, role=payload.role
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            audit = dispatch_jurisdiction_access_audit()
+        except Exception:
+            audit = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"role": result, "audit_dispatch": audit}
+
+    @application.delete("/jurisdiction/governance/roles/{subject_user_id}", tags=["jurisdiction-governance"])
+    def revoke_jurisdiction_role(subject_user_id: str, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        require_jurisdiction_role(actor_id, "global_admin")
+        try:
+            previous = application.state.jurisdiction_access.role(subject_user_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Global role not found")
+        if previous is None:
+            raise HTTPException(status_code=404, detail="Global role not found")
+        try:
+            removed = application.state.jurisdiction_access.revoke(
+                actor_id=actor_id, subject_user_id=subject_user_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            audit = dispatch_jurisdiction_access_audit()
+        except Exception:
+            audit = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"revoked": removed, "audit_dispatch": audit}
+
+    @application.get("/jurisdiction/governance/review-schedule", tags=["jurisdiction-governance"])
+    def jurisdiction_review_schedule(request: Request, window_days: int = Query(default=30, ge=0, le=365)):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        return application.state.jurisdiction_rule_registry.review_schedule(window_days=window_days)
+
+    @application.post("/jurisdiction/governance/audit/dispatch", tags=["jurisdiction-governance"])
+    def dispatch_pending_jurisdiction_audit(request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        governance_result = dispatch_jurisdiction_audit()
+        try:
+            role_result = dispatch_jurisdiction_access_audit()
+        except Exception:
+            role_result = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
+        return {"governance": governance_result, "global_roles": role_result}
+
     def check_auth_rate(request: Request) -> None:
         client_host = request.client.host if request.client else "unknown"
         if not application.state.auth_rate_limiter.allow(client_host):
@@ -1203,6 +1410,101 @@ def create_app(
             raise HTTPException(status_code=404, detail="Account not found")
         return updated
 
+
+
+    @application.post("/commerce/account", status_code=201, tags=["commerce"])
+    def create_person_commerce_account(payload: CommerceAccountCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            return application.state.commerce_account_store.create_account(
+                principal_type="person", principal_id=str(user["user_id"]),
+                **payload.model_dump(),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409 if "already exists" in str(exc) else 422,
+                                detail=str(exc)) from exc
+
+    @application.get("/commerce/account", tags=["commerce"])
+    def get_person_commerce_account(request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        return account
+
+    @application.patch("/commerce/account", tags=["commerce"])
+    def update_person_commerce_account(payload: CommerceAccountUpdate, request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        try:
+            return application.state.commerce_account_store.update_preferences(
+                account["customer_id"], **payload.model_dump(exclude_unset=True)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/commerce-account",
+                      status_code=201, tags=["commerce"])
+    def create_business_commerce_account(organization_id: str, payload: CommerceAccountCreate,
+                                         request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "admin"
+            )
+            return application.state.commerce_account_store.create_account(
+                principal_type="business", principal_id=organization_id,
+                **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409 if "already exists" in str(exc) else 422,
+                                detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/commerce-account", tags=["commerce"])
+    def get_business_commerce_account(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        return account
+
+    @application.patch("/organizations/{organization_id}/commerce-account", tags=["commerce"])
+    def update_business_commerce_account(organization_id: str, payload: CommerceAccountUpdate,
+                                         request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "admin"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        try:
+            return application.state.commerce_account_store.update_preferences(
+                account["customer_id"], **payload.model_dump(exclude_unset=True)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/organizations", status_code=201, tags=["organizations"])
     def create_organization(payload: OrganizationCreate, request: Request):

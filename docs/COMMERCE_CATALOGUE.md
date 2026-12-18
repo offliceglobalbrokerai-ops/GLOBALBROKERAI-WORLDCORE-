@@ -1,0 +1,69 @@
+# Commercial catalogue and customer accounts
+
+## Purpose
+
+The commercial catalogue is the provider-neutral source of product identifiers and
+their release status. It is not a payment processor, subscription manager, invoice
+engine or proof that a feature is production-ready.
+
+## Customer account model
+
+`worldcore/commerce_accounts.py` adds a separate commercial profile linked to an
+existing principal:
+- `person` references an authenticated user identifier.
+- `business` references an organization identifier.
+- One profile is permitted per principal type and identifier.
+- Country, locale and currency preferences are normalized and syntax-checked.
+- Optional billing contact fields are stored separately from login credentials.
+
+This is a persistence layer only. It does not authenticate the principal, establish
+that an organization exists, authorize access, or prove that a caller may read or
+change a profile. Do not expose it through an API until routes derive the principal
+from the authenticated session and verify organization membership/role server-side.
+Do not trust principal IDs or tenant scope supplied by an untrusted request body.
+
+Tax identifiers, payment credentials and card data are intentionally not collected.
+Country/currency syntax checks do not establish legal, tax or payment-provider
+eligibility. A later regional rules layer must validate those rules using maintained,
+versioned jurisdiction data.
+
+## Current catalogue
+
+| Offering | Intended customer | Commercial model | Status |
+|---|---|---|---|
+| WORLD CORE X Free Core | Individuals, businesses, developers | Free | Available |
+| PICO Intelligence | Individuals, businesses, enterprises | Subscription | Planned |
+| Business Workspace | Small businesses, mid-market, enterprises | Subscription | Planned |
+| AI Orchestration | Developers, businesses, platforms | Usage | Planned |
+| Global API and Integrations | Developers, platforms, enterprises | Usage | Planned |
+| Plugin Marketplace | Developers, businesses, platforms | Transaction | Planned |
+| Global Trade Intelligence | Manufacturers, traders, logistics, enterprises | Subscription | Planned |
+| Enterprise Governance | Large enterprises, institutions | Contract | Planned |
+
+## Sale safety and Free Core
+
+Only entries marked available pass `require_sellable`. Planned offerings cannot
+be sold. Free Core remains permanently free and does not require billing, remote
+licence validation or a payment provider. Premium cancellation must never disable
+Free Core or lock local customer data.
+
+## Authenticated API
+
+The API now supports personal account creation/read/update at `/commerce/account`
+and business account creation/read/update at
+`/organizations/{organization_id}/commerce-account`. Personal profiles derive the
+principal from the authenticated account session. Business profile creation and
+updates require organization admin access; reads require membership. Organization
+IDs in these routes are path selectors only and are checked against the caller's
+membership before data is returned. These endpoints do not process payments.
+
+## Not implemented yet
+
+- Authenticated customer-account API and authorization integration.
+- Quotes, checkout, orders, subscriptions, invoices, credits and refunds.
+- Payment provider integrations, usage metering and reconciliation.
+- Signed customer entitlements and renewal/cancellation lifecycle.
+- Versioned regional price books, tax rules and payment-provider eligibility.
+
+Do not collect customer payments until these components, security review, legal
+review and tests exist.
