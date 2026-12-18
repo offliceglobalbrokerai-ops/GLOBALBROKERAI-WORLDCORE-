@@ -750,8 +750,62 @@ def earning_review_queue(request: Request):
             "SELECT opportunity_id,owner_user_id,title,description,category,country_code,language,budget_amount,currency,source_type,created_at "
             "FROM hub_opportunity_signals WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
+        learning_projects = [dict(r) for r in db.execute(
+            "SELECT project_id,user_id,course_id,lesson_id,title,description,artifact_url,created_at "
+            "FROM hub_learning_project_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+        ).fetchall()]
     return {"trust_reviews": trust, "plugin_submissions": plugins,
-            "microbusinesses": businesses, "opportunities": opportunities}
+            "microbusinesses": businesses, "opportunities": opportunities,
+            "learning_projects": learning_projects}
+
+@router.post("/review/learning-projects/{project_id}/decision")
+def decide_learning_project(project_id: str, payload: ReviewDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT project_id,user_id,course_id,lesson_id,title,description,artifact_url "
+            "FROM hub_learning_project_submissions WHERE project_id=? AND status='pending_review'",
+            (project_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending learning project not found")
+        if reviewer_id == row["user_id"]:
+            raise HTTPException(status_code=403, detail="Learners cannot review their own projects")
+        status = "approved" if payload.decision == "approved" else "rejected"
+        cur = db.execute(
+            """UPDATE hub_learning_project_submissions
+               SET status=?,reviewer_user_id=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP
+               WHERE project_id=? AND status='pending_review'""",
+            (status, reviewer_id, payload.note.strip(), project_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Learning project review was already completed")
+        evidence_id = None
+        if status == "approved":
+            course = next(item for item in COURSES if item["course_id"] == row["course_id"])
+            evidence_id = str(uuid4())
+            evidence_description = (
+                f"Reviewer-approved course project '{row['title']}' for lesson {row['lesson_id']}. "
+                f"{row['description']}"
+            )
+            db.execute(
+                """INSERT INTO hub_skill_evidence
+                   (evidence_id,user_id,skill_name,evidence_type,evidence_url,description,verification_status)
+                   VALUES (?,?,?,?,?,?, 'verified')""",
+                (evidence_id, row["user_id"], course["skill"], "project",
+                 row["artifact_url"], evidence_description),
+            )
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "learning_project", project_id, reviewer_id,
+             payload.decision, payload.note.strip()),
+        )
+    return {"project_id": project_id, "status": status,
+            "verified_skill_evidence_id": evidence_id,
+            "skill_evidence_created": evidence_id is not None}
 
 @router.post("/review/opportunities/{opportunity_id}/decision")
 def decide_opportunity_review(opportunity_id: str, payload: ReviewDecision, request: Request):
