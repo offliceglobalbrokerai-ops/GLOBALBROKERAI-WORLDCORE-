@@ -44,3 +44,15 @@ limits output, memory, CPU, filesystem and network access.
 ### Bounded output capture
 
 The process supervisor drains stdout and stderr concurrently in fixed-size chunks. It retains at most the configured output limit plus one detection byte per stream and terminates the process group immediately when a stream exceeds the limit. It also bounds post-exit pipe draining: if a descendant inherits and keeps stdout/stderr open after the launcher exits, the supervisor kills the remaining POSIX process group and fails closed instead of waiting indefinitely. Writer and reader joins are bounded. This prevents unbounded in-memory `communicate()` capture and inherited-pipe hangs. On non-POSIX platforms, only the immediate process can be terminated by this implementation; descendant cleanup requires a platform-specific job/process-group adapter. OS sandbox policy and CPU/RAM enforcement remain the responsibility of the configured launcher.
+
+
+## Production publisher-signature enforcement
+
+Set `WORLDCORE_PLUGIN_SIGNATURE_REQUIRED=true` to require an active publisher
+Ed25519 key and a valid signature over the exact uploaded ZIP bytes at install
+and runtime verification. The application wires the publisher trust registry
+into the tenant package manager. Invalid boolean configuration is rejected at
+startup. The default remains `false` for local development; production
+operators must explicitly enable this setting and enroll/review publisher
+keys before accepting third-party packages. Signature verification does not
+replace the separately configured OS sandbox launcher.
