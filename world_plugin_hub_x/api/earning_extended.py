@@ -555,6 +555,8 @@ def decide_trust_review(review_id: str, payload: ReviewDecision, request: Reques
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Pending trust review not found")
+        if reviewer_id == row["user_id"]:
+            raise HTTPException(status_code=403, detail="Reviewers cannot review their own evidence")
         status = "verified" if payload.decision == "approved" else "rejected"
         db.execute("UPDATE hub_trust_review_requests SET status=? WHERE review_id=?",
                    (payload.decision, review_id))
@@ -576,11 +578,13 @@ def decide_business_review(business_id: str, payload: ReviewDecision, request: R
     store = request.app.state.earning_extended_store
     with store.connect() as db:
         row = db.execute(
-            "SELECT business_id FROM hub_microbusinesses WHERE business_id=? AND status='pending_review'",
+            "SELECT business_id,owner_user_id FROM hub_microbusinesses WHERE business_id=? AND status='pending_review'",
             (business_id,),
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Pending microbusiness review not found")
+        if reviewer_id == row["owner_user_id"]:
+            raise HTTPException(status_code=403, detail="Reviewers cannot review their own business")
         status = "approved" if payload.decision == "approved" else "rejected"
         db.execute("UPDATE hub_microbusinesses SET status=? WHERE business_id=?",
                    (status, business_id))
@@ -600,11 +604,13 @@ def decide_plugin_review(submission_id: str, payload: ReviewDecision, request: R
     store = request.app.state.earning_extended_store
     with store.connect() as db:
         row = db.execute(
-            "SELECT submission_id FROM hub_plugin_submissions "
+            "SELECT submission_id,seller_user_id FROM hub_plugin_submissions "
             "WHERE submission_id=? AND status='pending_review'", (submission_id,)
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Pending plugin review not found")
+        if reviewer_id == row["seller_user_id"]:
+            raise HTTPException(status_code=403, detail="Reviewers cannot review their own plugin")
         status = "approved_for_package_review" if payload.decision == "approved" else "rejected"
         db.execute("UPDATE hub_plugin_submissions SET status=? WHERE submission_id=?",
                    (status, submission_id))
