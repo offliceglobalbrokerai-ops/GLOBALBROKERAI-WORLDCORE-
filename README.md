@@ -131,4 +131,4 @@ The versioned country and subnational metadata registry is implemented in [world
 
 ## ISO country catalogue
 
-The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader. All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
+The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
