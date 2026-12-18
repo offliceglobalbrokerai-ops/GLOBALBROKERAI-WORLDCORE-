@@ -71,6 +71,8 @@ class PluginProcessSupervisor:
         self._launcher = tuple(launcher or ())
         self._active_lock = threading.RLock()
         self._active_processes: dict[str, subprocess.Popen] = {}
+        # Execution IDs are reserved before Popen to make startup cancellable.
+        self._starting_ids: set[str] = set()
         self._cancelled_ids: set[str] = set()
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
