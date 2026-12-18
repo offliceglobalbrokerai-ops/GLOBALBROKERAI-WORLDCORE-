@@ -69,7 +69,8 @@ class JurisdictionAccessControl:
         return seeded
 
     def role(self, user_id: str) -> str | None:
-        self._active_user(user_id)
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 200:
+            raise ValueError("A valid account user ID is required")
         with self._connect() as db:
             row = db.execute(
                 "SELECT role FROM jurisdiction_global_roles WHERE user_id=?", (user_id,)
@@ -77,6 +78,7 @@ class JurisdictionAccessControl:
         return row["role"] if row else None
 
     def require(self, user_id: str, *allowed_roles: str) -> str:
+        self._active_user(user_id)
         role = self.role(user_id)
         if role not in allowed_roles:
             raise PermissionError("Global jurisdiction role required")
