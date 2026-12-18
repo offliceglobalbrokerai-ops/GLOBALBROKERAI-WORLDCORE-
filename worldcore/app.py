@@ -36,6 +36,7 @@ from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 from world_plugin_hub_x.api.marketplace import MarketplaceStore, router as hub_marketplace_router
 from world_plugin_hub_x.api.earning import EarningStore, router as hub_earning_router
+from world_plugin_hub_x.api.earning_extended import EarningExtendedStore, router as hub_earning_extended_router
 
 
 class TaskCreate(BaseModel):
@@ -241,6 +242,7 @@ def create_app(
     application.state.auth_service = AuthService(str(database_path))
     application.state.hub_marketplace = MarketplaceStore(database_path)
     application.state.earning_store = EarningStore(database_path)
+    application.state.earning_extended_store = EarningExtendedStore(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -1587,6 +1589,7 @@ def create_app(
 
     application.include_router(hub_marketplace_router)
     application.include_router(hub_earning_router)
+    application.include_router(hub_earning_extended_router)
     return application
 
 
