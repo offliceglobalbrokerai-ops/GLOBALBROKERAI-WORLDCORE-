@@ -19,6 +19,7 @@ from worldcore.plugins.sandbox import (
 
 @dataclass(frozen=True)
 class ExecutionRequest:
+    tenant_id: str
     module_id: str
     plugin_id: str
     version: str
@@ -38,6 +39,8 @@ class KernelExecutionGateway:
         self.supervisor = supervisor
 
     def execute(self, request: ExecutionRequest) -> SandboxResult:
+        if not isinstance(request.tenant_id, str) or not request.tenant_id.strip():
+            raise ValueError("tenant_id is required")
         if not isinstance(request.payload, dict):
             raise ValueError("execution payload must be a JSON object")
         try:
@@ -60,6 +63,7 @@ class KernelExecutionGateway:
         )
         try:
             scoped_payload = {
+                "tenant_id": request.tenant_id,
                 "module_id": request.module_id,
                 "input": request.payload,
             }
