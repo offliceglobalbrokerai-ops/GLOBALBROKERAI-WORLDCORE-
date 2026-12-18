@@ -58,10 +58,11 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 - Order workflow: accepted → in progress → delivered → completed, with actor checks for provider/buyer.
 - Messaging and disputes are restricted to order participants. The open-dispute queue and resolution endpoint are restricted by `WORLDCORE_MARKETPLACE_REVIEWER_IDS`; order participants cannot resolve their own disputes.
 - `POST /microbusinesses`
+- `PUT /microbusinesses/{business_id}` (owner-only; draft state only)
 - `GET /microbusinesses/me`
 - `POST /microbusinesses/{business_id}/request-publication`
 
-Microbusiness publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approval does not yet create a public storefront or register a legal business. Existing marketplace data is not duplicated.
+Microbusiness drafts can be edited only by their owner and only before review submission. Publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approval does not yet create a public storefront or register a legal business. Existing marketplace data is not duplicated.
 
 ### WORLD PLUGIN
 - `POST /plugins/submissions`
@@ -82,7 +83,7 @@ The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Learning catalogue, enrollment, lesson completion and interactive knowledge checks.
 - Skill evidence submission and review request.
 - Opportunity submission with moderation status, owner withdrawal, country/language/category/budget filters and opportunity match display with heuristic disclaimer.
-- Microbusiness draft creation, editable country/currency and publication-review request.
+- Microbusiness draft creation/editing, editable country/currency and publication-review request.
 - Plugin seller submission and package-review request.
 - Sandbox ledger readout and progress milestones.
 - Explicit sign-out; no token is persisted to local storage.
