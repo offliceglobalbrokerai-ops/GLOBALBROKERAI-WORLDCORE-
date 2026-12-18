@@ -21,12 +21,14 @@ class ExecutionSupervisor:
     interrupted and is never replayed automatically.
     """
 
-    def __init__(self, kernel: Any, gateway: KernelExecutionGateway) -> None:
+    def __init__(
+        self, kernel: Any, gateway: KernelExecutionGateway, *, recover_on_startup: bool = False
+    ) -> None:
         self.kernel = kernel
         self.gateway = gateway
         self.store = kernel.store
-        self.recovered_on_startup = self.store.recover_interrupted_executions(
-            self._now()
+        self.recovered_on_startup = (
+            self.store.recover_interrupted_executions(self._now()) if recover_on_startup else 0
         )
 
     @staticmethod
@@ -51,10 +53,7 @@ class ExecutionSupervisor:
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
     def get(self, execution_id: str) -> dict[str, object] | None:
-        for record in self.store.list_executions():
-            if record["execution_id"] == execution_id:
-                return record
-        return None
+        return self.store.get_execution(execution_id)
 
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
