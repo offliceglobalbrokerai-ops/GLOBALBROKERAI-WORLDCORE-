@@ -85,3 +85,14 @@ Schema inspection and compatibility migration run under an immediate SQLite
 write transaction. This serializes startup migration across separate
 `KernelStore` instances sharing the same database file, preventing two
 processes from simultaneously attempting to rename the legacy execution table.
+
+
+## Durable execution record invariants
+
+SQLite state transitions validate the data stored with each state. A
+successful terminal record must contain a JSON-object result and no error
+code. Failed, interrupted and cancelled terminal records must contain a
+bounded non-empty error code and no result. Queued and running records cannot
+carry terminal result or error data. Invalid combinations are rejected before
+the compare-and-set update, preventing contradictory durable records from
+being written by direct store callers as well as the supervisor.
