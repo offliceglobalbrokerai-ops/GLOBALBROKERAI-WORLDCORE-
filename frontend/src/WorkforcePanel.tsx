@@ -65,6 +65,17 @@ export default function WorkforcePanel() {
     } finally { setBusy(false); }
   }
 
+  async function cancelRequest(item: WorkforceRequest) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api.cancelWorkforceRequest(item.request_id);
+      setNotice("Cancellation requested. A running provider call may finish before the workflow stops.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Cancellation could not be requested");
+    } finally { setBusy(false); }
+  }
+
   async function decide(item: WorkforceRequest, decision: "approved" | "rejected") {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -109,6 +120,7 @@ export default function WorkforcePanel() {
         <div className="workforce-request-head"><div><strong>{item.objective.slice(0, 130)}{item.objective.length > 130 ? "…" : ""}</strong><small>{item.request_id} · {item.provider} / {item.model}</small></div><span className={`state state-${item.status}`}>{item.status}</span></div>
         <div className="workforce-steps">{item.plan.map((step, index) => <div key={step.step_id}><span>{String(index + 1).padStart(2, "0")}</span><strong>{step.title}</strong><small>{step.worker_name ?? step.worker_id}</small></div>)}</div>
         {item.status === "planned" && <button className="primary workforce-run" type="button" disabled={busy} onClick={() => void runRequest(item)}>Run specialist workflow</button>}
+        {["planned", "approved", "awaiting_approval", "running"].includes(item.status) && <button className="secondary workforce-cancel" type="button" disabled={busy} onClick={() => void cancelRequest(item)}>{item.status === "running" ? "Request stop" : "Cancel request"}</button>}
         {item.status === "awaiting_approval" && <div className="workforce-actions"><button className="secondary" type="button" disabled={busy} onClick={() => void decide(item, "approved")}>Approve</button><button className="secondary" type="button" disabled={busy} onClick={() => void decide(item, "rejected")}>Reject</button></div>}
         {item.result && <details className="workforce-result"><summary>View generated result</summary><pre>{item.result}</pre></details>}
         {item.error_code && <p className="hint">Execution failed ({item.error_code}). Create a new request after resolving the issue.</p>}
