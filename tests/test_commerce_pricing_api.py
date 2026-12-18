@@ -48,6 +48,11 @@ def test_price_book_api_has_separate_global_roles_and_never_publishes_drafts(tmp
     }
     assert client.post("/commerce/admin/prices", json=payload).status_code == 401
     assert client.post("/commerce/admin/prices", headers=customer_headers, json=payload).status_code == 403
+    unreviewed_currency_price = client.post(
+        "/commerce/admin/prices", headers=creator_headers,
+        json={**payload, "currency_code": "GBP"},
+    )
+    assert unreviewed_currency_price.status_code == 409
     created = client.post("/commerce/admin/prices", headers=creator_headers, json=payload)
     assert created.status_code == 201
     price_id = created.json()["price_id"]
