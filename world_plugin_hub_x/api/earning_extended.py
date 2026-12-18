@@ -1,0 +1,373 @@
+"""Extended WORLD EARNING ENGINE services: learning, trust workflow, matching and growth.
+
+This module deliberately keeps money movement and public certification disabled.
+All records are scoped to the authenticated account until organization tenancy is
+implemented and reviewed.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/hub/earning", tags=["world-earning-extended"])
+
+COURSES = [
+    {
+        "course_id": "digital-freelance-foundations",
+        "title": "Digital Freelance Foundations",
+        "description": "Build a practical service offer, portfolio and first client workflow.",
+        "skill": "freelancing",
+        "level": "beginner",
+        "lessons": [
+            {"lesson_id": "offer-design", "title": "Design a clear service offer"},
+            {"lesson_id": "portfolio-basics", "title": "Build a proof-based portfolio"},
+            {"lesson_id": "client-briefs", "title": "Understand and scope a client brief"},
+            {"lesson_id": "delivery-quality", "title": "Deliver and document quality work"},
+        ],
+    },
+    {
+        "course_id": "web-development-starter",
+        "title": "Web Development Starter",
+        "description": "Plan, build and present a small responsive business website.",
+        "skill": "web-development",
+        "level": "beginner",
+        "lessons": [
+            {"lesson_id": "web-structure", "title": "Plan page structure and content"},
+            {"lesson_id": "html-css", "title": "Create semantic HTML and responsive CSS"},
+            {"lesson_id": "accessibility", "title": "Apply accessibility and usability checks"},
+            {"lesson_id": "publish-portfolio", "title": "Document the project in a portfolio"},
+        ],
+    },
+    {
+        "course_id": "ai-automation-practical",
+        "title": "Practical AI Automation",
+        "description": "Map a workflow, define safe automation boundaries and measure outcomes.",
+        "skill": "ai-automation",
+        "level": "intermediate",
+        "lessons": [
+            {"lesson_id": "workflow-map", "title": "Map a repeatable workflow"},
+            {"lesson_id": "automation-spec", "title": "Write an automation specification"},
+            {"lesson_id": "human-approval", "title": "Design human approval and fallback steps"},
+            {"lesson_id": "measure-results", "title": "Measure time, quality and failure rates"},
+        ],
+    },
+]
+
+class EnrollmentCreate(BaseModel):
+    learning_goal: str = Field(default="", max_length=500)
+
+class LessonComplete(BaseModel):
+    lesson_id: str = Field(min_length=2, max_length=100)
+    reflection: str = Field(default="", max_length=2000)
+
+class TrustReviewCreate(BaseModel):
+    evidence_id: str = Field(min_length=8, max_length=80)
+    context: str = Field(default="", max_length=2000)
+
+class PluginSubmissionCreate(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+    version: str = Field(min_length=1, max_length=40)
+    category: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=20, max_length=3000)
+    pricing_model: str = Field(pattern="^(free|one_time|subscription|usage_based)$")
+    price_amount: float | None = Field(default=None, ge=0, le=100000)
+    currency: str = Field(default="EUR", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+
+class EarningExtendedStore:
+    def __init__(self, database_path: str | Path):
+        self.database_path = str(database_path)
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS hub_learning_enrollments (
+                    enrollment_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                    course_id TEXT NOT NULL, learning_goal TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'in_progress',
+                    enrolled_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    completed_at TEXT,
+                    UNIQUE(user_id, course_id)
+                );
+                CREATE TABLE IF NOT EXISTS hub_learning_completions (
+                    completion_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                    course_id TEXT NOT NULL, lesson_id TEXT NOT NULL,
+                    reflection TEXT NOT NULL DEFAULT '',
+                    completed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(user_id, course_id, lesson_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_learning_user
+                    ON hub_learning_enrollments(user_id, status);
+                CREATE TABLE IF NOT EXISTS hub_trust_review_requests (
+                    review_id TEXT PRIMARY KEY, evidence_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL, context TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'pending_review',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(evidence_id, user_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_trust_user
+                    ON hub_trust_review_requests(user_id, status);
+                CREATE TABLE IF NOT EXISTS hub_plugin_submissions (
+                    submission_id TEXT PRIMARY KEY, seller_user_id TEXT NOT NULL,
+                    name TEXT NOT NULL, version TEXT NOT NULL, category TEXT NOT NULL,
+                    description TEXT NOT NULL, pricing_model TEXT NOT NULL,
+                    price_amount REAL, currency TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'draft',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(seller_user_id, name, version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_plugin_seller
+                    ON hub_plugin_submissions(seller_user_id, status);
+            """)
+
+    def connect(self):
+        db = sqlite3.connect(self.database_path, timeout=15)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    def enroll(self, user_id: str, course_id: str, goal: str):
+        if course_id not in {c["course_id"] for c in COURSES}:
+            raise HTTPException(status_code=404, detail="Course not found")
+        with self.connect() as db:
+            db.execute(
+                """INSERT OR IGNORE INTO hub_learning_enrollments
+                   (enrollment_id,user_id,course_id,learning_goal) VALUES (?,?,?,?)""",
+                (str(uuid4()), user_id, course_id, goal.strip()),
+            )
+            row = db.execute(
+                "SELECT * FROM hub_learning_enrollments WHERE user_id=? AND course_id=?",
+                (user_id, course_id),
+            ).fetchone()
+        return dict(row)
+
+    def complete_lesson(self, user_id: str, lesson_id: str, reflection: str):
+        course = next((c for c in COURSES if any(l["lesson_id"] == lesson_id for l in c["lessons"])), None)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Lesson not found")
+        with self.connect() as db:
+            enrollment = db.execute(
+                "SELECT * FROM hub_learning_enrollments WHERE user_id=? AND course_id=?",
+                (user_id, course["course_id"]),
+            ).fetchone()
+            if enrollment is None:
+                raise HTTPException(status_code=409, detail="Enroll in the course first")
+            db.execute(
+                """INSERT OR IGNORE INTO hub_learning_completions
+                   (completion_id,user_id,course_id,lesson_id,reflection) VALUES (?,?,?,?,?)""",
+                (str(uuid4()), user_id, course["course_id"], lesson_id, reflection.strip()),
+            )
+            completed = db.execute(
+                "SELECT COUNT(*) FROM hub_learning_completions WHERE user_id=? AND course_id=?",
+                (user_id, course["course_id"]),
+            ).fetchone()[0]
+            total = len(course["lessons"])
+            status = "completed" if completed >= total else "in_progress"
+            db.execute(
+                """UPDATE hub_learning_enrollments SET status=?,
+                   completed_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
+                   WHERE user_id=? AND course_id=?""",
+                (status, status, user_id, course["course_id"]),
+            )
+        return {"course_id": course["course_id"], "lesson_id": lesson_id,
+                "completed_lessons": completed, "total_lessons": total,
+                "progress_percent": round(completed / total * 100), "status": status,
+                "credential_status": "completion_record_only"}
+
+    def learning_dashboard(self, user_id: str):
+        with self.connect() as db:
+            enrollments = db.execute(
+                "SELECT * FROM hub_learning_enrollments WHERE user_id=? ORDER BY enrolled_at DESC",
+                (user_id,),
+            ).fetchall()
+            completions = db.execute(
+                "SELECT course_id,COUNT(*) AS count FROM hub_learning_completions WHERE user_id=? GROUP BY course_id",
+                (user_id,),
+            ).fetchall()
+        counts = {r["course_id"]: r["count"] for r in completions}
+        result = []
+        for row in enrollments:
+            course = next(c for c in COURSES if c["course_id"] == row["course_id"])
+            done = counts.get(row["course_id"], 0)
+            total = len(course["lessons"])
+            result.append({"course_id": row["course_id"], "title": course["title"],
+                           "status": row["status"], "completed_lessons": done,
+                           "total_lessons": total, "progress_percent": round(done / total * 100)})
+        return result
+
+    def request_trust_review(self, user_id: str, evidence_id: str, context: str):
+        # The evidence ownership check prevents one account submitting another account's evidence.
+        with self.connect() as db:
+            evidence = db.execute(
+                "SELECT evidence_id FROM hub_skill_evidence WHERE evidence_id=? AND user_id=?",
+                (evidence_id, user_id),
+            ).fetchone()
+            if evidence is None:
+                raise HTTPException(status_code=404, detail="Owned skill evidence not found")
+            db.execute(
+                """INSERT OR IGNORE INTO hub_trust_review_requests
+                   (review_id,evidence_id,user_id,context) VALUES (?,?,?,?)""",
+                (str(uuid4()), evidence_id, user_id, context.strip()),
+            )
+            row = db.execute(
+                "SELECT * FROM hub_trust_review_requests WHERE evidence_id=? AND user_id=?",
+                (evidence_id, user_id),
+            ).fetchone()
+        return dict(row)
+
+    def trust_requests(self, user_id: str):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM hub_trust_review_requests WHERE user_id=? ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()]
+
+    def submit_plugin(self, user_id: str, payload: PluginSubmissionCreate):
+        if payload.pricing_model == "free" and payload.price_amount not in (None, 0):
+            raise HTTPException(status_code=422, detail="Free submissions cannot have a positive price")
+        if payload.pricing_model != "free" and payload.price_amount is None:
+            raise HTTPException(status_code=422, detail="A price is required for paid pricing models")
+        sid = str(uuid4())
+        with self.connect() as db:
+            try:
+                db.execute(
+                    """INSERT INTO hub_plugin_submissions
+                       (submission_id,seller_user_id,name,version,category,description,
+                        pricing_model,price_amount,currency)
+                       VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (sid, user_id, payload.name.strip(), payload.version.strip(),
+                     payload.category.lower(), payload.description.strip(),
+                     payload.pricing_model, payload.price_amount, payload.currency.upper()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise HTTPException(status_code=409, detail="This plugin version already exists for this seller") from exc
+            row = db.execute(
+                "SELECT * FROM hub_plugin_submissions WHERE submission_id=?", (sid,)
+            ).fetchone()
+        return dict(row)
+
+    def plugin_submissions(self, user_id: str):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM hub_plugin_submissions WHERE seller_user_id=? ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()]
+
+def _user_id(request: Request) -> str:
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Account bearer session required")
+    user = request.app.state.auth_service.authenticate(token.strip())
+    if user is None:
+        raise HTTPException(status_code=401, detail="Account session is invalid or expired")
+    return str(user["user_id"])
+
+@router.get("/learning/courses")
+def learning_courses():
+    return {"items": COURSES, "credentials": "completion records only; no accredited certification"}
+
+@router.post("/learning/enroll/{course_id}", status_code=201)
+def enroll_course(course_id: str, payload: EnrollmentCreate, request: Request):
+    return request.app.state.earning_extended_store.enroll(_user_id(request), course_id, payload.learning_goal)
+
+@router.post("/learning/lessons/complete")
+def complete_lesson(payload: LessonComplete, request: Request):
+    return request.app.state.earning_extended_store.complete_lesson(
+        _user_id(request), payload.lesson_id, payload.reflection
+    )
+
+@router.get("/learning/me")
+def my_learning(request: Request):
+    return {"items": request.app.state.earning_extended_store.learning_dashboard(_user_id(request))}
+
+@router.post("/trust/reviews", status_code=201)
+def request_trust_review(payload: TrustReviewCreate, request: Request):
+    return request.app.state.earning_extended_store.request_trust_review(
+        _user_id(request), payload.evidence_id, payload.context
+    )
+
+@router.get("/trust/me")
+def my_trust_reviews(request: Request):
+    return {"items": request.app.state.earning_extended_store.trust_requests(_user_id(request)),
+            "identity_verified": False, "skill_certification": "not_granted"}
+
+@router.get("/radar/matches")
+def opportunity_matches(request: Request, limit: int = Query(default=20, ge=1, le=50)):
+    user_id = _user_id(request)
+    earning = request.app.state.earning_store
+    with earning.connect() as db:
+        skills = [r["skill_name"].lower() for r in db.execute(
+            "SELECT skill_name FROM hub_skill_evidence WHERE user_id=?", (user_id,)
+        ).fetchall()]
+        opportunities = [dict(r) for r in db.execute(
+            "SELECT * FROM hub_opportunity_signals WHERE status='open' ORDER BY created_at DESC LIMIT 200"
+        ).fetchall()]
+    matches = []
+    for item in opportunities:
+        category = item["category"].lower()
+        score = 35 if category in skills else 0
+        matched = [skill for skill in skills if skill in category or category in skill]
+        score += min(45, len(matched) * 15)
+        if score:
+            matches.append({"opportunity": item, "match_score": min(score, 80),
+                            "matched_skills": matched, "score_explanation": "Category and self-submitted skill text overlap; not a hiring decision."})
+    matches.sort(key=lambda x: (x["match_score"], x["opportunity"]["created_at"]), reverse=True)
+    return {"items": matches[:limit], "matching_mode": "transparent_keyword_baseline",
+            "external_market_data": False, "skill_verification": "not_performed"}
+
+@router.post("/plugins/submissions", status_code=201)
+def create_plugin_submission(payload: PluginSubmissionCreate, request: Request):
+    return request.app.state.earning_extended_store.submit_plugin(_user_id(request), payload)
+
+@router.get("/plugins/submissions/me")
+def my_plugin_submissions(request: Request):
+    return {"items": request.app.state.earning_extended_store.plugin_submissions(_user_id(request)),
+            "publication_enabled": False, "reason": "Human security and compatibility review is required."}
+
+@router.post("/plugins/submissions/{submission_id}/request-review")
+def request_plugin_review(submission_id: str, request: Request):
+    user_id = _user_id(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        cur = db.execute(
+            """UPDATE hub_plugin_submissions SET status='pending_review'
+               WHERE submission_id=? AND seller_user_id=? AND status='draft'""",
+            (submission_id, user_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=404, detail="Draft submission not found")
+        row = db.execute("SELECT * FROM hub_plugin_submissions WHERE submission_id=?",
+                         (submission_id,)).fetchone()
+    return dict(row)
+
+@router.get("/growth/me")
+def growth_dashboard(request: Request):
+    user_id = _user_id(request)
+    earning = request.app.state.earning_store
+    extended = request.app.state.earning_extended_store
+    with earning.connect() as db:
+        skills = db.execute("SELECT COUNT(*) FROM hub_skill_evidence WHERE user_id=?", (user_id,)).fetchone()[0]
+        businesses = db.execute("SELECT COUNT(*) FROM hub_microbusinesses WHERE owner_user_id=?", (user_id,)).fetchone()[0]
+    with extended.connect() as db:
+        courses = db.execute("SELECT COUNT(*) FROM hub_learning_enrollments WHERE user_id=?", (user_id,)).fetchone()[0]
+        completed = db.execute("SELECT COUNT(*) FROM hub_learning_enrollments WHERE user_id=? AND status='completed'", (user_id,)).fetchone()[0]
+        plugins = db.execute("SELECT COUNT(*) FROM hub_plugin_submissions WHERE seller_user_id=?", (user_id,)).fetchone()[0]
+    milestones = []
+    for key, label, count in [
+        ("first_skill", "First skill evidence added", skills),
+        ("first_business", "First microbusiness draft created", businesses),
+        ("first_course", "First learning path started", courses),
+        ("first_course_completed", "First learning path completed", completed),
+        ("first_plugin", "First plugin submitted", plugins),
+    ]:
+        milestones.append({"id": key, "title": label, "achieved": count > 0})
+    return {"counts": {"skill_evidence": skills, "microbusinesses": businesses,
+                       "courses_started": courses, "courses_completed": completed,
+                       "plugin_submissions": plugins},
+            "milestones": milestones, "income_tracking": "not_available_until_payment_ledger_exists",
+            "verified_growth_claims": False}
