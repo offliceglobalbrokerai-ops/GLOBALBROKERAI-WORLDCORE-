@@ -90,7 +90,7 @@ The panel is integrated into the existing application shell and conditionally ex
 - Organization-level tenancy, full reviewer console, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
 ## Explicitly not implemented
-- No real payment provider SDK or checkout, card charging, escrow, custody, payout, chargebacks or production financial ledger. The local ledger accepts only configured signed sandbox webhook events. It records gross, fee and net amounts in integer minor units, rejects event-ID payload reuse, and supports full refunds only. Marketplace order status is an internal workflow and does not indicate payment settlement.
+- No real payment provider SDK or checkout, card charging, escrow, custody, payout, chargebacks or production financial ledger. The local ledger accepts only configured signed sandbox webhook events. It records gross, fee and net amounts in integer minor units with zero-, two- and three-decimal currency handling, rejects event-ID payload reuse, and supports full refunds only. Marketplace order status is an internal workflow and does not indicate payment settlement.
 - No actual plugin publishing, execution or paid licensing.
 - No public microbusiness storefront or company registration.
 - No identity verification or accredited certification.
