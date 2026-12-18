@@ -150,7 +150,7 @@ class IntelligenceStore:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
 
-        query_terms = list(dict.fromkeys(re.findall(r"[\\w-]+", query.casefold(), flags=re.UNICODE)))
+        query_terms = list(dict.fromkeys(re.findall(r"[\w-]+", query.casefold(), flags=re.UNICODE)))
         if not query_terms:
             raise ValueError("discovery query must contain searchable characters")
 
@@ -187,7 +187,7 @@ class IntelligenceStore:
 
             score = sum(term_scores) / len(query_terms)
             normalized_query = " ".join(query_terms)
-            normalized_name = " ".join(re.findall(r"[\\w-]+", fields["name"], flags=re.UNICODE))
+            normalized_name = " ".join(re.findall(r"[\w-]+", fields["name"], flags=re.UNICODE))
             if normalized_name == normalized_query:
                 score += 0.2
             elif normalized_query in fields["name"]:
