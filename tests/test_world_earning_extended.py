@@ -14,6 +14,20 @@ def _token(client, email):
     return logged_in.json()["access_token"]
 
 
+def _approve_opportunity(client, opportunity_id, monkeypatch, reviewer_email):
+    reviewer_token = _token(client, reviewer_email)
+    reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+    reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+    monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+    decision = client.post(
+        f"/hub/earning/review/opportunities/{opportunity_id}/decision",
+        headers=reviewer_headers, json={"decision": "approved", "note": "Reviewed demand"}
+    )
+    assert decision.status_code == 200
+    assert decision.json()["visible_in_radar"] is True
+
+
+
 def test_learning_enrollment_and_idempotent_lesson_completion(tmp_path):
     with TestClient(create_app(tmp_path / "learning.sqlite3")) as client:
         token = _token(client, "learn@example.test")
@@ -80,7 +94,7 @@ def test_trust_review_is_limited_to_owned_evidence(tmp_path):
         assert submitted.json()["status"] == "pending_review"
 
 
-def test_opportunity_radar_explains_keyword_matches(tmp_path):
+def test_opportunity_radar_explains_keyword_matches(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "radar.sqlite3")) as client:
         token = _token(client, "radar@example.test")
         headers = {"Authorization": f"Bearer {token}"}
@@ -94,6 +108,16 @@ def test_opportunity_radar_explains_keyword_matches(tmp_path):
                   "description": "A local shop needs a responsive business website.",
                   "category": "web-development", "country_code": "CZ"}
         )
+        opportunity = client.get("/hub/earning/opportunities?country_code=CZ", headers=headers).json()["items"]
+        assert opportunity == []
+        # User-submitted demand is invisible to matching until an independent reviewer approves it.
+        with client.app.state.earning_store.connect() as db:
+            pending = db.execute(
+                "SELECT opportunity_id FROM hub_opportunity_signals WHERE owner_user_id=?",
+                (client.app.state.auth_service.authenticate(token)["user_id"],),
+            ).fetchone()
+        assert pending is not None
+        _approve_opportunity(client, pending["opportunity_id"], monkeypatch, "radar-reviewer@example.test")
         matches = client.get("/hub/earning/radar/matches", headers=headers)
         assert matches.status_code == 200
         assert matches.json()["items"][0]["match_score"] > 0
@@ -332,7 +356,7 @@ def test_course_requires_lessons_and_passed_assessment_for_completion(tmp_path):
         assert after_assessment["status"] == "completed"
 
 
-def test_opportunity_radar_filters_country_language_and_budget(tmp_path):
+def test_opportunity_radar_filters_country_language_and_budget(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "radar-filters.sqlite3")) as client:
         token = _token(client, "radar-filters@example.test")
         headers = {"Authorization": f"Bearer {token}"}
@@ -355,6 +379,8 @@ def test_opportunity_radar_filters_country_language_and_budget(tmp_path):
                   "budget_amount": 400, "currency": "USD"}
         )
         assert local.status_code == remote.status_code == 201
+        _approve_opportunity(client, local.json()["opportunity_id"], monkeypatch, "radar-local-reviewer@example.test")
+        _approve_opportunity(client, remote.json()["opportunity_id"], monkeypatch, "radar-remote-reviewer@example.test")
         filtered = client.get(
             "/hub/earning/radar/matches?country_code=CZ&language=cs&min_budget=500&max_budget=1500",
             headers=headers
