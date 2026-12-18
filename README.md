@@ -148,3 +148,8 @@ Versioned jurisdiction rules use evidence and review metadata with fail-safe dec
 The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
 
 - [Organization-scoped jurisdiction governance](docs/ORGANIZATION_JURISDICTION_GOVERNANCE.md)
+
+
+## META-2700 – Global resilience and continuity
+
+The META-2700 documentation defines ten proposed modules for regional resilience, service dependencies, SLOs, incident coordination, backup governance, disaster recovery, capacity controls and operational evidence. The specifications are design documents; they do not claim implementation, testing or deployment. See [META-2700 overview](docs/META_2700_GLOBAL_RESILIENCE/README.md).
