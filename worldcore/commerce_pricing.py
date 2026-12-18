@@ -17,6 +17,7 @@ from worldcore.commerce_catalog import get_offering
 
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
+_JURISDICTION = re.compile(r"^(?:COUNTRY|[A-Z]{2}-[A-Z0-9]{1,6})$")
 _INTERVALS = frozenset({"one_time", "month", "year", "usage_unit", "contract"})
 _STATUSES = frozenset({"draft", "approved", "active", "retired"})
 
@@ -53,6 +54,7 @@ class CommercePricingStore:
                     price_id TEXT PRIMARY KEY,
                     offering_id TEXT NOT NULL,
                     country_code TEXT NOT NULL,
+                    jurisdiction_code TEXT NOT NULL DEFAULT 'COUNTRY',
                     currency_code TEXT NOT NULL,
                     amount_minor INTEGER NOT NULL CHECK(amount_minor > 0),
                     billing_interval TEXT NOT NULL,
@@ -68,10 +70,10 @@ class CommercePricingStore:
                     effective_until TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                    UNIQUE(offering_id,country_code,currency_code,billing_interval,version)
+                    UNIQUE(offering_id,country_code,jurisdiction_code,currency_code,billing_interval,version)
                 );
                 CREATE INDEX IF NOT EXISTS idx_commerce_price_lookup
-                    ON commerce_price_books(offering_id,country_code,currency_code,status,version DESC);
+                    ON commerce_price_books(offering_id,country_code,jurisdiction_code,currency_code,status,version DESC);
                 CREATE TABLE IF NOT EXISTS commerce_price_audit (
                     sequence_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     audit_id TEXT NOT NULL UNIQUE,
@@ -111,6 +113,7 @@ class CommercePricingStore:
     def create_draft(
         self, *, offering_id: str, country_code: str, currency_code: str,
         amount_minor: int, billing_interval: str, created_by: str,
+        jurisdiction_code: str = "COUNTRY",
         effective_from: str, effective_until: str | None = None,
     ) -> dict[str, Any]:
         offering = get_offering(offering_id)
@@ -119,9 +122,12 @@ class CommercePricingStore:
         if offering.permanently_free or offering.billing_model == "free":
             raise ValueError("Free Core cannot have a price")
         country, currency = country_code.strip().upper(), currency_code.strip().upper()
+        jurisdiction = jurisdiction_code.strip().upper()
         actor = created_by.strip()
         if not _COUNTRY.fullmatch(country):
             raise ValueError("country_code must be a two-letter code")
+        if not _JURISDICTION.fullmatch(jurisdiction) or (jurisdiction != "COUNTRY" and not jurisdiction.startswith(country + "-")):
+            raise ValueError("jurisdiction_code must be COUNTRY or a matching ISO 3166-2 code")
         if not _CURRENCY.fullmatch(currency):
             raise ValueError("currency_code must be a three-letter code")
         if isinstance(amount_minor, bool) or not isinstance(amount_minor, int) or amount_minor <= 0:
@@ -138,17 +144,18 @@ class CommercePricingStore:
             db.execute("BEGIN IMMEDIATE")
             latest = db.execute(
                 """SELECT MAX(version) AS version FROM commerce_price_books
-                   WHERE offering_id=? AND country_code=? AND currency_code=? AND billing_interval=?""",
-                (offering_id, country, currency, billing_interval),
+                   WHERE offering_id=? AND country_code=? AND jurisdiction_code=?
+                     AND currency_code=? AND billing_interval=?""",
+                (offering_id, country, jurisdiction, currency, billing_interval),
             ).fetchone()["version"]
             version = int(latest or 0) + 1
             price_id = str(uuid4())
             db.execute(
                 """INSERT INTO commerce_price_books
-                   (price_id,offering_id,country_code,currency_code,amount_minor,billing_interval,
+                   (price_id,offering_id,country_code,jurisdiction_code,currency_code,amount_minor,billing_interval,
                     version,status,created_by,effective_from,effective_until)
-                   VALUES (?,?,?,?,?,?,?,'draft',?,?,?)""",
-                (price_id, offering_id, country, currency, amount_minor, billing_interval,
+                   VALUES (?,?,?,?,?,?,?,?,'draft',?,?,?)""",
+                (price_id, offering_id, country, jurisdiction, currency, amount_minor, billing_interval,
                  version, actor, start.isoformat(), end.isoformat() if end else None),
             )
             self._record_audit(
@@ -220,16 +227,16 @@ class CommercePricingStore:
                 raise ValueError("Price is outside its effective period")
             previous_active = db.execute(
                 """SELECT price_id FROM commerce_price_books
-                   WHERE offering_id=? AND country_code=? AND currency_code=?
+                   WHERE offering_id=? AND country_code=? AND jurisdiction_code=? AND currency_code=?
                      AND billing_interval=? AND status='active'""",
-                (row["offering_id"], row["country_code"], row["currency_code"], row["billing_interval"]),
+                (row["offering_id"], row["country_code"], row["jurisdiction_code"], row["currency_code"], row["billing_interval"]),
             ).fetchall()
             db.execute(
                 """UPDATE commerce_price_books SET status='retired',
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                   WHERE offering_id=? AND country_code=? AND currency_code=?
+                   WHERE offering_id=? AND country_code=? AND jurisdiction_code=? AND currency_code=?
                      AND billing_interval=? AND status='active'""",
-                (row["offering_id"], row["country_code"], row["currency_code"], row["billing_interval"]),
+                (row["offering_id"], row["country_code"], row["jurisdiction_code"], row["currency_code"], row["billing_interval"]),
             )
             for old_price in previous_active:
                 self._record_audit(
@@ -250,7 +257,7 @@ class CommercePricingStore:
             ).fetchone())
 
     def get_active(self, *, offering_id: str, country_code: str, currency_code: str,
-                   at: str | None = None) -> dict[str, Any] | None:
+                   jurisdiction_code: str = "COUNTRY", at: str | None = None) -> dict[str, Any] | None:
         offering = get_offering(offering_id)
         if offering is None or offering.availability != "available" or offering.permanently_free:
             return None
@@ -258,8 +265,8 @@ class CommercePricingStore:
         with self._lock, self._connect() as db:
             rows = db.execute(
                 """SELECT * FROM commerce_price_books WHERE offering_id=? AND country_code=?
-                   AND currency_code=? AND status='active' ORDER BY version DESC""",
-                (offering_id, country_code.strip().upper(), currency_code.strip().upper()),
+                   AND jurisdiction_code=? AND currency_code=? AND status='active' ORDER BY version DESC""",
+                (offering_id, country_code.strip().upper(), jurisdiction_code.strip().upper(), currency_code.strip().upper()),
             ).fetchall()
         for row in rows:
             start = _timestamp(row["effective_from"], "effective_from")
