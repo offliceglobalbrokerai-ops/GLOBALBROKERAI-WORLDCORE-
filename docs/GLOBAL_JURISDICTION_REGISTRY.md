@@ -18,3 +18,8 @@ Jurisdiction metadata does not participate in Free Core entitlement checks. Miss
 
 ## Storage and validation
 SQLite schema creation is idempotent. The API is intentionally not exposed yet; authentication, authorization, tenant scope, review workflow and audited administrative routes must precede public endpoints. Tests are definitions until executed locally. No GitHub Actions workflow is required or triggered.
+
+
+## Country reference catalogue
+
+The 249-entry ISO 3166-1 alpha-2 snapshot and idempotent loader are described in [ISO_3166_COUNTRY_CATALOGUE.md](ISO_3166_COUNTRY_CATALOGUE.md). Loading is explicit; it does not happen at import time. All seeded country profiles remain unverified and commercial capabilities remain unknown.
