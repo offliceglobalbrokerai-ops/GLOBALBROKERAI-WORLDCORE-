@@ -20,10 +20,11 @@ def test_opportunity_skill_microbusiness_and_dashboard(tmp_path, monkeypatch):
             "title": "Build a business website",
             "description": "A local business needs a responsive website and contact form.",
             "category": "web-development", "country_code": "cz", "language": "cs",
-            "budget_amount": 500, "currency": "eur"})
+            "budget_amount": 500, "currency": "eur", "source_type": "verified_partner"})
         assert opportunity.status_code == 201
         assert opportunity.json()["country_code"] == "CZ"
         assert opportunity.json()["status"] == "pending_review"
+        assert opportunity.json()["source_type"] == "user_demand"
         owner = client.app.state.auth_service.authenticate(token)
         monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(owner["user_id"]))
         self_approval = client.post(
