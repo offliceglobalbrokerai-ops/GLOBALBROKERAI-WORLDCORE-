@@ -153,3 +153,8 @@ The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an
 ## META-2700 – Global resilience and continuity
 
 The META-2700 documentation defines ten proposed modules for regional resilience, service dependencies, SLOs, incident coordination, backup governance, disaster recovery, capacity controls and operational evidence. The specifications are design documents; they do not claim implementation, testing or deployment. See [META-2700 overview](docs/META_2700_GLOBAL_RESILIENCE/README.md).
+
+
+## META-2800 – Global security, trust and identity
+
+The META-2800 documentation defines ten proposed modules for global identity, authentication, federation, authorization, cryptographic key lifecycle, secrets, privacy, consent, trust attestations and security response. These are specifications, not claims of implementation or certification. See [META-2800 overview](docs/META_2800_GLOBAL_SECURITY_TRUST_IDENTITY/README.md).
