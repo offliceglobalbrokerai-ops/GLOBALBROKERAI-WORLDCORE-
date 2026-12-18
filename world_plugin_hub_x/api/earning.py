@@ -33,6 +33,10 @@ class MicrobusinessCreate(BaseModel):
     country_code: str = Field(min_length=2, max_length=2)
     currency: str = Field(default="EUR", min_length=3, max_length=3)
 
+class OpportunityReportCreate(BaseModel):
+    reason: str = Field(pattern="^(spam|misleading|fraud|inappropriate|other)$")
+    description: str = Field(min_length=10, max_length=2000)
+
 class BusinessInquiryCreate(BaseModel):
     message: str = Field(min_length=10, max_length=4000)
 
@@ -83,6 +87,18 @@ class EarningStore:
                     ON hub_microbusiness_inquiries(owner_user_id,status,created_at);
                 CREATE INDEX IF NOT EXISTS idx_hub_business_inquiries_sender
                     ON hub_microbusiness_inquiries(sender_user_id,created_at);
+                CREATE TABLE IF NOT EXISTS hub_opportunity_reports (
+                    report_id TEXT PRIMARY KEY, opportunity_id TEXT NOT NULL,
+                    owner_user_id TEXT NOT NULL, reporter_user_id TEXT NOT NULL,
+                    reason TEXT NOT NULL, description TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending_review',
+                    reviewer_user_id TEXT, review_note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    reviewed_at TEXT,
+                    UNIQUE(opportunity_id,reporter_user_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_opportunity_reports_review
+                    ON hub_opportunity_reports(status,created_at);
                 CREATE TABLE IF NOT EXISTS hub_user_notifications (
                     notification_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
                     notification_type TEXT NOT NULL, title TEXT NOT NULL,
@@ -99,6 +115,29 @@ class EarningStore:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         return db
+
+    def report_opportunity(self, reporter_user_id, opportunity_id, reason, description):
+        report_id = str(uuid4())
+        with self.connect() as db:
+            opportunity = db.execute(
+                "SELECT owner_user_id FROM hub_opportunity_signals WHERE opportunity_id=? AND status='open'",
+                (opportunity_id,),
+            ).fetchone()
+            if opportunity is None:
+                raise HTTPException(status_code=404, detail="Open opportunity not found")
+            if opportunity["owner_user_id"] == reporter_user_id:
+                raise HTTPException(status_code=409, detail="Opportunity owners cannot report their own listing")
+            try:
+                db.execute(
+                    """INSERT INTO hub_opportunity_reports
+                       (report_id,opportunity_id,owner_user_id,reporter_user_id,reason,description)
+                       VALUES (?,?,?,?,?,?)""",
+                    (report_id, opportunity_id, opportunity["owner_user_id"],
+                     reporter_user_id, reason, description.strip()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise HTTPException(status_code=409, detail="You have already reported this opportunity") from exc
+        return {"report_id": report_id, "opportunity_id": opportunity_id, "status": "pending_review"}
 
     def create_notification(self, user_id, notification_type, title, message, entity_type="", entity_id=""):
         notification_id = str(uuid4())
@@ -364,6 +403,13 @@ def current_user(request: Request):
 @router.get("/health")
 def earning_health():
     return {"module": "WORLD EARNING ENGINE", "status": "available", "mode": "foundation"}
+
+@router.post("/opportunities/{opportunity_id}/reports", status_code=201)
+def report_opportunity(opportunity_id: str, payload: OpportunityReportCreate, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.report_opportunity(
+        str(user["user_id"]), opportunity_id, payload.reason, payload.description
+    )
 
 @router.get("/notifications/me")
 def my_notifications(
