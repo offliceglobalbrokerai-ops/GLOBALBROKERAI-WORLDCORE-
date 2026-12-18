@@ -219,3 +219,5 @@ This is still not production-certified. No build, unit, integration, browser or 
 
 - Queue access performs conservative stale-run recovery: executions older than 15 minutes are marked failed, and stale cancellation requests are finalized as cancelled.
 - Provider errors received after a cancellation request resolve to cancelled rather than leaving a stuck cancellation state.
+
+- Each request persists the current specialist step; the UI displays progress and marks completed steps. Existing SQLite databases are migrated by adding the nullable-safe integer column with a default of zero.
