@@ -7,12 +7,14 @@ Run all build, unit, integration, browser, security and acceptance checks in a s
 ## Implemented in this development increment
 
 - Built-in specialist catalogue with 12 worker profiles, declared capabilities, task types, autonomy level and profile version.
-- Deterministic bounded work planner with explicit objective, task type and optional specialist selection (maximum four unique specialists).
+- Deterministic bounded work planner with explicit objective, task type and optional specialist selection (maximum four unique specialists), assigning a specialist to each of three workflow steps.
 - SQLite persistence for personal work requests and approval decisions.
 - Authenticated personal-workforce API: list workers, create/list/read requests, record approval/rejection, and execute an explicitly selected provider request.
-- Execution uses the existing provider-neutral AI orchestrator; no implicit provider selection or paid fallback.
+- Execution runs three sequential specialist passes (scope, specialist work, review), passing bounded prior output into the next pass through the existing provider-neutral AI orchestrator; no implicit provider selection or paid fallback.
 - Consequential action categories are created in `awaiting_approval` and cannot enter the execution endpoint until approved.
 - Personal request records are scoped to the authenticated owner; organization/tenant workforce endpoints are not implemented in this increment.
+- Atomic database claim prevents concurrent duplicate execution; state transitions are planned/approved → running → succeeded/failed.
+- Dedicated React workforce panel supports request creation, explicit provider selection, specialist assignment, history, workflow status and result review.
 - Audit events are recorded for execution request and failure.
 
 ## Important implementation boundary
@@ -20,6 +22,17 @@ Run all build, unit, integration, browser, security and acceptance checks in a s
 This increment is a governed workforce foundation, not a fully autonomous multi-agent runtime. The current execution path makes one bounded generation call using the selected specialist roles and plan. It does not yet execute each plan step as an independent agent, call external tools, run arbitrary code, send communications, make purchases, publish content or deploy software. The API intentionally returns generated text as a draft/result. No tool connector is available until a dedicated adapter, scoped permission, consent, audit, timeout and operational limits exist.
 
 ## External acceptance checks — not run
+
+- [ ] Frontend workforce panel renders and loads catalogue, providers and personal request history.
+- [ ] Provider selector only offers providers returned by the authenticated backend.
+- [ ] A user can select zero to four specialists and see the resulting assigned three-step plan.
+- [ ] Each step is executed as a separate provider call and receives only bounded previous-step output.
+- [ ] Long provider responses are truncated to configured per-step and total result bounds.
+- [ ] UI displays running, succeeded and failed states and allows result inspection.
+- [ ] Concurrent run requests: exactly one request claims the record; all others receive conflict.
+- [ ] Failure during any specialist step moves the request to failed and does not report success.
+- [ ] Consequential action request remains blocked from execution even after approval unless a dedicated adapter is implemented.
+
 
 - [ ] Import and application startup on supported Python versions.
 - [ ] Worker catalogue contains all 12 unique, versioned specialist profiles.
@@ -48,3 +61,8 @@ This increment is a governed workforce foundation, not a fully autonomous multi-
 - Source files were written to `worldcore/ai/workforce.py` and integrated into `worldcore/app.py`.
 - No build, test suite, runtime API check, browser test or security audit was run.
 - Therefore implementation is partial and is not certified as passing.
+
+
+## Updated implementation boundary
+
+The workforce UI and sequential three-pass specialist workflow have been added to the development branch. Each pass is a separate generation call, but this is not yet a parallel multi-agent runtime with independent agent memory, tool execution, delegation or external actions. Organization/tenant team workflows, tool adapters, usage accounting and budget enforcement, cancellation, stale-run recovery and production security review remain incomplete. Tests remain intentionally unrun.
