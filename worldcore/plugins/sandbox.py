@@ -182,23 +182,34 @@ class PluginProcessSupervisor:
         for reader in readers:
             reader.start()
         writer.start()
+        def bounded_cleanup() -> None:
+            terminate_process()
+            try:
+                process.wait(timeout=max(0.1, min(self.timeout_seconds, 1.0)))
+            except subprocess.TimeoutExpired:
+                # The process group was signalled; do not block the caller
+                # forever if the immediate child cannot be reaped promptly.
+                pass
+            join_timeout = max(0.1, min(self.timeout_seconds, 1.0))
+            for reader in readers:
+                reader.join(timeout=join_timeout)
+            writer.join(timeout=join_timeout)
+            if any(reader.is_alive() for reader in readers) or writer.is_alive():
+                for stream in (process.stdin, process.stdout, process.stderr):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+
         try:
             process.wait(timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired as exc:
-            terminate_process()
-            process.wait()
-            for reader in readers:
-                reader.join()
-            writer.join()
+            bounded_cleanup()
             raise SandboxExecutionError(
                 "plugin process exceeded its time limit and was terminated"
             ) from exc
         except BaseException:
-            terminate_process()
-            process.wait()
-            for reader in readers:
-                reader.join()
-            writer.join()
+            bounded_cleanup()
             raise
         # A launcher can exit while a descendant keeps inherited stdout or
         # stderr descriptors open. Never wait indefinitely for pipe EOF.
