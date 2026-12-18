@@ -209,3 +209,23 @@ labels each candidate as either `expired_lease` or
 `legacy_stale_timestamp`. It never changes execution status or ownership.
 Operators can inspect candidates before invoking the explicit recovery method.
 An unexpired lease and all terminal records are excluded.
+
+
+## Explicit retry lineage and duplicate prevention
+
+`create_retry_execution(parent_id, retry_id, created_at)` creates a new
+queued execution only when the parent is terminal `failed` or
+`interrupted`. It copies the parent's tenant, module and request fingerprint,
+and records the parent/child relationship in a dedicated SQLite table in the
+same immediate transaction. A parent can have at most one explicit retry;
+repeating the same parent/child request is idempotent, while a different child
+is rejected. Existing execution IDs cannot be repurposed.
+
+Retries are never launched automatically. The caller must explicitly request
+the retry and supply a new execution ID; the existing gateway and supervisor
+must still perform normal authorization, resource reservation, lease claim and
+execution. The durable store retains only the request hash, not the original
+payload, so the caller must resubmit the original request and the supervisor's
+request-fingerprint check must match. This prevents a retry from silently
+changing tenant, module or request content. Cancellation and successful work
+are not retryable through this method.
