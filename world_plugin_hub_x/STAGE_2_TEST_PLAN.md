@@ -47,7 +47,7 @@ Do not infer successful validation from the existence of test files.
 - Marketplace buyer/provider role transitions, participant-only messaging, dispute access and independent dispute resolution.
 - WORLD GROWTH counts and milestones reconcile to account-scoped earning, inquiry and marketplace records without claiming income or independently verified commercial outcomes.
 - Fee estimates use server-controlled basis points and the correct currency exponent.
-- Sandbox webhook signature verification, event ID idempotency, payload-reuse rejection, capture/refund accounting and account ledger isolation.
+- Sandbox webhook signature verification, event ID idempotency, payload-reuse rejection, capture/refund accounting, account ledger isolation and per-currency provider/buyer summary reconciliation.
 - UI sign-in/sign-out, refresh, loading/error states, responsive layouts, keyboard operation and no persistent bearer-token storage.
 
 ## 4. Security and privacy review
