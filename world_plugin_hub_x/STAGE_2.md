@@ -15,15 +15,17 @@ Earning endpoints are mounted under `/hub/earning`; marketplace and payment endp
 - `GET /opportunities?country_code=CZ&category=web-development` (approved/open opportunities only)
 - `GET /opportunities/me` (owner-scoped moderation status)
 - `POST /opportunities/{opportunity_id}/withdraw` (owner-only withdrawal)
+- `POST /opportunities/{opportunity_id}/reports` (authenticated abuse report)
 - `GET /radar/matches?country_code=CZ&language=cs&category=web-development&min_budget=100&max_budget=1000&currency=EUR`
 - `POST /review/opportunities/{opportunity_id}/decision` (allowlisted reviewer; audited)
+- `POST /review/opportunity-reports/{report_id}/decision` (independent uphold/dismiss; upheld reports suspend open listings)
 - `GET /dashboard`
 - `GET /fee-quote?amount=100&currency=EUR`
 - `GET /revenue/policy`
 - `POST /hub/payments/webhooks/sandbox`
 - `GET /hub/my/revenue-ledger`
 
-New user-submitted opportunities remain private in `pending_review` until an independent reviewer approves them. Authors cannot approve their own submissions. Owners can inspect status and withdraw pending or open opportunities. Radar filters support country, language, category and budget; min/max budget filters require an explicit currency so amounts in different currencies are never compared. Matching uses text overlap from submitted skill names/descriptions, with additional weight for evidence marked verified by a reviewer. It remains a transparent discovery heuristic, not autonomous global market intelligence, a hiring decision, or a guarantee of work.
+New user-submitted opportunities remain private in `pending_review` until an independent reviewer approves them. Authors cannot approve their own submissions. Owners can inspect status and withdraw pending or open opportunities. Other authenticated users can report an open listing; duplicate reports and self-reports are blocked. Independent reviewers can uphold or dismiss reports, and upheld reports suspend an open listing. Radar filters support country, language, category and budget; min/max budget filters require an explicit currency so amounts in different currencies are never compared. Matching uses text overlap from submitted skill names/descriptions, with additional weight for evidence marked verified by a reviewer. It remains a transparent discovery heuristic, not autonomous global market intelligence, a hiring decision, or a guarantee of work.
 
 ### WORLD LEARN
 - `GET /learning/courses`
