@@ -240,7 +240,7 @@ class WorkforceStore:
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
                 """UPDATE workforce_requests SET status = 'succeeded', result = ?, updated_at = ?
-                WHERE request_id = ? AND owner_id = ? AND status IN ('planned', 'approved')""",
+                WHERE request_id = ? AND owner_id = ? AND status = 'running'""",
                 (result, now, request_id, owner_id),
             )
             if cursor.rowcount != 1:
