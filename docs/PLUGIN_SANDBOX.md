@@ -103,3 +103,9 @@ explicit `cancelled` terminal state and the gateway releases its accounting
 reservation in its normal cleanup path. Cancellation is available only after
 the external process has been registered; callers should treat a false return
 as "not currently cancellable" and may retry while the task is starting.
+
+
+If the operating system refuses the termination request, cancellation returns
+false and does not mark the execution as cancelled. The caller must not assume
+that the process stopped; the durable execution will subsequently resolve
+through its normal completion, timeout or failure path.
