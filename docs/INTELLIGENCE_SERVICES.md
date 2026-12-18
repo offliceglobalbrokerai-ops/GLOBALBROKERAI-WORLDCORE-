@@ -153,3 +153,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Results are labelled review_candidate and unverified. An anomaly means statistically unusual relative to this local history; it does not establish fraud, error, risk, opportunity, or factual truth.
 - At least five prior distinct observations are required by default. When historical MAD is zero, any non-identical later value is flagged because a standardized score cannot be calculated.
 - The detector does not reconcile seasonality, source reliability, causal context, or measurement changes. Human review is required; no automated action is triggered.
+
+
+## Unified Global Market Intelligence Brief
+- `GET /intelligence/signals/brief?limit=500&horizon_days=7&minimum_history=5&anomaly_threshold=3.5` combines source-diversity analysis, timelines, numeric forecasts, robust anomaly candidates, lexical conflicts, and evidence-completeness assessments into one read-only response.
+- The response includes a deterministic review queue. Numeric anomalies and opposing lexical claims are high-priority review candidates; signals with evidence-completeness scores below 50 are normal-priority metadata follow-ups. This is a transparent triage rule, not a calibrated risk score.
+- Organization-scoped brief: `GET /organizations/{organization_id}/intelligence/signals/brief` with the same query parameters. It requires viewer access and reads only that organization's event stream.
+- The brief does not read or modify human review history, verify source contents, or trigger actions. All results remain unverified; human reviewers retain decision authority.

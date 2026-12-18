@@ -591,3 +591,49 @@ def test_market_signal_anomaly_detector_requires_prior_history(tmp_path):
     assert result.json()["anomaly_count"] == 0
     assert result.json()["insufficient_history_series_count"] == 1
 
+
+
+def test_market_intelligence_brief_combines_existing_signal_analyses(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-intelligence-brief.sqlite"))
+    common = {
+        "signal_type": "market_metric",
+        "subject": "Industrial battery demand",
+        "source_name": "Industry bulletin",
+        "source_reference": "https://bulletin.example.test/battery",
+    }
+    for day, value, summary in (
+        ("2026-11-01T00:00:00Z", 100, "Demand is increasing."),
+        ("2026-11-08T00:00:00Z", 101, "Demand is increasing."),
+        ("2026-11-15T00:00:00Z", 99, "Demand is increasing."),
+        ("2026-11-22T00:00:00Z", 100, "Demand is increasing."),
+        ("2026-11-29T00:00:00Z", 102, "Demand is increasing."),
+        ("2026-12-06T00:00:00Z", 98, "Demand is increasing."),
+        ("2026-12-13T00:00:00Z", 160, "Demand is increasing."),
+    ):
+        response = client.post("/intelligence/signals", json={
+            **common, "summary": summary, "observed_at": day,
+            "details": {"unit": "index", "geography": "EU", "metric_value": value},
+        })
+        assert response.status_code == 201
+    result = client.get("/intelligence/signals/brief")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["engine"] == "global_market_intelligence_brief_v1"
+    assert body["signal_count"] == 7
+    assert body["summary"]["anomaly_count"] == 1
+    assert body["summary"]["forecast_count"] == 1
+    assert body["summary"]["timeline_count"] == 1
+    assert body["summary"]["review_queue_count"] >= 1
+    assert any(item["review_type"] == "numeric_anomaly" for item in body["review_queue"])
+    assert body["components"]["forecasts"]["forecasts"][0]["verification_status"] == "unverified"
+
+
+def test_market_intelligence_brief_empty_dataset_is_well_formed(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-intelligence-brief-empty.sqlite"))
+    result = client.get("/intelligence/signals/brief")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["signal_count"] == 0
+    assert body["summary"]["review_queue_count"] == 0
+    assert body["review_queue"] == []
+    assert body["components"]["evidence_assessment"]["mean_evidence_completeness_score"] is None

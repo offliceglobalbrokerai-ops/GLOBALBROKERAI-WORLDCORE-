@@ -800,6 +800,113 @@ def _detect_market_signal_anomalies(
     }
 
 
+
+def _build_market_intelligence_brief(
+    events: list[dict[str, object]],
+    horizon_days: int = 7,
+    minimum_history: int = 5,
+    anomaly_threshold: float = 3.5,
+) -> dict[str, object]:
+    """Combine existing market-signal analyses into a transparent human-review queue."""
+    signals = [event for event in events if event.get("event_type") == "market.signal"]
+    analysis = _analyze_market_signal_events(signals)
+    conflicts = _detect_market_signal_conflicts(signals)
+    timelines = _analyze_market_signal_timeline(signals)
+    forecasts = _forecast_market_signal_metrics(signals, horizon_days)
+    anomalies = _detect_market_signal_anomalies(signals, minimum_history, anomaly_threshold)
+    evidence = _assess_market_signal_events(signals)
+
+    queue: list[dict[str, object]] = []
+    for anomaly in anomalies["anomalies"]:
+        queue.append({
+            "review_type": "numeric_anomaly",
+            "priority": "high",
+            "event_ids": [anomaly.get("event_id")] if anomaly.get("event_id") else [],
+            "subject": anomaly.get("subject"),
+            "reason": "A numeric observation differs materially from its preceding local history.",
+            "evidence": {
+                "observed_value": anomaly.get("observed_value"),
+                "historical_median": anomaly.get("historical_median"),
+                "robust_z_score": anomaly.get("robust_z_score"),
+                "direction": anomaly.get("direction"),
+            },
+            "status": "review_candidate",
+            "verification_status": "unverified",
+        })
+    for conflict in conflicts["conflicts"]:
+        ids = sorted({
+            str(claim.get("event_id"))
+            for claim in conflict.get("positive_claims", []) + conflict.get("negative_claims", [])
+            if claim.get("event_id")
+        })
+        queue.append({
+            "review_type": "opposing_claims",
+            "priority": "high",
+            "event_ids": ids,
+            "subject": conflict.get("normalized_subject"),
+            "reason": "Opposing lexical claims were found for the same normalized signal group.",
+            "evidence": {
+                "signal_type": conflict.get("signal_type"),
+                "conflict_score": conflict.get("conflict_score"),
+            },
+            "status": "review_candidate",
+            "verification_status": "unverified",
+        })
+    for item in evidence["assessments"]:
+        if int(item["evidence_completeness_score"]) < 50:
+            queue.append({
+                "review_type": "incomplete_evidence",
+                "priority": "normal",
+                "event_ids": [item.get("event_id")] if item.get("event_id") else [],
+                "subject": next((str(event.get("subject", "")) for event in signals if event.get("event_id") == item.get("event_id")), ""),
+                "reason": "Fewer than half of the weighted evidence-completeness checks passed.",
+                "evidence": {
+                    "evidence_completeness_score": item["evidence_completeness_score"],
+                    "missing_evidence": item["missing_evidence"],
+                },
+                "status": "metadata_follow_up",
+                "verification_status": "unverified",
+            })
+    priority_order = {"high": 0, "normal": 1}
+    queue.sort(key=lambda item: (
+        priority_order.get(str(item["priority"]), 2),
+        str(item["review_type"]),
+        str(item["subject"]),
+        ",".join(item["event_ids"]),
+    ))
+    return {
+        "engine": "global_market_intelligence_brief_v1",
+        "scope": "provided_event_set",
+        "signal_count": len(signals),
+        "summary": {
+            "signal_group_count": analysis["group_count"],
+            "timeline_count": timelines["timeline_count"],
+            "forecast_count": forecasts["forecast_count"],
+            "anomaly_count": anomalies["anomaly_count"],
+            "conflict_count": conflicts["conflict_count"],
+            "evidence_assessment_count": evidence["assessment_count"],
+            "review_queue_count": len(queue),
+            "high_priority_review_count": sum(1 for item in queue if item["priority"] == "high"),
+        },
+        "review_queue": queue,
+        "components": {
+            "source_analysis": analysis,
+            "timelines": timelines,
+            "forecasts": forecasts,
+            "anomalies": anomalies,
+            "conflicts": conflicts,
+            "evidence_assessment": evidence,
+        },
+        "interpretation": "This brief combines deterministic heuristics to help a human prioritize review. It does not certify truth, establish causality, or authorize a transaction.",
+        "limitations": [
+            "All market claims remain unverified unless independently reviewed and supported.",
+            "Anomalies, lexical conflicts, forecasts, and evidence scores are triage signals, not factual conclusions.",
+            "The review queue does not read or replace append-only human review decisions.",
+            "No external source is fetched and no automated outreach, approval, or transaction is performed.",
+        ],
+    }
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -1675,6 +1782,28 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/brief", tags=["tenant-intelligence"])
+    def build_tenant_market_intelligence_brief(
+        organization_id: str, request: Request,
+        limit: int = Query(default=500, ge=1, le=500),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        anomaly_threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            events = application.state.intelligence_store.list_tenant_events(
+                ctx.organization_id, limit
+            )
+            return _build_market_intelligence_brief(
+                events, horizon_days, minimum_history, anomaly_threshold
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/analysis", tags=["tenant-intelligence"])
     def analyze_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -2033,6 +2162,18 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/signals/brief", tags=["market-intelligence"])
+    def build_global_market_intelligence_brief(
+        limit: int = Query(default=500, ge=1, le=500),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        anomaly_threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        return _build_market_intelligence_brief(
+            events, horizon_days, minimum_history, anomaly_threshold
+        )
 
     @application.get("/intelligence/signals/analysis", tags=["market-intelligence"])
     def analyze_market_signals(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
