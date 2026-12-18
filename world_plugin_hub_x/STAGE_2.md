@@ -63,10 +63,11 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 - `GET /microbusinesses/public?country_code=CZ&category=design` (approved listings only; omits owner account ID)
 - `POST /microbusinesses/public/{business_id}/inquiries` (authenticated customer inquiry)
 - `GET /microbusinesses/inquiries/me` (owner-scoped inbox)
+- `GET /microbusinesses/inquiries/sent` (sender-scoped inquiry/reply history)
 - `POST /microbusinesses/inquiries/{inquiry_id}/reply` (owner-only single reply)
 - `POST /microbusinesses/{business_id}/request-publication`
 
-Microbusiness drafts can be edited only by their owner and only before review submission. Publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approved entries appear in a privacy-limited public directory. Authenticated customers can send inquiries; only the listing owner can view the inbox and submit one reply per inquiry. This is a basic lead inbox, not a full CRM, storefront checkout, legal business registration or tax registration. Existing marketplace data is not duplicated.
+Microbusiness drafts can be edited only by their owner and only before review submission. Publication requests enter `pending_review`; an authorized reviewer can approve/reject the request. Approved entries appear in a privacy-limited public directory. Authenticated customers can send inquiries; only the listing owner can view the inbox and submit one reply per inquiry; the sender can retrieve the reply through their own sent-inquiries history. This is a basic lead inbox, not a full CRM, storefront checkout, legal business registration or tax registration. Existing marketplace data is not duplicated.
 
 ### WORLD PLUGIN
 - `POST /plugins/submissions`
