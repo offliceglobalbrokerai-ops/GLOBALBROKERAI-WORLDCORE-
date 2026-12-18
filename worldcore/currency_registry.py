@@ -141,12 +141,19 @@ class CurrencyRegistry:
                 raise ValueError("Only draft currency metadata can be approved")
             if row["created_by"] == actor:
                 raise ValueError("Currency metadata creator cannot approve their own record")
+            previous_active = db.execute(
+                "SELECT version FROM commerce_currencies WHERE currency_code=? AND status='active'",
+                (code,),
+            ).fetchall()
             db.execute(
                 """UPDATE commerce_currencies SET status='retired',
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                    WHERE currency_code=? AND status='active'""",
                 (code,),
             )
+            for old_version in previous_active:
+                self._audit(db, code, int(old_version["version"]), actor,
+                            "metadata_replaced", "active", "retired")
             db.execute(
                 """UPDATE commerce_currencies SET status='active',approved_by=?,
                    source_reference=?,reviewed_at=?,
