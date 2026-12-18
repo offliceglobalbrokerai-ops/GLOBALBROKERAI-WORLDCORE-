@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -115,37 +116,79 @@ class PluginProcessSupervisor:
         process = subprocess.Popen(
             [*self._launcher, "--", str(root), str(relative)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, shell=False, cwd=root,
+            text=False, shell=False, cwd=root,
             env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
             close_fds=True, start_new_session=(os.name == "posix"),
         )
+        captured: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
+        overflow = threading.Event()
+
+        def terminate_process() -> None:
+            if process.poll() is not None:
+                return
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+
+        def drain(name: str, stream: object) -> None:
+            # Read in bounded chunks and terminate immediately on overflow.
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    break
+                remaining = self.max_output_bytes + 1 - len(captured[name])
+                if remaining > 0:
+                    captured[name].extend(chunk[:remaining])
+                if len(chunk) > remaining or len(captured[name]) > self.max_output_bytes:
+                    overflow.set()
+                    terminate_process()
+                    break
+
+        def write_input() -> None:
+            try:
+                process.stdin.write(encoded_request.encode("utf-8"))
+                process.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+
+        readers = [
+            threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
+            threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
+        ]
+        writer = threading.Thread(target=write_input, daemon=True)
+        for reader in readers:
+            reader.start()
+        writer.start()
         try:
-            stdout_text, stderr_text = process.communicate(input=encoded_request, timeout=self.timeout_seconds)
+            process.wait(timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired as exc:
-            if os.name == "posix":
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            else:
-                process.kill()
-            process.communicate()
-            raise SandboxExecutionError("plugin process exceeded its time limit and was terminated") from exc
+            terminate_process()
+            process.wait()
+            for reader in readers:
+                reader.join()
+            writer.join()
+            raise SandboxExecutionError(
+                "plugin process exceeded its time limit and was terminated"
+            ) from exc
         except BaseException:
-            if os.name == "posix":
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            else:
-                process.kill()
-            process.communicate()
+            terminate_process()
+            process.wait()
+            for reader in readers:
+                reader.join()
+            writer.join()
             raise
-        completed_return_code = process.returncode
-        stdout = stdout_text.encode("utf-8")
-        stderr = stderr_text.encode("utf-8")
-        if len(stdout) > self.max_output_bytes or len(stderr) > self.max_output_bytes:
+        for reader in readers:
+            reader.join()
+        writer.join()
+        if overflow.is_set():
             raise SandboxExecutionError("plugin process output exceeded configured limit")
+        completed_return_code = process.returncode
+        stdout_text = bytes(captured["stdout"]).decode("utf-8", errors="strict")
+        stderr_text = bytes(captured["stderr"]).decode("utf-8", errors="replace")
         if completed_return_code != 0:
             raise SandboxExecutionError(f"plugin process failed with exit code {completed_return_code}")
         try:
