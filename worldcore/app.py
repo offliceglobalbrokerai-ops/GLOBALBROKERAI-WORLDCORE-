@@ -33,6 +33,7 @@ from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
+from worldcore.jurisdiction_access import JurisdictionAccessControl
 
 
 class TaskCreate(BaseModel):
@@ -191,6 +192,11 @@ class JurisdictionReviewDecision(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
 
 
+class JurisdictionRoleGrant(BaseModel):
+    user_id: str = Field(min_length=1, max_length=200)
+    role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -231,6 +237,13 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.jurisdiction_access = JurisdictionAccessControl(
+        database_path, application.state.auth_service.store
+    )
+    application.state.jurisdiction_access.seed_from_environment(
+        admins=os.environ.get("WORLDCORE_JURISDICTION_ADMINS", ""),
+        reviewers=os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", ""),
+    )
     application.state.organization_store = OrganizationStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
@@ -1204,18 +1217,20 @@ def create_app(
         return user, token.strip()
 
 
-    def require_jurisdiction_reviewer(user_id: str) -> None:
-        configured = {
-            item.strip() for item in os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", "").split(",")
-            if item.strip()
-        }
-        if not configured:
-            raise HTTPException(
-                status_code=503,
-                detail="Jurisdiction reviewer allowlist is not configured",
-            )
-        if user_id not in configured:
-            raise HTTPException(status_code=403, detail="Global jurisdiction reviewer role required")
+    def require_jurisdiction_role(user_id: str, *roles: str) -> str:
+        try:
+            return application.state.jurisdiction_access.require(user_id, *roles)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=401, detail="Active account required") from exc
+
+    def record_jurisdiction_access_event(actor_id: str, action: str, subject_user_id: str, role: str):
+        kernel.record_event(
+            "jurisdiction_global_role.changed",
+            {"action": action, "subject_user_id": subject_user_id, "role": role},
+            actor_id=actor_id,
+        )
 
     def dispatch_jurisdiction_audit() -> dict[str, object]:
         governance = application.state.jurisdiction_rule_governance
@@ -1256,11 +1271,8 @@ def create_app(
         proposal = application.state.jurisdiction_rule_governance.get(proposal_id)
         if proposal is None:
             raise HTTPException(status_code=404, detail="Proposal not found")
-        configured = {
-            item.strip() for item in os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", "").split(",")
-            if item.strip()
-        }
-        if str(user["user_id"]) != proposal["proposer"] and str(user["user_id"]) not in configured:
+        role = application.state.jurisdiction_access.role(str(user["user_id"]))
+        if str(user["user_id"]) != proposal["proposer"] and role not in {"global_admin", "reviewer", "auditor"}:
             raise HTTPException(status_code=404, detail="Proposal not found")
         return proposal
 
@@ -1269,7 +1281,7 @@ def create_app(
         proposal_id: str, payload: JurisdictionReviewDecision, request: Request
     ):
         user, _ = require_account(request)
-        require_jurisdiction_reviewer(str(user["user_id"]))
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
         try:
             result = application.state.jurisdiction_rule_governance.approve(
                 proposal_id, approver=str(user["user_id"]),
@@ -1283,6 +1295,45 @@ def create_app(
             "proposal": result,
             "audit_dispatch": dispatch_jurisdiction_audit(),
         }
+
+
+    @application.get("/jurisdiction/governance/roles", tags=["jurisdiction-governance"])
+    def list_jurisdiction_roles(request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        return {"roles": application.state.jurisdiction_access.list_roles()}
+
+    @application.post("/jurisdiction/governance/roles", status_code=201, tags=["jurisdiction-governance"])
+    def grant_jurisdiction_role(payload: JurisdictionRoleGrant, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        require_jurisdiction_role(actor_id, "global_admin")
+        try:
+            result = application.state.jurisdiction_access.grant(
+                actor_id=actor_id, subject_user_id=payload.user_id, role=payload.role
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        record_jurisdiction_access_event(actor_id, "grant_or_change", payload.user_id, payload.role)
+        return result
+
+    @application.delete("/jurisdiction/governance/roles/{subject_user_id}", tags=["jurisdiction-governance"])
+    def revoke_jurisdiction_role(subject_user_id: str, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        require_jurisdiction_role(actor_id, "global_admin")
+        previous = application.state.jurisdiction_access.role(subject_user_id)
+        if previous is None:
+            raise HTTPException(status_code=404, detail="Global role not found")
+        try:
+            removed = application.state.jurisdiction_access.revoke(
+                actor_id=actor_id, subject_user_id=subject_user_id
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if removed:
+            record_jurisdiction_access_event(actor_id, "revoke", subject_user_id, previous)
+        return {"revoked": removed}
 
     @application.get("/jurisdiction/governance/review-schedule", tags=["jurisdiction-governance"])
     def jurisdiction_review_schedule(request: Request, window_days: int = Query(default=30, ge=0, le=365)):
