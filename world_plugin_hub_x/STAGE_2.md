@@ -8,6 +8,8 @@ Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDC
 Earning endpoints are mounted under `/hub/earning`; marketplace and payment endpoints are mounted under `/hub`. Authenticated endpoints use the existing WORLDCORE bearer account session. The sandbox payment webhook uses HMAC signature authentication instead of an account session.
 
 ### Earning engine and opportunity intake
+- `GET /notifications/me?unread_only=true`
+- `POST /notifications/{notification_id}/read`
 - `GET /health`
 - `POST /opportunities` (new submissions enter `pending_review`)
 - `GET /opportunities?country_code=CZ&category=web-development` (approved/open opportunities only)
@@ -48,7 +50,7 @@ Includes three starter learning paths with lesson explanations, practical exerci
 - `POST /review/businesses/{business_id}/decision`
 - `POST /review/plugins/{submission_id}/decision`
 
-Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Duplicate concurrent review decisions are guarded by conditional state transitions. Self-review is blocked for opportunities, skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts, including practical learning projects; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Duplicate concurrent review decisions are guarded by conditional state transitions. Self-review is blocked for opportunities, skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts, including practical learning projects, and an in-app notification center for inquiry and review events; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -83,7 +85,7 @@ Seller submissions support version, category and pricing metadata. A reviewer ca
 ### WORLD GROWTH
 - `GET /growth/me`
 
-Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance, completed provider orders and sent/received/replied business inquiries. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
+Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance, completed provider orders and sent/received/replied business inquiries. An in-app notification center tracks unread/read state and review/inquiry events; email, SMS and push delivery are not included. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
 
 ## Frontend workspace
 
