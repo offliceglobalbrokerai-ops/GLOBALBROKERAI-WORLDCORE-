@@ -43,6 +43,12 @@ class KernelExecutionGateway:
         return self.supervisor.cancel(execution_id)
 
     def execute(self, request: ExecutionRequest, *, execution_id: str | None = None) -> SandboxResult:
+        if execution_id is not None and (
+            not isinstance(execution_id, str)
+            or not execution_id.strip()
+            or len(execution_id) > 128
+        ):
+            raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         if not isinstance(request.tenant_id, str) or not request.tenant_id.strip() or len(request.tenant_id) > 128:
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         for field_name in ("module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"):
