@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.plugins.sandbox import SandboxExecutionCancelled
 
 
 class ExecutionAlreadyInProgress(RuntimeError):
@@ -55,6 +56,10 @@ class ExecutionSupervisor:
     def get(self, execution_id: str) -> dict[str, object] | None:
         return self.store.get_execution(execution_id)
 
+    def cancel(self, execution_id: str) -> bool:
+        """Cancel an active external process; queued futures are handled by the pool."""
+        return self.gateway.cancel(execution_id)
+
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
@@ -82,7 +87,7 @@ class ExecutionSupervisor:
                 actor_id="kernel-worker",
                 event_id=f"execution:{execution_id}:started",
             )
-            result = self.gateway.execute(request)
+            result = self.gateway.execute(request, execution_id=execution_id)
             safe_result = {
                 "plugin_id": result.plugin_id,
                 "return_code": result.return_code,
@@ -101,22 +106,23 @@ class ExecutionSupervisor:
             )
         except Exception as exc:
             current = self.get(execution_id)
+            terminal_status = "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
             transitioned_to_failed = bool(
                 current is not None
                 and current["status"] == "running"
                 and self.store.transition_execution(
-                    execution_id, "running", "failed", self._now(),
+                    execution_id, "running", terminal_status, self._now(),
                     error_code=type(exc).__name__,
                 )
             )
             if transitioned_to_failed:
                 try:
                     self.kernel.record_event(
-                        "kernel.execution.failed",
+                        f"kernel.execution.{terminal_status}",
                         {"execution_id": execution_id, "tenant_id": request.tenant_id,
                          "module_id": request.module_id, "error_code": type(exc).__name__},
                         actor_id="kernel-worker",
-                        event_id=f"execution:{execution_id}:failed",
+                        event_id=f"execution:{execution_id}:{terminal_status}",
                     )
                 except Exception:
                     # Durable execution state remains authoritative if audit storage is unavailable.
