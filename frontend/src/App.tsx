@@ -14,7 +14,7 @@ type Snapshot = {
 
 const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [], entitlements: null };
 
-function App() {
+function Dashboard() {
   const [data, setData] = useState<Snapshot>(empty);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -165,6 +165,95 @@ function Metric({ label, value }: { label: string; value: number }) {
 
 function StatusRow({ label, value, good }: { label: string; value: string; good: boolean }) {
   return <div className="status-row"><span>{label}</span><strong className={good ? "status-good" : "status-bad"}>{value}</strong></div>;
+}
+
+
+function App() {
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+
+  if (workspaceOpen) {
+    return (
+      <>
+        <div className="workspace-return"><button className="home-link" onClick={() => setWorkspaceOpen(false)}>← Zpět na hlavní stránku</button><span>WORLD CORE X · PRACOVNÍ PROSTŘEDÍ</span></div>
+        <Dashboard />
+      </>
+    );
+  }
+
+  return (
+    <main className="world-home">
+      <header className="home-nav">
+        <a className="home-brand" href="#top" aria-label="WORLD CORE X úvod">
+          <span className="home-mark">W</span><span><strong>GLOBALBROKERAI</strong><small>WORLD CORE X</small></span>
+        </a>
+        <nav aria-label="Hlavní navigace">
+          <a href="#platforma">Platforma</a><a href="#reseni">Řešení</a><a href="#produkty">Produkty</a><a href="#bezpecnost">Bezpečnost</a>
+        </nav>
+        <button className="home-nav-cta" onClick={() => setWorkspaceOpen(true)}>Otevřít platformu <span>↗</span></button>
+      </header>
+
+      <section className="home-hero" id="top">
+        <div className="hero-glow" />
+        <div className="hero-copy">
+          <div className="home-kicker"><span className="live-dot" /> GLOBÁLNÍ DIGITÁLNÍ INFRASTRUKTURA</div>
+          <h1>Jedno jádro.<br/><em>Celý svět.</em></h1>
+          <p className="hero-lead">Platforma, která propojuje umělou inteligenci, data, firmy, vývojáře a digitální služby v jednom rozšiřitelném ekosystému.</p>
+          <div className="hero-actions">
+            <button className="home-primary" onClick={() => setWorkspaceOpen(true)}>Vstoupit do platformy <span>→</span></button>
+            <a className="home-secondary" href="#platforma">Poznat WORLD CORE X <span>↓</span></a>
+          </div>
+          <div className="hero-proof"><span>01 / GLOBÁLNÍ ARCHITEKTURA</span><span>02 / MODULÁRNÍ SYSTÉM</span><span>03 / FREE CORE</span></div>
+        </div>
+        <div className="hero-visual" aria-label="Vizualizace propojeného globálního systému">
+          <div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit orbit-three" />
+          <div className="globe-core"><span>WORLD</span><strong>CORE X</strong><small>GLOBAL SYSTEM</small></div>
+          <div className="orbit-node node-a">AI</div><div className="orbit-node node-b">API</div><div className="orbit-node node-c">DATA</div><div className="orbit-node node-d">∞</div>
+          <div className="visual-caption">ONE GLOBAL CORE <span>·</span> LOCAL INTELLIGENCE</div>
+        </div>
+        <div className="hero-bottom"><span>GLOBÁLNÍ DOSAH / LOKÁLNÍ PRAVIDLA</span><span>WORLD CORE X <b>2026</b></span></div>
+      </section>
+
+      <section className="home-statement" id="platforma">
+        <div className="section-index">01 — PLATFORM A</div>
+        <div><h2>Technologie bez hranic.<br/><em>Kontrola tam, kde záleží.</em></h2><p>WORLD CORE X je navržen jako společné technologické jádro s možností přizpůsobení jazykům, měnám, regionům a pravidlům jednotlivých jurisdikcí. Cílem je propojit globální ekosystém a současně respektovat místní požadavky.</p></div>
+      </section>
+
+      <section className="home-solutions" id="reseni">
+        <div className="section-heading"><div><div className="section-index">02 — PRO KOHO</div><h2>Jeden ekosystém.<br/><em>Více možností.</em></h2></div><p>Od samostatných uživatelů po velké organizace. Moduly a oprávnění se přizpůsobují konkrétnímu použití.</p></div>
+        <div className="solution-grid">
+          <article className="solution-card"><span className="card-number">01</span><div className="solution-icon">◉</div><h3>Jednotlivci</h3><p>Osobní pracovní prostředí, AI nástroje, přehled dat a digitální služby na jednom místě.</p><a href="#produkty">Prozkoumat možnosti ↗</a></article>
+          <article className="solution-card"><span className="card-number">02</span><div className="solution-icon">▦</div><h3>Firmy a organizace</h3><p>Firemní pracovní prostory, správa přístupů, týmová spolupráce a oddělené prostředí organizací.</p><a href="#produkty">Firemní řešení ↗</a></article>
+          <article className="solution-card"><span className="card-number">03</span><div className="solution-icon">⌘</div><h3>Vývojáři a partneři</h3><p>API, integrační rozhraní a rozšiřování platformy pomocí modulů a pluginů.</p><a href="#produkty">Integrace a moduly ↗</a></article>
+          <article className="solution-card"><span className="card-number">04</span><div className="solution-icon">◎</div><h3>Instituce a platformy</h3><p>Architektura pro více jurisdikcí, správu pravidel a postupné napojování lokálních systémů.</p><a href="#bezpecnost">Architektura ↗</a></article>
+        </div>
+      </section>
+
+      <section className="home-products" id="produkty">
+        <div className="section-heading"><div><div className="section-index">03 — PRODUKTOVÝ EKOSYSTÉM</div><h2>Začněte s jádrem.<br/><em>Rozšiřujte podle potřeb.</em></h2></div><p>Jednotlivé produktové oblasti mají vlastní rozsah a přístupová oprávnění. Dostupnost rozšíření závisí na dokončení a aktivaci příslušného modulu.</p></div>
+        <div className="product-feature">
+          <div><div className="product-label"><span className="live-dot" /> ZÁKLAD PLATFORMY</div><h3>WORLD CORE X<br/><em>Free Core</em></h3><p>Trvalý bezplatný základ platformy. Bez povinného předplatného, bez expirace a bez povinného vzdáleného ověřování licence.</p><ul><li>Globální základní architektura</li><li>Lokální-first pracovní prostředí</li><li>Základní správa účtu a organizace</li><li>Rozšiřitelná modulární struktura</li></ul><div className="free-price">ZDARMA <span>· ZÁKLADNÍ JÁDRO</span></div></div>
+          <div className="product-side"><div className="product-side-top">WORLD CORE X / ACCESS</div><div className="access-ring"><span>FREE</span><strong>CORE</strong><small>ALWAYS FREE</small></div><div className="product-side-bottom"><span>NO EXPIRY</span><span>NO REQUIRED BILLING</span></div></div>
+        </div>
+        <div className="module-grid">
+          <article><span>MODULE 01</span><h3>PICO Intelligence</h3><p>Analytika, signály a inteligentní přehledy.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 02</span><h3>AI Orchestration</h3><p>Řízení AI úloh, modelů a poskytovatelů.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 03</span><h3>Business Workspace</h3><p>Pracovní prostředí pro týmy a organizace.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 04</span><h3>Global API</h3><p>Integrace služeb, aplikací a datových toků.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 05</span><h3>Plugin Marketplace</h3><p>Rozšiřování platformy ověřenými pluginy.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 06</span><h3>Enterprise Governance</h3><p>Řízení přístupů, pravidel a odpovědností.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+        </div>
+      </section>
+
+      <section className="home-security" id="bezpecnost">
+        <div className="security-copy"><div className="section-index">04 — DŮVĚRA A SPRÁVA</div><h2>Globální systém.<br/><em>Jasná pravidla.</em></h2><p>Bezpečnost a důvěra jsou součástí návrhu platformy. Identita, oprávnění, oddělení organizací a ověřování pluginů tvoří základ dalšího rozvoje.</p><button className="home-secondary-button" onClick={() => setWorkspaceOpen(true)}>Otevřít pracovní prostředí →</button></div>
+        <div className="security-list"><div><b>01</b><span><strong>Oddělení organizací</strong><small>Tenant-scoped přístup a správa oprávnění.</small></span><i>↗</i></div><div><b>02</b><span><strong>Ověřování pluginů</strong><small>Digitální podpisy a kontrola integrity balíčků.</small></span><i>↗</i></div><div><b>03</b><span><strong>Jurisdikční pravidla</strong><small>Verzovaná pravidla a schvalovací procesy.</small></span><i>↗</i></div><div><b>04</b><span><strong>Postupné globální rozšiřování</strong><small>Lokální požadavky a regionální připravenost.</small></span><i>↗</i></div></div>
+      </section>
+
+      <section className="home-cta"><div className="section-index">05 — ZAČNĚTE</div><h2>Vaše práce.<br/><em>Jedna platforma.</em></h2><p>Vstupte do pracovního prostředí WORLD CORE X a pokračujte v práci s dostupnými funkcemi.</p><button className="home-primary" onClick={() => setWorkspaceOpen(true)}>Otevřít WORLD CORE X <span>→</span></button><small>Free Core zůstává bezplatným základem. Dostupnost jednotlivých rozšíření se může lišit.</small></section>
+
+      <footer className="home-footer"><a className="home-brand" href="#top"><span className="home-mark">W</span><span><strong>GLOBALBROKERAI</strong><small>WORLD CORE X</small></span></a><span>GLOBÁLNÍ PLATFORMA · MODULÁRNÍ ARCHITEKTURA</span><span>© 2026 WORLD CORE X</span></footer>
+    </main>
+  );
 }
 
 export default App;
