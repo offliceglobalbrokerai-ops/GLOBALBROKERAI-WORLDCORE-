@@ -293,14 +293,15 @@ names.
 
 This is a deny-list hardening profile, not a complete syscall allowlist. Its
 default action is `SCMP_ACT_ALLOW`, so it must not be described as blocking
-all unlisted system calls. It is not installed by this Python module and is
-not currently connected to Bubblewrap or the plugin launcher. The target OCI
-runtime and libseccomp version must validate the profile and support every
-requested syscall name on the selected architecture; unsupported names or
-profile errors must prevent plugin startup. A production policy still needs
-a workload-specific allowlist, architecture coverage tests and independent
-runtime verification. The presence of this JSON document does not prove that
-any syscall is blocked at runtime.
+all unlisted system calls. The JSON artifact is not installed by the policy
+builder. The separate `linux_seccomp_exec` stage now consumes the same
+deny-list or allowlist names through native libseccomp after Bubblewrap setup.
+The OCI JSON itself is still not passed to Bubblewrap. Unsupported syscall
+names, missing libseccomp or filter installation errors prevent plugin exec.
+A production policy still needs a workload-specific allowlist, architecture
+coverage tests and independent runtime verification. The presence of this
+builder or installer code does not prove that any syscall is blocked until a
+real Linux integration run verifies the kernel filter.
 
 ## Unified Linux sandbox composition contract
 
