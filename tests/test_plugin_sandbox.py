@@ -259,3 +259,19 @@ def test_supervisor_clears_execution_id_after_process_failure(tmp_path):
                 payload={},
                 execution_id="reusable-execution",
             )
+
+
+def test_supervisor_unregisters_execution_after_success(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    result = supervisor.execute(
+        plugin_id="sample.plugin",
+        version="1.0.0",
+        package_root=tmp_path,
+        entrypoint="main.py",
+        payload={},
+        execution_id="completed-execution",
+    )
+    assert result.output == {}
+    assert supervisor.cancel("completed-execution") is False
+
