@@ -96,3 +96,14 @@ bounded non-empty error code and no result. Queued and running records cannot
 carry terminal result or error data. Invalid combinations are rejected before
 the compare-and-set update, preventing contradictory durable records from
 being written by direct store callers as well as the supervisor.
+
+
+## Bounded worker-pool diagnostics
+
+The in-process dispatcher rejects empty execution IDs and IDs longer than
+128 characters before reserving queue capacity. Its snapshot reports
+point-in-time pending, queued and running Future counts alongside configured
+limits. These counters are observational, not a transactional accounting
+view: task completion and submission can race with the snapshot, so consumers
+must not use the values for admission decisions. Capacity enforcement remains
+the bounded semaphore, not the diagnostic counters.
