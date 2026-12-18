@@ -68,3 +68,30 @@ def test_worker_pool_runs_multiple_tasks_concurrently():
     assert first.result(timeout=3)["status"] == "succeeded"
     assert second.result(timeout=3)["status"] == "succeeded"
     pool.shutdown()
+
+
+
+class CancellableSupervisor:
+    def __init__(self):
+        self.started = Event()
+        self.cancelled = Event()
+
+    def run(self, execution_id, request):
+        self.started.set()
+        self.cancelled.wait(timeout=3)
+        return {"execution_id": execution_id, "status": "cancelled"}
+
+    def cancel(self, execution_id):
+        self.cancelled.set()
+        return True
+
+
+def test_worker_pool_requests_cancellation_of_running_execution():
+    supervisor = CancellableSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
+    future = pool.submit("execution-cancel", object())
+    assert supervisor.started.wait(timeout=2)
+    assert pool.cancel("execution-cancel") is True
+    assert future.result(timeout=2)["status"] == "cancelled"
+    assert pool.cancel("execution-cancel") is False
+    pool.shutdown()
