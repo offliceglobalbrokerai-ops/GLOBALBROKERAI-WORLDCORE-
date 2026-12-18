@@ -792,12 +792,14 @@ def decide_opportunity_report(report_id: str, payload: OpportunityReportDecision
         )
         if cur.rowcount != 1:
             raise HTTPException(status_code=409, detail="Opportunity report was already reviewed")
+        suspended = False
         if status == "upheld":
-            db.execute(
+            suspended_update = db.execute(
                 "UPDATE hub_opportunity_signals SET status='suspended' "
                 "WHERE opportunity_id=? AND status='open'",
                 (row["opportunity_id"],),
             )
+            suspended = suspended_update.rowcount == 1
         db.execute(
             """INSERT INTO hub_earning_review_audit
                (audit_id,record_type,record_id,reviewer_user_id,decision,note)
@@ -813,12 +815,12 @@ def decide_opportunity_report(report_id: str, payload: OpportunityReportDecision
     )
     if status == "upheld":
         request.app.state.earning_store.create_notification(
-            row["owner_user_id"], "opportunity_suspended", "Opportunity listing suspended",
-            "A reviewer suspended your opportunity after reviewing a report.",
+            row["owner_user_id"], "opportunity_report_upheld", "Opportunity report upheld",
+            "A reviewer upheld a report about your opportunity listing.",
             "opportunity", row["opportunity_id"],
         )
     return {"report_id": report_id, "status": status,
-            "opportunity_suspended": status == "upheld"}
+            "opportunity_suspended": suspended}
 
 @router.post("/review/learning-projects/{project_id}/decision")
 def decide_learning_project(project_id: str, payload: ReviewDecision, request: Request):
