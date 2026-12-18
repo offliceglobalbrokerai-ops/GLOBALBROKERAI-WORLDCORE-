@@ -815,12 +815,12 @@ def _match_market_signals_to_records(
 
     def tokens(value: object) -> set[str]:
         return {
-            token for token in re.findall(r"[\\w-]+", str(value).casefold(), flags=re.UNICODE)
+            token for token in re.findall(r"[\w-]+", str(value).casefold(), flags=re.UNICODE)
             if len(token) > 1
         }
 
     def normalized(value: object) -> str:
-        return " ".join(tokens(value))
+        return " ".join(sorted(tokens(value)))
 
     associations: list[dict[str, object]] = []
     unmatched = 0
@@ -870,6 +870,8 @@ def _match_market_signals_to_records(
                 if not overlap:
                     continue
                 exact_name = normalized(phrase) == normalized(record_fields["name"])
+                if len(phrase_tokens) == 1 and not exact_name:
+                    continue
                 coverage = len(overlap) / len(phrase_tokens)
                 precision = len(overlap) / max(len(all_record_tokens), 1)
                 score = 1.0 if exact_name else (0.8 * coverage + 0.2 * precision)
