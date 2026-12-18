@@ -762,22 +762,52 @@ def growth_dashboard(request: Request):
     extended = request.app.state.earning_extended_store
     with earning.connect() as db:
         skills = db.execute("SELECT COUNT(*) FROM hub_skill_evidence WHERE user_id=?", (user_id,)).fetchone()[0]
+        verified_skills = db.execute("SELECT COUNT(*) FROM hub_skill_evidence WHERE user_id=? AND verification_status='verified'", (user_id,)).fetchone()[0]
         businesses = db.execute("SELECT COUNT(*) FROM hub_microbusinesses WHERE owner_user_id=?", (user_id,)).fetchone()[0]
+        businesses_pending = db.execute("SELECT COUNT(*) FROM hub_microbusinesses WHERE owner_user_id=? AND status='pending_review'", (user_id,)).fetchone()[0]
+        businesses_approved = db.execute("SELECT COUNT(*) FROM hub_microbusinesses WHERE owner_user_id=? AND status='approved'", (user_id,)).fetchone()[0]
+        opportunities = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=?", (user_id,)).fetchone()[0]
+        opportunities_pending = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='pending_review'", (user_id,)).fetchone()[0]
+        opportunities_approved = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='open'", (user_id,)).fetchone()[0]
+        completed_provider_orders = db.execute(
+            "SELECT COUNT(*) FROM hub_orders WHERE provider_user_id=? AND status='completed'",
+            (user_id,),
+        ).fetchone()[0]
     with extended.connect() as db:
         courses = db.execute("SELECT COUNT(*) FROM hub_learning_enrollments WHERE user_id=?", (user_id,)).fetchone()[0]
         completed = db.execute("SELECT COUNT(*) FROM hub_learning_enrollments WHERE user_id=? AND status='completed'", (user_id,)).fetchone()[0]
         plugins = db.execute("SELECT COUNT(*) FROM hub_plugin_submissions WHERE seller_user_id=?", (user_id,)).fetchone()[0]
+        plugins_pending = db.execute("SELECT COUNT(*) FROM hub_plugin_submissions WHERE seller_user_id=? AND status='pending_review'", (user_id,)).fetchone()[0]
+        plugins_approved = db.execute("SELECT COUNT(*) FROM hub_plugin_submissions WHERE seller_user_id=? AND status='approved_for_package_review'", (user_id,)).fetchone()[0]
     milestones = []
     for key, label, count in [
         ("first_skill", "First skill evidence added", skills),
+        ("first_verified_skill", "First skill evidence independently reviewed", verified_skills),
         ("first_business", "First microbusiness draft created", businesses),
+        ("business_review_approved", "First microbusiness review approved", businesses_approved),
+        ("first_opportunity", "First work opportunity submitted", opportunities),
+        ("opportunity_approved", "First opportunity approved for radar", opportunities_approved),
         ("first_course", "First learning path started", courses),
         ("first_course_completed", "First learning path completed", completed),
         ("first_plugin", "First plugin submitted", plugins),
+        ("plugin_review_approved", "First plugin accepted for package review", plugins_approved),
+        ("first_completed_order", "First marketplace order completed as provider", completed_provider_orders),
     ]:
         milestones.append({"id": key, "title": label, "achieved": count > 0})
-    return {"counts": {"skill_evidence": skills, "microbusinesses": businesses,
-                       "courses_started": courses, "courses_completed": completed,
-                       "plugin_submissions": plugins},
-            "milestones": milestones, "income_tracking": "not_available_until_payment_ledger_exists",
-            "verified_growth_claims": False}
+    return {
+        "counts": {
+            "skill_evidence": skills, "verified_skill_evidence": verified_skills,
+            "microbusinesses": businesses, "microbusinesses_pending_review": businesses_pending,
+            "microbusinesses_approved": businesses_approved,
+            "opportunities_submitted": opportunities,
+            "opportunities_pending_review": opportunities_pending,
+            "opportunities_approved": opportunities_approved,
+            "courses_started": courses, "courses_completed": completed,
+            "plugin_submissions": plugins, "plugins_pending_review": plugins_pending,
+            "plugins_approved_for_package_review": plugins_approved,
+            "completed_provider_orders": completed_provider_orders,
+        },
+        "milestones": milestones,
+        "income_tracking": "not_available_until_payment_ledger_exists",
+        "verified_growth_claims": False,
+    }
