@@ -130,3 +130,36 @@ def test_market_signal_api_preserves_provenance_and_unverified_status(tmp_path):
         "signal_type": "invalid", "subject": "bad", "summary": "bad",
         "source_name": "source", "source_reference": "ref", "confidence": 1.5,
     }).status_code == 422
+
+
+def test_market_signal_analysis_groups_sources_without_claiming_verification(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-signal-analysis.sqlite"))
+    base = {
+        "signal_type": "tender_opportunity",
+        "summary": "Procurement notice for robotics components.",
+        "source_reference": "https://example.test/notice",
+        "geography": "EU",
+        "confidence": 0.8,
+    }
+    first = client.post("/intelligence/signals", json={
+        **base, "subject": "Regional Robotics Procurement",
+        "source_name": "Portal A",
+    })
+    second = client.post("/intelligence/signals", json={
+        **base, "subject": "regional robotics procurement!",
+        "source_name": "Portal B",
+        "source_reference": "https://other.example.test/notice",
+    })
+    assert first.status_code == 201 and second.status_code == 201
+
+    response = client.get("/intelligence/signals/analysis")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["group_count"] == 1
+    group = result["groups"][0]
+    assert group["occurrences"] == 2
+    assert group["distinct_source_count"] == 2
+    assert group["triage"] == "multi_source_candidate"
+    assert group["verification_status"] == "unverified"
+    assert "do not prove independent sourcing" in result["limitations"][0]
+    assert client.get("/intelligence/signals/analysis?limit=0").status_code == 422

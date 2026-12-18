@@ -5,6 +5,63 @@ import os
 import sqlite3
 from pathlib import Path
 
+
+def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, object]:
+    """Group signals by normalized type and subject; never imply source verification."""
+    groups: dict[tuple[str, str], list[dict[str, object]]] = {}
+    for event in events:
+        details = event.get("details") or {}
+        if not isinstance(details, dict) or not isinstance(details.get("signal_type"), str):
+            continue
+        signal_type = str(details["signal_type"]).strip().casefold()
+        subject = str(event.get("subject", "")).casefold()
+        normalized_subject = " ".join(
+            "".join(char if char.isalnum() else " " for char in subject).split()
+        )
+        if not signal_type or not normalized_subject:
+            continue
+        groups.setdefault((signal_type, normalized_subject), []).append(event)
+
+    analyses = []
+    for (signal_type, normalized_subject), items in groups.items():
+        source_names = sorted({
+            str((item.get("details") or {}).get("source_name", "")).strip()
+            for item in items
+            if str((item.get("details") or {}).get("source_name", "")).strip()
+        })
+        confidence_values = []
+        for item in items:
+            value = (item.get("details") or {}).get("confidence")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                confidence_values.append(float(value))
+        analyses.append({
+            "signal_type": signal_type,
+            "normalized_subject": normalized_subject,
+            "event_ids": [item["event_id"] for item in items],
+            "occurrences": len(items),
+            "distinct_source_count": len(source_names),
+            "source_names": source_names,
+            "mean_submitted_confidence": (
+                round(sum(confidence_values) / len(confidence_values), 4)
+                if confidence_values else None
+            ),
+            "triage": "multi_source_candidate" if len(source_names) > 1 else "single_source",
+            "verification_status": "unverified",
+        })
+    analyses.sort(key=lambda item: (-int(item["distinct_source_count"]), -int(item["occurrences"]), str(item["normalized_subject"])))
+    return {
+        "groups": analyses,
+        "group_count": len(analyses),
+        "multi_source_candidate_count": sum(1 for item in analyses if item["triage"] == "multi_source_candidate"),
+        "method": "normalized signal type and subject; source-name diversity only",
+        "limitations": [
+            "Matching subjects and distinct source names do not prove independent sourcing.",
+            "Submitted confidence values are not calibrated probabilities.",
+            "All signals remain unverified until external evidence is reviewed."
+        ],
+    }
+
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -1071,6 +1128,19 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/analysis", tags=["tenant-intelligence"])
+    def analyze_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _analyze_market_signal_events(signals)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals", tags=["tenant-intelligence"])
     def list_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1273,6 +1343,12 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/signals/analysis", tags=["market-intelligence"])
+    def analyze_market_signals(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _analyze_market_signal_events(signals)
 
     @application.get("/intelligence/signals", tags=["market-intelligence"])
     def list_market_signals(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:

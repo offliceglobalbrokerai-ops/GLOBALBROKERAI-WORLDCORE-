@@ -57,3 +57,9 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - `GET /intelligence/signals?limit=100` lists the most recent signal events.
 - Organization-scoped equivalents are `POST /organizations/{organization_id}/intelligence/signals` and `GET /organizations/{organization_id}/intelligence/signals?limit=100`. They enforce account membership and isolate each organization's event stream.
 - Every ingested signal is explicitly labelled `verification_status: unverified`. A source reference is provenance metadata, not proof that the source was fetched or independently validated. This API does not crawl external sources or claim live market coverage.
+
+
+## Market Signal Triage and Source Diversity
+- `GET /intelligence/signals/analysis?limit=500` groups signals by normalized signal type and subject, counts occurrences and distinct submitted source names, and calculates a mean of submitted confidence values where present.
+- Organization-scoped analysis is available at `GET /organizations/{organization_id}/intelligence/signals/analysis?limit=500`; it requires viewer access and reads only that organization's signal events.
+- Groups with multiple source names are labelled `multi_source_candidate`, not verified. Similar subjects and different source labels do not establish independent sources, truth, or corroboration. All results retain `verification_status: unverified`.
