@@ -202,6 +202,39 @@ class WorkforceStore:
             connection.commit()
         return self._request(updated)
 
+    def claim(self, request_id: str, *, owner_id: str) -> dict[str, Any] | None:
+        """Atomically claim a planned/approved request so concurrent runs cannot duplicate work."""
+        now = _now()
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE workforce_requests SET status = 'running', updated_at = ?
+                WHERE request_id = ? AND owner_id = ? AND status = 'running'""",
+                (now, request_id, owner_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+        return self._request(row)
+
+    def fail(self, request_id: str, *, owner_id: str, error_code: str) -> dict[str, Any] | None:
+        now = _now()
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE workforce_requests SET status = 'failed', error_code = ?, updated_at = ?
+                WHERE request_id = ? AND owner_id = ? AND status = 'running'""",
+                (error_code[:80], now, request_id, owner_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+        return self._request(row)
+
     def complete(self, request_id: str, *, owner_id: str, result: str) -> dict[str, Any] | None:
         now = _now()
         with self._lock, self._connect() as connection:
@@ -238,9 +271,10 @@ def plan_work(objective: str, task_type: str, selected_worker_ids: list[str] | N
     else:
         matches = [worker.worker_id for worker in WORKERS if task_type.lower() in worker.supported_tasks]
         worker_ids = matches[:2] or ["personal-assistant"]
+    role_names = {worker.worker_id: worker.name for worker in WORKERS}
     steps = [
-        {"step_id": "scope", "title": "Clarify scope and constraints", "description": "Identify the requested outcome, assumptions and boundaries."},
-        {"step_id": "work", "title": "Complete specialist work", "description": "Prepare the requested analysis or draft using only explicitly configured provider context."},
-        {"step_id": "review", "title": "Review and package result", "description": "Check completeness, disclose limitations and return a traceable deliverable."},
+        {"step_id": "scope", "title": "Clarify scope and constraints", "description": "Identify the requested outcome, assumptions and boundaries.", "worker_id": worker_ids[0], "worker_name": role_names[worker_ids[0]]},
+        {"step_id": "work", "title": "Complete specialist work", "description": "Prepare the requested analysis or draft using only explicitly configured provider context.", "worker_id": worker_ids[min(1, len(worker_ids) - 1)], "worker_name": role_names[worker_ids[min(1, len(worker_ids) - 1)]]},
+        {"step_id": "review", "title": "Review and package result", "description": "Review prior work, identify gaps and return a traceable deliverable.", "worker_id": worker_ids[-1], "worker_name": role_names[worker_ids[-1]]},
     ]
     return worker_ids, steps
