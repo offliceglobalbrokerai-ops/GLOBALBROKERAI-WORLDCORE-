@@ -932,6 +932,118 @@ def _match_market_signals_to_records(
     }
 
 
+
+def _build_opportunity_evidence_bundles(
+    events: list[dict[str, object]],
+    records: list[dict[str, object]],
+    brief: dict[str, object],
+    per_opportunity_limit: int = 20,
+) -> dict[str, object]:
+    """Assemble read-only, explainable market evidence candidates for opportunities."""
+    if not 1 <= per_opportunity_limit <= 100:
+        raise ValueError("per_opportunity_limit must be between 1 and 100")
+
+    opportunities = [
+        record for record in records
+        if str(record.get("kind", "")).casefold() == "opportunity"
+        and isinstance(record.get("record_id"), str)
+    ]
+    associations = _match_market_signals_to_records(events, records, per_signal_limit=20)
+    signals_by_id = {
+        str(event.get("event_id")): event
+        for event in events
+        if event.get("event_type") == "market.signal" and event.get("event_id")
+    }
+    components = brief.get("components", {})
+    evidence_component = components.get("evidence_assessment", {}) if isinstance(components, dict) else {}
+    assessments = {
+        str(item.get("event_id")): item
+        for item in evidence_component.get("assessments", [])
+        if item.get("event_id")
+    }
+    anomaly_component = components.get("anomalies", {}) if isinstance(components, dict) else {}
+    anomaly_ids = {
+        str(item.get("event_id"))
+        for item in anomaly_component.get("anomalies", [])
+        if item.get("event_id")
+    }
+    conflict_component = components.get("conflicts", {}) if isinstance(components, dict) else {}
+    conflict_ids = {
+        str(claim.get("event_id"))
+        for conflict in conflict_component.get("conflicts", [])
+        for claim in conflict.get("positive_claims", []) + conflict.get("negative_claims", [])
+        if claim.get("event_id")
+    }
+
+    signals_by_opportunity: dict[str, list[dict[str, object]]] = {}
+    for association in associations["associations"]:
+        event_id = str(association.get("event_id", ""))
+        event = signals_by_id.get(event_id)
+        if event is None:
+            continue
+        for candidate in association.get("record_candidates", []):
+            if candidate.get("record_kind") != "opportunity":
+                continue
+            opportunity_id = str(candidate.get("record_id", ""))
+            details = event.get("details")
+            details = details if isinstance(details, dict) else {}
+            assessment = assessments.get(event_id, {})
+            flags = []
+            if event_id in anomaly_ids:
+                flags.append("numeric_anomaly")
+            if event_id in conflict_ids:
+                flags.append("opposing_claim")
+            signals_by_opportunity.setdefault(opportunity_id, []).append({
+                "event_id": event_id,
+                "subject": event.get("subject"),
+                "signal_type": details.get("signal_type"),
+                "score": candidate.get("score"),
+                "matched_terms": candidate.get("matched_terms", []),
+                "matched_fields": candidate.get("matched_fields", []),
+                "match_basis": candidate.get("match_basis"),
+                "association_status": "candidate_only",
+                "verification_status": details.get("verification_status", "unverified"),
+                "source_provenance": _market_signal_provenance_result(event),
+                "evidence_completeness_score": assessment.get("evidence_completeness_score"),
+                "missing_evidence": assessment.get("missing_evidence", []),
+                "review_flags": flags,
+            })
+
+    bundles = []
+    for opportunity in opportunities:
+        opportunity_id = str(opportunity["record_id"])
+        related = sorted(
+            signals_by_opportunity.get(opportunity_id, []),
+            key=lambda item: (-float(item.get("score") or 0), str(item.get("event_id", ""))),
+        )[:per_opportunity_limit]
+        bundles.append({
+            "opportunity": {
+                "record_id": opportunity_id,
+                "name": opportunity.get("name"),
+                "kind": opportunity.get("kind"),
+            },
+            "signal_count": len(related),
+            "signals": related,
+            "evidence_status": "candidate_evidence" if related else "no_matching_signals",
+            "verification_status": "unverified",
+            "relationship_policy": "Discovery candidates only; no Knowledge Graph edges are created.",
+        })
+    bundles.sort(key=lambda item: (str(item["opportunity"].get("name", "")).casefold(),
+                                  str(item["opportunity"]["record_id"])))
+    return {
+        "engine": "opportunity_evidence_bundle_v1",
+        "scope": "provided_event_and_record_set",
+        "opportunity_count": len(bundles),
+        "opportunities_with_signals": sum(1 for item in bundles if item["signal_count"]),
+        "bundles": bundles,
+        "limitations": [
+            "Signal-to-opportunity matches are deterministic text candidates, not verified relevance.",
+            "Source provenance records submitted metadata and a fingerprint; it does not prove source authenticity or truth.",
+            "Evidence completeness and review flags are triage aids, not certifications or financial forecasts.",
+            "No graph links, outreach, offers, approvals, or transactions are created.",
+        ],
+    }
+
 def _build_market_intelligence_brief(
     events: list[dict[str, object]],
     horizon_days: int = 7,
@@ -1941,6 +2053,37 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/opportunities/evidence-bundles", tags=["tenant-intelligence"])
+    def build_tenant_opportunity_evidence_bundles(
+        organization_id: str, request: Request,
+        limit: int = Query(default=500, ge=1, le=500),
+        per_opportunity_limit: int = Query(default=20, ge=1, le=100),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        anomaly_threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            events = application.state.intelligence_store.list_tenant_events(
+                ctx.organization_id, limit
+            )
+            records = application.state.intelligence_store.list_tenant_records(
+                ctx.organization_id, limit=500
+            )
+            brief = _build_market_intelligence_brief(
+                events, horizon_days, minimum_history, anomaly_threshold, records
+            )
+            return _build_opportunity_evidence_bundles(
+                events, records, brief, per_opportunity_limit
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/analysis", tags=["tenant-intelligence"])
     def analyze_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -2311,6 +2454,23 @@ def create_app(
         records = application.state.intelligence_store.list_records(limit=500)
         return _build_market_intelligence_brief(
             events, horizon_days, minimum_history, anomaly_threshold, records
+        )
+
+    @application.get("/intelligence/opportunities/evidence-bundles", tags=["opportunity-intelligence"])
+    def build_opportunity_evidence_bundles(
+        limit: int = Query(default=500, ge=1, le=500),
+        per_opportunity_limit: int = Query(default=20, ge=1, le=100),
+        horizon_days: int = Query(default=7, ge=1, le=90),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        anomaly_threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        records = application.state.intelligence_store.list_records(limit=500)
+        brief = _build_market_intelligence_brief(
+            events, horizon_days, minimum_history, anomaly_threshold, records
+        )
+        return _build_opportunity_evidence_bundles(
+            events, records, brief, per_opportunity_limit
         )
 
     @application.get("/intelligence/signals/analysis", tags=["market-intelligence"])

@@ -102,6 +102,48 @@ def test_opportunity_intelligence_recommendations_and_network_api(tmp_path):
     assert client.get(f"/intelligence/opportunities/{opportunity_id}/recommendations?limit=0").status_code == 422
 
 
+
+
+def test_opportunity_evidence_bundle_connects_signals_and_keeps_candidates_unlinked(tmp_path):
+    client = TestClient(create_app(tmp_path / "opportunity-evidence.sqlite"))
+    opportunity = client.post("/intelligence/records", json={
+        "kind": "opportunity", "name": "Regional robotics procurement",
+        "description": "Robotics automation tender for manufacturing",
+        "attributes": {"tags": ["robotics", "automation"]},
+    })
+    unrelated = client.post("/intelligence/records", json={
+        "kind": "opportunity", "name": "Organic food distribution",
+        "attributes": {"tags": ["agriculture", "food"]},
+    })
+    assert opportunity.status_code == unrelated.status_code == 201
+    opportunity_id = opportunity.json()["record_id"]
+    unrelated_id = unrelated.json()["record_id"]
+
+    signal = client.post("/intelligence/signals", json={
+        "signal_type": "tender_opportunity",
+        "subject": "Regional robotics procurement",
+        "summary": "A robotics automation procurement notice.",
+        "source_name": "Public tender portal",
+        "source_reference": "https://tenders.example.test/robotics/1",
+        "entities": ["robotics automation"],
+    })
+    assert signal.status_code == 201
+    event_id = signal.json()["event_id"]
+
+    response = client.get("/intelligence/opportunities/evidence-bundles")
+    assert response.status_code == 200
+    payload = response.json()
+    by_id = {item["opportunity"]["record_id"]: item for item in payload["bundles"]}
+    assert by_id[opportunity_id]["signal_count"] == 1
+    assert by_id[unrelated_id]["signal_count"] == 0
+    evidence = by_id[opportunity_id]["signals"][0]
+    assert evidence["event_id"] == event_id
+    assert evidence["association_status"] == "candidate_only"
+    assert evidence["source_provenance"]["evidence"]["source_host"] == "tenders.example.test"
+    assert evidence["verification_status"] == "unverified"
+    assert client.get(f"/intelligence/graph/links?record_id={opportunity_id}").json()["links"] == []
+    assert client.get("/intelligence/opportunities/evidence-bundles?per_opportunity_limit=0").status_code == 422
+
 def test_market_signal_api_preserves_provenance_and_unverified_status(tmp_path):
     client = TestClient(create_app(tmp_path / "market-signals.sqlite"))
     response = client.post("/intelligence/signals", json={

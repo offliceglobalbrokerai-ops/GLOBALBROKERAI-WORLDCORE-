@@ -167,3 +167,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Global matching reads only global records; organization-scoped matching reads only that organization's records.
 - Results include deterministic scores, matched terms/fields, match basis, and `association_status=candidate_only`.
 - Candidate associations are discovery hints only. They do not create knowledge-graph edges, establish a real-world relationship, or authorize outreach or transactions. A human must review and explicitly create any durable graph link.
+
+
+## Opportunity Evidence Bundles
+- GET /intelligence/opportunities/evidence-bundles?limit=500&per_opportunity_limit=20 assembles signal candidates for each global opportunity record.
+- Organization-scoped equivalent: GET /organizations/{organization_id}/intelligence/opportunities/evidence-bundles; it reads only the resolved organization's events and records and requires viewer membership.
+- Each candidate includes event ID, deterministic match score and explanation fields, source provenance snapshot, evidence-completeness score/missing fields, anomaly/conflict triage flags, and an explicit candidate_only status.
+- Bundles are read-only. They do not create Knowledge Graph edges, verify claims, contact counterparties, or trigger commercial actions. Signals and their source metadata remain unverified.
