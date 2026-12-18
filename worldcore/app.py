@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import sqlite3
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -1242,7 +1243,7 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except Exception as exc:
+        except sqlite3.IntegrityError as exc:
             raise HTTPException(status_code=409, detail="Proposal conflicts with an existing submission") from exc
         return {
             "proposal": proposal,
