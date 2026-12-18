@@ -1,11 +1,13 @@
 import os
 import sys
 import time
+import threading
 
 import pytest
 
 from worldcore.plugins.sandbox import (
     PluginProcessSupervisor,
+    SandboxExecutionCancelled,
     SandboxExecutionError,
     SandboxUnavailableError,
 )
@@ -190,3 +192,41 @@ def test_supervisor_timeout_cleanup_is_bounded_with_descendant(tmp_path):
             payload={},
         )
     assert time.monotonic() - started < 2
+
+
+
+def test_supervisor_can_cancel_active_execution(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(5)"],
+        timeout_seconds=4,
+    )
+    errors = []
+
+    def run():
+        try:
+            supervisor.execute(
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+                execution_id="cancel-me",
+            )
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    deadline = time.monotonic() + 2
+    cancelled = False
+    while time.monotonic() < deadline and worker.is_alive():
+        cancelled = supervisor.cancel("cancel-me")
+        if cancelled:
+            break
+        time.sleep(0.01)
+    worker.join(timeout=2)
+    assert cancelled is True
+    assert not worker.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionCancelled)
