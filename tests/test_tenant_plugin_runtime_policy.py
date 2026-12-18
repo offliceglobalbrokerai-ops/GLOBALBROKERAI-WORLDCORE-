@@ -23,6 +23,9 @@ class Packages:
     def health(self, tenant_id, plugin_id, version):
         return {"healthy": tenant_id == "tenant-a" and version == "1.2.0"}
 
+    def verify_for_runtime(self, tenant_id, plugin_id, version):
+        return {"verified": tenant_id == "tenant-a" and plugin_id == "reporter" and version == "1.2.0"}
+
 
 def declaration(grants=("reports.read",)):
     return {
@@ -114,3 +117,35 @@ def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_pa
     app = create_app(tmp_path / "runtime-gate-api.sqlite3")
     assert isinstance(app.state.tenant_plugin_runtime_policy, TenantPluginRuntimePolicy)
     assert app.state.tenant_plugin_runtime_policy.supervisor is app.state.plugin_process_supervisor
+
+
+class PackagesWithoutRuntimeVerification(Packages):
+    verify_for_runtime = None
+
+
+def test_tenant_runtime_fails_closed_when_integrity_verifier_is_missing():
+    supervisor = Mock()
+    supervisor.enabled = True
+    gate = TenantPluginRuntimePolicy(Metadata(declaration()), PackagesWithoutRuntimeVerification(), supervisor)
+    with pytest.raises(PermissionError, match="does not support integrity verification"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+    supervisor.execute.assert_not_called()
+
+
+def test_tenant_runtime_denies_failed_integrity_verification():
+    class TamperedPackages(Packages):
+        def verify_for_runtime(self, tenant_id, plugin_id, version):
+            return {"verified": False}
+
+    supervisor = Mock()
+    supervisor.enabled = True
+    gate = TenantPluginRuntimePolicy(Metadata(declaration()), TamperedPackages(), supervisor)
+    with pytest.raises(PermissionError, match="integrity verification did not succeed"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+    supervisor.execute.assert_not_called()
