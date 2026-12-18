@@ -1589,7 +1589,7 @@ def create_app(
                 organization_id, str(user["user_id"]), "viewer"
             )
         except PermissionError as exc:
-            raise HTTPException(status_code=404, detail="Enquiry not found") from exc
+            raise HTTPException(status_code=403, detail="Organization membership required") from exc
         account = application.state.commerce_account_store.get_by_principal(
             "business", organization_id
         )
