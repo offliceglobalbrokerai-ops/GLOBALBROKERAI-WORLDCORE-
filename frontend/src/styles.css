@@ -85,3 +85,5 @@
 @media(max-width:460px){.workforce-worker-grid{grid-template-columns:1fr}.workforce-panel .field-row{display:grid;grid-template-columns:1fr}}
 
 .state-cancelled{background:#283441;color:#9eafbf}.state-cancel_requested{background:#3a3321;color:#e8c67b}.workforce-cancel{margin:8px 0}
+
+.workforce-progress{display:flex;align-items:center;gap:12px;margin:12px 0 8px;color:#8798a9;font-size:10px}.workforce-progress strong{color:#b9c9d7;font-weight:600}.workforce-progress-track{height:5px;flex:1;background:#273544;border-radius:99px;overflow:hidden}.workforce-progress-track i{display:block;height:100%;background:#65cda5;border-radius:99px;transition:width .2s ease}.workforce-steps .step-complete{border:1px solid #285944}.workforce-steps .step-complete span{color:#8ce2b7}
