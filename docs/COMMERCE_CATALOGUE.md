@@ -120,7 +120,7 @@ represent an order, payment or completed sale.
 ## Regional price books and country readiness
 
 `worldcore/commerce_pricing.py` provides versioned price drafts by offering, country,
-currency and billing interval. Amounts are stored as integer minor units; the API does not
+country or subnational jurisdiction, currency and billing interval. Amounts are stored as integer minor units; the API does not
 perform exchange-rate conversion or calculate taxes. The Free Core is explicitly excluded
 from price creation and publication.
 
@@ -131,8 +131,8 @@ from price creation and publication.
   catalogue status is `available`, active reviewed currency metadata, all three country
   readiness rules set to allow, and an effective date window.
 - A draft or approved price is never returned by the public price endpoint.
-- Public lookup requires an exact offering, country and currency match; there is no
-  silent country fallback or currency conversion.
+- Public lookup requires an exact offering, country, jurisdiction and currency match;
+  there is no silent country fallback or currency conversion.
 - When an offering is planned, its price cannot be activated or published.
 - Evidence references are recorded for governance; the service does not independently
   validate external legal opinions, tax registrations or payment-provider contracts.
