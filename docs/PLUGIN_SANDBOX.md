@@ -279,3 +279,25 @@ startup failure must be fatal with no unsandboxed fallback. The root filesystem
 must contain only the files needed by the plugin runtime and must not expose
 host secrets or writable host mounts. Tests for this builder validate argv
 construction only; they do not prove kernel-level filesystem isolation.
+
+
+## Linux seccomp policy builder
+
+`worldcore.kernel.linux_seccomp.LinuxSeccompPolicy` builds an OCI Runtime
+Specification seccomp profile for a trusted OCI-compatible runtime. The
+profile returns `EPERM` (errno 1 by default) for selected high-risk system
+calls involving mount changes, namespace manipulation, tracing, kernel
+module loading, key management, reboot and selected kernel interfaces.
+Architectures must be explicitly selected from the supported OCI architecture
+names.
+
+This is a deny-list hardening profile, not a complete syscall allowlist. Its
+default action is `SCMP_ACT_ALLOW`, so it must not be described as blocking
+all unlisted system calls. It is not installed by this Python module and is
+not currently connected to Bubblewrap or the plugin launcher. The target OCI
+runtime and libseccomp version must validate the profile and support every
+requested syscall name on the selected architecture; unsupported names or
+profile errors must prevent plugin startup. A production policy still needs
+a workload-specific allowlist, architecture coverage tests and independent
+runtime verification. The presence of this JSON document does not prove that
+any syscall is blocked at runtime.
