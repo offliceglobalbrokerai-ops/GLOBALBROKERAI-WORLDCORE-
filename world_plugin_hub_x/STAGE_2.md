@@ -40,6 +40,14 @@ Evidence begins unverified. Review requests enter `pending_review`; an environme
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
+- `POST /orders/{order_id}/status`
+- `GET /orders/{order_id}/messages`
+- `POST /orders/{order_id}/messages`
+- `POST /orders/{order_id}/disputes`
+- `GET /my/disputes`
+- `POST /disputes/{dispute_id}/decision`
+- Order workflow: accepted → in progress → delivered → completed, with actor checks for provider/buyer.
+- Messaging and disputes are restricted to order participants. Dispute resolution is restricted by `WORLDCORE_MARKETPLACE_REVIEWER_IDS`.
 - `POST /microbusinesses`
 - `GET /microbusinesses/me`
 - `POST /microbusinesses/{business_id}/request-publication`
@@ -79,7 +87,7 @@ The panel is integrated into the existing application shell. Frontend build and 
 - Organization-level tenancy, reviewer frontend, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
 ## Explicitly not implemented
-- No payment provider, card charging, escrow, custody, payout, refunds, chargebacks or real financial ledger.
+- No payment provider, card charging, escrow, custody, payout, refunds, chargebacks or real financial ledger. Marketplace order status is an internal workflow and does not indicate payment settlement.
 - No actual plugin publishing, execution or paid licensing.
 - No public microbusiness storefront or company registration.
 - No identity verification or accredited certification.
