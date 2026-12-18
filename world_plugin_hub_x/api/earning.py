@@ -235,6 +235,18 @@ class EarningStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def sent_business_inquiries(self, sender_user_id):
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT i.inquiry_id,i.business_id,b.name AS business_name,
+                          i.message,i.status,i.reply,i.created_at,i.replied_at
+                   FROM hub_microbusiness_inquiries i
+                   JOIN hub_microbusinesses b ON b.business_id=i.business_id
+                   WHERE i.sender_user_id=? ORDER BY i.created_at DESC LIMIT 100""",
+                (sender_user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def reply_business_inquiry(self, owner_user_id, inquiry_id, message):
         with self.connect() as db:
             row = db.execute(
@@ -333,6 +345,11 @@ def create_microbusiness_inquiry(business_id: str, payload: BusinessInquiryCreat
 def my_microbusiness_inquiries(request: Request):
     user = current_user(request)
     return {"items": request.app.state.earning_store.business_inquiries(str(user["user_id"]))}
+
+@router.get("/microbusinesses/inquiries/sent")
+def my_sent_microbusiness_inquiries(request: Request):
+    user = current_user(request)
+    return {"items": request.app.state.earning_store.sent_business_inquiries(str(user["user_id"]))}
 
 @router.post("/microbusinesses/inquiries/{inquiry_id}/reply")
 def reply_microbusiness_inquiry(inquiry_id: str, payload: BusinessInquiryReply, request: Request):
