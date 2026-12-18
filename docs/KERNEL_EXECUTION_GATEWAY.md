@@ -117,3 +117,12 @@ reused, the pool verifies that the same Future is still registered before
 forwarding cancellation to the supervisor. This prevents a delayed cancellation
 request for an earlier submission from being redirected to a later submission
 with the same ID.
+
+
+## Gateway request identity validation
+
+When a caller supplies an execution ID directly to the gateway, it is validated
+as a non-empty string of at most 128 characters before module authorization or
+resource reservation. Invalid identifiers therefore cannot consume quota or
+enter the external launcher boundary. The ID remains optional for direct
+gateway calls that do not use durable worker supervision.
