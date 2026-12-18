@@ -827,9 +827,15 @@ def my_orders(request: Request):
 def update_order_status(order_id: str, payload: OrderStatusUpdate, request: Request):
     user = _current_user(request)
     try:
-        return request.app.state.hub_marketplace.update_order_status(
+        result = request.app.state.hub_marketplace.update_order_status(
             order_id, str(user["user_id"]), payload.status
         )
+        other_party = result["provider_user_id"] if result["buyer_user_id"] == str(user["user_id"]) else result["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_order", "Marketplace order updated",
+            f"Order status changed to {result['status']}.", "order", order_id,
+        )
+        return result
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
@@ -853,9 +859,16 @@ def get_order_messages(order_id: str, request: Request):
 def create_order_message(order_id: str, payload: OrderMessageCreate, request: Request):
     user = _current_user(request)
     try:
-        return request.app.state.hub_marketplace.add_order_message(
+        result = request.app.state.hub_marketplace.add_order_message(
             order_id, str(user["user_id"]), payload.message
         )
+        participants = request.app.state.hub_marketplace.order_participants(order_id)
+        other_party = participants["provider_user_id"] if participants["buyer_user_id"] == str(user["user_id"]) else participants["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_message", "New order message",
+            "Your order participant sent a new message.", "order", order_id,
+        )
+        return result
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
@@ -865,9 +878,16 @@ def create_order_message(order_id: str, payload: OrderMessageCreate, request: Re
 def create_order_dispute(order_id: str, payload: OrderDisputeCreate, request: Request):
     user = _current_user(request)
     try:
-        return request.app.state.hub_marketplace.open_dispute(
+        result = request.app.state.hub_marketplace.open_dispute(
             order_id, str(user["user_id"]), payload.reason, payload.description
         )
+        participants = request.app.state.hub_marketplace.order_participants(order_id)
+        other_party = participants["provider_user_id"] if participants["buyer_user_id"] == str(user["user_id"]) else participants["buyer_user_id"]
+        request.app.state.earning_store.create_notification(
+            other_party, "marketplace_dispute", "Marketplace dispute opened",
+            "A dispute was opened for an order you participate in.", "dispute", result["dispute_id"],
+        )
+        return result
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PermissionError as exc:
@@ -942,9 +962,17 @@ def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Req
     if not reviewers or user_id not in reviewers:
         raise HTTPException(status_code=403, detail="This account is not authorized to resolve marketplace disputes")
     try:
-        return request.app.state.hub_marketplace.resolve_dispute(
+        result = request.app.state.hub_marketplace.resolve_dispute(
             dispute_id, user_id, payload.decision, payload.note
         )
+        participants = request.app.state.hub_marketplace.order_participants(result["order_id"])
+        for recipient in {participants["buyer_user_id"], participants["provider_user_id"]}:
+            request.app.state.earning_store.create_notification(
+                recipient, "marketplace_dispute_resolved", "Marketplace dispute resolved",
+                "The reviewer recorded a decision for your order dispute.",
+                "dispute", dispute_id,
+            )
+        return result
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
