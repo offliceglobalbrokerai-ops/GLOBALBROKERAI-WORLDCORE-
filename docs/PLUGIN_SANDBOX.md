@@ -343,3 +343,31 @@ can prevent the runtime from starting or functioning correctly. This feature
 only emits policy data: it does not install seccomp filters, and the composed
 Bubblewrap launcher still does not consume this OCI profile. Complete sandbox
 readiness therefore remains false.
+
+## Native seccomp install-and-exec stage
+
+`worldcore.kernel.linux_seccomp_exec` adds a Linux-only launcher stage backed
+by the system `libseccomp` library. The composed command places this stage
+inside Bubblewrap: cgroup attachment happens first, Bubblewrap establishes
+the filesystem and namespaces, then the seccomp stage loads the filter and
+uses `exec` to replace itself with the plugin runtime. Loading the filter
+after Bubblewrap setup avoids blocking the mount and namespace syscalls that
+Bubblewrap needs during initialization. The filter is inherited across exec.
+
+The installer supports only the detected native architecture and fails closed
+if libseccomp is missing, a syscall name cannot be resolved, a rule cannot be
+added, or the kernel rejects filter loading. The default deny-list mode blocks
+only its explicit list and allows other syscalls. The optional allowlist mode
+defaults to EPERM and requires `execve` so the filtered launcher can start the
+plugin. A real production allowlist must also include every syscall required
+by the interpreter, dynamic loader, libc and plugin workload; a syntactically
+valid but incomplete list may prevent startup or operation.
+
+The plugin root filesystem must contain the trusted Python interpreter,
+WORLDCORE launcher module and compatible libseccomp shared library at the
+configured in-sandbox paths. The executable and root filesystem must be
+operator-controlled and integrity-verified. This code builds argv and the
+installer implementation; it has not been run against a real Bubblewrap,
+cgroup v2 hierarchy or Linux kernel in this workflow. The readiness flag
+therefore remains false until an integration run verifies the installed
+filter (including a denied syscall probe) and all other sandbox boundaries.
