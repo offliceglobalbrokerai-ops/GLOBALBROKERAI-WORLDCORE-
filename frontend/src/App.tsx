@@ -25,6 +25,10 @@ function Dashboard() {
   const [prompt, setPrompt] = useState("");
   const [provider, setProvider] = useState("ollama");
   const [model, setModel] = useState("qwen2.5:latest");
+  const [entryContext] = useState<{ country: string; locale: string; currency: string; customer: string } | null>(() => {
+    try { const saved = localStorage.getItem("worldcore.entry.context"); return saved ? JSON.parse(saved) as { country: string; locale: string; currency: string; customer: string } : null; }
+    catch { return null; }
+  });
 
   const refresh = useCallback(async () => {
     setError("");
@@ -111,6 +115,8 @@ function Dashboard() {
         <div className="subheading">Optional Premium catalogue</div>
         <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.title} · {feature.grant_enabled ? "GRANTED" : "NOT GRANTED"} · {feature.implementation_status.toUpperCase()}</span>)}</div><p className="muted">{data.entitlements.premium.notice}</p>
       </section>}
+
+      {entryContext && <div className="local-pill" style={{ marginBottom: 16 }}>ENTRY CONTEXT · {entryContext.country} · {entryContext.locale.toUpperCase()} · {entryContext.currency} · {entryContext.customer.toUpperCase()}</div>}
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />
