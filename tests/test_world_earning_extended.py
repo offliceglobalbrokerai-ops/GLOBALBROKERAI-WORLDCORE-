@@ -536,5 +536,5 @@ def test_opportunity_reports_can_suspend_a_listing_after_independent_review(tmp_
         assert listing.json()["items"] == []
         owner_notifications = client.get("/hub/earning/notifications/me", headers=owner_headers)
         reporter_notifications = client.get("/hub/earning/notifications/me", headers=reporter_headers)
-        assert any(item["notification_type"] == "opportunity_suspended" for item in owner_notifications.json()["items"])
+        assert any(item["notification_type"] == "opportunity_report_upheld" for item in owner_notifications.json()["items"])
         assert any(item["notification_type"] == "opportunity_report" for item in reporter_notifications.json()["items"])
