@@ -105,8 +105,12 @@ class PluginProcessSupervisor:
             process = self._active_processes.get(execution_id)
             if process is None:
                 return False
+            try:
+                self._terminate_process(process)
+            except OSError:
+                # Do not report cancellation if the OS refused process control.
+                return False
             self._cancelled_ids.add(execution_id)
-            self._terminate_process(process)
             return True
 
     @staticmethod
