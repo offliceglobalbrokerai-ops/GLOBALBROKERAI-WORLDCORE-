@@ -23,3 +23,10 @@ All endpoints inherit WORLDCORE bearer-token middleware when tokens are configur
 
 ## Boundaries and next work
 Discovery uses a bounded local candidate set and deterministic weighted ranking; it is explainable and does not claim semantic AI. Matching uses explicit tags and remains a deterministic baseline. Monitoring stores events supplied by trusted local callers; it does not crawl external sources. Agent entries are descriptors only and do not run. Approval records gate decisions but do not execute the approved action. Graph analysis is bounded to 500 records/links per request and 200 returned items. Next work: consent-based source connectors, formal migrations, retention controls, stronger role-based controls, semantic retrieval evaluation and UI workflows.
+
+
+## Opportunity Prediction Engine (heuristic baseline)
+- `score_opportunities(limit=50)` ranks global records whose kind is `opportunity`; `score_tenant_opportunities(tenant_id, limit=50)` reads only that tenant's records.
+- Version `opportunity-v1` uses explicit numeric attributes on a 0..100 scale: potential (35%), value (30%), urgency (15%) and risk (20%, inverted). Weights are renormalized over available valid signals.
+- Each result includes the bounded score, signal completeness (`confidence`), supplied signals, missing signals and an explanation. With no valid signals, score is `null`; incomplete data is not silently treated as zero.
+- This is a deterministic local prioritization heuristic, not a trained model, probability estimate, valuation or financial forecast. It performs no external calls and triggers no business action. Tenant scoring is isolated through tenant-scoped record listing.

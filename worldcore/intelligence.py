@@ -366,6 +366,97 @@ class IntelligenceStore:
         return self._analyze_graph_node(record_id, self.list_records(limit=500),
                                         self.list_links(limit=500), limit)
 
+    @staticmethod
+    def _score_opportunity_record(record: dict[str, Any]) -> dict[str, Any]:
+        """Score an opportunity from explicit 0..100 attributes; missing evidence stays visible."""
+        import math
+
+        attributes = record.get("attributes") or {}
+        if not isinstance(attributes, dict):
+            attributes = {}
+        aliases = {
+            "potential": ("potential", "potential_score"),
+            "value": ("value", "value_score"),
+            "urgency": ("urgency", "urgency_score"),
+            "risk": ("risk", "risk_score"),
+        }
+        signals: dict[str, float] = {}
+        for signal, keys in aliases.items():
+            raw = next((attributes[key] for key in keys if key in attributes), None)
+            if isinstance(raw, bool):
+                continue
+            try:
+                number = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(number) and 0 <= number <= 100:
+                signals[signal] = number
+
+        weights = {"potential": 0.35, "value": 0.30, "urgency": 0.15, "risk": 0.20}
+        available_weight = sum(weights[key] for key in signals)
+        if available_weight:
+            weighted_total = sum(
+                (100.0 - value if key == "risk" else value) * weights[key]
+                for key, value in signals.items()
+            )
+            score: float | None = round(weighted_total / available_weight, 2)
+        else:
+            score = None
+        missing = [key for key in aliases if key not in signals]
+        confidence = round(len(signals) / len(aliases) * 100, 1)
+        return {
+            "record": record,
+            "score": score,
+            "confidence": confidence,
+            "signals": signals,
+            "missing_signals": missing,
+            "score_version": "opportunity-v1",
+            "explanation": (
+                "Score is a weighted local heuristic, not a financial forecast. "
+                "Risk reduces the score; confidence reports signal completeness, not probability."
+            ),
+        }
+
+    @staticmethod
+    def _rank_opportunity_records(
+        records: list[dict[str, Any]], limit: int
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        ranked = [
+            IntelligenceStore._score_opportunity_record(record)
+            for record in records
+            if record.get("kind") == "opportunity"
+        ]
+        ranked.sort(key=lambda item: (
+            item["score"] is None,
+            -(item["score"] if item["score"] is not None else 0.0),
+            str(item["record"].get("name", "")).casefold(),
+            str(item["record"].get("record_id", "")),
+        ))
+        return ranked[:limit]
+
+    def score_opportunities(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Rank global opportunities using only locally stored, explicit attributes."""
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        return self._rank_opportunity_records(
+            self.list_records(kind="opportunity", limit=500), limit
+        )
+
+    def score_tenant_opportunities(
+        self, tenant_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Rank opportunities belonging only to the requested tenant."""
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        return self._rank_opportunity_records(
+            self.list_tenant_records(tenant_id, kind="opportunity", limit=500),
+            limit,
+        )
+
     def register_agent(self, *, agent_id: str, name: str, purpose: str,
                        capabilities: list[str]) -> dict[str, Any]:
         if not agent_id.strip() or not name.strip():

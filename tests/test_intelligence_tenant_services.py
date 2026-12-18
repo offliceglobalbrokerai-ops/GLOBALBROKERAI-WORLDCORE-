@@ -188,3 +188,54 @@ def test_tenant_graph_analysis_cannot_cross_organization_boundary(tmp_path):
         store.analyze_tenant_graph("org-a", other["record_id"])
     with pytest.raises(ValueError):
         store.analyze_tenant_graph("", a["record_id"])
+
+
+def test_opportunity_scoring_is_explainable_and_risk_sensitive(tmp_path):
+    store = IntelligenceStore(tmp_path / "opportunities.sqlite")
+    high = store.create_record(
+        kind="opportunity", name="High potential",
+        attributes={"potential": 90, "value": 80, "urgency": 70, "risk": 10},
+    )
+    low = store.create_record(
+        kind="opportunity", name="High risk",
+        attributes={"potential": 90, "value": 80, "urgency": 70, "risk": 90},
+    )
+    results = store.score_opportunities()
+    assert results[0]["record"]["record_id"] == high["record_id"]
+    assert results[0]["score"] > results[1]["score"]
+    assert results[0]["confidence"] == 100
+    assert results[0]["missing_signals"] == []
+    assert results[0]["score_version"] == "opportunity-v1"
+    assert "not a financial forecast" in results[0]["explanation"]
+
+
+def test_opportunity_scoring_exposes_missing_evidence_and_validates_limit(tmp_path):
+    store = IntelligenceStore(tmp_path / "opportunity-evidence.sqlite")
+    store.create_record(
+        kind="opportunity", name="Partial data",
+        attributes={"potential": 75, "value": "unknown", "risk": 20},
+    )
+    result = store.score_opportunities()[0]
+    assert result["score"] is not None
+    assert result["confidence"] == 50
+    assert result["missing_signals"] == ["value", "urgency"]
+    with pytest.raises(ValueError):
+        store.score_opportunities(limit=0)
+
+
+def test_tenant_opportunity_scoring_is_isolated(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-opportunities.sqlite")
+    own = store.create_tenant_record(
+        tenant_id="org-a", kind="opportunity", name="Own opportunity",
+        attributes={"potential": 80, "value": 80, "urgency": 60, "risk": 10},
+    )
+    store.create_tenant_record(
+        tenant_id="org-b", kind="opportunity", name="Other tenant opportunity",
+        attributes={"potential": 100, "value": 100, "urgency": 100, "risk": 0},
+    )
+    results = store.score_tenant_opportunities("org-a")
+    assert len(results) == 1
+    assert results[0]["record"]["record_id"] == own["record_id"]
+    assert results[0]["record"]["tenant_id"] == "org-a"
+    with pytest.raises(ValueError):
+        store.score_tenant_opportunities("")
