@@ -190,3 +190,17 @@ The kernel includes an in-process bounded dispatcher for concurrent durable exec
 - [Release and security gates](docs/RELEASE_AND_SECURITY_GATES.md)
 
 These documents define target behavior and release evidence. They do not mark planned features as implemented or production-ready.
+
+## WORLD CORE X — integrated architecture package
+
+The six consolidated engineering deliverables define one canonical architecture, logical data model, versioned API contract, security/jurisdiction controls, implementation sequence and external acceptance evidence:
+
+- [Canonical architecture](docs/WORLD_CORE_X_CANONICAL_ARCHITECTURE.md)
+- [Global data model and migration blueprint](docs/WORLD_CORE_X_GLOBAL_DATA_MODEL.md)
+- [API contract blueprint](docs/WORLD_CORE_X_API_CONTRACTS.md)
+- [Security and jurisdiction control matrix](docs/WORLD_CORE_X_SECURITY_JURISDICTION_MATRIX.md)
+- [Implementation master plan](docs/WORLD_CORE_X_IMPLEMENTATION_MASTER_PLAN.md)
+- [External acceptance package](docs/WORLD_CORE_X_EXTERNAL_ACCEPTANCE_PACKAGE.md)
+
+These are architecture and delivery-control documents. Proposed entities and endpoints are not claims of implementation. The acceptance package is a test plan; its checks remain NOT RUN until executed in the separate test environment. See each document for scope and current limitations.
+
