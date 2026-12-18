@@ -136,10 +136,87 @@ class IntelligenceStore:
                 rows = db.execute("SELECT * FROM intelligence_links WHERE tenant_id IS NULL ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall()
         return [dict(row) for row in rows]
 
-    def discover(self, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
-        if not query.strip():
+    @staticmethod
+    def _rank_discovery_records(
+        query: str, records: list[dict[str, Any]], limit: int
+    ) -> list[dict[str, Any]]:
+        """Rank local records deterministically and explain which fields matched."""
+        import re
+
+        if not query or not query.strip():
             raise ValueError("discovery query must not be empty")
-        return self.list_records(kind=kind, query=query, limit=limit)
+        if len(query) > 500:
+            raise ValueError("discovery query must be at most 500 characters")
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+
+        query_terms = list(dict.fromkeys(re.findall(r"[\\w-]+", query.casefold(), flags=re.UNICODE)))
+        if not query_terms:
+            raise ValueError("discovery query must contain searchable characters")
+
+        field_weights = {
+            "name": 1.0,
+            "tags": 0.9,
+            "description": 0.65,
+            "kind": 0.45,
+            "source": 0.25,
+        }
+        ranked: list[dict[str, Any]] = []
+        for record in records:
+            attributes = record.get("attributes") or {}
+            tags = attributes.get("tags", []) if isinstance(attributes, dict) else []
+            fields = {
+                "name": str(record.get("name", "")).casefold(),
+                "tags": " ".join(str(tag).casefold() for tag in tags) if isinstance(tags, list) else "",
+                "description": str(record.get("description", "")).casefold(),
+                "kind": str(record.get("kind", "")).casefold(),
+                "source": str(record.get("source", "")).casefold(),
+            }
+            matched_terms: list[str] = []
+            matched_fields: set[str] = set()
+            term_scores: list[float] = []
+            for term in query_terms:
+                matches = [field for field, value in fields.items() if term in value]
+                if not matches:
+                    break
+                matched_terms.append(term)
+                matched_fields.update(matches)
+                term_scores.append(max(field_weights[field] for field in matches))
+            if len(matched_terms) != len(query_terms):
+                continue
+
+            score = sum(term_scores) / len(query_terms)
+            normalized_query = " ".join(query_terms)
+            normalized_name = " ".join(re.findall(r"[\\w-]+", fields["name"], flags=re.UNICODE))
+            if normalized_name == normalized_query:
+                score += 0.2
+            elif normalized_query in fields["name"]:
+                score += 0.1
+            ranked.append({
+                "record": record,
+                "score": round(min(score, 1.0), 4),
+                "matched_terms": matched_terms,
+                "matched_fields": sorted(matched_fields),
+            })
+
+        ranked.sort(key=lambda item: (
+            -item["score"],
+            str(item["record"].get("name", "")).casefold(),
+            str(item["record"].get("record_id", "")),
+        ))
+        return ranked[:limit]
+
+    def discover_ranked(
+        self, query: str, kind: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if not query or not query.strip():
+            raise ValueError("discovery query must not be empty")
+        return self._rank_discovery_records(
+            query, self.list_records(kind=kind, limit=500), limit
+        )
+
+    def discover(self, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        return [item["record"] for item in self.discover_ranked(query, kind, limit)]
 
     def match(self, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
         source = self.get_record(record_id)
@@ -296,9 +373,24 @@ class IntelligenceStore:
         return [dict(row) for row in rows]
 
 
-    def discover_tenant(self, tenant_id: str, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
-        if not query.strip(): raise ValueError("discovery query must not be empty")
-        return self.list_tenant_records(tenant_id, kind=kind, query=query, limit=limit)
+    def discover_tenant_ranked(
+        self, tenant_id: str, query: str, kind: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not query or not query.strip():
+            raise ValueError("discovery query must not be empty")
+        return self._rank_discovery_records(
+            query, self.list_tenant_records(tenant_id, kind=kind, limit=500), limit
+        )
+
+    def discover_tenant(
+        self, tenant_id: str, query: str, kind: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        return [
+            item["record"]
+            for item in self.discover_tenant_ranked(tenant_id, query, kind, limit)
+        ]
 
     def match_tenant(self, tenant_id: str, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
         source=self.get_tenant_record(tenant_id,record_id)

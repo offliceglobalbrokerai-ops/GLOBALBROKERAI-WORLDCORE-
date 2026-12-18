@@ -51,3 +51,58 @@ def test_legacy_link_and_event_methods_remain_compatible_after_tenant_migration(
     store.record_event("legacy","legacy-subject",{})
     assert len(store.list_links())==1
     assert len(store.list_events())==1
+
+
+def test_ranked_discovery_prefers_name_and_explains_matches(tmp_path):
+    store = IntelligenceStore(tmp_path / "ranked.sqlite")
+    weak = store.create_record(
+        kind="supplier", name="Parts North",
+        description="Supplier of solar equipment", attributes={"tags": ["energy"]},
+    )
+    strong = store.create_record(
+        kind="company", name="Solar Energy North",
+        description="Renewable systems", attributes={"tags": ["solar", "energy"]},
+    )
+    ranked = store.discover_ranked("solar energy")
+    assert ranked[0]["record"]["record_id"] == strong["record_id"]
+    assert ranked[0]["score"] > ranked[1]["score"]
+    assert ranked[0]["matched_terms"] == ["solar", "energy"]
+    assert "name" in ranked[0]["matched_fields"]
+    assert {item["record"]["record_id"] for item in ranked} == {
+        strong["record_id"], weak["record_id"]
+    }
+
+
+def test_ranked_discovery_requires_all_terms_and_is_deterministic(tmp_path):
+    store = IntelligenceStore(tmp_path / "terms.sqlite")
+    store.create_record(kind="company", name="Solar Works", attributes={"tags": ["energy"]})
+    store.create_record(kind="supplier", name="Solar Parts", attributes={"tags": ["panels"]})
+    first = store.discover_ranked("solar panels")
+    second = store.discover_ranked("solar panels")
+    assert [item["record"]["record_id"] for item in first] == [
+        item["record"]["record_id"] for item in second
+    ]
+    assert len(first) == 1
+    assert first[0]["record"]["name"] == "Solar Parts"
+
+
+def test_ranked_discovery_validation_and_tenant_boundaries(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-ranked.sqlite")
+    own = store.create_tenant_record(
+        tenant_id="org-a", kind="company", name="Solar North",
+        attributes={"tags": ["energy"]},
+    )
+    store.create_tenant_record(
+        tenant_id="org-b", kind="company", name="Solar North",
+        attributes={"tags": ["energy"]},
+    )
+    assert [item["record"]["record_id"] for item in
+            store.discover_tenant_ranked("org-a", "solar energy")] == [own["record_id"]]
+    assert store.discover_tenant("org-a", "solar energy")[0]["record_id"] == own["record_id"]
+    assert store.discover_tenant("org-a", "solar energy")[0]["tenant_id"] == "org-a"
+    with pytest.raises(ValueError):
+        store.discover_ranked("!!!")
+    with pytest.raises(ValueError):
+        store.discover_tenant_ranked("", "solar")
+    with pytest.raises(ValueError):
+        store.discover_ranked("solar", limit=0)
