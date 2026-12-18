@@ -1,32 +1,46 @@
 const products = [
-  { n: "01", name: "WORLD CORE X", desc: "Centrální platforma pro správu dat, procesů, uživatelů, organizací a digitálních služeb.", buyers: "Jednotlivci, malé i velké firmy, instituce", status: "ZÁKLAD PLATFORMY" },
-  { n: "02", name: "PICO Intelligence", desc: "Vyhledávání a propojování dodavatelů, odběratelů, produktů a obchodních vztahů.", buyers: "Výrobci, obchodníci, nákupčí", status: "INTELIGENCE" },
-  { n: "03", name: "Business Intelligence", desc: "Analýzy firem, trhů, konkurence, trendů a dostupných obchodních dat.", buyers: "Vedení firem, analytici, investoři", status: "ANALYTIKA" },
-  { n: "04", name: "AI Agent System", desc: "Specializovaní agenti pro výzkum, analýzu, správu úkolů a řízenou automatizaci.", buyers: "Firmy, týmy, profesionálové", status: "AI SYSTÉM" },
-  { n: "05", name: "Plugin Marketplace", desc: "Katalog rozšíření, konektorů, podnikových nástrojů a specializovaných modulů.", buyers: "Firmy, vývojáři, poskytovatelé pluginů", status: "TRŽIŠTĚ" },
-  { n: "06", name: "Global Trade Intelligence", desc: "Obchodní příležitosti, logistika, dodavatelské řetězce a tržní přehledy.", buyers: "Výrobci, exportéři, logistika, obchodníci", status: "GLOBÁLNÍ OBCHOD" },
-  { n: "07", name: "Security & Compliance", desc: "Správa identit, oprávnění, auditů, jurisdikcí a bezpečnostních kontrol.", buyers: "Velké společnosti, instituce, IT správci", status: "BEZPEČNOST" },
-  { n: "08", name: "Global API Platform", desc: "Přístup k funkcím WORLD CORE X přes API pro aplikace a podnikové systémy.", buyers: "IT společnosti, vývojáři, platformy", status: "INTEGRACE" }
+  { n: "01", name: "Personal Workspace", desc: "Pokročilé osobní pracovní prostředí pro úkoly, přehledy a digitální pracovní postupy.", buyers: "Jednotlivci, profesionálové", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "02", name: "PICO Intelligence", desc: "Rozšířená analytika, souhrny, signály a přehledy nad dostupnými daty.", buyers: "Jednotlivci, firmy, analytici", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "03", name: "AI Orchestration", desc: "Řízení AI úloh, modelů, poskytovatelů a automatizovaných pracovních postupů.", buyers: "Vývojáři, firmy, digitální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "04", name: "Business Workspace", desc: "Firemní pracovní prostředí, organizace, týmy, role a řízení přístupů.", buyers: "Malé a střední firmy, korporace", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "05", name: "Global API & Integrations", desc: "Verzovaná API, konektory, webhooky a napojení externích aplikací a systémů.", buyers: "Vývojáři, IT společnosti, platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "06", name: "Plugin Marketplace", desc: "Vyhledávání a distribuce rozšíření s kontrolou vydavatelů, podpisů a integrity balíčků.", buyers: "Vývojáři, firmy, poskytovatelé pluginů", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "07", name: "Global Trade Intelligence", desc: "Obchodní, dodavatelské a tržní přehledy pro podporu mezinárodního rozhodování.", buyers: "Výrobci, exportéři, obchodníci, logistika", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "08", name: "Enterprise Governance", desc: "Podniková správa identit, oprávnění, auditů, zásad a odpovědností.", buyers: "Velké společnosti, instituce", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "09", name: "Jurisdiction & Compliance Packs", desc: "Regionální konfigurace pravidel, lokalizace, ochrany dat a regulatorních požadavků.", buyers: "Firmy, instituce, globální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "10", name: "White-label & Platform Partnerships", desc: "Partnerské nasazení, integrace a schválené možnosti přizpůsobení platformy značce partnera.", buyers: "Technologické firmy, platformy, strategičtí partneři", status: "PLÁNOVÁNO · NENÍ V PRODEJI" }
 ];
 
 const customers = [
-  ["Malá firma", "Správu firmy a AI asistenty"],
-  ["Velká společnost", "Podnikovou platformu a řízení týmů"],
-  ["Výrobce", "Dodavatele, odběratele a nové trhy"],
-  ["Obchodník", "Obchodní příležitosti a kontakty"],
-  ["Investor", "Analytické nástroje a tržní přehledy"],
-  ["Logistická firma", "Řízení dodavatelských řetězců"],
-  ["IT společnost", "API, integrace a pluginy"],
-  ["Instituce a platformy", "Bezpečnost, správu a regionální moduly"]
+  ["Jednotlivec", "Bezplatný Free Core a podle potřeby budoucí rozšíření Personal Workspace"],
+  ["Profesionál", "Osobní pracovní prostředí a analytické nástroje"],
+  ["Malá a střední firma", "Firemní pracovní prostředí, AI nástroje a integrace"],
+  ["Velká společnost", "Podniková správa, audit a řízení přístupů"],
+  ["Výrobce a exportér", "Budoucí obchodní a dodavatelské přehledy"],
+  ["Obchodník a distributor", "Nástroje pro obchodní data a mezinárodní spolupráci"],
+  ["Logistická společnost", "Budoucí přehledy dodavatelských řetězců"],
+  ["Vývojář a IT firma", "API, integrace a distribuce pluginů"],
+  ["Instituce a veřejný sektor", "Regionální pravidla, správa a audit podle schválené dostupnosti"],
+  ["Digitální platforma a partner", "Partnerské integrace a white-label řešení"]
 ];
 
 export default function SalesCatalogue() {
   return (
     <section className="sales-catalogue" aria-labelledby="sales-products-title">
-      <div className="section-index">04 — CO KONKRÉTNĚ NABÍZÍME</div>
+      <div className="section-index">PRODUKTOVÝ KATALOG / WORLD CORE X</div>
       <div className="section-heading">
-        <div><h2 id="sales-products-title">Osm hlavních produktů.<br/><em>Jeden propojený ekosystém.</em></h2></div>
-        <p>Každý produkt má jasně definovaného zákazníka a rozsah. Nabídka neznamená, že jsou všechny moduly již provozně dokončené.</p>
+        <div><h2 id="sales-products-title">Jeden globální ekosystém.<br/><em>Deset produktových oblastí.</em></h2></div>
+        <p>Každá oblast má definovaného zákazníka a zamýšlený rozsah. Plánované produkty zatím nejsou dostupné k nákupu.</p>
+      </div>
+      <div className="product-feature">
+        <div>
+          <div className="product-label">ZÁKLAD PLATFORMY</div>
+          <h3>WORLD CORE X<br/><em>Free Core</em></h3>
+          <p>Trvale bezplatný základ platformy. Bez povinného předplatného, expirace nebo povinného vzdáleného ověřování licence.</p>
+          <ul><li>Základní lokální pracovní prostředí</li><li>Jádro a základní AI pracovní postupy</li><li>Základní PICO a analytické funkce</li><li>Rozšiřitelná modulární architektura</li></ul>
+          <div className="free-price">ZDARMA <span>· TRVALE BEZPLATNÝ ZÁKLAD</span></div>
+        </div>
+        <div className="product-side"><div className="product-side-top">WORLD CORE X / ACCESS</div><div className="access-ring"><span>FREE</span><strong>CORE</strong><small>ALWAYS FREE</small></div><div className="product-side-bottom"><span>NO EXPIRY</span><span>NO REQUIRED BILLING</span></div></div>
       </div>
       <div className="sales-product-grid">
         {products.map((product) => (
@@ -40,16 +54,16 @@ export default function SalesCatalogue() {
         ))}
       </div>
       <div className="sales-customer-block">
-        <div className="section-index">05 — ZÁKAZNÍCI A HODNOTA</div>
-        <h2 id="sales-customer-title">Co konkrétně zákazníci kupují</h2>
+        <div className="section-index">ZÁKAZNICKÉ SEGMENTY</div>
+        <h2 id="sales-customer-title">Komu bude platforma sloužit</h2>
         <div className="sales-table-wrap">
           <table className="sales-customer-table">
-            <thead><tr><th>Zákazník</th><th>Co mu platforma nabídne</th></tr></thead>
+            <thead><tr><th>Zákazník</th><th>Plánovaná hodnota</th></tr></thead>
             <tbody>{customers.map(([customer, offer]) => <tr key={customer}><td>{customer}</td><td>{offer}</td></tr>)}</tbody>
           </table>
         </div>
       </div>
-      <p className="sales-disclaimer">Ceny, placené tarify, regionální dostupnost a objednávky budou zveřejněny až po dokončení příslušného obchodního a platebního systému. Free Core zůstává bezplatným základem.</p>
+      <p className="sales-disclaimer">Ceny, tarify, regionální dostupnost a objednávky budou zveřejněny až po dokončení a ověření obchodního a platebního systému. Zobrazení produktu v katalogu neznamená, že je již technicky dokončen nebo připraven k prodeji. Free Core zůstává bezplatným základem.</p>
     </section>
   );
 }
