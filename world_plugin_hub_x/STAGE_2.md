@@ -25,8 +25,10 @@ Radar matches are a transparent keyword baseline against self-submitted skill na
 - `POST /learning/enroll/{course_id}`
 - `POST /learning/lessons/complete`
 - `GET /learning/me`
+- `GET /learning/assessments/{course_id}`
+- `POST /learning/assessments/{course_id}/submit`
 
-Includes three starter learning paths, enrollment, idempotent lesson completion and progress. Completion records are not accredited certificates or proof of professional competence.
+Includes three starter learning paths, enrollment, idempotent lesson completion, three-question knowledge checks, stored assessment attempts and progress. A 67% assessment score is recorded as passed, but completion and scores are internal learning records—not accredited certificates or proof of professional competence.
 
 ### WORLD TRUST
 - `POST /skills/evidence`
