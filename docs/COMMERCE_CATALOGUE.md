@@ -76,3 +76,23 @@ membership before data is returned. These endpoints do not process payments.
 
 Do not collect customer payments until these components, security review, legal
 review and tests exist.
+
+
+## Non-binding pre-release enquiries
+
+`worldcore/commerce_enquiries.py` stores a customer's request to be contacted
+about a planned offering. It is intentionally not an order, binding quote,
+subscription, checkout session or payment record.
+
+- Enquiries require an existing customer ID at the service boundary.
+- Planned offerings may receive enquiries; unknown, available Free Core, beta
+  and retired offerings are rejected.
+- Records are scoped on customer reads and have a bounded message length.
+- Status values are limited to open, qualified, closed and withdrawn.
+- No payment details, tax identifiers, prices or billing credentials are stored.
+
+The store is a persistence primitive only. It is not exposed as an HTTP endpoint
+until authenticated customer resolution and organization authorization are
+implemented for each route. Staff status updates also require a separately
+authorized administrative interface. No customer payments should be collected
+through this component.
