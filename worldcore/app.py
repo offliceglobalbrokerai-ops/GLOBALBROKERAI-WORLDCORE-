@@ -30,6 +30,7 @@ from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
+from worldcore.commerce_enquiries import CommerceEnquiryStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
@@ -65,6 +66,11 @@ class CommerceAccountCreate(BaseModel):
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: str | None = Field(default=None, min_length=3, max_length=254)
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CommerceEnquiryCreate(BaseModel):
+    offering_id: str = Field(min_length=1, max_length=160)
+    message: str = Field(default="", max_length=4000)
 
 
 class CommerceAccountUpdate(BaseModel):
@@ -248,6 +254,7 @@ def create_app(
     )
     application.state.organization_store = OrganizationStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
+    application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
@@ -1474,6 +1481,52 @@ def create_app(
         return updated
 
 
+
+    @application.post("/commerce/enquiries", status_code=201, tags=["commerce"])
+    def create_person_commerce_enquiry(payload: CommerceEnquiryCreate, request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=409, detail="Create a customer account before submitting an enquiry")
+        try:
+            return application.state.commerce_enquiry_store.create(
+                customer_id=str(account["customer_id"]),
+                offering_id=payload.offering_id,
+                message=payload.message,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Offering not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/commerce/enquiries", tags=["commerce"])
+    def list_person_commerce_enquiries(request: Request, limit: int = Query(default=50, ge=1, le=100)):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=409, detail="Customer account not found")
+        return {"enquiries": application.state.commerce_enquiry_store.list_for_customer(
+            str(account["customer_id"]), limit=limit
+        )}
+
+    @application.get("/commerce/enquiries/{enquiry_id}", tags=["commerce"])
+    def get_person_commerce_enquiry(enquiry_id: str, request: Request):
+        user, _ = require_account(request)
+        account = application.state.commerce_account_store.get_by_principal(
+            "person", str(user["user_id"])
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        enquiry = application.state.commerce_enquiry_store.get(
+            enquiry_id, customer_id=str(account["customer_id"])
+        )
+        if enquiry is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        return enquiry
 
     @application.post("/commerce/account", status_code=201, tags=["commerce"])
     def create_person_commerce_account(payload: CommerceAccountCreate, request: Request):
