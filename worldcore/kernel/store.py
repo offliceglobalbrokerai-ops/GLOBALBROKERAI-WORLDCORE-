@@ -430,9 +430,11 @@ class KernelStore:
                    SET heartbeat_at=?, lease_expires_at=?, updated_at=?
                    WHERE execution_id=? AND status='running' AND owner_token=?
                      AND lease_expires_at IS NOT NULL
-                     AND julianday(lease_expires_at) > julianday(?)""",
+                     AND julianday(lease_expires_at) > julianday(?)
+                     AND julianday(heartbeat_at) < julianday(?)
+                     AND julianday(lease_expires_at) < julianday(?)""",
                 (heartbeat_at, lease_expires_at, heartbeat_at, execution_id,
-                 owner_token, heartbeat_at),
+                 owner_token, heartbeat_at, heartbeat_at, lease_expires_at),
             )
             return cursor.rowcount == 1
 
