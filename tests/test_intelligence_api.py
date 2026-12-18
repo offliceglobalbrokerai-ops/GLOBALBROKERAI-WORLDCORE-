@@ -548,3 +548,46 @@ def test_market_signal_forecast_marks_sparse_series_insufficient(tmp_path):
     forecast = next(item for item in result.json()["forecasts"] if item["subject"] == "copper demand")
     assert forecast["forecast_status"] == "insufficient_data"
     assert forecast["forecast_value"] is None
+
+
+def test_market_signal_anomaly_detector_flags_outlier_against_prior_history(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-anomalies.sqlite"))
+    common = {
+        "signal_type": "market_metric", "subject": "Copper spot index",
+        "summary": "Reported numeric metric.", "source_name": "Market bulletin",
+        "source_reference": "https://bulletin.example.test/copper",
+    }
+    values = [100, 101, 99, 100, 102, 98, 160]
+    for day, value in enumerate(values, start=1):
+        response = client.post("/intelligence/signals", json={
+            **common, "observed_at": f"2026-11-{day:02d}T00:00:00Z",
+            "details": {"unit": "index", "geography": "EU", "metric_value": value},
+        })
+        assert response.status_code == 201
+    result = client.get("/intelligence/signals/anomalies")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["anomaly_count"] == 1
+    anomaly = body["anomalies"][0]
+    assert anomaly["observed_value"] == 160
+    assert anomaly["direction"] == "above_baseline"
+    assert anomaly["anomaly_status"] == "review_candidate"
+    assert anomaly["verification_status"] == "unverified"
+    assert client.get("/intelligence/signals/anomalies?minimum_history=2").status_code == 422
+
+
+def test_market_signal_anomaly_detector_requires_prior_history(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-anomalies-sparse.sqlite"))
+    response = client.post("/intelligence/signals", json={
+        "signal_type": "market_metric", "subject": "Copper spot index",
+        "summary": "Single reported value.", "source_name": "Source",
+        "source_reference": "https://source.example.test/copper",
+        "observed_at": "2026-11-01T00:00:00Z",
+        "details": {"metric_value": 100, "unit": "index"},
+    })
+    assert response.status_code == 201
+    result = client.get("/intelligence/signals/anomalies")
+    assert result.status_code == 200
+    assert result.json()["anomaly_count"] == 0
+    assert result.json()["insufficient_history_series_count"] == 1
+

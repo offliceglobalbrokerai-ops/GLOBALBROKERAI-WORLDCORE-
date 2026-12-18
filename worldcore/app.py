@@ -690,6 +690,116 @@ def _forecast_market_signal_metrics(events: list[dict[str, object]], horizon_day
     }
 
 
+
+def _detect_market_signal_anomalies(
+    events: list[dict[str, object]], minimum_history: int = 5, threshold: float = 3.5
+) -> dict[str, object]:
+    """Detect robust numeric outliers against prior observations in the same metric series."""
+    from datetime import datetime, timezone
+    from math import isfinite
+
+    if not 3 <= minimum_history <= 50:
+        raise ValueError("minimum_history must be between 3 and 50")
+    if not 1.0 <= threshold <= 10.0:
+        raise ValueError("threshold must be between 1 and 10")
+
+    groups: dict[tuple[str, str, str, str], list[tuple[datetime, float, str]]] = {}
+    invalid = 0
+    for event in events:
+        details = event.get("details") or {}
+        if not isinstance(details, dict):
+            invalid += 1
+            continue
+        nested = details.get("details") if isinstance(details.get("details"), dict) else {}
+        signal_type = str(details.get("signal_type", "")).strip().casefold()
+        subject = " ".join("".join(ch if ch.isalnum() else " " for ch in str(event.get("subject", "")).casefold()).split())
+        geography = str(details.get("geography") or nested.get("geography") or "unspecified").strip().casefold()
+        unit = str(details.get("unit") or nested.get("unit") or "unspecified").strip()
+        raw_value = details.get("metric_value", details.get("value"))
+        if raw_value is None:
+            raw_value = nested.get("metric_value", nested.get("value"))
+        raw_time = details.get("observed_at") or event.get("occurred_at")
+        if (not signal_type or not subject or isinstance(raw_value, bool)
+                or not isinstance(raw_value, (int, float)) or not isfinite(float(raw_value))
+                or not isinstance(raw_time, str)):
+            invalid += 1
+            continue
+        try:
+            observed = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                observed = observed.replace(tzinfo=timezone.utc)
+            observed = observed.astimezone(timezone.utc)
+        except ValueError:
+            invalid += 1
+            continue
+        groups.setdefault((signal_type, subject, geography, unit), []).append(
+            (observed, float(raw_value), str(event.get("event_id", "")))
+        )
+
+    candidates = []
+    insufficient_series = 0
+    for (signal_type, subject, geography, unit), observations in groups.items():
+        observations.sort(key=lambda item: (item[0], item[2]))
+        by_time: dict[datetime, list[float]] = {}
+        for observed, value, _event_id in observations:
+            by_time.setdefault(observed, []).append(value)
+        points = [(when, sum(values) / len(values)) for when, values in sorted(by_time.items())]
+        if len(points) <= minimum_history:
+            insufficient_series += 1
+            continue
+        for index in range(minimum_history, len(points)):
+            history = [value for _, value in points[max(0, index - 20):index]]
+            ordered = sorted(history)
+            middle = len(ordered) // 2
+            median = ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+            deviations = sorted(abs(value - median) for value in history)
+            mad_middle = len(deviations) // 2
+            mad = deviations[mad_middle] if len(deviations) % 2 else (deviations[mad_middle - 1] + deviations[mad_middle]) / 2
+            value = points[index][1]
+            deviation = value - median
+            if mad > 0:
+                robust_z = 0.67448975 * deviation / mad
+                is_anomaly = abs(robust_z) >= threshold
+                score = round(abs(robust_z), 4)
+                method_note = "median_absolute_deviation"
+            else:
+                robust_z = None
+                is_anomaly = deviation != 0
+                score = None
+                method_note = "zero_mad_deviation_check"
+            if is_anomaly:
+                candidates.append({
+                    "event_id": next((event_id for when, _v, event_id in observations if when == points[index][0]), None),
+                    "signal_type": signal_type, "subject": subject,
+                    "geography": geography, "unit": unit,
+                    "observed_at": points[index][0].isoformat().replace("+00:00", "Z"),
+                    "observed_value": value, "historical_median": round(median, 6),
+                    "historical_mad": round(mad, 6), "robust_z_score": score,
+                    "direction": "above_baseline" if deviation > 0 else "below_baseline",
+                    "baseline_observation_count": len(history),
+                    "detection_method": method_note,
+                    "anomaly_status": "review_candidate",
+                    "verification_status": "unverified",
+                })
+    candidates.sort(key=lambda item: (str(item["observed_at"]), str(item["subject"]), str(item["signal_type"])))
+    return {
+        "anomalies": candidates,
+        "anomaly_count": len(candidates),
+        "insufficient_history_series_count": insufficient_series,
+        "invalid_observation_count": invalid,
+        "minimum_history": minimum_history,
+        "robust_z_threshold": threshold,
+        "method": "Rolling historical median and median absolute deviation; each observation is compared only with earlier observations in the same metric series.",
+        "limitations": [
+            "An anomaly is an unusual submitted value, not proof of an error, fraud, risk, or opportunity.",
+            "At least the configured number of earlier distinct timestamps is required; repeated reports at one timestamp are averaged.",
+            "When historical MAD is zero, any non-identical later value is flagged for review because a standardized score is undefined.",
+            "The detector does not reconcile source reliability, seasonality, causal context, units, or changes in measurement methodology.",
+            "All results remain unverified and require human review; no automatic business action is taken.",
+        ],
+    }
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -1628,6 +1738,22 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/anomalies", tags=["tenant-intelligence"])
+    def detect_tenant_market_signal_anomalies(
+        organization_id: str, request: Request,
+        limit: int = Query(default=500, ge=1, le=500),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _detect_market_signal_anomalies(signals, minimum_history, threshold)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/forecast", tags=["tenant-intelligence"])
     def forecast_tenant_market_signals(
         organization_id: str, request: Request,
@@ -1946,6 +2072,16 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_timeline(signals)
+
+    @application.get("/intelligence/signals/anomalies", tags=["market-intelligence"])
+    def detect_market_signal_anomalies(
+        limit: int = Query(default=500, ge=1, le=500),
+        minimum_history: int = Query(default=5, ge=3, le=50),
+        threshold: float = Query(default=3.5, ge=1.0, le=10.0),
+    ) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _detect_market_signal_anomalies(signals, minimum_history, threshold)
 
     @application.get("/intelligence/signals/forecast", tags=["market-intelligence"])
     def forecast_market_signals(

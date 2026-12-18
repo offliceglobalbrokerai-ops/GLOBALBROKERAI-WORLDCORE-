@@ -144,3 +144,12 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - The first version uses ordinary least-squares linear regression and returns the projected metric, slope, in-sample mean absolute error, observation count, horizon, and a sample-coverage reliability label.
 - Reliability labels are not calibrated probabilities. Forecasts are estimates of submitted metrics only, remain unverified, and do not establish causality or predict business success. Sparse, irregular, or biased source data can produce misleading results.
 - The engine uses no external service, paid API, hosted model, or automatic transaction/action. Numeric metrics must be supplied by an authorized source or integration; the engine does not scrape the web.
+
+
+## Anomaly Detection Engine (robust numeric outlier review)
+- GET /intelligence/signals/anomalies?limit=500&minimum_history=5&threshold=3.5 scans submitted numeric market-signal metrics for unusual observations.
+- Organization-scoped detection is available at /organizations/{organization_id}/intelligence/signals/anomalies with the same parameters; it requires viewer access and reads only that organization's signal events.
+- Series are separated by normalized signal type, subject, geography, and unit. Each observation is compared only with earlier distinct timestamps, using a rolling historical median and median absolute deviation (MAD). Multiple reports at one timestamp are averaged.
+- Results are labelled review_candidate and unverified. An anomaly means statistically unusual relative to this local history; it does not establish fraud, error, risk, opportunity, or factual truth.
+- At least five prior distinct observations are required by default. When historical MAD is zero, any non-identical later value is flagged because a standardized score cannot be calculated.
+- The detector does not reconcile seasonality, source reliability, causal context, or measurement changes. Human review is required; no automated action is triggered.
