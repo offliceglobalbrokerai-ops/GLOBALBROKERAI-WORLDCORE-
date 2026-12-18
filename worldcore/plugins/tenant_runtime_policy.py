@@ -74,8 +74,11 @@ class TenantPluginRuntimePolicy:
             raise PermissionError("plugin package health check failed")
 
         runtime_verifier = getattr(self.package_store, "verify_for_runtime", None)
-        if callable(runtime_verifier):
-            runtime_verifier(tenant_id, plugin_id, version)
+        if not callable(runtime_verifier):
+            raise PermissionError("runtime denied: package store does not support integrity verification")
+        verification = runtime_verifier(tenant_id, plugin_id, version)
+        if not isinstance(verification, dict) or verification.get("verified") is not True:
+            raise PermissionError("runtime denied: package integrity verification did not succeed")
 
         if not self.supervisor.enabled:
             raise SandboxUnavailableError(
