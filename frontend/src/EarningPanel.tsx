@@ -18,6 +18,7 @@ type LearningProject = { project_id: string; course_id: string; lesson_id: strin
 type LearningProjectDraft = { lesson_id: string; title: string; description: string; artifact_url: string };
 type OpportunityReportDraft = { reason: string; description: string };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
+type RevenueSummaryItem = { currency: string; provider_gross_minor: number; platform_fee_minor: number; provider_net_minor: number; buyer_spend_minor: number; provider_capture_count: number; provider_refund_count: number };
 type UserNotification = { notification_id: string; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
@@ -92,6 +93,7 @@ export default function EarningPanel() {
   const [pluginPermissions, setPluginPermissions] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [revenueSummary, setRevenueSummary] = useState<RevenueSummaryItem[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [assessmentCourse, setAssessmentCourse] = useState("");
@@ -116,7 +118,7 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, assessmentHistoryResult, projectResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult, notificationResult] = await Promise.all([
+      const [courseResult, learningResult, assessmentHistoryResult, projectResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, revenueSummaryResult, opportunityResult, notificationResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: AssessmentAttempt[] }>("/hub/earning/learning/assessment-attempts/me", session),
@@ -130,6 +132,7 @@ export default function EarningPanel() {
         call<typeof growth>("/hub/earning/growth/me", session),
         call<{ items: PluginSubmission[] }>("/hub/earning/plugins/submissions/me", session),
         call<{ items: LedgerEntry[] }>("/hub/my/revenue-ledger", session),
+        call<{ items: RevenueSummaryItem[] }>("/hub/my/revenue-summary", session),
         call<{ items: OpportunitySubmission[] }>("/hub/earning/opportunities/me", session),
         call<{ items: UserNotification[]; unread_count: number }>("/hub/earning/notifications/me", session)
       ]);
@@ -147,6 +150,7 @@ export default function EarningPanel() {
       setGrowth(growthResult);
       setPluginSubmissions(pluginResult.items);
       setLedger(ledgerResult.items);
+      setRevenueSummary(revenueSummaryResult.items);
       setNotifications(notificationResult.items);
       setUnreadNotifications(notificationResult.unread_count);
       let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], learning_projects: [], opportunity_reports: [], disputes: [] };
@@ -747,8 +751,13 @@ export default function EarningPanel() {
         </div>
         <div>
           <div className="subheading">WORLD REVENUE / SANDBOX LEDGER</div>
+          {revenueSummary.map((item) => <div className="earning-item" key={item.currency}>
+            <strong>{item.currency} · Sandbox summary</strong>
+            <p>Provider net: {formatMinorUnits(item.provider_net_minor, item.currency)} · Fees: {formatMinorUnits(item.platform_fee_minor, item.currency)}</p>
+            <p>Buyer spend: {formatMinorUnits(item.buyer_spend_minor, item.currency)} · Captures: {item.provider_capture_count} · Refunds: {item.provider_refund_count}</p>
+          </div>)}
           {ledger.length ? ledger.slice(0, 5).map((entry) => <div className="list-row" key={entry.entry_id}><strong>{entry.entry_type} · {entry.order_id.slice(0, 8)}</strong><span>{formatMinorUnits(entry.net_minor, entry.currency)}</span></div>) : <p className="muted">No signed sandbox payment events have been recorded.</p>}
-          <small className="muted">Ledger data reflects signed sandbox events only; no live payment provider is connected.</small>
+          <small className="muted">Ledger data reflects signed sandbox events only; no live payment provider, currency conversion or payouts are connected.</small>
         </div>
       </div>
       {growth && <div className="earning-milestones"><div className="subheading">WORLD GROWTH</div>{growth.milestones.map((item) => <span className={item.achieved ? "milestone achieved" : "milestone"} key={item.id}>{item.achieved ? "✓" : "○"} {item.title}</span>)}</div>}
