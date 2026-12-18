@@ -81,6 +81,7 @@ export default function EarningPanel() {
   const [radarCategory, setRadarCategory] = useState("");
   const [radarMinBudget, setRadarMinBudget] = useState("");
   const [radarMaxBudget, setRadarMaxBudget] = useState("");
+  const [radarCurrency, setRadarCurrency] = useState("");
   const [opportunityTitle, setOpportunityTitle] = useState("");
   const [opportunityDescription, setOpportunityDescription] = useState("");
   const [opportunityCategory, setOpportunityCategory] = useState("digital-services");
@@ -231,6 +232,7 @@ export default function EarningPanel() {
       if (radarCategory.trim()) params.set("category", radarCategory.trim().toLowerCase());
       if (radarMinBudget.trim()) params.set("min_budget", radarMinBudget.trim());
       if (radarMaxBudget.trim()) params.set("max_budget", radarMaxBudget.trim());
+      if (radarCurrency.trim()) params.set("currency", radarCurrency.trim().toUpperCase());
       const query = params.toString();
       const result = await call<{ items: Match[] }>(
         `/hub/earning/radar/matches${query ? `?${query}` : ""}`, token
@@ -488,6 +490,7 @@ export default function EarningPanel() {
             <input aria-label="Category" placeholder="Category (e.g. web-development)" value={radarCategory} onChange={(event) => setRadarCategory(event.target.value)} maxLength={60} />
             <input aria-label="Minimum budget" type="number" min="0" step="0.01" placeholder="Min budget" value={radarMinBudget} onChange={(event) => setRadarMinBudget(event.target.value)} />
             <input aria-label="Maximum budget" type="number" min="0" step="0.01" placeholder="Max budget" value={radarMaxBudget} onChange={(event) => setRadarMaxBudget(event.target.value)} />
+            <input aria-label="Budget currency" placeholder="Budget currency (e.g. EUR)" value={radarCurrency} onChange={(event) => setRadarCurrency(event.target.value.toUpperCase())} minLength={3} maxLength={3} />
             <button className="secondary" type="submit" disabled={busy}>Filter opportunities</button>
           </form>
           {matches.length ? matches.slice(0, 5).map((match) => <article className="earning-item" key={match.opportunity.opportunity_id}>
