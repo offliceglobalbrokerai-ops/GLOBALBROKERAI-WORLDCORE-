@@ -52,7 +52,7 @@ def test_totp_verification_returns_matching_counter_and_rejects_bad_code():
     timestamp = 1_700_000_000
     code = totp_code(secret, timestamp=timestamp)
     assert verify_totp(secret, code, timestamp=timestamp) == timestamp // 30
-    assert verify_totp(secret, "000000", timestamp=timestamp, window=0) in (None, timestamp // 30)
+    assert verify_totp(secret, "000000", timestamp=timestamp, window=0) is None
 
 
 def test_totp_rejects_malformed_codes():
