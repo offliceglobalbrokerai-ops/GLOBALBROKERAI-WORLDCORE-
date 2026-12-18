@@ -203,6 +203,9 @@ class CommercePricingStore:
 
     def get_active(self, *, offering_id: str, country_code: str, currency_code: str,
                    at: str | None = None) -> dict[str, Any] | None:
+        offering = get_offering(offering_id)
+        if offering is None or offering.availability != "available" or offering.permanently_free:
+            return None
         now = _timestamp(at, "at") if at else datetime.now(timezone.utc)
         with self._lock, self._connect() as db:
             rows = db.execute(
