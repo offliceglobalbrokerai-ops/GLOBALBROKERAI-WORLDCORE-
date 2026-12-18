@@ -54,6 +54,13 @@ def test_price_book_api_has_separate_global_roles_and_never_publishes_drafts(tmp
         headers=reviewer_headers, json=evidence,
     )
     assert approved.status_code == 200
+    audit = client.get(
+        f"/commerce/admin/prices/{price_id}/audit", headers=reviewer_headers
+    )
+    assert audit.status_code == 200
+    assert [event["action"] for event in reversed(audit.json()["events"])] == [
+        "draft_created", "price_approved"
+    ]
     activation = client.post(
         f"/commerce/admin/prices/{price_id}/activate", headers=creator_headers,
     )
