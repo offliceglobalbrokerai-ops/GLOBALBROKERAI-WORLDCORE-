@@ -1,12 +1,14 @@
 """Durable worker supervisor and conservative recovery tests."""
 import sys
+import threading
+import time
 
 import pytest
 
 from worldcore.kernel import Kernel
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxExecutionCancelled
 
 
 def _request(tmp_path):
@@ -171,3 +173,41 @@ def test_success_audit_failure_does_not_rewrite_terminal_success(tmp_path, monke
     with pytest.raises(RuntimeError, match="success audit unavailable"):
         supervisor.run("exec-success-audit-failure", _request(tmp_path))
     assert supervisor.get("exec-success-audit-failure")["status"] == "succeeded"
+
+
+
+def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor(
+            [sys.executable, "-c", "import time; time.sleep(5)"],
+            timeout_seconds=4,
+        ),
+    )
+    supervisor = ExecutionSupervisor(kernel, gateway)
+    errors = []
+
+    def run():
+        try:
+            supervisor.run("exec-cancelled", _request(tmp_path))
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    deadline = time.monotonic() + 2
+    cancelled = False
+    while time.monotonic() < deadline and worker.is_alive():
+        cancelled = supervisor.cancel("exec-cancelled")
+        if cancelled:
+            break
+        time.sleep(0.01)
+    worker.join(timeout=2)
+    assert cancelled is True
+    assert not worker.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionCancelled)
+    assert supervisor.get("exec-cancelled")["status"] == "cancelled"
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+    assert kernel.resources.usage("plugin.sample").memory_mb == 0
