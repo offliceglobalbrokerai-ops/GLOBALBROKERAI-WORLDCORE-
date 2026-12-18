@@ -15,6 +15,9 @@ def test_filesystem_policy_builds_read_only_root_and_writable_tmpfs():
         "/usr/bin/bwrap",
         "--die-with-parent",
         "--new-session",
+        "--clearenv",
+        "--setenv", "PATH", "/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp",
         "--unshare-all",
         "--ro-bind", "/opt/worldcore/rootfs", "/",
         "--proc", "/proc",
@@ -34,14 +37,14 @@ def test_filesystem_policy_rejects_noncanonical_paths(path):
 
 @pytest.mark.parametrize("scratch", ["/", "/proc", "/dev", "/sys"])
 def test_filesystem_policy_rejects_critical_scratch_mounts(scratch):
-    with pytest.raises(ValueError, match="critical filesystem"):
+    with pytest.raises(ValueError, match="must be /tmp or /var/tmp"):
         LinuxFilesystemPolicy(scratch_directory=scratch)
 
 
 @pytest.mark.parametrize("command", ["", [], ["python", ""], ["python", "bad\\x00arg"], ["python", None]])
 def test_filesystem_policy_rejects_invalid_commands(command):
     with pytest.raises(ValueError, match="command"):
-        LinuxFilesystemPolicy().build_argv(command)
+        LinuxFilesystemPolicy(rootfs="/opt/plugin-root").build_argv(command)
 
 
 def test_filesystem_policy_refuses_non_linux_platform(monkeypatch):
@@ -49,4 +52,9 @@ def test_filesystem_policy_refuses_non_linux_platform(monkeypatch):
 
     monkeypatch.setattr(filesystem.sys, "platform", "darwin")
     with pytest.raises(filesystem.LinuxFilesystemUnavailableError, match="only on Linux"):
-        filesystem.LinuxFilesystemPolicy()
+        filesystem.LinuxFilesystemPolicy(rootfs="/opt/plugin-root")
+
+
+def test_filesystem_policy_rejects_host_root_as_plugin_rootfs():
+    with pytest.raises(ValueError, match="dedicated plugin filesystem"):
+        LinuxFilesystemPolicy(rootfs="/")
