@@ -64,9 +64,14 @@ def test_currency_versions_and_audit_history(tmp_path):
     )
     assert second["version"] == 2
     assert registry.get_active("EUR")["version"] == 1
-    assert [event["action"] for event in registry.audit_history("EUR")] == [
-        "draft_created", "metadata_approved", "draft_created"
-    ][::-1] or len(registry.audit_history("EUR")) == 3
+    registry.approve(
+        "EUR", second["version"], approver_id="reviewer-2",
+        source_reference="official-reference-v2", reviewed_at="2026-06-01T00:00:00Z",
+    )
+    assert registry.get_active("EUR")["version"] == 2
+    actions = {event["action"] for event in registry.audit_history("EUR")}
+    assert actions == {"draft_created", "metadata_approved", "metadata_replaced"}
+    assert len(registry.audit_history("EUR")) == 4
 
 
 def test_currency_registry_in_memory_persists():
