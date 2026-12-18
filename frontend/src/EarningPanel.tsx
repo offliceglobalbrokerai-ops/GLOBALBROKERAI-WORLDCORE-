@@ -59,6 +59,7 @@ export default function EarningPanel() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [learning, setLearning] = useState<Learning[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [publicBusinesses, setPublicBusinesses] = useState<Business[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [myOpportunities, setMyOpportunities] = useState<OpportunitySubmission[]>([]);
@@ -95,10 +96,11 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, businessResult, publicBusinessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
+        call<{ items: Business[] }>("/hub/earning/microbusinesses/public", session),
         call<{ items: Skill[] }>("/hub/earning/skills/me", session),
         call<{ items: Match[] }>("/hub/earning/radar/matches", session),
         call<typeof growth>("/hub/earning/growth/me", session),
@@ -109,6 +111,7 @@ export default function EarningPanel() {
       setCourses(courseResult.items);
       setLearning(learningResult.items);
       setBusinesses(businessResult.items);
+      setPublicBusinesses(publicBusinessResult.items);
       setSkills(skillResult.items);
       setMatches(matchResult.items);
       setMyOpportunities(opportunityResult.items);
@@ -547,6 +550,8 @@ export default function EarningPanel() {
             {editingBusinessId && <button className="text-button" type="button" disabled={busy} onClick={() => { setEditingBusinessId(""); setBusinessName(""); setBusinessDescription(""); setBusinessCategory("digital-services"); }}>Cancel edit</button>}
           </form>
           {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <><button className="text-button" disabled={busy} onClick={() => editBusiness(business)}>Edit</button><button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button></>}</span></div>)}
+          <div className="subheading">APPROVED PUBLIC DIRECTORY</div>
+          {publicBusinesses.length ? publicBusinesses.slice(0, 5).map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.category} · {business.country_code}</span></div>) : <p className="muted">No approved business directory listings yet.</p>}
         </div>
       </div>
       <div className="earning-columns">
