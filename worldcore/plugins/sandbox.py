@@ -216,6 +216,12 @@ class PluginProcessSupervisor:
         for reader in readers:
             reader.start()
         writer.start()
+        def unregister_process() -> None:
+            if execution_id is not None:
+                with self._active_lock:
+                    self._active_processes.pop(execution_id, None)
+                    self._cancelled_ids.discard(execution_id)
+
         def bounded_cleanup() -> None:
             terminate_process()
             try:
@@ -234,6 +240,7 @@ class PluginProcessSupervisor:
                         stream.close()
                     except OSError:
                         pass
+            unregister_process()
 
         try:
             process.wait(timeout=self.timeout_seconds)
@@ -260,6 +267,7 @@ class PluginProcessSupervisor:
                         stream.close()
                     except OSError:
                         pass
+                unregister_process()
                 raise SandboxExecutionError(
                     "plugin process descendants kept output pipes open after launcher exit"
                 )
@@ -272,6 +280,7 @@ class PluginProcessSupervisor:
                     process.stdin.close()
                 except OSError:
                     pass
+                unregister_process()
                 raise SandboxExecutionError(
                     "plugin process input pipe did not close after launcher exit"
                 )
@@ -279,8 +288,7 @@ class PluginProcessSupervisor:
         if execution_id is not None:
             with self._active_lock:
                 was_cancelled = execution_id in self._cancelled_ids
-                self._cancelled_ids.discard(execution_id)
-                self._active_processes.pop(execution_id, None)
+            unregister_process()
         if was_cancelled:
             raise SandboxExecutionCancelled("plugin execution was cancelled")
         if overflow.is_set():
