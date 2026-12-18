@@ -114,7 +114,7 @@ def test_gateway_rejects_invalid_execution_contract_before_reserving(tmp_path, f
     assert kernel.resources.usage().memory_mb == 0
 
 
-@pytest.mark.parametrize("execution_id", ["", "   ", "x" * 129, None])
+@pytest.mark.parametrize("execution_id", ["", "   ", "x" * 129, False])
 def test_gateway_rejects_invalid_execution_id_before_authorization_or_quota(tmp_path, execution_id):
     kernel = Kernel(tmp_path / "kernel.sqlite3")
     gateway = KernelExecutionGateway(
@@ -122,6 +122,6 @@ def test_gateway_rejects_invalid_execution_id_before_authorization_or_quota(tmp_
     )
     request = _request(tmp_path)
     with pytest.raises(ValueError, match="execution_id"):
-        gateway.execute(request, execution_id=execution_id if execution_id is not None else False)
+        gateway.execute(request, execution_id=execution_id)
     assert kernel.resources.usage().cpu_units == 0
     assert kernel.resources.usage().memory_mb == 0
