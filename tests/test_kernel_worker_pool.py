@@ -1,0 +1,52 @@
+"""Bounded kernel worker pool tests."""
+from threading import Event
+
+import pytest
+
+from worldcore.kernel.worker_pool import (
+    KernelWorkerPool,
+    WorkerPoolClosed,
+    WorkerPoolFull,
+)
+
+
+class BlockingSupervisor:
+    def __init__(self):
+        self.started = Event()
+        self.release = Event()
+
+    def run(self, execution_id, request):
+        self.started.set()
+        if not self.release.wait(timeout=3):
+            raise TimeoutError("test worker was not released")
+        return {"execution_id": execution_id, "status": "succeeded"}
+
+
+def test_worker_pool_rejects_overload_and_recovers_capacity():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
+    first = pool.submit("execution-1", object())
+    assert supervisor.started.wait(timeout=2)
+    with pytest.raises(WorkerPoolFull):
+        pool.submit("execution-2", object())
+    supervisor.release.set()
+    assert first.result(timeout=2)["status"] == "succeeded"
+    second = pool.submit("execution-2", object())
+    assert second.result(timeout=2)["execution_id"] == "execution-2"
+    pool.shutdown()
+
+
+def test_worker_pool_rejects_submit_after_shutdown():
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    pool.shutdown()
+    with pytest.raises(WorkerPoolClosed):
+        pool.submit("execution-1", object())
+
+
+@pytest.mark.parametrize(
+    ("max_workers", "max_pending"),
+    [(0, 1), (1, 0), (True, 2), (2, 1)],
+)
+def test_worker_pool_rejects_invalid_capacity(max_workers, max_pending):
+    with pytest.raises(ValueError):
+        KernelWorkerPool(BlockingSupervisor(), max_workers=max_workers, max_pending=max_pending)
