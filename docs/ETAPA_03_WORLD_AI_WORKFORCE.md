@@ -166,3 +166,37 @@ The first implementation increment adds:
 - `docs/ETAPA_03_WORLD_AI_WORKFORCE_ACCEPTANCE.md`: external acceptance checklist.
 
 This is a partial implementation, not completion of the full stage. Execution currently performs one bounded AI generation call using the selected specialist roles and plan. Independent multi-agent step execution, tool adapters, organization workforce endpoints, a dedicated workforce UI, provider usage accounting/budgets, execution cancellation/timeouts, approval expiry and production-grade isolation remain open. No build or tests were run. Do not treat this increment as production-ready.
+
+
+## Implementation increment 2 — sequential specialist workflow and workspace UI
+
+Added to `worldcore/ai/workforce.py`:
+- Specialist assignment for each of the three bounded plan steps.
+- Atomic request claiming to prevent two concurrent run requests from executing the same work item.
+- Explicit running, succeeded and failed state transitions.
+
+Added to `worldcore/app.py`:
+- Three sequential generation passes, each assigned to the specialist recorded in its plan step.
+- Bounded previous-step context, bounded per-step output and bounded final result.
+- Explicit provider/model selection and execution timeout.
+- Audit events for request, success and failure.
+- Consequential action categories remain blocked from execution even after approval until a dedicated tool adapter and policy controls exist.
+
+Added to the frontend:
+- `frontend/src/WorkforcePanel.tsx` provides specialist selection, explicit registered-provider selection, work request creation, request history, step assignment, status and result review.
+- `frontend/src/api.ts` adds typed workforce API contracts.
+- `frontend/src/App.tsx` integrates the panel into the workspace.
+- `frontend/src/styles.css` styles responsive worker cards, workflow steps and result inspection.
+
+## Remaining work before implementation freeze
+
+- Independent agent contexts, structured inter-agent handoffs and parallelizable dependency graph.
+- Tool adapter registry with deny-by-default permission scopes, consent, revocation and per-action approval.
+- Organization/team and tenant-scoped workforce operations.
+- Usage metering, cost budgets, quotas and per-user limits.
+- Cancellation, deadlines, stale-running recovery and queue scheduling.
+- Structured deliverables and evidence/provenance references.
+- Better prompt-injection isolation and output validation.
+- Production-grade security, accessibility and performance review.
+
+This is still not production-certified. No build, unit, integration, browser or security tests have been run.
