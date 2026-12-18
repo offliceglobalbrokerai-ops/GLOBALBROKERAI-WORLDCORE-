@@ -258,3 +258,24 @@ permits user namespaces. Operators must use absolute, trusted executable paths
 and a trusted runtime which validates the package and applies filesystem,
 capability and syscall restrictions. The launcher must never fall back to
 running the plugin outside namespaces.
+
+
+## Linux read-only filesystem policy builder
+
+`worldcore.kernel.linux_filesystem.LinuxFilesystemPolicy` builds a Bubblewrap
+argv for a dedicated plugin root filesystem. The root filesystem must be an
+explicit path other than the host root `/`; the policy binds it read-only at
+the sandbox root, provides isolated `/proc` and `/dev`, and mounts a
+writable tmpfs only at `/tmp` or `/var/tmp`. It clears the inherited
+environment and supplies a minimal PATH and HOME. Network and other namespaces
+are requested by Bubblewrap's `--unshare-all`.
+
+This is an argv builder, not an active sandbox integration. It does not create
+or validate the root filesystem, verify Bubblewrap's binary or version, create
+required directories inside the image, install seccomp filters, drop host
+capabilities, or prove that Bubblewrap successfully established isolation.
+The configured runtime must be a trusted, operator-installed Bubblewrap binary;
+startup failure must be fatal with no unsandboxed fallback. The root filesystem
+must contain only the files needed by the plugin runtime and must not expose
+host secrets or writable host mounts. Tests for this builder validate argv
+construction only; they do not prove kernel-level filesystem isolation.
