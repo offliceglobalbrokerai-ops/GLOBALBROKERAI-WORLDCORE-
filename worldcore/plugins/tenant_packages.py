@@ -183,28 +183,31 @@ class TenantPluginPackageManager:
     def verify_for_runtime(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, Any]:
         """Re-check retained signed archive and extracted files immediately before execution."""
         row = self._record(tenant_id, plugin_id, version)
-        if not self.signature_required:
-            return {"verified": True, "signature_required": False}
-        if not row["signature_verified"] or not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
-            raise PermissionError("runtime denied: installed package has no verified publisher signature")
-        archive = Path(row["archive_path"] or "").resolve()
         tenant_root = self._tenant_root(tenant_id).resolve()
+        archive = Path(row["archive_path"] or "").resolve()
         if tenant_root not in archive.parents or not archive.is_file():
-            raise PermissionError("runtime denied: retained signed package archive is missing or outside tenant storage")
+            raise PermissionError("runtime denied: retained package archive is missing or outside tenant storage")
         package_bytes = archive.read_bytes()
         if hashlib.sha256(package_bytes).hexdigest() != row["sha256"]:
-            raise PermissionError("runtime denied: retained signed package archive was modified")
-        if self.trust_registry is None:
-            raise PermissionError("runtime denied: publisher trust registry is unavailable")
-        self.trust_registry.verify_package(row["publisher_id"], row["publisher_key_id"],
-                                           package_bytes, row["signature_b64"])
+            raise PermissionError("runtime denied: retained package archive was modified")
+
+        if self.signature_required:
+            if not row["signature_verified"] or not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
+                raise PermissionError("runtime denied: installed package has no verified publisher signature")
+            if self.trust_registry is None:
+                raise PermissionError("runtime denied: publisher trust registry is unavailable")
+            self.trust_registry.verify_package(row["publisher_id"], row["publisher_key_id"],
+                                               package_bytes, row["signature_b64"])
+
         installed_root = Path(row["install_path"]).resolve()
         if tenant_root not in installed_root.parents or not installed_root.is_dir():
             raise PermissionError("runtime denied: installed package directory is missing or outside tenant storage")
-        if self._tree_sha256(installed_root) != row["installed_tree_sha256"]:
+        if not row["installed_tree_sha256"] or self._tree_sha256(installed_root) != row["installed_tree_sha256"]:
             raise PermissionError("runtime denied: installed package files were modified")
-        return {"verified": True, "signature_required": True,
-                "publisher_id": row["publisher_id"], "key_id": row["publisher_key_id"]}
+        result = {"verified": True, "signature_required": self.signature_required}
+        if row["signature_verified"]:
+            result.update({"publisher_id": row["publisher_id"], "key_id": row["publisher_key_id"]})
+        return result
 
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
         row = self._record(tenant_id, plugin_id, version)
