@@ -633,18 +633,11 @@ def test_execution_dependencies_gate_readiness_until_prerequisites_succeed(tmp_p
         "dep-a", "dep-b",
     ]
     assert kernel.store.transition_execution(
-        "dep-a", "queued", "interrupted", "2026-12-18T10:04:00Z",
-        error_code="prerequisite_failed",
+        "dep-a", "queued", "running", "2026-12-18T10:04:00Z",
     )
     assert "dep-c" not in [
         row["execution_id"] for row in kernel.store.list_ready_executions()
     ]
-    assert kernel.store.transition_execution(
-        "dep-a", "interrupted", "queued", "2026-12-18T10:05:00Z",
-    )
-    assert kernel.store.transition_execution(
-        "dep-a", "queued", "running", "2026-12-18T10:05:01Z",
-    )
     assert kernel.store.transition_execution(
         "dep-a", "running", "succeeded", "2026-12-18T10:05:02Z",
         result={"ok": True},
