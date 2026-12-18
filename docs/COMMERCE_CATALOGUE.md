@@ -68,11 +68,11 @@ membership before data is returned. These endpoints do not process payments.
 
 ## Authenticated pre-release enquiries
 
-Customers with an authenticated session and an existing personal commerce profile can submit a non-binding enquiry for a planned offering through `POST /commerce/enquiries`, list their own enquiries through `GET /commerce/enquiries`, and read an individual enquiry through `GET /commerce/enquiries/{enquiry_id}`. The customer ID is resolved from the authenticated user's server-side commerce profile; callers cannot select another customer ID. Detail reads are customer-scoped and return not-found for records owned by another customer. Enquiries cannot be submitted for Free Core or offerings that are unknown, available, beta or retired. These routes do not create orders or accept payment.
+Customers with an authenticated session and an existing personal commerce profile can submit a non-binding enquiry for a planned offering through `POST /commerce/enquiries`, list their own enquiries through `GET /commerce/enquiries`, and read an individual enquiry through `GET /commerce/enquiries/{enquiry_id}`. Organization administrators can submit enquiries through `POST /organizations/{organization_id}/commerce-enquiries`; organization members can list and read that organization's enquiries through the matching GET routes. Customer IDs are resolved from server-side commerce profiles, not request payloads. Organization access is checked on every route, and detail reads are customer-scoped. Enquiries cannot be submitted for Free Core or offerings that are unknown, available, beta or retired. These routes do not create orders or accept payment.
 
 ## Not implemented yet
 
-- Business-organization enquiry routes and staff enquiry management.
+- Staff enquiry management and its separate administrative authorization.
 - Quotes, checkout, orders, subscriptions, invoices, credits and refunds.
 - Payment provider integrations, usage metering and reconciliation.
 - Signed customer entitlements and renewal/cancellation lifecycle.
@@ -95,4 +95,4 @@ subscription, checkout session or payment record.
 - Status values are limited to open, qualified, closed and withdrawn.
 - No payment details, tax identifiers, prices or billing credentials are stored.
 
-The store is exposed only through authenticated personal-customer routes that resolve the customer profile from the session. Organization enquiry routes and staff status updates are not exposed; those require explicit organization and staff authorization. No customer payments should be collected through this component.
+The store is exposed only through authenticated personal-customer routes that resolve the customer profile from the session. Staff status updates are not exposed; they require a separately authorized administrative interface. No customer payments should be collected through this component.
