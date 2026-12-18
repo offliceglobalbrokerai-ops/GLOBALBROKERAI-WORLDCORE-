@@ -73,6 +73,11 @@ export default function EarningPanel() {
   const [assessmentCourse, setAssessmentCourse] = useState("");
   const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
   const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, string>>({});
+  const [radarCountry, setRadarCountry] = useState("");
+  const [radarLanguage, setRadarLanguage] = useState("");
+  const [radarCategory, setRadarCategory] = useState("");
+  const [radarMinBudget, setRadarMinBudget] = useState("");
+  const [radarMaxBudget, setRadarMaxBudget] = useState("");
 
   const refresh = useCallback(async (session: string) => {
     setError("");
@@ -168,6 +173,27 @@ export default function EarningPanel() {
   }
 
 
+
+  async function applyRadarFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const params = new URLSearchParams();
+      if (radarCountry.trim()) params.set("country_code", radarCountry.trim().toUpperCase());
+      if (radarLanguage.trim()) params.set("language", radarLanguage.trim().toLowerCase());
+      if (radarCategory.trim()) params.set("category", radarCategory.trim().toLowerCase());
+      if (radarMinBudget.trim()) params.set("min_budget", radarMinBudget.trim());
+      if (radarMaxBudget.trim()) params.set("max_budget", radarMaxBudget.trim());
+      const query = params.toString();
+      const result = await call<{ items: Match[] }>(
+        `/hub/earning/radar/matches${query ? `?${query}` : ""}`, token
+      );
+      setMatches(result.items);
+      setNotice(`Radar returned ${result.items.length} matching opportunities. Matches are discovery suggestions, not hiring decisions.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not filter opportunities");
+    } finally { setBusy(false); }
+  }
 
   async function openAssessment(courseId: string) {
     setBusy(true); setError(""); setNotice("");
@@ -383,6 +409,14 @@ export default function EarningPanel() {
         </div>
         <div>
           <div className="subheading">WORLD OPPORTUNITY RADAR</div>
+          <form className="earning-radar-filters" onSubmit={applyRadarFilters}>
+            <input aria-label="Country code" placeholder="Country (e.g. CZ)" value={radarCountry} onChange={(event) => setRadarCountry(event.target.value)} maxLength={2} />
+            <input aria-label="Language" placeholder="Language (e.g. cs)" value={radarLanguage} onChange={(event) => setRadarLanguage(event.target.value)} maxLength={12} />
+            <input aria-label="Category" placeholder="Category (e.g. web-development)" value={radarCategory} onChange={(event) => setRadarCategory(event.target.value)} maxLength={60} />
+            <input aria-label="Minimum budget" type="number" min="0" step="0.01" placeholder="Min budget" value={radarMinBudget} onChange={(event) => setRadarMinBudget(event.target.value)} />
+            <input aria-label="Maximum budget" type="number" min="0" step="0.01" placeholder="Max budget" value={radarMaxBudget} onChange={(event) => setRadarMaxBudget(event.target.value)} />
+            <button className="secondary" type="submit" disabled={busy}>Filter opportunities</button>
+          </form>
           {matches.length ? matches.slice(0, 5).map((match) => <article className="earning-item" key={match.opportunity.opportunity_id}>
             <strong>{match.opportunity.title}</strong><p>{match.opportunity.category} · {match.opportunity.country_code}</p>
             <small>{match.match_score}% keyword match · not a hiring decision</small>
