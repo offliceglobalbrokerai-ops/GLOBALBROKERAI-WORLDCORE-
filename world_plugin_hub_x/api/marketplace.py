@@ -854,7 +854,10 @@ async def payment_webhook(provider: str, request: Request,
         event_type = str(payload["type"])
         data = payload["data"]
         order_id = str(data["order_id"])
-        amount_minor = int(data["amount_minor"])
+        raw_amount = data["amount_minor"]
+        if isinstance(raw_amount, bool) or not isinstance(raw_amount, int):
+            raise ValueError("amount_minor must be an integer")
+        amount_minor = raw_amount
         currency = str(data["currency"]).upper()
         if not event_id or not order_id or amount_minor <= 0:
             raise ValueError("Missing or invalid event fields")
