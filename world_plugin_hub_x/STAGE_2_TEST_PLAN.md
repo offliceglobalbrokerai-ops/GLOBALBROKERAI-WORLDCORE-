@@ -39,7 +39,7 @@ Do not infer successful validation from the existence of test files.
 - Owners can list and withdraw only their own eligible opportunities.
 - Radar country, language, category and budget filters behave correctly; budget bounds require a currency and never compare different currencies.
 - Matching explanations expose the keyword heuristic and do not claim hiring decisions or verified competence.
-- Course enrollment, practical lesson content/exercises/deliverables, required learner reflections, idempotent lesson completion, assessment answer privacy, scoring and completion gates.
+- Course enrollment, practical lesson content/exercises/deliverables, required learner reflections, idempotent lesson completion, assessment answer privacy, scoring, account-scoped attempt history and completion gates.
 - Skill evidence ownership, review request lifecycle, reviewer audit and self-review denial.
 - Microbusiness ownership, draft editing, draft lock after publication-review submission, public-directory approval gating, owner-ID privacy, inquiry sender/owner isolation, owner replies and sender reply history, and explicit absence of full storefront/legal registration.
 - Plugin seller ownership, version uniqueness, reviewer workflow and disabled execution/publication.
