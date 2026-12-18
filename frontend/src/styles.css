@@ -12,3 +12,6 @@
 
 
 .earning-review{border:1px solid #3b4b5e;border-radius:10px;padding:14px;margin:20px 0;background:#111a25}.earning-review-item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #293849}.earning-review-item strong{font-size:12px}.earning-review-item p{font-size:11px;color:#8f9eae;margin:5px 0 0}.earning-review-item>div:last-child{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.danger-text{color:#ff9ba5!important}@media(max-width:760px){.earning-review-item{align-items:flex-start;flex-direction:column}.earning-review-item>div:last-child{justify-content:flex-start}}
+
+
+.earning-country-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.earning-country-row>div{min-width:0}
