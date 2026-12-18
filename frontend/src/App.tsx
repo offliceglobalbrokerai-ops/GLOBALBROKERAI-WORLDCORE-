@@ -195,7 +195,7 @@ function App() {
         <button className="home-nav-cta" onClick={() => setWorkspaceOpen(true)}>Otevřít platformu <span>↗</span></button>
       </header>
 
-      <GlobalEntry />
+      <GlobalEntry onContinue={() => setWorkspaceOpen(true)} />
 
       <section className="home-hero" id="top">
         <div className="hero-glow" />
