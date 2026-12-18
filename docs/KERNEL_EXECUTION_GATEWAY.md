@@ -151,7 +151,7 @@ during startup recovery.
 
 ## Durable worker lease primitives
 
-The execution table stores an optional owner token, heartbeat timestamp and lease expiry. Existing databases receive these columns through additive SQLite migrations. The claim operation atomically assigns a queued execution to one owner; competing owners cannot both claim it. The heartbeat operation renews only the matching owner's unexpired lease. Recovery prefers expired leases and uses the legacy timestamp cutoff only for records without lease metadata. These are persistence primitives; the supervisor does not yet run an automatic heartbeat loop, so production lease-based recovery must remain disabled until that lifecycle integration is completed.
+The execution table stores an optional owner token, heartbeat timestamp and lease expiry. Existing databases receive these columns through additive SQLite migrations. The claim operation atomically assigns a queued execution to one owner; competing owners cannot both claim it. The heartbeat operation renews only the matching owner's unexpired lease. Recovery prefers expired leases and uses the legacy timestamp cutoff only for records without lease metadata. These primitives are integrated into the synchronous supervisor: each claimed execution receives a random owner token and a renewable heartbeat lease. See “Supervisor-integrated worker leases” below for lifecycle behavior and remaining deployment limitations.
 
 
 ## Lease-owner guarded terminal transitions
