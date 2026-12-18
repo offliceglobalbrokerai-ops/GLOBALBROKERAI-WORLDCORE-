@@ -337,5 +337,8 @@ def evaluate_commerce_region(
     return {
         "country_code": country, "jurisdiction_code": jurisdiction,
         "decision": decision, "checks": checks,
-        "price_book_configured": False, "legal_compliance_certified": False,
+        "scope": "regional_rule_gate_only",
+        "price_book_configured": None,
+        "price_book_check": "not_evaluated_without_offering_and_currency",
+        "legal_compliance_certified": False,
     }
