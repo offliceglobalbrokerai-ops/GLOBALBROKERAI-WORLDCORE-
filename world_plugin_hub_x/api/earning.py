@@ -98,6 +98,31 @@ class EarningStore:
         with self.connect() as db:
             return [dict(r) for r in db.execute(sql, args).fetchall()]
 
+    def own_opportunities(self, user_id):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT opportunity_id,title,category,country_code,language,budget_amount,currency,status,created_at "
+                "FROM hub_opportunity_signals WHERE owner_user_id=? ORDER BY created_at DESC LIMIT 100",
+                (user_id,),
+            ).fetchall()]
+
+    def withdraw_opportunity(self, user_id, opportunity_id):
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT opportunity_id,status FROM hub_opportunity_signals "
+                "WHERE opportunity_id=? AND owner_user_id=?",
+                (opportunity_id, user_id),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Owned opportunity not found")
+            if row["status"] not in {"pending_review", "open"}:
+                raise HTTPException(status_code=409, detail="This opportunity cannot be withdrawn in its current state")
+            db.execute(
+                "UPDATE hub_opportunity_signals SET status='withdrawn' WHERE opportunity_id=? AND owner_user_id=?",
+                (opportunity_id, user_id),
+            )
+        return {"opportunity_id": opportunity_id, "status": "withdrawn"}
+
     def add_evidence(self, user_id, p):
         eid = str(uuid4())
         with self.connect() as db:
@@ -168,6 +193,16 @@ def list_opportunities(request: Request,
     limit: int = Query(default=50, ge=1, le=100)):
     current_user(request)
     return {"items": request.app.state.earning_store.opportunities(country_code, category, limit)}
+
+@router.get("/opportunities/me")
+def my_opportunities(request: Request):
+    user = current_user(request)
+    return {"items": request.app.state.earning_store.own_opportunities(str(user["user_id"]))}
+
+@router.post("/opportunities/{opportunity_id}/withdraw")
+def withdraw_opportunity(opportunity_id: str, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.withdraw_opportunity(str(user["user_id"]), opportunity_id)
 
 @router.post("/skills/evidence", status_code=201)
 def add_skill_evidence(payload: SkillEvidenceCreate, request: Request):
