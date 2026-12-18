@@ -84,9 +84,10 @@ class CurrencyApproval(BaseModel):
 
 class CommercePriceDraftCreate(BaseModel):
     offering_id: str = Field(min_length=1, max_length=160)
-    country_code: str = Field(min_length=2, max_length=2)
+    country_code: str = Field(min_length=2, max_length=2, pattern="^[A-Za-z]{2}$")
+    jurisdiction_code: str = Field(default="COUNTRY", min_length=2, max_length=10)
     currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
-    amount_minor = Field(gt=0, le=9_000_000_000_000_000)
+    amount_minor: int = Field(gt=0, le=9_000_000_000_000_000, strict=True)
     billing_interval: str = Field(pattern="^(one_time|month|year|usage_unit|contract)$")
     effective_from: str = Field(min_length=20, max_length=40)
     effective_until: str | None = Field(default=None, min_length=20, max_length=40)
