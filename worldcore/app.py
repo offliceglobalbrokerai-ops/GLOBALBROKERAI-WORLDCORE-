@@ -1160,6 +1160,20 @@ def create_app(
             raise HTTPException(status_code=409, detail="Approval decision could not be recorded")
         return updated
 
+    @application.post("/workforce/requests/{request_id}/cancel", tags=["workforce"])
+    def cancel_workforce_request(request_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        updated = application.state.workforce_store.request_cancel(
+            request_id, owner_id=str(user["user_id"]),
+        )
+        if updated is None:
+            raise HTTPException(status_code=409, detail="Work request cannot be cancelled in its current state")
+        kernel.record_event("ai.workforce.cancellation_requested", {
+            "request_id": request_id, "owner_id": str(user["user_id"]),
+            "status": updated["status"],
+        })
+        return updated
+
     @application.post("/workforce/requests/{request_id}/run", tags=["workforce"])
     def run_workforce_request(request_id: str, request: Request) -> dict[str, object]:
         user, _ = require_account(request)
@@ -1213,6 +1227,18 @@ def create_app(
                     f'## {step["title"]} — {step.get("worker_name", step.get("worker_id", "Specialist"))}\n'
                     f'{generated.text[:20000]}'
                 )
+                current = application.state.workforce_store.get_request(request_id, owner_id=owner_id)
+                if current is None:
+                    raise RuntimeError("Work request disappeared during execution")
+                if current["status"] == "cancel_requested":
+                    cancelled = application.state.workforce_store.mark_cancelled(request_id, owner_id=owner_id)
+                    kernel.record_event("ai.workforce.execution_cancelled", {
+                        "request_id": request_id, "owner_id": owner_id,
+                        "completed_steps": len(outputs),
+                    })
+                    if cancelled is None:
+                        raise RuntimeError("Workforce cancellation state changed unexpectedly")
+                    return cancelled
             final_result = "\n\n".join(outputs)[:60000]
             completed = application.state.workforce_store.complete(
                 request_id, owner_id=owner_id, result=final_result,
