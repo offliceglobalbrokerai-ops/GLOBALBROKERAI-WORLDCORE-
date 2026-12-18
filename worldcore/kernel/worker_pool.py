@@ -69,20 +69,20 @@ class KernelWorkerPool:
                     self._futures.pop(execution_id, None)
                 self._slots.release()
 
-            future.add_done_callback(finished)
-            return future
+        future.add_done_callback(finished)
+        return future
 
     def cancel(self, execution_id: str) -> bool:
         """Cancel queued work or signal the supervisor to stop a running process."""
         with self._lock:
             future = self._futures.get(execution_id)
-            if future is None:
-                return False
-            if future.cancel():
-                return True
-            cancel = getattr(self.supervisor, "cancel", None)
-            if cancel is None:
-                return False
+        if future is None:
+            return False
+        if future.cancel():
+            return True
+        cancel = getattr(self.supervisor, "cancel", None)
+        if cancel is None:
+            return False
         return bool(cancel(execution_id))
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
