@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 45%
+## Overall implementation estimate: 47%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -15,13 +15,13 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.3 WORLD LEARN | 60% | Starter course catalogue, enrollment, idempotent lesson completion, progress tracking | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
 | 2.4 WORLD TRUST | 35% | User-owned skill evidence, evidence ownership checks, review-request queue | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 45% | Reuses Stage 1 marketplace listings, demands, interest, quotes and internal orders | Fulfilment lifecycle, messaging, dispute workflow, service-level controls and payments |
-| 2.6 WORLD MICROBUSINESS | 45% | Draft creation, account listing, controlled publication-review request | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
+| 2.6 WORLD MICROBUSINESS | 50% | Draft creation, account listing, controlled publication-review request and frontend draft form | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 40% | Seller submission metadata, version uniqueness, pricing model, review queue | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 20% | Server-controlled fee policy and decimal estimate endpoint | Provider integration, payment intents, signed webhooks, immutable financial ledger, reconciliation, refunds and payouts |
-| 2.10 Integration and release readiness | 45% | Routers mounted, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 55% | Routers mounted, React workspace integrated, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
 
-The overall estimate is the simple average of the ten workstream estimates above.
+The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
 ## New committed scope in this continuation
 - `world_plugin_hub_x/api/earning_extended.py`: WORLD LEARN, trust-review request workflow, keyword opportunity matching, plugin seller submissions, microbusiness publication request, revenue policy and growth milestones.
@@ -29,6 +29,8 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `world_plugin_hub_x/api/earning.py`: fee policy is server-controlled via `WORLDCORE_PLATFORM_FEE_BPS`; decimal rounding is used and caller-supplied fee rates are no longer accepted.
 - `tests/test_world_earning_extended.py`: deferred integration tests for learning, trust ownership, radar matching, plugin review, business publication, revenue disclosure and fee configuration.
 - `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
+- `frontend/src/EarningPanel.tsx`: account sign-in, learning enrollment, skill evidence and microbusiness draft UI; token held in memory only.
+- `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
 
 ## Deferred validation
 - Tests are written but **NOT RUN**, at the user's request.
