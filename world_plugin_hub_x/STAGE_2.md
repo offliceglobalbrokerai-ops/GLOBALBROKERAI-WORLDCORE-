@@ -1,46 +1,77 @@
 # Stage 2 — WORLD EARNING ENGINE
 
-Status: implementation foundation committed to the Stage 2 development branch.
-Validation: not run. GitHub Actions intentionally not run.
+Status: expanded implementation foundation committed to `feature/world-plugin-hub-x-stage-2`.
+Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Implemented
-- Authenticated opportunity signal intake and filtering by country/category.
-- User-owned skill evidence records (portfolio, assessment, certificate, project).
-- User-owned microbusiness draft records.
-- Personal earning dashboard counts.
-- Transparent fee quote endpoint; estimate only, no charge or payout.
-- SQLite persistence and indexes, isolated from existing marketplace tables.
+## Delivered API surfaces
 
-## Reused from Stage 1
-The marketplace pilot remains in world_plugin_hub_x/api/marketplace.py and supports provider listings, buyer demands, matching, provider interest, quotes and internal orders. This module does not duplicate those records.
+All endpoints are mounted under `/hub/earning`. Authenticated endpoints use the existing WORLDCORE bearer account session.
 
-## API
-All endpoints are under /hub/earning. All except health and fee-quote require the existing WORLDCORE bearer account session.
+### Earning engine and opportunity intake
+- `GET /health`
+- `POST /opportunities`
+- `GET /opportunities?country_code=CZ&category=web-development`
+- `GET /radar/matches`
+- `GET /dashboard`
+- `GET /fee-quote?amount=100&currency=EUR`
+- `GET /revenue/policy`
 
-- GET /hub/earning/health
-- POST /hub/earning/opportunities
-- GET /hub/earning/opportunities?country_code=CZ&category=web-development
-- POST /hub/earning/skills/evidence
-- GET /hub/earning/skills/me
-- POST /hub/earning/microbusinesses
-- GET /hub/earning/microbusinesses/me
-- GET /hub/earning/dashboard
-- GET /hub/earning/fee-quote?amount=100&currency=EUR
+Radar matches are a transparent keyword baseline against self-submitted skill names and user-submitted opportunities. It is not autonomous global market intelligence, external demand discovery, an employment decision, or a verified skill assessment.
 
-## Boundaries
-- Opportunity signals are user-submitted records, not autonomous global market intelligence.
-- Skill evidence is self-submitted and marked unverified; it is not a certificate or identity check.
-- Microbusiness records are drafts, not company registration or legal/tax advice.
-- Fee quote is an estimate; no payment provider, escrow, custody, payout or tax calculation is implemented.
-- No income is promised or guaranteed.
-- Production requires organization/tenant isolation, moderation, abuse controls, data retention/export/deletion, migrations, payment-provider integration, webhook verification, dispute handling, country-specific legal review and operational monitoring.
-- External market data connectors require documented sources, licensing, consent and quality controls.
+### WORLD LEARN
+- `GET /learning/courses`
+- `POST /learning/enroll/{course_id}`
+- `POST /learning/lessons/complete`
+- `GET /learning/me`
 
-## Remaining Stage 2 work
-1. Organization-aware ownership and access checks across marketplace and earning records.
-2. Evidence review workflow and auditable trust decisions.
-3. Learning paths, assessments and completion records.
-4. Microbusiness onboarding, product/service publishing and customer acquisition.
-5. Payment-provider sandbox adapter, webhook idempotency, ledger and reconciliation.
-6. Matching by skills, language, country, budget and availability.
-7. Privacy-aware analytics, conversion and unit-economics dashboards.
+Includes three starter learning paths, enrollment, idempotent lesson completion and progress. Completion records are not accredited certificates or proof of professional competence.
+
+### WORLD TRUST
+- `POST /skills/evidence`
+- `GET /skills/me`
+- `POST /trust/reviews`
+- `GET /trust/me`
+
+Evidence remains unverified. A review request is queued as `pending_review`; no reviewer console, identity verification, accreditation or automated fraud decision is implemented. Evidence ownership is checked before a review request is accepted.
+
+### WORLD WORK and MICROBUSINESS
+- Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
+- `POST /microbusinesses`
+- `GET /microbusinesses/me`
+- `POST /microbusinesses/{business_id}/request-publication`
+
+Microbusiness publication requests enter `pending_review`; this does not create a public storefront or register a legal business. Existing marketplace data is not duplicated.
+
+### WORLD PLUGIN
+- `POST /plugins/submissions`
+- `GET /plugins/submissions/me`
+- `POST /plugins/submissions/{submission_id}/request-review`
+
+Seller submissions support version, category and pricing metadata. Publication and installation remain disabled pending package scanning, permission review, compatibility checks, licensing and billing.
+
+### WORLD GROWTH
+- `GET /growth/me`
+
+Provides account-scoped progress counts and deterministic milestones. It does not claim verified outcomes, customer acquisition or income.
+
+## Persistence and security boundaries
+- Uses SQLite tables with indexes and uniqueness constraints; repeated lesson completion and review requests are idempotent.
+- All personal learning, evidence, business and plugin records are scoped to the authenticated user.
+- Trust review requests validate that the evidence belongs to the requesting user.
+- Platform fee rate is read from server configuration `WORLDCORE_PLATFORM_FEE_BPS` (default 500 basis points, permitted range 0–2000); callers cannot override it.
+- Fee calculations use decimal rounding. Quotes are estimates only.
+- Organization-level tenancy, reviewer authorization, moderation, retention/export/deletion workflows and production migrations remain release blockers.
+
+## Explicitly not implemented
+- No payment provider, card charging, escrow, custody, payout, refunds, chargebacks or real financial ledger.
+- No actual plugin publishing, execution or paid licensing.
+- No public microbusiness storefront or company registration.
+- No identity verification or accredited certification.
+- No autonomous external opportunity feeds; connectors require source licensing, consent and quality controls.
+- No guarantee of work, customers or income.
+
+## Validation status
+- API and integration test files are committed but **have not been executed**.
+- GitHub Actions/workflows have **not** been run.
+- No deployment, production migration or public launch has been performed.
+- Manual code review, lint, test suite, frontend build, tenant-isolation review, dependency/security review and jurisdiction review remain mandatory before merge.
