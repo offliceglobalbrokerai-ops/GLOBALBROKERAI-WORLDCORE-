@@ -153,7 +153,9 @@ Administrative endpoints:
 
 No actual regional prices, tax rates, exchange rates or country approvals are seeded by this
 implementation. It creates the governance and storage workflow; commercial activation
-requires real, independently reviewed data.
+requires real, independently reviewed data. Currency metadata source references are
+recorded but the service does not independently verify the official ISO 4217 source.
+
 ## Currency metadata registry
 
 `worldcore/currency_registry.py` stores versioned currency metadata, including the
@@ -170,6 +172,6 @@ active version and records both transitions in the audit history.
 - `GET /commerce/currencies/{currency_code}` returns approved active metadata only.
 
 Regional price draft creation requires active reviewed currency metadata. Public price
-responses include the currency minor-unit exponent. Price activation also requires the
-country's active sales, tax and payment rules to all explicitly allow the offering.
+responses include the currency minor-unit exponent. Price activation also requires the selected jurisdiction's active sales, tax and payment
+rules to all explicitly allow the offering.
 Missing or overdue regional rules block activation; they are not treated as approval.
