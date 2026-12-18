@@ -6,15 +6,15 @@ This plan is intended for the separate validation environment. It does not imply
 
 ## 1. Current automated test inventory
 
-The branch contains 28 authored tests across:
+The branch contains 29 authored tests across:
 
 | File | Test cases | Coverage |
 |---|---:|---|
 | `tests/test_world_earning_engine.py` | 7 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
-| `tests/test_world_earning_extended.py` | 15 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
+| `tests/test_world_earning_extended.py` | 16 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
 | `tests/test_world_workflows.py` | 2 | Marketplace order lifecycle, participant messages, dispute review and separation of duties |
 | `tests/test_world_payment_sandbox.py` | 4 | HMAC webhook signatures, event idempotency, integer minor units, zero-decimal currency ledger |
-| **Total** | **28** | Authored only; not executed |
+| **Total** | **29** | Authored only; not executed |
 
 ## 2. Required automated checks
 
@@ -39,7 +39,7 @@ Do not infer successful validation from the existence of test files.
 - Owners can list and withdraw only their own eligible opportunities.
 - Radar country, language, category and budget filters behave correctly; budget bounds require a currency and never compare different currencies.
 - Matching explanations expose the keyword heuristic and do not claim hiring decisions or verified competence.
-- Course enrollment, practical lesson content/exercises/deliverables, required learner reflections, idempotent lesson completion, assessment answer privacy, scoring, account-scoped attempt history and completion gates.
+- Course enrollment, practical lesson content/exercises/deliverables, required learner reflections, idempotent lesson completion, assessment answer privacy, scoring, account-scoped attempt history, project submission after lesson completion, independent reviewer approval and verified evidence creation.
 - Skill evidence ownership, review request lifecycle, reviewer audit and self-review denial.
 - Microbusiness ownership, draft editing, draft lock after publication-review submission, public-directory approval gating, owner-ID privacy, inquiry sender/owner isolation, owner replies and sender reply history, and explicit absence of full storefront/legal registration.
 - Plugin seller ownership, version uniqueness, reviewer workflow and disabled execution/publication.
