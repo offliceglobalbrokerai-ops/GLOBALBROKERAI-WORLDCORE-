@@ -388,6 +388,41 @@ class KernelStore:
             )
             return cursor.rowcount == 1
 
+    def transition_execution_owned(
+        self, execution_id: str, owner_token: str, expected_status: str, status: str,
+        updated_at: str, *, result: dict[str, object] | None = None,
+        error_code: str | None = None,
+    ) -> bool:
+        """Apply a state transition only while the caller owns an unexpired lease."""
+        if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
+            raise ValueError("owner_token must be a non-empty string of at most 256 characters")
+        _validate_timestamp(updated_at, "updated_at")
+        if expected_status != "running" or status not in {"succeeded", "failed", "cancelled", "interrupted"}:
+            raise ValueError("owned transitions must move running work to a terminal state")
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("execution result must be a JSON object")
+        if error_code is not None and (
+            not isinstance(error_code, str) or not error_code.strip() or len(error_code) > 128
+        ):
+            raise ValueError("error_code must be a non-empty string of at most 128 characters")
+        if status == "succeeded" and (result is None or error_code is not None):
+            raise ValueError("succeeded executions require a result and cannot have an error_code")
+        if status != "succeeded" and (result is not None or error_code is None):
+            raise ValueError("unsuccessful terminal executions require an error_code and no result")
+        encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """UPDATE kernel_executions
+                   SET status=?, result=?, error_code=?, updated_at=?,
+                       owner_token=NULL, lease_expires_at=NULL
+                   WHERE execution_id=? AND status='running' AND owner_token=?
+                     AND lease_expires_at IS NOT NULL
+                     AND julianday(lease_expires_at) > julianday(?)""",
+                (status, encoded, error_code, updated_at, execution_id, owner_token, updated_at),
+            )
+            return cursor.rowcount == 1
+
     def claim_execution(
         self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
     ) -> bool:
