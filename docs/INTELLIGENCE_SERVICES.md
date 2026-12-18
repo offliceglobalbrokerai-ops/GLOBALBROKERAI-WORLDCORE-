@@ -105,3 +105,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - A canonical JSON representation receives a SHA-256 evidence fingerprint for stable comparison. Repeated reads of unchanged evidence return the same fingerprint.
 - Tenant provenance reads resolve membership and fetch the event using the tenant-scoped store method.
 - Provenance is a traceability aid, not source authentication, legal publisher verification, proof that a URL's contents were captured, or proof that a claim is true. Signal verification remains `unverified`.
+
+
+## Contradiction Intelligence (lexical review candidate)
+- `GET /intelligence/signals/conflicts?limit=500` groups global market signals by normalized signal type and subject, then looks for opposing increase/decrease vocabulary in submitted summaries.
+- `GET /organizations/{organization_id}/intelligence/signals/conflicts?limit=500` applies the same bounded heuristic to that organization's event stream after viewer access resolution.
+- Results preserve both claim summaries, event IDs, publisher/host metadata and observation timestamps. They are labelled `unverified` and are review candidates only.
+- The first version uses explicit English and Czech keyword sets. It does not understand negation, units, nuanced context, causality, or time/geography differences. Opposing words therefore do not establish a factual contradiction; absence of a match does not establish agreement.

@@ -315,3 +315,48 @@ def test_market_signal_provenance_does_not_expose_other_event(tmp_path):
     client = TestClient(create_app(tmp_path / "market-signal-provenance-not-found.sqlite"))
     missing = client.get("/intelligence/signals/not-an-event/provenance")
     assert missing.status_code == 404
+
+
+def test_market_signal_conflict_detection_exposes_opposing_claims(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-conflicts.sqlite"))
+    base = {
+        "signal_type": "market_change",
+        "subject": "Industrial battery demand",
+        "source_reference": "https://source.example.test/report",
+    }
+    up = client.post("/intelligence/signals", json={
+        **base, "summary": "Demand increased across the region.",
+        "source_name": "Source A",
+    })
+    down = client.post("/intelligence/signals", json={
+        **base, "summary": "Demand decreased across the region.",
+        "source_name": "Source B",
+        "source_reference": "https://other.example.test/report",
+    })
+    assert up.status_code == down.status_code == 201
+    result = client.get("/intelligence/signals/conflicts")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["conflict_count"] == 1
+    conflict = body["conflicts"][0]
+    assert conflict["conflict_type"] == "opposing_lexical_polarity"
+    assert conflict["positive_claims"][0]["event_id"] == up.json()["event_id"]
+    assert conflict["negative_claims"][0]["event_id"] == down.json()["event_id"]
+    assert conflict["verification_status"] == "unverified"
+    assert "not proof" in body["limitations"][2]
+
+
+def test_market_signal_conflict_detection_ignores_unknown_polarity(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-conflicts-neutral.sqlite"))
+    payload = {
+        "signal_type": "market_change",
+        "subject": "Copper demand",
+        "summary": "The market report was published today.",
+        "source_name": "Source",
+        "source_reference": "https://source.example.test/report",
+    }
+    assert client.post("/intelligence/signals", json=payload).status_code == 201
+    result = client.get("/intelligence/signals/conflicts")
+    assert result.status_code == 200
+    assert result.json()["conflict_count"] == 0
+

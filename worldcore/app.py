@@ -166,6 +166,82 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
     }
 
 
+def _detect_market_signal_conflicts(events: list[dict[str, object]]) -> dict[str, object]:
+    """Detect opposing lexical claims inside the same normalized signal group.
+
+    This is a transparent keyword heuristic, not semantic verification.
+    """
+    positive = {
+        "increase", "increased", "increasing", "rise", "rising", "growth",
+        "higher", "up", "surge", "expand", "expanded", "positive",
+        "nárůst", "zvýšení", "roste", "růst", "vyšší", "zlepšení",
+    }
+    negative = {
+        "decrease", "decreased", "decreasing", "fall", "falling", "decline",
+        "declined", "lower", "down", "drop", "dropped", "contraction", "negative",
+        "pokles", "snížení", "klesá", "poklesl", "nižší", "zhoršení",
+    }
+
+    groups: dict[tuple[str, str], list[dict[str, object]]] = {}
+    for event in events:
+        details = event.get("details") or {}
+        if not isinstance(details, dict) or details.get("signal_type") is None:
+            continue
+        signal_type = str(details.get("signal_type", "")).strip().casefold()
+        normalized_subject = " ".join(
+            "".join(ch if ch.isalnum() else " " for ch in str(event.get("subject", "")).casefold()).split()
+        )
+        if signal_type and normalized_subject:
+            groups.setdefault((signal_type, normalized_subject), []).append(event)
+
+    conflicts = []
+    for (signal_type, normalized_subject), items in groups.items():
+        claims = []
+        for event in items:
+            details = event.get("details") or {}
+            summary = str(details.get("summary", "")) if isinstance(details, dict) else ""
+            tokens = set("".join(ch if ch.isalnum() else " " for ch in summary.casefold()).split())
+            pos = sorted(tokens & positive)
+            neg = sorted(tokens & negative)
+            polarity = "mixed" if pos and neg else "positive" if pos else "negative" if neg else "unknown"
+            claims.append({
+                "event_id": event.get("event_id"),
+                "summary": summary,
+                "polarity": polarity,
+                "positive_terms": pos,
+                "negative_terms": neg,
+                "source_publisher_id": details.get("source_publisher_id") if isinstance(details, dict) else None,
+                "source_host": details.get("source_host") if isinstance(details, dict) else None,
+                "observed_at": details.get("observed_at") if isinstance(details, dict) else None,
+                "verification_status": "unverified",
+            })
+        positive_claims = [claim for claim in claims if claim["polarity"] == "positive"]
+        negative_claims = [claim for claim in claims if claim["polarity"] == "negative"]
+        if positive_claims and negative_claims:
+            conflicts.append({
+                "signal_type": signal_type,
+                "normalized_subject": normalized_subject,
+                "conflict_type": "opposing_lexical_polarity",
+                "conflict_score": round(min(len(positive_claims), len(negative_claims)) / max(len(positive_claims), len(negative_claims)), 4),
+                "positive_claims": positive_claims,
+                "negative_claims": negative_claims,
+                "other_claims": [claim for claim in claims if claim["polarity"] in {"mixed", "unknown"}],
+                "verification_status": "unverified",
+                "explanation": "Opposing increase/decrease terms were found in summaries for the same normalized signal type and subject.",
+            })
+    conflicts.sort(key=lambda item: (-float(item["conflict_score"]), str(item["normalized_subject"])))
+    return {
+        "conflicts": conflicts,
+        "conflict_count": len(conflicts),
+        "method": "same normalized signal type and subject; explicit positive/negative summary keyword sets",
+        "limitations": [
+            "Lexical polarity is a heuristic and may miss negation, context, sarcasm, units, or domain-specific meaning.",
+            "Different observation periods or geographies may explain apparently opposing reports; this version does not reconcile them.",
+            "A detected conflict is a review candidate, not proof that either source is wrong; all claims remain unverified.",
+        ],
+    }
+
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -1267,6 +1343,17 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/conflicts", tags=["tenant-intelligence"])
+    def detect_tenant_market_signal_conflicts(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _detect_market_signal_conflicts(signals)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/{event_id}/integrity", tags=["tenant-intelligence"])
     def inspect_tenant_market_signal_integrity(organization_id: str, event_id: str, request: Request):
         user, _ = require_account(request)
@@ -1526,6 +1613,12 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_events(signals)
+
+    @application.get("/intelligence/signals/conflicts", tags=["market-intelligence"])
+    def detect_market_signal_conflicts(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _detect_market_signal_conflicts(signals)
 
     @application.get("/intelligence/signals/{event_id}/integrity", tags=["market-intelligence"])
     def inspect_market_signal_integrity(event_id: str) -> dict[str, object]:
