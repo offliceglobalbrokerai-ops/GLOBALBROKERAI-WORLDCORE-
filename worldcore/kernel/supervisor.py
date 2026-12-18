@@ -100,21 +100,28 @@ class ExecutionSupervisor:
                 event_id=f"execution:{execution_id}:succeeded",
             )
         except Exception as exc:
-            self.store.transition_execution(
-                execution_id, "running", "failed", self._now(),
-                error_code=type(exc).__name__,
-            )
-            try:
-                self.kernel.record_event(
-                    "kernel.execution.failed",
-                    {"execution_id": execution_id, "tenant_id": request.tenant_id,
-                     "module_id": request.module_id, "error_code": type(exc).__name__},
-                    actor_id="kernel-worker",
-                    event_id=f"execution:{execution_id}:failed",
+            current = self.get(execution_id)
+            transitioned_to_failed = bool(
+                current is not None
+                and current["status"] == "running"
+                and self.store.transition_execution(
+                    execution_id, "running", "failed", self._now(),
+                    error_code=type(exc).__name__,
                 )
-            except Exception:
-                # The durable state transition is retained even if audit storage is unavailable.
-                pass
+            )
+            if transitioned_to_failed:
+                try:
+                    self.kernel.record_event(
+                        "kernel.execution.failed",
+                        {"execution_id": execution_id, "tenant_id": request.tenant_id,
+                         "module_id": request.module_id, "error_code": type(exc).__name__},
+                        actor_id="kernel-worker",
+                        event_id=f"execution:{execution_id}:failed",
+                    )
+                except Exception:
+                    # Durable execution state remains authoritative if audit storage is unavailable.
+                    pass
+            # Never rewrite a terminal success as failed if its trailing audit write fails.
             raise
         record = self.get(execution_id)
         if record is None:
