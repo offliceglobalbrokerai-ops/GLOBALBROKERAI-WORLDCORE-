@@ -274,7 +274,7 @@ class MarketplaceStore:
     ) -> dict[str, Any]:
         with self._connect() as db:
             demand = db.execute(
-                """SELECT buyer_user_id, category, currency, status
+                """SELECT buyer_user_id, category, currency, budget_amount, status
                    FROM hub_demands WHERE demand_id=?""", (demand_id,)
             ).fetchone()
             listing = db.execute(
@@ -293,6 +293,11 @@ class MarketplaceStore:
                 raise ValueError("Listing category does not match the buyer demand")
             if demand["currency"] != payload.currency.upper():
                 raise ValueError("Quote currency must match the buyer demand currency")
+            if (
+                demand["budget_amount"] is not None
+                and payload.amount > demand["budget_amount"]
+            ):
+                raise ValueError("Quote amount exceeds the buyer's stated budget")
             quote_id = str(uuid4())
             try:
                 db.execute(
