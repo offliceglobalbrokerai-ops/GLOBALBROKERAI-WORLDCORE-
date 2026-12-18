@@ -1,38 +1,53 @@
 # WORLD PLUGIN HUB X — Stage 2 progress
 
 Updated: 2026-12-18
-Branch: feature/world-plugin-hub-x-stage-2
+Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall completion estimate: 25%
+## Overall implementation estimate: 45%
 
-This is an engineering-scope estimate, not a test pass rate or production-readiness claim. The implemented foundation is committed; tests have not been executed.
+This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
-| Workstream | Completion | Evidence / remaining work |
-|---|---:|---|
-| 2.1 Earning Engine foundation | 70% | Authenticated API, SQLite store, dashboard and fee estimate exist; idempotency, events, full ledger and operational controls remain. |
-| 2.2 Opportunity Radar | 25% | User-submitted opportunity intake and country/category filtering; external demand connectors, scoring, ranking and matching remain. |
-| 2.3 WORLD LEARN | 0% | Course catalogue, learning paths, assessments and completion records not implemented. |
-| 2.4 WORLD TRUST | 10% | Skill evidence intake exists and remains unverified; review workflow, identity checks, reputation, appeals and fraud controls remain. |
-| 2.5 WORLD WORK | 45% | Existing Stage 1 marketplace supports listings, demands, matches, interest, quotes and internal orders; fulfilment, messaging, disputes and payment remain. |
-| 2.6 WORLD MICROBUSINESS | 20% | Authenticated business draft creation and listing; onboarding, publishing, storefront, CRM, invoicing and customer acquisition remain. |
-| 2.7 WORLD PLUGIN | 10% | Existing platform plugin foundation can be reused; seller publishing, package review, licensing, billing and revenue sharing remain. |
-| 2.8 WORLD GROWTH | 10% | Basic personal counters; progression plans, retention, milestones and verified growth analytics remain. |
-| 2.9 WORLD REVENUE | 15% | Fee estimate only; actual provider integration, ledger, reconciliation, refunds, payouts and finance reporting remain. |
-| 2.10 Integration and release readiness | 35% | Router mounted and files verified on GitHub; tests, lint, frontend integration, tenant isolation, security review and manual release gates remain. |
+| Workstream | Completion | Delivered | Remaining |
+|---|---:|---|---|
+| 2.1 Earning Engine foundation | 80% | Authenticated API, SQLite storage, personal dashboard, platform-configured decimal fee quote | Organization tenancy, event audit, migrations, production operations |
+| 2.2 Opportunity Radar | 45% | Opportunity intake, country/category filters, transparent skill-keyword matching | Licensed external demand feeds, ranking quality, language/budget/availability matching, abuse moderation |
+| 2.3 WORLD LEARN | 60% | Starter course catalogue, enrollment, idempotent lesson completion, progress tracking | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
+| 2.4 WORLD TRUST | 35% | User-owned skill evidence, evidence ownership checks, review-request queue | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
+| 2.5 WORLD WORK | 45% | Reuses Stage 1 marketplace listings, demands, interest, quotes and internal orders | Fulfilment lifecycle, messaging, dispute workflow, service-level controls and payments |
+| 2.6 WORLD MICROBUSINESS | 45% | Draft creation, account listing, controlled publication-review request | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
+| 2.7 WORLD PLUGIN | 40% | Seller submission metadata, version uniqueness, pricing model, review queue | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
+| 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
+| 2.9 WORLD REVENUE | 20% | Server-controlled fee policy and decimal estimate endpoint | Provider integration, payment intents, signed webhooks, immutable financial ledger, reconciliation, refunds and payouts |
+| 2.10 Integration and release readiness | 45% | Routers mounted, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
 
-## Current verified status
+The overall estimate is the simple average of the ten workstream estimates above.
 
-- 4 files committed to the Stage 2 branch.
-- 299 lines added in the Stage 2 pull request at creation time.
-- New API and tests were fetched back from GitHub to verify their presence.
-- Pull request #8 is open as a draft and is not merged.
-- GitHub Actions were not run.
-- Automated tests and lint were not run.
-- No deployment or public launch was performed.
+## New committed scope in this continuation
+- `world_plugin_hub_x/api/earning_extended.py`: WORLD LEARN, trust-review request workflow, keyword opportunity matching, plugin seller submissions, microbusiness publication request, revenue policy and growth milestones.
+- `worldcore/app.py`: initializes and mounts the extended service router.
+- `world_plugin_hub_x/api/earning.py`: fee policy is server-controlled via `WORLDCORE_PLATFORM_FEE_BPS`; decimal rounding is used and caller-supplied fee rates are no longer accepted.
+- `tests/test_world_earning_extended.py`: deferred integration tests for learning, trust ownership, radar matching, plugin review, business publication, revenue disclosure and fee configuration.
+- `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
 
-## Completion definition
+## Deferred validation
+- Tests are written but **NOT RUN**, at the user's request.
+- Lint/type checks are **NOT RUN**.
+- GitHub Actions/workflows are **NOT RUN**.
+- No merge, deployment, production migration or public launch.
+- Test execution and any fixes based on actual test results are intentionally deferred to the separate test environment.
 
-Stage 2 is not complete until learning, trust review, full marketplace fulfilment, microbusiness publishing, plugin monetization, demand matching, payment-provider sandbox integration, ledger/reconciliation, organization-level access controls, tests and security review are implemented and manually verified.
+## Remaining release blockers
+1. Organization/tenant-level authorization across every earning and marketplace record.
+2. Authorized review console and auditable reviewer decisions for evidence, businesses and plugins.
+3. Full course management, assessment and practical skill evaluation.
+4. Production-grade opportunity sources, matching and moderation.
+5. Marketplace fulfilment, messaging and dispute handling.
+6. Plugin package storage, scanning, sandbox review, publication, licensing and billing.
+7. Payment provider integration, signed/idempotent webhooks, immutable ledger, reconciliation, refunds and payouts.
+8. Frontend integration, accessibility and localization.
+9. Data retention/export/deletion, privacy threat model, security review and country-specific legal review.
+10. Run tests, lint, frontend build and manual acceptance in the separate validation environment.
 
-The fee quote endpoint is informational only. It does not collect money, hold funds or pay providers. Opportunity records are user-submitted and are not represented as autonomous market intelligence. Skill evidence is not verified.
+## Non-claims
+The platform does not guarantee income, work, customers or investment returns. Skill evidence is not verified; course completion is not accreditation; review requests are not approvals. Fee quotes do not collect or transfer money. No real financial ledger or payout exists.
