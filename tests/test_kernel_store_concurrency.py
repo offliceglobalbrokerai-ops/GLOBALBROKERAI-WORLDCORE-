@@ -1,4 +1,7 @@
 """SQLite execution-state concurrency regression tests."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from worldcore.kernel.store import KernelStore
 
 
@@ -7,12 +10,22 @@ def test_idempotent_execution_create_across_store_instances(tmp_path):
     first = KernelStore(database)
     second = KernelStore(database)
 
-    assert first.create_execution(
-        "exec-race", "tenant.a", "module.a", "a" * 64, "2026-01-01T00:00:00Z"
-    )
-    assert not second.create_execution(
-        "exec-race", "tenant.a", "module.a", "a" * 64, "2026-01-01T00:00:01Z"
-    )
+    barrier = Barrier(2)
+
+    def create(store, timestamp):
+        barrier.wait()
+        return store.create_execution(
+            "exec-race", "tenant.a", "module.a", "a" * 64, timestamp
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(
+            lambda item: create(*item),
+            ((first, "2026-01-01T00:00:00Z"), (second, "2026-01-01T00:00:01Z")),
+        ))
+
+    assert outcomes.count(True) == 1
+    assert outcomes.count(False) == 1
 
 
 def test_execution_compare_and_set_across_store_instances(tmp_path):
@@ -23,14 +36,19 @@ def test_execution_compare_and_set_across_store_instances(tmp_path):
         "exec-cas", "tenant.a", "module.a", "b" * 64, "2026-01-01T00:00:00Z"
     )
 
-    outcomes = (
-        first.transition_execution(
-            "exec-cas", "queued", "running", "2026-01-01T00:00:01Z"
-        ),
-        second.transition_execution(
-            "exec-cas", "queued", "running", "2026-01-01T00:00:02Z"
-        ),
-    )
+    barrier = Barrier(2)
+
+    def transition(store, timestamp):
+        barrier.wait()
+        return store.transition_execution(
+            "exec-cas", "queued", "running", timestamp
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(
+            lambda item: transition(*item),
+            ((first, "2026-01-01T00:00:01Z"), (second, "2026-01-01T00:00:02Z")),
+        ))
 
     assert outcomes.count(True) == 1
     assert outcomes.count(False) == 1
