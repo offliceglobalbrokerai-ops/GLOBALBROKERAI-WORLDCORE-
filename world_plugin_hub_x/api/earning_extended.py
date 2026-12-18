@@ -345,6 +345,47 @@ def request_plugin_review(submission_id: str, request: Request):
                          (submission_id,)).fetchone()
     return dict(row)
 
+
+@router.post("/microbusinesses/{business_id}/request-publication")
+def request_microbusiness_publication(business_id: str, request: Request):
+    user_id = _user_id(request)
+    store = request.app.state.earning_store
+    with store.connect() as db:
+        cur = db.execute(
+            """UPDATE hub_microbusinesses SET status='pending_review'
+               WHERE business_id=? AND owner_user_id=? AND status='draft'""",
+            (business_id, user_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=404, detail="Owned draft microbusiness not found")
+        row = db.execute(
+            "SELECT business_id,name,category,country_code,currency,status,created_at "
+            "FROM hub_microbusinesses WHERE business_id=?",
+            (business_id,),
+        ).fetchone()
+    return dict(row)
+
+@router.get("/revenue/policy")
+def revenue_policy():
+    import os
+    try:
+        rate = int(os.environ.get("WORLDCORE_PLATFORM_FEE_BPS", "500"))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Platform fee configuration is invalid") from exc
+    if not 0 <= rate <= 2000:
+        raise HTTPException(status_code=503, detail="Platform fee configuration is outside the permitted range")
+    return {
+        "platform_fee_rate_bps": rate,
+        "platform_fee_percent": rate / 100,
+        "currency_conversion": "not_supported",
+        "payment_processing": "not_integrated",
+        "escrow_or_funds_custody": False,
+        "provider_payouts": "not_integrated",
+        "refunds_and_disputes": "not_integrated",
+        "financial_ledger": "not_implemented",
+        "quote_is_not_a_payment": True,
+    }
+
 @router.get("/growth/me")
 def growth_dashboard(request: Request):
     user_id = _user_id(request)
