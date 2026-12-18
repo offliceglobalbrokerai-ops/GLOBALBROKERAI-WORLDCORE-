@@ -16,3 +16,12 @@ This workflow is not connected to entitlements and cannot disable or limit the p
 
 ## Validation
 Tests cover durable outbox creation, retry after recorder failure, and event dispatch metadata. Tests are authored but not executed here. GitHub Actions remain untriggered. Approval count does not equal jurisdiction coverage or legal compliance certification.
+
+
+## Authenticated API and kernel audit integration
+
+The HTTP API exposes authenticated proposal submission, proposal lookup, review decisions, review scheduling and audit-outbox dispatch under `/jurisdiction/governance`. Proposal submitters are derived from the validated account session; caller-supplied actor identities are not accepted. Global review decisions require the account user ID to appear in the deployment allowlist `WORLDCORE_JURISDICTION_REVIEWERS` (comma-separated stable user IDs). If the allowlist is empty, review and dispatch endpoints fail closed with HTTP 503; non-listed users receive HTTP 403. This is a deployment-level global reviewer allowlist, not a complete role-management system. Protect environment configuration and use a controlled release process to maintain it.
+
+Governance outbox delivery now uses the existing kernel hash-chain journal. Kernel audit entries retain the authenticated actor ID, and the outbox event ID is reused as the kernel event ID so interrupted dispatches are idempotent. A repeated event ID with different content is rejected. The kernel's default events continue to use the system actor. The API attempts dispatch after each proposal/review mutation and exposes a reviewer-only retry endpoint if the kernel journal is temporarily unavailable.
+
+Approved proposals are not automatically activated as jurisdiction rules. Activation remains a separate controlled operation. The API does not provide legal certification or make an allow/deny decision by itself.
