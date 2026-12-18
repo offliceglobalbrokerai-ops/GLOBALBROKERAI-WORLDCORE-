@@ -10,7 +10,7 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 
 | Workstream | Completion | Delivered | Remaining |
 |---|---:|---|---|
-| 2.1 Earning Engine foundation | 84% | Authenticated API, SQLite storage, owner-scoped lifecycle, personal dashboard, server-controlled fee policy and currency-aware fee estimates | Organization/tenant scope across all records, generalized event audit, production migrations and operations |
+| 2.1 Earning Engine foundation | 86% | Authenticated API, SQLite storage, owner-scoped lifecycle, personal dashboard, server-controlled fee policy, currency-aware fee estimates and authenticated account data export | Organization/tenant scope across all records, deletion/retention controls, generalized event audit, production migrations and operations |
 | 2.2 Opportunity Radar | 72% | Moderated opportunity intake, owner status/withdrawal, country/language/category/currency-qualified budget filters, transparent evidence-weighted matching, authenticated abuse reports and independent listing suspension | Licensed external demand feeds, advanced ranking, availability matching and operational anti-abuse |
 | 2.3 WORLD LEARN | 90% | Three practical paths with lesson content, exercises and deliverables, required reflections, interactive assessments/history, lesson project submissions and independent project review | Course authoring/admin, accessible content, accredited partners and broader project-review operations |
 | 2.4 WORLD TRUST | 80% | User-owned skill evidence, review requests, reviewer-approved project evidence, allowlisted decisions, audit records and self-review protection | Full case-management console, identity/KYC provider, appeals, fraud controls and independent identity verification |
@@ -19,7 +19,7 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.7 WORLD PLUGIN | 90% | Validated package manifests, semantic versions, declared capabilities/dependencies, organization-admin checks, tenant plugin declaration registration and seller ZIP upload through the existing package manager with SHA-256/archive validation | Malware/dependency scanning, runtime sandboxing, compatibility certification, public publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 52% | Account-scoped counts and milestones for reviewed skills, approved opportunities/businesses/plugins, learning, completed provider orders and two-way business inquiries | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 68% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and per-currency provider net/fee versus buyer-spend summaries | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 93% | Routers mounted, React workspace with practical lessons/projects, opportunity lifecycle, microbusiness directory/inquiries, plugin ZIP upload, growth metrics, in-app notifications, marketplace lifecycle and sandbox revenue summary; 31 tests authored | Execute tests/lint/build, frontend browser/accessibility verification, organization tenancy, security/privacy review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 93% | Routers mounted, React workspace with practical lessons/projects, opportunity lifecycle, microbusiness directory/inquiries, plugin ZIP upload, growth metrics, in-app notifications, marketplace lifecycle and sandbox revenue summary; 33 tests authored | Execute tests/lint/build, frontend browser/accessibility verification, organization tenancy, security/privacy review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above, rounded to the nearest whole percent.
 
@@ -33,7 +33,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - Independent learning-project review can add project-based verified skill evidence. It is not identity verification or accredited certification.
 - Microbusiness owners can edit drafts before review, submit for review and appear in a privacy-limited public directory after approval. Authenticated customers can send inquiries; owners can reply; senders can view replies.
 - Plugin sellers can declare package permissions/dependencies, link an organization they administer, receive reviewer approval, register the declaration in the existing tenant plugin store and upload ZIP bytes through the existing organization package API. The existing manager validates SHA-256 and archive/manifest safety. Plugin code is not executed.
-- Marketplace includes buyer/provider order transitions, participant messages, participant-scoped disputes and reviewer-only dispute decisions.
+- Marketplace includes buyer/provider order transitions, participant messages, participant-scoped disputes and reviewer-only dispute decisions.\n- Authenticated account data export returns the account's own earning, learning, trust, plugin, marketplace and sandbox-ledger records, including participant-visible conversations and record counts; it does not delete data.
 - In-app notifications cover business inquiries/replies, marketplace order/message/dispute events and opportunity, learning-project, skill, business and plugin review outcomes.
 - WORLD GROWTH reports account-scoped activity milestones without claiming revenue or guaranteed outcomes.
 - WORLD REVENUE has a server-controlled fee policy and sandbox-only signed event ledger, refund accounting and currency-separated summaries. It does not charge cards or pay out funds.
@@ -55,7 +55,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 
 ## Deferred validation
 
-- Exactly 31 tests are authored across four test modules; **none have been run**.
+- Exactly 33 tests are authored across four test modules; **none have been run**.
 - Python lint/type checks and frontend TypeScript/lint/build are **not run**.
 - GitHub Actions/workflows are **not run**.
 - No merge, deployment, production migration or public launch.
@@ -70,7 +70,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 5. Plugin malware/dependency scanning, runtime sandbox, compatibility certification, public catalog, licensing and billing.
 6. Real payment provider, checkout, reconciliation, chargebacks, payout rails and finance controls. Current ledger is sandbox-only.
 7. Verified outcome attribution, revenue attribution, retention and cohort analytics.
-8. Data retention/export/deletion, privacy threat model, security review, monitoring, backups and country-specific legal review.
+8. Data retention/deletion, export completeness review, privacy threat model, security review, monitoring, backups and country-specific legal review.
 9. Frontend browser/accessibility/localization checks and all automated/manual validation in the separate environment.
 
 ## Non-claims
