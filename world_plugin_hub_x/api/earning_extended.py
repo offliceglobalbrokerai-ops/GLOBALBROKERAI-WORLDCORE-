@@ -803,6 +803,11 @@ def decide_learning_project(project_id: str, payload: ReviewDecision, request: R
             (str(uuid4()), "learning_project", project_id, reviewer_id,
              payload.decision, payload.note.strip()),
         )
+    request.app.state.earning_store.create_notification(
+        row["user_id"], "learning_project_review", "Learning project review completed",
+        f"Your learning project was {status}.",
+        "learning_project", project_id,
+    )
     return {"project_id": project_id, "status": status,
             "verified_skill_evidence_id": evidence_id,
             "skill_evidence_created": evidence_id is not None}
@@ -835,6 +840,11 @@ def decide_opportunity_review(opportunity_id: str, payload: ReviewDecision, requ
             (str(uuid4()), "opportunity", opportunity_id, reviewer_id,
              payload.decision, payload.note.strip()),
         )
+    request.app.state.earning_store.create_notification(
+        row["owner_user_id"], "opportunity_review", "Opportunity review completed",
+        "Your opportunity was approved and added to the radar." if status == "open" else "Your opportunity submission was not approved.",
+        "opportunity", opportunity_id,
+    )
     return {"opportunity_id": opportunity_id, "status": status,
             "visible_in_radar": status == "open"}
 
@@ -867,6 +877,11 @@ def decide_trust_review(review_id: str, payload: ReviewDecision, request: Reques
             (str(uuid4()), "skill_evidence", row["evidence_id"], reviewer_id,
              payload.decision, payload.note.strip()),
         )
+    request.app.state.earning_store.create_notification(
+        row["user_id"], "skill_review", "Skill evidence review completed",
+        "Your submitted skill evidence was " + ("verified." if status == "verified" else "rejected."),
+        "skill_evidence", row["evidence_id"],
+    )
     return {"review_id": review_id, "status": payload.decision,
             "evidence_verification_status": status, "reviewer_user_id": reviewer_id}
 
@@ -897,6 +912,11 @@ def decide_business_review(business_id: str, payload: ReviewDecision, request: R
             (str(uuid4()), "microbusiness", business_id, reviewer_id,
              payload.decision, payload.note.strip()),
         )
+    request.app.state.earning_store.create_notification(
+        row["owner_user_id"], "business_review", "Business listing review completed",
+        "Your business listing was approved for the public directory." if status == "approved" else "Your business listing was not approved.",
+        "microbusiness", business_id,
+    )
     return {"business_id": business_id, "status": status,
             "public_storefront_enabled": False}
 
@@ -927,6 +947,11 @@ def decide_plugin_review(submission_id: str, payload: ReviewDecision, request: R
             (str(uuid4()), "plugin_submission", submission_id, reviewer_id,
              payload.decision, payload.note.strip()),
         )
+    request.app.state.earning_store.create_notification(
+        row["seller_user_id"], "plugin_review", "Plugin submission review completed",
+        "Your plugin was accepted for package review." if status == "approved_for_package_review" else "Your plugin submission was not approved.",
+        "plugin_submission", submission_id,
+    )
     return {"submission_id": submission_id, "status": status,
             "published": False, "executable": False}
 
