@@ -141,7 +141,7 @@ from price creation and publication.
 `commerce.sales`, `commerce.tax` and `commerce.payments`.
 Missing, inactive, expired or overdue rules produce `manual_review_required`.
 An explicit deny blocks readiness. Even when all three rules allow, the endpoint does
-not certify legal compliance and reports price-book configuration separately.
+not certify legal compliance. Because the endpoint has no offering/currency selector, it reports price-book evaluation as not checked; a specific price must be looked up separately.
 
 Administrative endpoints:
 - `POST /commerce/admin/prices` creates a draft.
