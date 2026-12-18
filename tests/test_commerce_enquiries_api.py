@@ -88,3 +88,42 @@ def test_enquiry_api_rejects_free_core_and_unknown_offerings(tmp_path):
     })
     assert free.status_code == 422
     assert unknown.status_code == 404
+
+
+def test_business_enquiries_are_scoped_to_authorized_organization(tmp_path):
+    client = TestClient(create_app(tmp_path / "business-enquiries.sqlite3"))
+    owner_headers = login(client, "business-owner@example.com")
+    outsider_headers = login(client, "business-outsider@example.com")
+
+    organization = client.post(
+        "/organizations", headers=owner_headers, json={"name": "Acme"}
+    )
+    assert organization.status_code == 201
+    organization_id = organization.json()["organization_id"]
+
+    profile = client.post(
+        f"/organizations/{organization_id}/commerce-account",
+        headers=owner_headers,
+        json={"country_code": "CZ", "currency_code": "EUR"},
+    )
+    assert profile.status_code == 201
+
+    created = client.post(
+        f"/organizations/{organization_id}/commerce-enquiries",
+        headers=owner_headers,
+        json={"offering_id": "integration.api", "message": "Discuss API access."},
+    )
+    assert created.status_code == 201
+
+    listed = client.get(
+        f"/organizations/{organization_id}/commerce-enquiries",
+        headers=owner_headers,
+    )
+    assert listed.status_code == 200
+    assert listed.json()["enquiries"][0]["enquiry_id"] == created.json()["enquiry_id"]
+
+    denied = client.get(
+        f"/organizations/{organization_id}/commerce-enquiries",
+        headers=outsider_headers,
+    )
+    assert denied.status_code == 403
