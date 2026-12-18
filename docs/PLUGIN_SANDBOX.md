@@ -182,10 +182,10 @@ trusted launcher chain. It writes its own PID to the already-created
 runtime using `execvpe`. This avoids the unsafe pattern of starting an
 untrusted runtime and attempting to move it into a cgroup afterward.
 
-The helper is not automatically wired into `PluginProcessSupervisor`.
-An operator must configure the process supervisor to invoke this helper as
-the first trusted executable, pass the execution cgroup path, and provide the
-actual isolation runtime as its child command. The cgroup must be created
+The helper is available as an opt-in first stage in the
+`PluginProcessSupervisor` launcher chain. The operator must configure the
+trusted launcher argv to invoke this helper, pass the execution cgroup path,
+and provide the actual isolation runtime as its child command. The cgroup must be created
 before launch and removed only after the process boundary is empty. A launcher
 must treat failure to attach as fatal. The downstream runtime still needs
 separate namespace, syscall, filesystem, network and identity restrictions.
