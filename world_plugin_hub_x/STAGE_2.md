@@ -28,6 +28,7 @@ New user-submitted opportunities remain private in `pending_review` until an ind
 - `POST /learning/enroll/{course_id}`
 - `POST /learning/lessons/complete`
 - `GET /learning/me`
+- `GET /learning/assessment-attempts/me` (account-scoped result history)
 - `GET /learning/assessments/{course_id}`
 - `POST /learning/assessments/{course_id}/submit`
 
