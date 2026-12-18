@@ -31,3 +31,29 @@ def test_seccomp_policy_refuses_non_linux_platform(monkeypatch):
     monkeypatch.setattr(seccomp.sys, "platform", "darwin")
     with pytest.raises(seccomp.LinuxSeccompUnavailableError, match="only on Linux"):
         seccomp.LinuxSeccompPolicy()
+
+def test_seccomp_explicit_allowlist_uses_default_deny():
+    profile = LinuxSeccompPolicy(
+        allowed_syscalls=("read", "write", "exit", "exit_group")
+    ).build_profile()
+    assert profile["defaultAction"] == "SCMP_ACT_ERRNO"
+    assert profile["defaultErrnoRet"] == 1
+    assert profile["syscalls"] == [{
+        "names": ["read", "write", "exit", "exit_group"],
+        "action": "SCMP_ACT_ALLOW",
+    }]
+
+
+@pytest.mark.parametrize(
+    "allowed_syscalls",
+    [(), [], "", ["read", "read"], ["read;mount"], ["read\x00"], [None]],
+)
+def test_seccomp_allowlist_rejects_invalid_syscall_names(allowed_syscalls):
+    with pytest.raises(ValueError, match="allowed_syscalls"):
+        LinuxSeccompPolicy(allowed_syscalls=allowed_syscalls)
+
+
+def test_seccomp_default_mode_remains_explicitly_permissive_denylist():
+    policy = LinuxSeccompPolicy()
+    assert policy.mode == "denylist"
+    assert policy.build_profile()["defaultAction"] == "SCMP_ACT_ALLOW"
