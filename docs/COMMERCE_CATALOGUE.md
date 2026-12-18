@@ -120,8 +120,8 @@ represent an order, payment or completed sale.
 ## Regional price books and country readiness
 
 `worldcore/commerce_pricing.py` provides versioned price drafts by offering, country,
-country or subnational jurisdiction, currency and billing interval. Amounts are stored as integer minor units; the API does not
-perform exchange-rate conversion or calculate taxes. The Free Core is explicitly excluded
+subnational jurisdiction, currency and billing interval. Amounts are stored as integer
+minor units; the API does not perform exchange-rate conversion or calculate taxes. The Free Core is explicitly excluded
 from price creation and publication.
 
 - Draft creation requires a global administrator.
@@ -129,7 +129,7 @@ from price creation and publication.
   references for sales eligibility, tax review and payment configuration.
 - Activation requires a separate actor, an already approved price, an offering whose
   catalogue status is `available`, active reviewed currency metadata, all three country
-  readiness rules set to allow, and an effective date window.
+  readiness rules for that exact jurisdiction set to allow, and an effective date window.
 - A draft or approved price is never returned by the public price endpoint.
 - Public lookup requires an exact offering, country, jurisdiction and currency match;
   there is no silent country fallback or currency conversion.
@@ -149,7 +149,7 @@ Administrative endpoints:
 - `POST /commerce/admin/prices/{price_id}/approve` records independent review.
 - `POST /commerce/admin/prices/{price_id}/activate` activates an eligible approved price.
 - `GET /commerce/admin/prices/{price_id}/audit` reads the transactional price lifecycle history.
-- `GET /commerce/prices/{offering_id}?country_code=...&currency_code=...` exposes active prices only.
+- `GET /commerce/prices/{offering_id}?country_code=...&currency_code=...&jurisdiction_code=...` exposes active prices only.
 
 No actual regional prices, tax rates, exchange rates or country approvals are seeded by this
 implementation. It creates the governance and storage workflow; commercial activation
