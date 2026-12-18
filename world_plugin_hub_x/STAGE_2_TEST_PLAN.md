@@ -44,7 +44,7 @@ Do not infer successful validation from the existence of test files.
 - Microbusiness ownership, draft editing, draft lock after publication-review submission, public-directory approval gating, owner-ID privacy, inquiry sender/owner isolation, owner replies and sender reply history, and explicit absence of full storefront/legal registration.
 - Plugin seller ownership, version uniqueness, reviewer workflow and disabled execution/publication.
 - Marketplace buyer/provider role transitions, participant-only messaging, dispute access and independent dispute resolution.
-- WORLD GROWTH counts and milestones reconcile to account-scoped earning and marketplace records without claiming income or independently verified commercial outcomes.
+- WORLD GROWTH counts and milestones reconcile to account-scoped earning, inquiry and marketplace records without claiming income or independently verified commercial outcomes.
 - Fee estimates use server-controlled basis points and the correct currency exponent.
 - Sandbox webhook signature verification, event ID idempotency, payload-reuse rejection, capture/refund accounting and account ledger isolation.
 - UI sign-in/sign-out, refresh, loading/error states, responsive layouts, keyboard operation and no persistent bearer-token storage.
