@@ -35,6 +35,7 @@ from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegis
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 from world_plugin_hub_x.api.marketplace import MarketplaceStore, router as hub_marketplace_router
+from world_plugin_hub_x.api.earning import EarningStore, router as hub_earning_router
 
 
 class TaskCreate(BaseModel):
@@ -239,6 +240,7 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
     application.state.hub_marketplace = MarketplaceStore(database_path)
+    application.state.earning_store = EarningStore(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -1584,6 +1586,7 @@ def create_app(
         return {"events": application.state.organization_access.history(organization_id, limit)}
 
     application.include_router(hub_marketplace_router)
+    application.include_router(hub_earning_router)
     return application
 
 
