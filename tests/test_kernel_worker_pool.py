@@ -110,3 +110,32 @@ def test_worker_pool_cancels_queued_future_and_releases_capacity():
     assert running.result(timeout=2)["status"] == "succeeded"
     assert replacement.result(timeout=2)["status"] == "succeeded"
     pool.shutdown()
+
+
+@pytest.mark.parametrize("execution_id", ["", "   ", "x" * 129, None])
+def test_worker_pool_rejects_invalid_execution_id(execution_id):
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    with pytest.raises(ValueError, match="execution_id"):
+        pool.submit(execution_id, object())
+    pool.shutdown()
+
+
+def test_worker_pool_snapshot_reports_point_in_time_queue_counts():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    running = pool.submit("snapshot-running", object())
+    assert supervisor.started.wait(timeout=2)
+    queued = pool.submit("snapshot-queued", object())
+
+    snapshot = pool.snapshot()
+    assert snapshot["pending"] == 2
+    assert snapshot["running"] == 1
+    assert snapshot["queued"] == 1
+    assert snapshot["max_pending"] == 2
+    assert snapshot["counts_consistent"] is False
+
+    assert pool.cancel("snapshot-queued") is True
+    supervisor.release.set()
+    running.result(timeout=2)
+    assert queued.cancelled()
+    pool.shutdown()
