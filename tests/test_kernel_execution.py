@@ -87,3 +87,28 @@ def test_gateway_releases_quota_when_sandbox_fails(tmp_path):
     with pytest.raises(Exception):
         gateway.execute(_request(tmp_path))
     assert kernel.resources.usage("plugin.sample").cpu_units == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("tenant_id", ""),
+        ("module_id", ""),
+        ("plugin_id", ""),
+        ("version", ""),
+        ("permission", ""),
+        ("entrypoint", ""),
+        ("cpu_units", 0),
+        ("cpu_units", True),
+        ("memory_mb", -1),
+    ],
+)
+def test_gateway_rejects_invalid_execution_contract_before_reserving(tmp_path, field, value):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    )
+    with pytest.raises(ValueError):
+        gateway.execute(_request(tmp_path, **{field: value}))
+    assert kernel.resources.usage().cpu_units == 0
+    assert kernel.resources.usage().memory_mb == 0
