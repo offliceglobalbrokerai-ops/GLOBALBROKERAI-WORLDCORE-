@@ -805,6 +805,9 @@ def growth_dashboard(request: Request):
         opportunities = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=?", (user_id,)).fetchone()[0]
         opportunities_pending = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='pending_review'", (user_id,)).fetchone()[0]
         opportunities_approved = db.execute("SELECT COUNT(*) FROM hub_opportunity_signals WHERE owner_user_id=? AND status='open'", (user_id,)).fetchone()[0]
+        business_inquiries_received = db.execute("SELECT COUNT(*) FROM hub_microbusiness_inquiries WHERE owner_user_id=?", (user_id,)).fetchone()[0]
+        business_inquiries_replied = db.execute("SELECT COUNT(*) FROM hub_microbusiness_inquiries WHERE owner_user_id=? AND status='replied'", (user_id,)).fetchone()[0]
+        business_inquiries_sent = db.execute("SELECT COUNT(*) FROM hub_microbusiness_inquiries WHERE sender_user_id=?", (user_id,)).fetchone()[0]
         completed_provider_orders = db.execute(
             "SELECT COUNT(*) FROM hub_orders WHERE provider_user_id=? AND status='completed'",
             (user_id,),
@@ -823,6 +826,9 @@ def growth_dashboard(request: Request):
         ("business_review_approved", "First microbusiness review approved", businesses_approved),
         ("first_opportunity", "First work opportunity submitted", opportunities),
         ("opportunity_approved", "First opportunity approved for radar", opportunities_approved),
+        ("first_inquiry_received", "First customer inquiry received", business_inquiries_received),
+        ("first_inquiry_replied", "First customer inquiry answered", business_inquiries_replied),
+        ("first_inquiry_sent", "First customer inquiry sent", business_inquiries_sent),
         ("first_course", "First learning path started", courses),
         ("first_course_completed", "First learning path completed", completed),
         ("first_plugin", "First plugin submitted", plugins),
@@ -838,6 +844,9 @@ def growth_dashboard(request: Request):
             "opportunities_submitted": opportunities,
             "opportunities_pending_review": opportunities_pending,
             "opportunities_approved": opportunities_approved,
+            "business_inquiries_received": business_inquiries_received,
+            "business_inquiries_replied": business_inquiries_replied,
+            "business_inquiries_sent": business_inquiries_sent,
             "courses_started": courses, "courses_completed": completed,
             "plugin_submissions": plugins, "plugins_pending_review": plugins_pending,
             "plugins_approved_for_package_review": plugins_approved,
