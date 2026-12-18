@@ -31,7 +31,7 @@ New user-submitted opportunities remain private in `pending_review` until an ind
 - `GET /learning/assessments/{course_id}`
 - `POST /learning/assessments/{course_id}/submit`
 
-Includes three starter learning paths, enrollment, idempotent lesson completion, three-question knowledge checks, stored assessment attempts and progress. A 67% assessment score is recorded as passed; a learning path is marked completed only after all lessons and a passing assessment. Completion and scores are internal learning records—not accredited certificates or proof of professional competence.
+Includes three starter learning paths with lesson explanations, practical exercises and deliverables, enrollment, idempotent completion with required learner reflections, three-question knowledge checks, stored assessment attempts and progress. A 67% assessment score is recorded as passed; a learning path is marked completed only after all lessons and a passing assessment. Completion and scores are internal learning records—not accredited certificates or proof of professional competence.
 
 ### WORLD TRUST
 - `POST /skills/evidence`
@@ -84,7 +84,7 @@ Provides account-scoped progress counts and deterministic milestones across revi
 
 The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
-- Learning catalogue, enrollment, lesson completion and interactive knowledge checks.
+- Learning catalogue with practical lesson content/exercises, enrollment, reflection-gated lesson completion and interactive knowledge checks.
 - Skill evidence submission and review request.
 - Opportunity submission with moderation status, owner withdrawal, country/language/category/budget filters and opportunity match display with heuristic disclaimer.
 - Microbusiness draft creation/editing, editable country/currency, publication-review request, approved public directory, authenticated customer inquiries and owner reply inbox.
