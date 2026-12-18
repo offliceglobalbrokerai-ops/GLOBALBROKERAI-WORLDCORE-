@@ -119,6 +119,14 @@ class BusinessSalesStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_business_sales_audit
                     ON business_sales_audit(tenant_id,entity_type,entity_id,event_id DESC);
+                CREATE TRIGGER IF NOT EXISTS business_sales_audit_no_update
+                    BEFORE UPDATE ON business_sales_audit BEGIN
+                    SELECT RAISE(ABORT,'business sales audit is append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS business_sales_audit_no_delete
+                    BEFORE DELETE ON business_sales_audit BEGIN
+                    SELECT RAISE(ABORT,'business sales audit is append-only');
+                END;
             """)
 
     @staticmethod
