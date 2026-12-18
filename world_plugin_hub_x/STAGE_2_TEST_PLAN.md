@@ -43,7 +43,7 @@ Do not infer successful validation from the existence of test files.
 - Course enrollment, practical lesson content/exercises/deliverables, required learner reflections, idempotent lesson completion, assessment answer privacy, scoring, account-scoped attempt history, project submission after lesson completion, independent reviewer approval and verified evidence creation.
 - Skill evidence ownership, review request lifecycle, reviewer audit and self-review denial.
 - Microbusiness ownership, draft editing, draft lock after publication-review submission, public-directory approval gating, owner-ID privacy, inquiry sender/owner isolation, owner replies and sender reply history, and explicit absence of full storefront/legal registration.
-- Plugin seller ownership, semantic version validation, package-manifest identifiers, capability/dependency validation, safe entrypoint paths, reviewer-visible permissions, organization admin checks, tenant declaration registration and disabled execution/publication.
+- Plugin seller ownership, semantic version validation, package-manifest identifiers, capability/dependency validation, safe entrypoint paths, reviewer-visible permissions, organization admin checks, tenant declaration registration, ZIP upload/SHA-256/archive validation and disabled execution/publication.
 - Marketplace buyer/provider role transitions, participant-only messaging, dispute access and independent dispute resolution.
 - WORLD GROWTH counts and milestones reconcile to account-scoped earning, inquiry and marketplace records without claiming income or independently verified commercial outcomes.
 - Fee estimates use server-controlled basis points and the correct currency exponent.
