@@ -176,3 +176,8 @@ The META-2800 documentation defines ten proposed modules for global identity, au
 ## META-2900 – Global data intelligence
 
 Ten proposed modules for global data fabric, ingestion, quality, metadata, knowledge graph, search, analytics, interoperability, governance and explainability. Documentation only; implementation and testing are not confirmed. See [META-2900 overview](docs/META_2900_GLOBAL_DATA_INTELLIGENCE/README.md).
+
+
+## Bounded kernel worker pool
+
+The kernel includes an in-process bounded dispatcher for concurrent durable execution requests. It limits running plus queued submissions and rejects overload rather than allowing an unbounded queue. Plugin code remains delegated to an external sandbox launcher. See [Kernel Worker Pool](docs/KERNEL_WORKER_POOL.md).
