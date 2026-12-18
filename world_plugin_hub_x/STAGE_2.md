@@ -75,7 +75,7 @@ Provides account-scoped progress counts and deterministic milestones. It does no
 
 The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
-- Learning catalogue, enrollment and lesson completion.
+- Learning catalogue, enrollment, lesson completion and interactive knowledge checks.
 - Skill evidence submission and review request.
 - Opportunity match display with heuristic disclaimer.
 - Microbusiness draft creation, editable country/currency and publication-review request.
