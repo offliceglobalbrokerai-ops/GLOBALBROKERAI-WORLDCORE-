@@ -37,10 +37,10 @@ def test_worker_pool_rejects_overload_and_recovers_capacity():
     first = pool.submit("execution-1", _request())
     assert supervisor.started.wait(timeout=2)
     with pytest.raises(WorkerPoolFull):
-        pool.submit("execution-2", object())
+        pool.submit("execution-2", _request("tenant-b"))
     supervisor.release.set()
     assert first.result(timeout=2)["status"] == "succeeded"
-    second = pool.submit("execution-2", object())
+    second = pool.submit("execution-2", _request())
     assert second.result(timeout=2)["execution_id"] == "execution-2"
     pool.shutdown()
 
@@ -72,8 +72,8 @@ class ConcurrentSupervisor:
 
 def test_worker_pool_runs_multiple_tasks_concurrently():
     pool = KernelWorkerPool(ConcurrentSupervisor(2), max_workers=2, max_pending=2)
-    first = pool.submit("parallel-1", object())
-    second = pool.submit("parallel-2", object())
+    first = pool.submit("parallel-1", _request("tenant-a"))
+    second = pool.submit("parallel-2", _request("tenant-b"))
     assert first.result(timeout=3)["status"] == "succeeded"
     assert second.result(timeout=3)["status"] == "succeeded"
     pool.shutdown()
@@ -98,7 +98,7 @@ class CancellableSupervisor:
 def test_worker_pool_requests_cancellation_of_running_execution():
     supervisor = CancellableSupervisor()
     pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
-    future = pool.submit("execution-cancel", object())
+    future = pool.submit("execution-cancel", _request())
     assert supervisor.started.wait(timeout=2)
     assert pool.cancel("execution-cancel") is True
     assert future.result(timeout=2)["status"] == "cancelled"
@@ -109,12 +109,12 @@ def test_worker_pool_requests_cancellation_of_running_execution():
 def test_worker_pool_cancels_queued_future_and_releases_capacity():
     supervisor = BlockingSupervisor()
     pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
-    running = pool.submit("running", object())
+    running = pool.submit("running", _request("tenant-a"))
     assert supervisor.started.wait(timeout=2)
-    queued = pool.submit("queued", object())
+    queued = pool.submit("queued", _request("tenant-b"))
     assert pool.cancel("queued") is True
     assert queued.cancelled()
-    replacement = pool.submit("replacement", object())
+    replacement = pool.submit("replacement", _request("tenant-c"))
     supervisor.release.set()
     assert running.result(timeout=2)["status"] == "succeeded"
     assert replacement.result(timeout=2)["status"] == "succeeded"
@@ -132,9 +132,9 @@ def test_worker_pool_rejects_invalid_execution_id(execution_id):
 def test_worker_pool_snapshot_reports_point_in_time_queue_counts():
     supervisor = BlockingSupervisor()
     pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
-    running = pool.submit("snapshot-running", object())
+    running = pool.submit("snapshot-running", _request("tenant-a"))
     assert supervisor.started.wait(timeout=2)
-    queued = pool.submit("snapshot-queued", object())
+    queued = pool.submit("snapshot-queued", _request("tenant-b"))
 
     snapshot = pool.snapshot()
     assert snapshot["pending"] == 2
@@ -173,7 +173,7 @@ def test_stale_cancel_does_not_target_reused_execution_id():
 
     supervisor = ReusableIdSupervisor()
     pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
-    first = pool.submit("reused-id", object())
+    first = pool.submit("reused-id", _request())
     assert supervisor.started[0].wait(timeout=2)
 
     cancel_entered = Event()
@@ -240,3 +240,11 @@ def test_worker_pool_validates_per_tenant_capacity():
             BlockingSupervisor(), max_workers=1, max_pending=2,
             max_pending_per_tenant=3,
         )
+
+
+@pytest.mark.parametrize("tenant_id", ["", "   ", "x" * 129, None, 7])
+def test_worker_pool_rejects_invalid_tenant_identity(tenant_id):
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    with pytest.raises(ValueError, match="tenant_id"):
+        pool.submit("invalid-tenant", TenantRequest(tenant_id))
+    pool.shutdown()
