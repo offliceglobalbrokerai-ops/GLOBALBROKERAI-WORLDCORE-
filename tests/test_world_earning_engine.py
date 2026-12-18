@@ -117,3 +117,41 @@ def test_opportunity_owner_status_and_withdrawal_are_scoped(tmp_path):
         assert withdrawn.status_code == 200
         assert withdrawn.json()["status"] == "withdrawn"
         assert client.get("/hub/earning/opportunities?country_code=CZ", headers=owner_headers).json()["items"] == []
+
+
+def test_microbusiness_draft_edit_is_owner_scoped_and_locked_after_review(tmp_path):
+    with TestClient(create_app(tmp_path / "business-edit.sqlite3")) as client:
+        owner_token = _account(client, "business-edit-owner@example.test")
+        other_token = _account(client, "business-edit-other@example.test")
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        other_headers = {"Authorization": f"Bearer {other_token}"}
+        payload = {
+            "name": "First Studio", "category": "design",
+            "description": "A small independent design service for local businesses.",
+            "country_code": "CZ", "currency": "EUR"
+        }
+        created = client.post("/hub/earning/microbusinesses", headers=owner_headers, json=payload)
+        business_id = created.json()["business_id"]
+        updated_payload = {**payload, "name": "Updated Studio", "currency": "CZK"}
+        denied = client.put(
+            f"/hub/earning/microbusinesses/{business_id}", headers=other_headers,
+            json=updated_payload
+        )
+        assert denied.status_code == 404
+        updated = client.put(
+            f"/hub/earning/microbusinesses/{business_id}", headers=owner_headers,
+            json=updated_payload
+        )
+        assert updated.status_code == 200
+        assert updated.json()["name"] == "Updated Studio"
+        assert updated.json()["currency"] == "CZK"
+        submitted = client.post(
+            f"/hub/earning/microbusinesses/{business_id}/request-publication",
+            headers=owner_headers
+        )
+        assert submitted.status_code == 200
+        locked = client.put(
+            f"/hub/earning/microbusinesses/{business_id}", headers=owner_headers,
+            json={**updated_payload, "name": "Too Late Studio"}
+        )
+        assert locked.status_code == 409
