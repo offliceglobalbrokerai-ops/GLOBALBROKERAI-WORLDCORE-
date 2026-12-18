@@ -18,9 +18,9 @@ existing principal:
 
 This is a persistence layer only. It does not authenticate the principal, establish
 that an organization exists, authorize access, or prove that a caller may read or
-change a profile. Do not expose it through an API until routes derive the principal
-from the authenticated session and verify organization membership/role server-side.
-Do not trust principal IDs or tenant scope supplied by an untrusted request body.
+change a profile. API routes derive the principal from the authenticated session and verify organization
+membership/role server-side. Do not trust principal IDs or tenant scope supplied by an
+untrusted request body.
 
 Tax identifiers, payment credentials and card data are intentionally not collected.
 Country/currency syntax checks do not establish legal, tax or payment-provider
@@ -39,6 +39,9 @@ versioned jurisdiction data.
 | Plugin Marketplace | Developers, businesses, platforms | Transaction | Planned |
 | Global Trade Intelligence | Manufacturers, traders, logistics, enterprises | Subscription | Planned |
 | Enterprise Governance | Large enterprises, institutions | Contract | Planned |
+| Personal Workspace | Individuals, professionals | Subscription | Planned |
+| Jurisdiction and Compliance Packs | Businesses, enterprises, institutions, platforms | Contract | Planned |
+| White-label and Platform Partnerships | Platforms, enterprises, institutions, partners | Contract | Planned |
 
 ## Sale safety and Free Core
 
