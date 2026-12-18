@@ -125,3 +125,16 @@ and its Windows integration tests are implemented, Windows process-tree
 containment is an explicit release blocker. The same principle applies on
 POSIX: a new process session is lifecycle control, not namespace, syscall,
 filesystem or network isolation.
+
+
+### Cancellation during process startup
+
+Execution IDs are reserved before the launcher is created, so a cancellation
+request received during startup is retained and applied immediately after
+process creation. If the operating system rejects process-group termination,
+the supervisor attempts best-effort termination of the direct child, reaps it
+with a bounded wait, clears the execution-ID registration, and reports a
+sandbox error rather than claiming that the full process boundary was stopped.
+This fallback does not guarantee descendant cleanup; deployments must treat
+that error as a process-containment failure and rely on the configured
+OS-level sandbox supervisor for final cleanup.
