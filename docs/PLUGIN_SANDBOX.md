@@ -301,3 +301,27 @@ profile errors must prevent plugin startup. A production policy still needs
 a workload-specific allowlist, architecture coverage tests and independent
 runtime verification. The presence of this JSON document does not prove that
 any syscall is blocked at runtime.
+
+## Unified Linux sandbox composition contract
+
+`worldcore.kernel.linux_sandbox_profile.LinuxSandboxProfile` composes the
+cgroup-before-exec shim with the Bubblewrap filesystem/namespace argv builder
+and exposes the OCI seccomp profile as a separate artifact. The intended argv
+order is cgroup shim, then Bubblewrap, then the plugin runtime. Bubblewrap's
+`--unshare-all` is used directly; this composition must not be wrapped in the
+separate util-linux `unshare` builder, which would create a redundant namespace
+layer.
+
+A material integration gap remains: the current Bubblewrap adapter does not
+install the OCI seccomp JSON document. The profile therefore reports
+`seccomp_installed_by_this_profile=false` and
+`complete_sandbox_verified=false`. Calling
+`require_complete_enforcement()` fails closed until a reviewed runtime
+adapter installs and verifies syscall filtering. This contract only builds
+arguments and policy data; it does not execute Bubblewrap, create cgroups,
+verify executable trust, or prove kernel enforcement.
+
+The composition tests are source-level tests only. They must be run on a
+supported Linux test host before this integration is considered runtime
+validated. Do not enable plugin execution based solely on the presence of
+these builders or their generated argv.
