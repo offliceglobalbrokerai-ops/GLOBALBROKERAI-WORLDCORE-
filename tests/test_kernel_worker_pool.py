@@ -1,4 +1,13 @@
 """Bounded kernel worker pool tests."""
+
+
+class TenantRequest:
+    def __init__(self, tenant_id="tenant-default"):
+        self.tenant_id = tenant_id
+
+
+def _request(tenant_id="tenant-default"):
+    return TenantRequest(tenant_id)
 from threading import Barrier, Event
 
 import pytest
@@ -25,7 +34,7 @@ class BlockingSupervisor:
 def test_worker_pool_rejects_overload_and_recovers_capacity():
     supervisor = BlockingSupervisor()
     pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
-    first = pool.submit("execution-1", object())
+    first = pool.submit("execution-1", _request())
     assert supervisor.started.wait(timeout=2)
     with pytest.raises(WorkerPoolFull):
         pool.submit("execution-2", object())
@@ -203,15 +212,11 @@ def test_worker_pool_enforces_per_tenant_pending_limit_and_releases_it():
         supervisor, max_workers=1, max_pending=3, max_pending_per_tenant=1,
     )
 
-    class TenantRequest:
-        def __init__(self, tenant_id):
-            self.tenant_id = tenant_id
-
-    first = pool.submit("tenant-a-1", TenantRequest("tenant-a"))
+    first = pool.submit("tenant-a-1", _request("tenant-a"))
     assert supervisor.started.wait(timeout=2)
     with pytest.raises(WorkerPoolFull, match="tenant"):
         pool.submit("tenant-a-2", TenantRequest("tenant-a"))
-    second_tenant = pool.submit("tenant-b-1", TenantRequest("tenant-b"))
+    second_tenant = pool.submit("tenant-b-1", _request("tenant-b"))
     assert pool.snapshot()["tenant_pending"] == {"tenant-a": 1, "tenant-b": 1}
 
     supervisor.release.set()
