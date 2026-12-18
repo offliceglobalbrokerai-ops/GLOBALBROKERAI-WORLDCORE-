@@ -58,3 +58,8 @@ def test_filesystem_policy_refuses_non_linux_platform(monkeypatch):
 def test_filesystem_policy_rejects_host_root_as_plugin_rootfs():
     with pytest.raises(ValueError, match="dedicated plugin filesystem"):
         LinuxFilesystemPolicy(rootfs="/")
+
+
+def test_filesystem_policy_rejects_path_traversal_segments():
+    with pytest.raises(ValueError, match="normalized path"):
+        LinuxFilesystemPolicy(rootfs="/opt/plugin/../host")
