@@ -73,6 +73,10 @@ class CommerceEnquiryCreate(BaseModel):
     message: str = Field(default="", max_length=4000)
 
 
+class CommerceEnquiryStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(open|qualified|closed|withdrawn)$")
+
+
 class CommerceAccountUpdate(BaseModel):
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
     preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
@@ -1601,6 +1605,59 @@ def create_app(
         if enquiry is None:
             raise HTTPException(status_code=404, detail="Enquiry not found")
         return enquiry
+
+    @application.get("/commerce/admin/enquiries", tags=["commerce-admin"])
+    def admin_list_commerce_enquiries(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        status: str | None = None,
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            return {"enquiries": application.state.commerce_enquiry_store.list_all(
+                limit=limit, offset=offset, status=status
+            )}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/commerce/admin/enquiries/{enquiry_id}", tags=["commerce-admin"])
+    def admin_get_commerce_enquiry(enquiry_id: str, request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        enquiry = application.state.commerce_enquiry_store.get_by_id(enquiry_id)
+        if enquiry is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        return enquiry
+
+    @application.patch("/commerce/admin/enquiries/{enquiry_id}/status", tags=["commerce-admin"])
+    def admin_update_commerce_enquiry_status(
+        enquiry_id: str, payload: CommerceEnquiryStatusUpdate, request: Request
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            enquiry = application.state.commerce_enquiry_store.update_status(
+                enquiry_id, status=payload.status, actor_id=str(user["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if enquiry is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        return enquiry
+
+    @application.get("/commerce/admin/enquiries/{enquiry_id}/audit", tags=["commerce-admin"])
+    def admin_commerce_enquiry_audit(
+        enquiry_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        if application.state.commerce_enquiry_store.get_by_id(enquiry_id) is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        return {"events": application.state.commerce_enquiry_store.audit_history(
+            enquiry_id=enquiry_id, limit=limit
+        )}
 
     @application.post("/commerce/account", status_code=201, tags=["commerce"])
     def create_person_commerce_account(payload: CommerceAccountCreate, request: Request):
