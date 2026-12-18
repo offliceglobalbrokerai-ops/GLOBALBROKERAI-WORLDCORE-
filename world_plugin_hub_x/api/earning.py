@@ -19,7 +19,6 @@ class OpportunityCreate(BaseModel):
     language: str = Field(default="en", min_length=2, max_length=12, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
     budget_amount: float | None = Field(default=None, gt=0)
     currency: str = Field(default="EUR", min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
-    source_type: str = Field(default="user_demand", pattern="^(user_demand|verified_partner|public_dataset)$")
 
 class SkillEvidenceCreate(BaseModel):
     skill_name: str = Field(min_length=2, max_length=100)
@@ -83,7 +82,7 @@ class EarningStore:
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (oid,user_id,p.title.strip(),p.description.strip(),p.category.lower(),
                  p.country_code.upper(),p.language.lower(),p.budget_amount,
-                 p.currency.upper(),p.source_type,"pending_review"))
+                 p.currency.upper(),"user_demand","pending_review"))
             row = db.execute("SELECT * FROM hub_opportunity_signals WHERE opportunity_id=?", (oid,)).fetchone()
         return dict(row)
 
