@@ -1,5 +1,6 @@
 """SQLite schema migration tests for durable kernel executions."""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 from worldcore.kernel.store import KernelStore
 
@@ -57,3 +58,50 @@ def test_new_execution_table_accepts_cancelled_terminal_state(tmp_path):
         error_code="SandboxExecutionCancelled",
     )
     assert store.get_execution("fresh-execution")["status"] == "cancelled"
+
+
+
+def test_concurrent_store_startup_serializes_legacy_schema_migration(tmp_path):
+    database = tmp_path / "concurrent-legacy-kernel.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """CREATE TABLE kernel_executions (
+            execution_id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            module_id TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN (
+                'queued','running','succeeded','failed','interrupted'
+            )),
+            request_hash TEXT NOT NULL,
+            result TEXT,
+            error_code TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )"""
+    )
+    connection.execute(
+        """INSERT INTO kernel_executions
+           (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
+           VALUES ('concurrent-record','tenant-c','module-c','queued',?,'t0','t0')""",
+        ("c" * 64,),
+    )
+    connection.commit()
+    connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        stores = list(pool.map(lambda _index: KernelStore(database), range(2)))
+
+    assert all(
+        store.get_execution("concurrent-record")["status"] == "queued"
+        for store in stores
+    )
+    check = sqlite3.connect(database)
+    schema = check.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
+    ).fetchone()[0]
+    legacy = check.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='kernel_executions_legacy'"
+    ).fetchone()[0]
+    check.close()
+    assert "'cancelled'" in schema
+    assert legacy == 0
