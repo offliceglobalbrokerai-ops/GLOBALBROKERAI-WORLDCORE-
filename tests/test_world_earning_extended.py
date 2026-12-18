@@ -382,7 +382,7 @@ def test_opportunity_radar_filters_country_language_and_budget(tmp_path, monkeyp
         _approve_opportunity(client, local.json()["opportunity_id"], monkeypatch, "radar-local-reviewer@example.test")
         _approve_opportunity(client, remote.json()["opportunity_id"], monkeypatch, "radar-remote-reviewer@example.test")
         filtered = client.get(
-            "/hub/earning/radar/matches?country_code=CZ&language=cs&min_budget=500&max_budget=1500",
+            "/hub/earning/radar/matches?country_code=CZ&language=cs&min_budget=500&max_budget=1500&currency=EUR",
             headers=headers
         )
         assert filtered.status_code == 200
@@ -393,5 +393,9 @@ def test_opportunity_radar_filters_country_language_and_budget(tmp_path, monkeyp
             "/hub/earning/radar/matches?min_budget=1500&max_budget=500", headers=headers
         )
         assert invalid.status_code == 422
+        missing_currency = client.get(
+            "/hub/earning/radar/matches?min_budget=100", headers=headers
+        )
+        assert missing_currency.status_code == 422
         assert filtered.json()["employment_decision"] is False
         assert filtered.json()["income_guaranteed"] is False
