@@ -10,15 +10,37 @@ class AuthStore:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
+        self._memory_uri = (
+            "file:worldcore_auth_" + uuid4().hex + "?mode=memory&cache=shared"
+            if self.database_path == ":memory:" else None
+        )
+        self._anchor_connection = (
+            sqlite3.connect(self._memory_uri, timeout=10, uri=True)
+            if self._memory_uri else None
+        )
+        self._closed = False
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        if self._closed:
+            raise RuntimeError("AuthStore is closed")
+        target = self._memory_uri or self.database_path
+        db = sqlite3.connect(target, timeout=10, uri=self._memory_uri is not None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         return db
+
+    def close(self) -> None:
+        """Release the in-memory database after all users of this store are finished."""
+        with self._lock:
+            if self._closed:
+                return
+            if self._anchor_connection is not None:
+                self._anchor_connection.close()
+                self._anchor_connection = None
+            self._closed = True
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as db:
