@@ -85,7 +85,7 @@ Seller submissions support version, category and pricing metadata. A reviewer ca
 ### WORLD GROWTH
 - `GET /growth/me`
 
-Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance, completed provider orders and sent/received/replied business inquiries. An in-app notification center tracks unread/read state and review/inquiry events; email, SMS and push delivery are not included. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
+Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance, completed provider orders and sent/received/replied business inquiries. An in-app notification center tracks unread/read state for business inquiries/replies, marketplace order status/messages/disputes, and opportunity, learning-project, skill, business and plugin review outcomes. Email, SMS and push delivery are not included. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
 
 ## Frontend workspace
 
