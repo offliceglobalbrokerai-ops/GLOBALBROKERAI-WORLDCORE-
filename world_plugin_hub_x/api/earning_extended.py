@@ -141,6 +141,13 @@ class LessonComplete(BaseModel):
 class AssessmentSubmission(BaseModel):
     answers: dict[str, str]
 
+class LearningProjectCreate(BaseModel):
+    course_id: str = Field(min_length=3, max_length=100)
+    lesson_id: str = Field(min_length=2, max_length=100)
+    title: str = Field(min_length=5, max_length=160)
+    description: str = Field(min_length=20, max_length=3000)
+    artifact_url: str | None = Field(default=None, max_length=1000)
+
 class TrustReviewCreate(BaseModel):
     evidence_id: str = Field(min_length=8, max_length=80)
     context: str = Field(default="", max_length=2000)
@@ -190,6 +197,19 @@ class EarningExtendedStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_hub_assessment_user
                     ON hub_learning_assessment_attempts(user_id, course_id, submitted_at);
+                CREATE TABLE IF NOT EXISTS hub_learning_project_submissions (
+                    project_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                    course_id TEXT NOT NULL, lesson_id TEXT NOT NULL,
+                    title TEXT NOT NULL, description TEXT NOT NULL,
+                    artifact_url TEXT, status TEXT NOT NULL DEFAULT 'pending_review',
+                    reviewer_user_id TEXT, review_note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    reviewed_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_learning_projects_user
+                    ON hub_learning_project_submissions(user_id,status,created_at);
+                CREATE INDEX IF NOT EXISTS idx_hub_learning_projects_review
+                    ON hub_learning_project_submissions(status,created_at);
                 CREATE TABLE IF NOT EXISTS hub_trust_review_requests (
                     review_id TEXT PRIMARY KEY, evidence_id TEXT NOT NULL,
                     user_id TEXT NOT NULL, context TEXT NOT NULL DEFAULT '',
@@ -373,6 +393,47 @@ class EarningExtendedStore:
             {**dict(row), "passed": bool(row["passed"])} for row in rows
         ]
 
+    def submit_learning_project(self, user_id: str, payload: LearningProjectCreate):
+        course = next((item for item in COURSES if item["course_id"] == payload.course_id), None)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Learning course not found")
+        if payload.lesson_id not in {lesson["lesson_id"] for lesson in course["lessons"]}:
+            raise HTTPException(status_code=404, detail="Lesson does not belong to this course")
+        project_id = str(uuid4())
+        with self.connect() as db:
+            enrolled = db.execute(
+                "SELECT 1 FROM hub_learning_enrollments WHERE user_id=? AND course_id=?",
+                (user_id, payload.course_id),
+            ).fetchone()
+            if enrolled is None:
+                raise HTTPException(status_code=409, detail="Enroll in the course first")
+            completed = db.execute(
+                "SELECT 1 FROM hub_learning_completions WHERE user_id=? AND course_id=? AND lesson_id=?",
+                (user_id, payload.course_id, payload.lesson_id),
+            ).fetchone()
+            if completed is None:
+                raise HTTPException(status_code=409, detail="Complete the lesson before submitting its project")
+            db.execute(
+                """INSERT INTO hub_learning_project_submissions
+                   (project_id,user_id,course_id,lesson_id,title,description,artifact_url)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (project_id, user_id, payload.course_id, payload.lesson_id,
+                 payload.title.strip(), payload.description.strip(), payload.artifact_url),
+            )
+            row = db.execute(
+                "SELECT * FROM hub_learning_project_submissions WHERE project_id=?",
+                (project_id,),
+            ).fetchone()
+        return dict(row)
+
+    def learning_projects(self, user_id: str):
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM hub_learning_project_submissions WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
+                (user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def request_trust_review(self, user_id: str, evidence_id: str, context: str):
         # The evidence ownership check prevents one account submitting another account's evidence.
         with self.connect() as db:
@@ -476,6 +537,14 @@ def submit_learning_assessment(course_id: str, payload: AssessmentSubmission, re
         _user_id(request), course_id, payload.answers
     )
 
+
+@router.post("/learning/projects", status_code=201)
+def submit_learning_project(payload: LearningProjectCreate, request: Request):
+    return request.app.state.earning_extended_store.submit_learning_project(_user_id(request), payload)
+
+@router.get("/learning/projects/me")
+def my_learning_projects(request: Request):
+    return {"items": request.app.state.earning_extended_store.learning_projects(_user_id(request))}
 
 @router.post("/trust/reviews", status_code=201)
 def request_trust_review(payload: TrustReviewCreate, request: Request):
