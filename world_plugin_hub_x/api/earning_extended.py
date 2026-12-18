@@ -417,15 +417,19 @@ def earning_review_queue(request: Request):
     earning = request.app.state.earning_store
     with extended.connect() as db:
         trust = [dict(r) for r in db.execute(
-            "SELECT review_id,evidence_id,user_id,context,created_at FROM hub_trust_review_requests "
-            "WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+            "SELECT r.review_id,r.evidence_id,r.user_id,r.context,r.created_at,"
+            "e.skill_name,e.evidence_type,e.evidence_url,e.description "
+            "FROM hub_trust_review_requests r JOIN hub_skill_evidence e "
+            "ON e.evidence_id=r.evidence_id AND e.user_id=r.user_id "
+            "WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100"
         ).fetchall()]
         plugins = [dict(r) for r in db.execute(
-            "SELECT submission_id,seller_user_id,name,version,category,created_at "
+            "SELECT submission_id,seller_user_id,name,version,category,description,"
+            "pricing_model,price_amount,currency,created_at "
             "FROM hub_plugin_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
         businesses = [dict(r) for r in db.execute(
-            "SELECT business_id,owner_user_id,name,category,country_code,created_at "
+            "SELECT business_id,owner_user_id,name,category,description,country_code,currency,created_at "
             "FROM hub_microbusinesses WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
     return {"trust_reviews": trust, "plugin_submissions": plugins,
