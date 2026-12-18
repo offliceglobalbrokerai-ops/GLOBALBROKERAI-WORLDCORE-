@@ -12,6 +12,7 @@ type Learning = { course_id: string; title: string; status: string; progress_per
 type Business = { business_id: string; name: string; category: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
 type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
+type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type ReviewQueue = {
@@ -69,6 +70,9 @@ export default function EarningPanel() {
   const [pluginDescription, setPluginDescription] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [assessmentCourse, setAssessmentCourse] = useState("");
+  const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
+  const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async (session: string) => {
     setError("");
@@ -163,6 +167,40 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
+
+
+  async function openAssessment(courseId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await call<{ items: AssessmentQuestion[] }>(
+        `/hub/earning/learning/assessments/${encodeURIComponent(courseId)}`, token
+      );
+      setAssessmentCourse(courseId);
+      setAssessmentQuestions(result.items);
+      setAssessmentAnswers({});
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not open assessment");
+    } finally { setBusy(false); }
+  }
+
+  async function submitAssessment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assessmentCourse) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await call<{ score_percent: number; passed: boolean; accredited_certificate: boolean }>(
+        `/hub/earning/learning/assessments/${encodeURIComponent(assessmentCourse)}/submit`, token,
+        { method: "POST", body: JSON.stringify({ answers: assessmentAnswers }) }
+      );
+      setNotice(`Assessment result: ${result.score_percent}% · ${result.passed ? "passed" : "not passed"}. This is not an accredited certificate.`);
+      setAssessmentCourse("");
+      setAssessmentQuestions([]);
+      setAssessmentAnswers({});
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Assessment submission failed");
+    } finally { setBusy(false); }
+  }
 
   async function completeNextLesson(courseId: string) {
     const course = courses.find((item) => item.course_id === courseId);
@@ -329,6 +367,17 @@ export default function EarningPanel() {
               <small>{course.level.toUpperCase()} · {course.lessons.length} lessons · {progress ? `${progress.progress_percent}% complete` : "Not started"}</small>
               {!progress && <button className="text-button" disabled={busy} onClick={() => void enroll(course.course_id)}>Start learning path</button>}
               {progress && progress.progress_percent < 100 && <button className="text-button" disabled={busy} onClick={() => void completeNextLesson(course.course_id)}>Complete next lesson</button>}
+              {progress && <button className="text-button" disabled={busy} onClick={() => void openAssessment(course.course_id)}>Knowledge check</button>}
+              {assessmentCourse === course.course_id && <form className="earning-assessment" onSubmit={submitAssessment}>
+                {assessmentQuestions.map((question) => <div key={question.question_id}>
+                  <label htmlFor={`assessment-${question.question_id}`}>{question.prompt}</label>
+                  <select id={`assessment-${question.question_id}`} value={assessmentAnswers[question.question_id] ?? ""} onChange={(event) => setAssessmentAnswers((current) => ({ ...current, [question.question_id]: event.target.value }))} required>
+                    <option value="">Choose an answer</option>
+                    {question.options.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </div>)}
+                <button className="secondary" type="submit" disabled={busy || assessmentQuestions.some((question) => !assessmentAnswers[question.question_id])}>Submit knowledge check</button>
+              </form>}
             </article>;
           })}
         </div>
