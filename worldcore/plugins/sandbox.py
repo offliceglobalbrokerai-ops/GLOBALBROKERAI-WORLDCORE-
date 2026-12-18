@@ -309,11 +309,11 @@ class PluginProcessSupervisor:
             nonlocal cgroup_group
             if cgroup_group is not None:
                 group = cgroup_group
-                cgroup_group = None
                 try:
                     self._cgroup_manager.remove(group)
                 except Exception as exc:
                     raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
+                cgroup_group = None
 
         def unregister_process() -> None:
             if execution_id is not None:
