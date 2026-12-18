@@ -438,6 +438,20 @@ def create_app(
             raise HTTPException(status_code=404, detail="Price record not found")
         return price
 
+    @application.get("/commerce/admin/prices/{price_id}/audit", tags=["commerce-admin"])
+    def get_commerce_price_audit(
+        price_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
+        if not application.state.commerce_pricing_store.audit_history(price_id, limit=1):
+            if not any(item["price_id"] == price_id
+                       for item in application.state.commerce_pricing_store.list_admin(limit=100)):
+                raise HTTPException(status_code=404, detail="Price record not found")
+        return {"events": application.state.commerce_pricing_store.audit_history(
+            price_id, limit=limit
+        )}
+
     @application.post("/commerce/admin/prices/{price_id}/activate", tags=["commerce-admin"])
     def activate_commerce_price(price_id: str, request: Request):
         user, _ = require_account(request)
