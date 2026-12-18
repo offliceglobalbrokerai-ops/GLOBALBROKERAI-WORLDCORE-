@@ -29,7 +29,7 @@ def test_filesystem_policy_builds_read_only_root_and_writable_tmpfs():
     ]
 
 
-@pytest.mark.parametrize("path", ["", "relative/path", " /tmp", "/tmp ", "bad\\x00path"])
+@pytest.mark.parametrize("path", ["", "relative/path", " /tmp", "/tmp ", "bad\x00path"])
 def test_filesystem_policy_rejects_noncanonical_paths(path):
     with pytest.raises(ValueError):
         LinuxFilesystemPolicy(rootfs=path)
@@ -41,7 +41,7 @@ def test_filesystem_policy_rejects_critical_scratch_mounts(scratch):
         LinuxFilesystemPolicy(scratch_directory=scratch)
 
 
-@pytest.mark.parametrize("command", ["", [], ["python", ""], ["python", "bad\\x00arg"], ["python", None]])
+@pytest.mark.parametrize("command", ["", [], ["python", ""], ["python", "bad\x00arg"], ["python", None]])
 def test_filesystem_policy_rejects_invalid_commands(command):
     with pytest.raises(ValueError, match="command"):
         LinuxFilesystemPolicy(rootfs="/opt/plugin-root").build_argv(command)
