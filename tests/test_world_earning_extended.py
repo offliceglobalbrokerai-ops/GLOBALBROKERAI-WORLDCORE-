@@ -606,3 +606,32 @@ def test_approved_plugin_submission_registers_existing_org_package_declaration(t
         assert registered["plugin_id"] == decision.json()["plugin_id"]
         assert registered["permissions"] == ["storage.read"]
         assert registered["state"] == "metadata_only"
+
+        import base64
+        import hashlib
+        import io
+        import json
+        import zipfile
+        package_buffer = io.BytesIO()
+        manifest = {
+            "plugin_id": decision.json()["plugin_id"], "version": "1.0.0",
+            "description": "Creates structured reporting summaries for organization teams.",
+            "permissions": ["storage.read"], "dependencies": {}, "entrypoint": None
+        }
+        with zipfile.ZipFile(package_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("plugin.json", json.dumps(manifest))
+        package_bytes = package_buffer.getvalue()
+        uploaded = client.post(
+            f"/organizations/{organization_id}/plugins/{decision.json()['plugin_id']}/packages",
+            headers=seller_headers,
+            json={"package_base64": base64.b64encode(package_bytes).decode("ascii"),
+                  "expected_sha256": hashlib.sha256(package_bytes).hexdigest()}
+        )
+        assert uploaded.status_code == 201
+        assert uploaded.json()["plugin_id"] == decision.json()["plugin_id"]
+        packages = client.get(
+            f"/organizations/{organization_id}/plugins/{decision.json()['plugin_id']}/packages",
+            headers=seller_headers
+        )
+        assert packages.status_code == 200
+        assert packages.json()["packages"][0]["version"] == "1.0.0"
