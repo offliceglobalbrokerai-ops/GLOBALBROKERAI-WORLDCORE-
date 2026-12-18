@@ -6,6 +6,7 @@ import SalesCatalogue from "./SalesCatalogue";
 import ConsumerEcosystem from "./ConsumerEcosystem";
 import GlobalEntry from "./GlobalEntry";
 import WorkforcePanel from "./WorkforcePanel";
+import BusinessOSPanel from "./BusinessOSPanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -127,6 +128,7 @@ function Dashboard() {
       </section>
 
       <WorkforcePanel />
+      <BusinessOSPanel />
 
       <section className="workspace">
         <div className="panel task-panel">

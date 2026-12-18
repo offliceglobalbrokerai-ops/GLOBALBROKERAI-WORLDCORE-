@@ -1,39 +1,63 @@
 # WORLD BUSINESS OS — External Acceptance Matrix
 
-The current API/store foundation exposes 20 organization-scoped business resource families. The following matrix maps each workstream to its resource type and marks all live behavioral checks as pending. Do not mark an item passed until an external test report records environment, version, evidence and reviewer.
+Stav: připraveno k externímu ověření; žádná položka není označena jako passed bez důkazu z testovacího prostředí.
 
-| # | Workstream | Resource type | Implementation foundation | External check |
-|---:|---|---|---|---|
-| 1 | Business workspace profile | business_profiles | Shared tenant records; dedicated profile contract pending | Pending |
-| 2 | Customer CRM | customers | CRUD metadata and status lifecycle | Pending |
-| 3 | Contact directory | contacts | CRUD metadata and status lifecycle | Pending |
-| 4 | Lead intake | leads | Qualification statuses | Pending |
-| 5 | Sales opportunities | opportunities | Pipeline statuses | Pending |
-| 6 | Projects | projects | Lifecycle and versioning | Pending |
-| 7 | Tasks | tasks | Work status lifecycle | Pending |
-| 8 | Calendar | calendar_events | Event status lifecycle | Pending |
-| 9 | Products/services | products_services | Catalogue metadata lifecycle | Pending |
-| 10 | Quotes | quotes | Quote lifecycle metadata | Pending |
-| 11 | Orders | orders | Order lifecycle metadata | Pending |
-| 12 | Invoices | invoices | Invoice status metadata only; no ledger/payment | Pending |
-| 13 | Expenses | expenses | Approval status metadata only | Pending |
-| 14 | Budgets | budgets | Budget lifecycle metadata only | Pending |
-| 15 | Vendors | vendors | Supplier directory metadata | Pending |
-| 16 | Purchase orders | purchase_orders | Purchase lifecycle metadata | Pending |
-| 17 | Inventory | inventory_items | Item catalogue only; no stock valuation | Pending |
-| 18 | Documents | documents | Metadata only; no binary storage | Pending |
-| 19 | Contracts | contracts | Lifecycle metadata only; no e-signature | Pending |
-| 20 | Workflow definitions and governance | workflows | Definitions/status and notes metadata; no autonomous execution | Pending |
+## A. Základní backendová infrastruktura
 
-## Required cross-cutting checks
+| Kontrola | Stav |
+|---|---|
+| 20 tenant-scoped resource families | Implementační základ existuje |
+| Organization membership authorization | Implementační základ existuje |
+| Role viewer/member/admin/owner | Implementační základ existuje |
+| Optimistic version checks | Implementační základ existuje |
+| Append-only business audit events | Implementační základ existuje |
+| Soft archive | Implementační základ existuje |
+| Bounded metadata a secret-field rejection | Implementační základ existuje |
 
-- Tenant isolation for all methods and routes.
-- Organization role checks and read-only viewer behavior.
-- Optimistic concurrency/version conflicts.
-- Audit completeness and tenant isolation.
-- Payload size, JSON depth, secret-field and invalid-status validation.
-- Migration safety, backup/restore and PostgreSQL compatibility.
-- Accessibility, localization, responsive frontend and API contract verification.
-- No payment, tax, legal signature or external side effect is represented as completed without its dedicated adapter and evidence.
+## B. Frontendová integrační konzole
 
-Builds and tests have intentionally not been run as requested.
+| Kontrola | Stav |
+|---|---|
+| Registrace a login přes existující účet | Implementováno, neotestováno |
+| Bearer token pouze v paměti komponenty | Implementováno, neotestováno |
+| Načtení a vytvoření organizace | Implementováno, neotestováno |
+| Přepínání organizace | Implementováno, neotestováno |
+| Navigace 20 oblastí | Implementováno, neotestováno |
+| List/search/create/update/archive | Implementováno, neotestováno |
+| Konflikt optimistic version | Napojeno na backend, neotestováno |
+| Responzivní UI | Implementováno, neotestováno |
+
+## C. Doménové enginy — stále otevřené
+
+| Doména | Stav |
+|---|---|
+| CRM graph, deduplication, consent/retention | Pending |
+| Lead scoring a sales analytics | Pending |
+| Project planning, dependencies, capacity | Pending |
+| Calendar sync a conflict resolution | Pending |
+| Typed product/pricing contracts | Pending |
+| Quote/order calculations a fulfilment | Pending |
+| Ledger, tax, payment reconciliation | Pending |
+| Expense OCR a approval policies | Pending |
+| Budget calculation engine | Pending |
+| Vendor due diligence a procurement matching | Pending |
+| Stock movements, reservations, valuation | Pending |
+| Document binary storage a malware scanning | Pending |
+| E-signature provider integration | Pending |
+| Workflow runtime a capability execution | Pending |
+| PostgreSQL production adapter a observability | Pending |
+| Country-specific legal verification | Pending |
+
+## D. Povinné externí testy
+
+- [ ] Auth/session lifecycle a rate limits.
+- [ ] Tenant isolation pro všechny 20 resource types.
+- [ ] Role matrix a read-only viewer.
+- [ ] API payload validation a secret rejection.
+- [ ] Optimistic concurrency a archive semantics.
+- [ ] Database migration, backup/restore a PostgreSQL compatibility.
+- [ ] UI/API contract, responsive design a accessibility.
+- [ ] Security review, penetration testing a privacy review.
+- [ ] Doménové výpočty a jurisdikční pravidla po jejich implementaci.
+
+Žádné buildy, testy ani GitHub Actions nebyly spuštěny v rámci tohoto commitu.
