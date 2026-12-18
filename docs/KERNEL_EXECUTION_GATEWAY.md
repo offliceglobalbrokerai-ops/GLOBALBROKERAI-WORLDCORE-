@@ -492,3 +492,20 @@ The current readiness query does not implement aging, starvation prevention,
 automatic scheduling or cross-worker fairness; a caller must still claim work
 through the lease-protected supervisor. A high-priority item cannot bypass
 unsatisfied dependencies or tenant isolation.
+
+
+## Priority aging and starvation resistance
+
+The read-only list_ready_executions query applies priority aging without
+rewriting the persisted operator priority. For every complete
+aging_interval_seconds (default 300), a queued and dependency-ready execution
+gains one effective priority point, capped at 100. The query accepts an
+explicit timezone-aware as_of timestamp for deterministic operation and
+testing; when omitted, it uses the current local offset-aware clock.
+
+Aging prevents a continuously waiting low-priority item from remaining below
+a fixed high-priority item forever, provided the readiness query continues
+to run and dispatch capacity becomes available. It does not reserve capacity,
+preempt running work, guarantee tenant-level fairness, or create an automatic
+scheduler. Invalid timestamps and non-positive or boolean intervals are
+rejected. Persisted priority remains unchanged.
