@@ -171,7 +171,7 @@ This is a partial implementation, not completion of the full stage. Execution cu
 ## Implementation increment 2 — sequential specialist workflow and workspace UI
 
 Added to `worldcore/ai/workforce.py`:
-- Specialist assignment for each of the three bounded plan steps.
+- Specialist assignment for each of the four bounded plan steps.
 - Atomic request claiming to prevent two concurrent run requests from executing the same work item.
 - Explicit running, succeeded and failed state transitions.
 
