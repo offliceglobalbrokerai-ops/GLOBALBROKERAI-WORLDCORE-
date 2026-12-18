@@ -160,3 +160,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - The response includes a deterministic review queue. Numeric anomalies and opposing lexical claims are high-priority review candidates; signals with evidence-completeness scores below 50 are normal-priority metadata follow-ups. This is a transparent triage rule, not a calibrated risk score.
 - Organization-scoped brief: `GET /organizations/{organization_id}/intelligence/signals/brief` with the same query parameters. It requires viewer access and reads only that organization's event stream.
 - The brief does not read or modify human review history, verify source contents, or trigger actions. All results remain unverified; human reviewers retain decision authority.
+
+
+## Market Signal to Knowledge-Graph Discovery
+- The unified brief now includes `components.record_associations`, matching each market signal's subject and explicit entity names against local record names, descriptions, and tags.
+- Global matching reads only global records; organization-scoped matching reads only that organization's records.
+- Results include deterministic scores, matched terms/fields, match basis, and `association_status=candidate_only`.
+- Candidate associations are discovery hints only. They do not create knowledge-graph edges, establish a real-world relationship, or authorize outreach or transactions. A human must review and explicitly create any durable graph link.

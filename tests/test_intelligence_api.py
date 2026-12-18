@@ -637,3 +637,44 @@ def test_market_intelligence_brief_empty_dataset_is_well_formed(tmp_path):
     assert body["summary"]["review_queue_count"] == 0
     assert body["review_queue"] == []
     assert body["components"]["evidence_assessment"]["mean_evidence_completeness_score"] is None
+
+
+def test_market_intelligence_brief_discovers_record_candidates_without_creating_links(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-intelligence-record-links.sqlite"))
+    company = client.post("/intelligence/records", json={
+        "kind": "company",
+        "name": "Northstar Robotics",
+        "description": "Industrial robotics automation supplier",
+        "attributes": {"tags": ["robotics", "automation", "manufacturing"]},
+        "source": "verified-catalogue",
+    })
+    unrelated = client.post("/intelligence/records", json={
+        "kind": "company",
+        "name": "Coastal Foods",
+        "description": "Food distribution and agriculture",
+        "attributes": {"tags": ["food", "logistics"]},
+        "source": "catalogue",
+    })
+    assert company.status_code == 201 and unrelated.status_code == 201
+    signal = client.post("/intelligence/signals", json={
+        "signal_type": "supplier_opportunity",
+        "subject": "Northstar Robotics",
+        "summary": "Potential supplier identified for robotics automation.",
+        "source_name": "Industry register",
+        "source_reference": "https://industry.example.test/northstar",
+        "entities": ["Northstar Robotics"],
+        "details": {"geography": "EU"},
+    })
+    assert signal.status_code == 201
+
+    result = client.get("/intelligence/signals/brief")
+    assert result.status_code == 200
+    associations = result.json()["components"]["record_associations"]
+    assert associations["signals_with_candidates"] == 1
+    candidates = associations["associations"][0]["record_candidates"]
+    assert candidates[0]["record_id"] == company.json()["record_id"]
+    assert candidates[0]["association_status"] == "candidate_only"
+    assert all(item["record_id"] != unrelated.json()["record_id"] for item in candidates)
+    assert client.get(
+        f"/intelligence/graph/links?record_id={company.json()['record_id']}"
+    ).json()["links"] == []

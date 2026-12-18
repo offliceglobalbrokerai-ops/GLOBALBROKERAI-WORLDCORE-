@@ -801,13 +801,143 @@ def _detect_market_signal_anomalies(
 
 
 
+
+def _match_market_signals_to_records(
+    events: list[dict[str, object]],
+    records: list[dict[str, object]],
+    per_signal_limit: int = 5,
+) -> dict[str, object]:
+    """Suggest explainable signal-to-record associations without creating graph edges."""
+    import re
+
+    if not 1 <= per_signal_limit <= 20:
+        raise ValueError("per_signal_limit must be between 1 and 20")
+
+    def tokens(value: object) -> set[str]:
+        return {
+            token for token in re.findall(r"[\\w-]+", str(value).casefold(), flags=re.UNICODE)
+            if len(token) > 1
+        }
+
+    def normalized(value: object) -> str:
+        return " ".join(tokens(value))
+
+    associations: list[dict[str, object]] = []
+    unmatched = 0
+    for event in events:
+        if event.get("event_type") != "market.signal":
+            continue
+        details = event.get("details")
+        if not isinstance(details, dict):
+            details = {}
+        raw_entities = details.get("entities", [])
+        entities = raw_entities if isinstance(raw_entities, list) else []
+        entity_phrases = [
+            str(item).strip() for item in entities
+            if isinstance(item, str) and item.strip()
+        ]
+        subject = str(event.get("subject", "")).strip()
+        query_phrases = [("subject", subject)] + [("entity", item) for item in entity_phrases]
+        ranked: dict[str, dict[str, object]] = {}
+
+        for record in records:
+            attributes = record.get("attributes")
+            if not isinstance(attributes, dict):
+                attributes = {}
+            tag_values = attributes.get("tags", [])
+            if isinstance(tag_values, str):
+                tag_values = [tag_values]
+            if not isinstance(tag_values, list):
+                tag_values = []
+            record_fields = {
+                "name": str(record.get("name", "")),
+                "description": str(record.get("description", "")),
+                "tags": " ".join(str(item) for item in tag_values),
+                "kind": str(record.get("kind", "")),
+            }
+            field_tokens = {key: tokens(value) for key, value in record_fields.items()}
+            all_record_tokens = set().union(*field_tokens.values())
+            best_score = 0.0
+            best_basis = ""
+            matched_terms: set[str] = set()
+            matched_fields: set[str] = set()
+
+            for basis, phrase in query_phrases:
+                phrase_tokens = tokens(phrase)
+                if not phrase_tokens:
+                    continue
+                overlap = phrase_tokens & all_record_tokens
+                if not overlap:
+                    continue
+                exact_name = normalized(phrase) == normalized(record_fields["name"])
+                coverage = len(overlap) / len(phrase_tokens)
+                precision = len(overlap) / max(len(all_record_tokens), 1)
+                score = 1.0 if exact_name else (0.8 * coverage + 0.2 * precision)
+                if basis == "entity" and normalized(phrase) in normalized(record_fields["name"]):
+                    score = max(score, 0.9)
+                if score > best_score:
+                    best_score = score
+                    best_basis = basis
+                    matched_terms = overlap
+                    matched_fields = {
+                        field for field, values in field_tokens.items() if values & overlap
+                    }
+
+            if best_score < 0.55:
+                continue
+            record_id = str(record.get("record_id", ""))
+            if not record_id:
+                continue
+            ranked[record_id] = {
+                "record_id": record_id,
+                "record_name": str(record.get("name", "")),
+                "record_kind": str(record.get("kind", "")),
+                "score": round(best_score, 4),
+                "matched_terms": sorted(matched_terms),
+                "matched_fields": sorted(matched_fields),
+                "match_basis": best_basis,
+                "association_status": "candidate_only",
+            }
+
+        candidates = sorted(
+            ranked.values(),
+            key=lambda item: (
+                -float(item["score"]),
+                str(item["record_name"]).casefold(),
+                str(item["record_id"]),
+            ),
+        )[:per_signal_limit]
+        if not candidates:
+            unmatched += 1
+        associations.append({
+            "event_id": event.get("event_id"),
+            "subject": subject,
+            "verification_status": details.get("verification_status", "unverified"),
+            "record_candidates": candidates,
+        })
+
+    return {
+        "association_count": sum(len(item["record_candidates"]) for item in associations),
+        "signals_with_candidates": sum(1 for item in associations if item["record_candidates"]),
+        "signals_without_candidates": unmatched,
+        "associations": associations,
+        "method": "Token overlap across signal subject/entities and local record name/description/tags; exact normalized name/entity matches receive a deterministic boost.",
+        "limitations": [
+            "These are discovery candidates, not verified relationships or knowledge-graph edges.",
+            "A candidate must be reviewed before a durable relationship is created.",
+            "No records are created, modified, linked, or contacted by this analysis.",
+        ],
+    }
+
+
 def _build_market_intelligence_brief(
     events: list[dict[str, object]],
     horizon_days: int = 7,
     minimum_history: int = 5,
     anomaly_threshold: float = 3.5,
+    records: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
-    """Combine existing market-signal analyses into a transparent human-review queue."""
+    """Combine market-signal analyses and explainable record-discovery candidates."""
     signals = [event for event in events if event.get("event_type") == "market.signal"]
     analysis = _analyze_market_signal_events(signals)
     conflicts = _detect_market_signal_conflicts(signals)
@@ -815,6 +945,7 @@ def _build_market_intelligence_brief(
     forecasts = _forecast_market_signal_metrics(signals, horizon_days)
     anomalies = _detect_market_signal_anomalies(signals, minimum_history, anomaly_threshold)
     evidence = _assess_market_signal_events(signals)
+    record_associations = _match_market_signals_to_records(signals, records or [])
 
     queue: list[dict[str, object]] = []
     for anomaly in anomalies["anomalies"]:
@@ -885,6 +1016,8 @@ def _build_market_intelligence_brief(
             "anomaly_count": anomalies["anomaly_count"],
             "conflict_count": conflicts["conflict_count"],
             "evidence_assessment_count": evidence["assessment_count"],
+            "record_association_count": record_associations["association_count"],
+            "signals_with_record_candidates": record_associations["signals_with_candidates"],
             "review_queue_count": len(queue),
             "high_priority_review_count": sum(1 for item in queue if item["priority"] == "high"),
         },
@@ -896,6 +1029,7 @@ def _build_market_intelligence_brief(
             "anomalies": anomalies,
             "conflicts": conflicts,
             "evidence_assessment": evidence,
+            "record_associations": record_associations,
         },
         "interpretation": "This brief combines deterministic heuristics to help a human prioritize review. It does not certify truth, establish causality, or authorize a transaction.",
         "limitations": [
@@ -1798,8 +1932,9 @@ def create_app(
             events = application.state.intelligence_store.list_tenant_events(
                 ctx.organization_id, limit
             )
+            records = application.state.intelligence_store.list_tenant_records(ctx.organization_id, limit=500)
             return _build_market_intelligence_brief(
-                events, horizon_days, minimum_history, anomaly_threshold
+                events, horizon_days, minimum_history, anomaly_threshold, records
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -2171,8 +2306,9 @@ def create_app(
         anomaly_threshold: float = Query(default=3.5, ge=1.0, le=10.0),
     ) -> dict[str, object]:
         events = application.state.intelligence_store.list_events(limit)
+        records = application.state.intelligence_store.list_records(limit=500)
         return _build_market_intelligence_brief(
-            events, horizon_days, minimum_history, anomaly_threshold
+            events, horizon_days, minimum_history, anomaly_threshold, records
         )
 
     @application.get("/intelligence/signals/analysis", tags=["market-intelligence"])
