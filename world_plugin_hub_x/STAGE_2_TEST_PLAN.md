@@ -6,15 +6,15 @@ This plan is intended for the separate validation environment. It does not imply
 
 ## 1. Current automated test inventory
 
-The branch contains 31 authored tests across:
+The branch contains 33 authored tests across:
 
 | File | Test cases | Coverage |
 |---|---:|---|
-| `tests/test_world_earning_engine.py` | 7 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
+| `tests/test_world_earning_engine.py` | 8 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates and account data export isolation |
 | `tests/test_world_earning_extended.py` | 18 | Learning, assessment scoring, practical project review, trust ownership, opportunity moderation/reports, plugin manifests and organization ZIP upload, business directory/inquiries, revenue policy |
 | `tests/test_world_workflows.py` | 2 | Marketplace order lifecycle, participant messages, dispute review and separation of duties |
 | `tests/test_world_payment_sandbox.py` | 4 | HMAC webhook signatures, event idempotency, integer minor units, zero-decimal currency ledger |
-| **Total** | **31** | Authored only; not executed |
+| **Total** | **32** | Authored only; not executed |
 
 ## 2. Required automated checks
 
@@ -32,7 +32,7 @@ Do not infer successful validation from the existence of test files.
 
 ## 3. Functional acceptance
 
-- Account authentication, invalid/expired session rejection, account-to-account data isolation and notification ownership/read-state controls and marketplace participant event notifications.
+- Account authentication, invalid/expired session rejection, account-to-account data isolation, authenticated personal data export across earning/learning/trust/plugins/marketplace records, export exclusion of unrelated accounts, and notification ownership/read-state controls and marketplace participant event notifications.
 - Opportunity submissions always use `user_demand` provenance and start in `pending_review`.
 - Opportunity reports enforce ownership/duplicate controls, reviewer separation of duties, uphold/dismiss transitions, listing suspension and notifications.
 - Authors cannot approve their own opportunities; unauthorized reviewers are denied.
@@ -56,7 +56,7 @@ Do not infer successful validation from the existence of test files.
 - Test cross-account IDOR attempts for every read, update, withdraw, review and ledger route.
 - Verify rate limits, input limits, SQL parameterization, error-message disclosure and audit-log integrity.
 - Inspect dependency vulnerabilities, secret handling, CORS, CSRF assumptions and transport security in the intended deployment.
-- Define retention, export, deletion, consent, data residency and incident response.
+- Verify personal data export completeness and field minimization; define retention, deletion, consent, data residency and incident response. The current export endpoint does not delete records or include external-provider-held data.
 - Complete an organization/tenant isolation design and tests before enabling organization-wide earning data. Current earning records are account-scoped, not a fully implemented organization-tenant model.
 
 ## 5. External integrations and approvals — not ordinary test-only work
