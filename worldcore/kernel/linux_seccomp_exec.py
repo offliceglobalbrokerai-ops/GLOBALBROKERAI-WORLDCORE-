@@ -122,7 +122,6 @@ def main() -> int:
     parser.add_argument("--mode", choices=("allowlist", "denylist"), required=True)
     parser.add_argument("--errno-ret", type=int, default=1)
     parser.add_argument("--syscall", action="append", required=True)
-    parser.add_argument("--")
     args, command = parser.parse_known_args()
     if command and command[0] == "--":
         command = command[1:]
