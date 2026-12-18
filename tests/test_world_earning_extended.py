@@ -230,3 +230,27 @@ def test_reviewer_approval_does_not_publish_plugin_or_storefront(tmp_path, monke
         assert decision.status_code == 200
         assert decision.json()["published"] is False
         assert decision.json()["executable"] is False
+
+def test_microbusiness_reviewer_approval_is_not_publication(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "business-approval.sqlite3")) as client:
+        token = _token(client, "business-reviewer@example.test")
+        user = client.app.state.auth_service.authenticate(token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(user["user_id"]))
+        headers = {"Authorization": f"Bearer {token}"}
+        business = client.post(
+            "/hub/earning/microbusinesses", headers=headers,
+            json={"name": "North Studio", "category": "design",
+                  "description": "A small design service for local organizations.",
+                  "country_code": "CZ", "currency": "EUR"}
+        ).json()
+        client.post(
+            f"/hub/earning/microbusinesses/{business['business_id']}/request-publication",
+            headers=headers
+        )
+        decision = client.post(
+            f"/hub/earning/review/businesses/{business['business_id']}/decision",
+            headers=headers, json={"decision": "approved", "note": "Draft reviewed"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["status"] == "approved"
+        assert decision.json()["public_storefront_enabled"] is False
