@@ -96,12 +96,26 @@ def test_business_enquiries_are_scoped_to_authorized_organization(tmp_path):
     client = TestClient(create_app(tmp_path / "business-enquiries.sqlite3"))
     owner_headers = login(client, "business-owner@example.com")
     outsider_headers = login(client, "business-outsider@example.com")
+    viewer_headers = login(client, "business-viewer@example.com")
 
     organization = client.post(
         "/organizations", headers=owner_headers, json={"name": "Acme"}
     )
     assert organization.status_code == 201
     organization_id = organization.json()["organization_id"]
+
+    invitation = client.post(
+        f"/organizations/{organization_id}/invitations",
+        headers=owner_headers,
+        json={"email": "business-viewer@example.com", "role": "viewer"},
+    )
+    assert invitation.status_code == 201
+    accepted = client.post(
+        "/organizations/invitations/accept",
+        headers=viewer_headers,
+        json={"token": invitation.json()["invitation_token"]},
+    )
+    assert accepted.status_code == 200
 
     profile = client.post(
         f"/organizations/{organization_id}/commerce-account",
@@ -123,6 +137,17 @@ def test_business_enquiries_are_scoped_to_authorized_organization(tmp_path):
     )
     assert listed.status_code == 200
     assert listed.json()["enquiries"][0]["enquiry_id"] == created.json()["enquiry_id"]
+    viewer_list = client.get(
+        f"/organizations/{organization_id}/commerce-enquiries",
+        headers=viewer_headers,
+    )
+    assert viewer_list.status_code == 200
+    viewer_create = client.post(
+        f"/organizations/{organization_id}/commerce-enquiries",
+        headers=viewer_headers,
+        json={"offering_id": "pico.intelligence"},
+    )
+    assert viewer_create.status_code == 403
 
     denied = client.get(
         f"/organizations/{organization_id}/commerce-enquiries",
