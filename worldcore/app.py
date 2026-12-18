@@ -608,9 +608,12 @@ def _forecast_market_signal_metrics(events: list[dict[str, object]], horizon_day
             continue
         signal_type = str(details.get("signal_type", "")).strip().casefold()
         subject = " ".join("".join(ch if ch.isalnum() else " " for ch in str(event.get("subject", "")).casefold()).split())
-        geography = str(details.get("geography") or "unspecified").strip().casefold()
-        unit = str(details.get("unit") or "unspecified").strip()
+        metric_details = details.get("details") if isinstance(details.get("details"), dict) else {}
+        geography = str(details.get("geography") or metric_details.get("geography") or "unspecified").strip().casefold()
+        unit = str(details.get("unit") or metric_details.get("unit") or "unspecified").strip()
         raw_value = details.get("metric_value", details.get("value"))
+        if raw_value is None:
+            raw_value = metric_details.get("metric_value", metric_details.get("value"))
         raw_time = details.get("observed_at") or event.get("occurred_at")
         if (not signal_type or not subject or isinstance(raw_value, bool)
                 or not isinstance(raw_value, (int, float)) or not isfinite(float(raw_value))
