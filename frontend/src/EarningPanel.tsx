@@ -6,7 +6,7 @@ type Course = {
   description: string;
   skill: string;
   level: string;
-  lessons: Array<{ lesson_id: string; title: string }>;
+  lessons: Array<{ lesson_id: string; title: string; content: string; exercise: string; deliverable: string; estimated_minutes: number }>;
 };
 type Learning = { course_id: string; title: string; status: string; progress_percent: number; completed_lessons: number; total_lessons: number };
 type Business = { business_id: string; name: string; category: string; description?: string; country_code?: string; currency?: string; status: string };
@@ -83,6 +83,7 @@ export default function EarningPanel() {
   const [assessmentCourse, setAssessmentCourse] = useState("");
   const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
   const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, string>>({});
+  const [lessonReflections, setLessonReflections] = useState<Record<string, string>>({});
   const [radarCountry, setRadarCountry] = useState("");
   const [radarLanguage, setRadarLanguage] = useState("");
   const [radarCategory, setRadarCategory] = useState("");
@@ -320,18 +321,19 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
-  async function completeNextLesson(courseId: string) {
+  async function completeNextLesson(courseId: string, reflection: string) {
     const course = courses.find((item) => item.course_id === courseId);
     const progress = learning.find((item) => item.course_id === courseId);
-    if (!course || !progress) return;
-    const nextLesson = course.lessons[progress.completed_lessons ?? Math.floor(progress.progress_percent / 100 * course.lessons.length)];
+    if (!course || !progress || reflection.trim().length < 10) return;
+    const nextLesson = course.lessons[progress.completed_lessons];
     if (!nextLesson) return;
     setBusy(true); setError(""); setNotice("");
     try {
       await call("/hub/earning/learning/lessons/complete", token, {
-        method: "POST", body: JSON.stringify({ lesson_id: nextLesson.lesson_id, reflection: "Completed from the WORLDCORE workspace." })
+        method: "POST", body: JSON.stringify({ lesson_id: nextLesson.lesson_id, reflection: reflection.trim() })
       });
-      setNotice(`Lesson completed: ${nextLesson.title}`);
+      setLessonReflections((current) => ({ ...current, [courseId]: "" }));
+      setNotice(`Lesson reflection saved: ${nextLesson.title}`);
       await refresh(token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Lesson completion failed");
@@ -505,11 +507,20 @@ export default function EarningPanel() {
           <div className="subheading">WORLD LEARN</div>
           {courses.map((course) => {
             const progress = learning.find((item) => item.course_id === course.course_id);
+            const nextLesson = progress ? course.lessons[progress.completed_lessons] : null;
             return <article className="earning-item" key={course.course_id}>
               <strong>{course.title}</strong><p>{course.description}</p>
               <small>{course.level.toUpperCase()} · {course.lessons.length} lessons · {progress ? `${progress.progress_percent}% complete` : "Not started"}</small>
               {!progress && <button className="text-button" disabled={busy} onClick={() => void enroll(course.course_id)}>Start learning path</button>}
-              {progress && progress.progress_percent < 100 && <button className="text-button" disabled={busy} onClick={() => void completeNextLesson(course.course_id)}>Complete next lesson</button>}
+              {progress && nextLesson && <div className="earning-lesson-content">
+                <strong>{nextLesson.title}</strong>
+                <p>{nextLesson.content}</p>
+                <p><strong>Practical task:</strong> {nextLesson.exercise}</p>
+                <p><strong>Deliverable:</strong> {nextLesson.deliverable} · {nextLesson.estimated_minutes} min</p>
+                <label htmlFor={`lesson-reflection-${course.course_id}`}>What did you complete or learn?</label>
+                <textarea id={`lesson-reflection-${course.course_id}`} rows={2} minLength={10} maxLength={2000} value={lessonReflections[course.course_id] ?? ""} onChange={(event) => setLessonReflections((current) => ({ ...current, [course.course_id]: event.target.value }))} placeholder="Summarize your practical work (at least 10 characters)." />
+                <button className="text-button" disabled={busy || (lessonReflections[course.course_id] ?? "").trim().length < 10} onClick={() => void completeNextLesson(course.course_id, lessonReflections[course.course_id] ?? "")}>Save reflection and complete lesson</button>
+              </div>}
               {progress && <button className="text-button" disabled={busy} onClick={() => void openAssessment(course.course_id)}>Knowledge check</button>}
               {assessmentCourse === course.course_id && <form className="earning-assessment" onSubmit={submitAssessment}>
                 {assessmentQuestions.map((question) => <div key={question.question_id}>
