@@ -39,14 +39,16 @@ class PluginProcessSupervisor:
         *,
         timeout_seconds: float = 10.0,
         max_output_bytes: int = 65_536,
+        max_input_bytes: int = 1_048_576,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        if max_output_bytes <= 0:
-            raise ValueError("max_output_bytes must be positive")
+        if max_output_bytes <= 0 or max_input_bytes <= 0:
+            raise ValueError("input and output limits must be positive")
         self._launcher = tuple(launcher or ())
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
+        self.max_input_bytes = max_input_bytes
 
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
@@ -90,40 +92,66 @@ class PluginProcessSupervisor:
         if not target.is_file() or not target.is_relative_to(root):
             raise ValueError("entrypoint must resolve to a file inside package_root")
 
+        if not isinstance(plugin_id, str) or not plugin_id.strip():
+            raise ValueError("plugin_id is required")
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError("version is required")
+        try:
+            encoded_payload = json.dumps(payload, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("sandbox payload must contain finite JSON values only") from exc
         request = {
             "protocol": "worldcore.plugin.v1",
             "plugin_id": plugin_id,
             "version": version,
             "entrypoint": str(relative),
-            "payload": payload,
+            "payload": json.loads(encoded_payload),
         }
-        try:
-            completed = subprocess.run(
-                [*self._launcher, "--", str(root), str(relative)],
-                input=json.dumps(request, separators=(",", ":")),
-                text=True,
-                capture_output=True,
-                timeout=self.timeout_seconds,
-                check=False,
-                shell=False,
-                cwd=root,
-                env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise SandboxExecutionError("plugin process exceeded its time limit") from exc
-        except OSError as exc:
-            raise SandboxExecutionError("sandbox launcher could not be started") from exc
+        encoded_request = json.dumps(request, separators=(",", ":"), allow_nan=False)
+        if len(encoded_request.encode("utf-8")) > self.max_input_bytes:
+            raise SandboxExecutionError("plugin request exceeded configured input limit")
+        import signal
 
-        stdout = completed.stdout.encode("utf-8")
-        stderr = completed.stderr.encode("utf-8")
+        process = subprocess.Popen(
+            [*self._launcher, "--", str(root), str(relative)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, shell=False, cwd=root,
+            env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
+            close_fds=True, start_new_session=(os.name == "posix"),
+        )
+        try:
+            stdout_text, stderr_text = process.communicate(input=encoded_request, timeout=self.timeout_seconds)
+        except subprocess.TimeoutExpired as exc:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            process.communicate()
+            raise SandboxExecutionError("plugin process exceeded its time limit and was terminated") from exc
+        except BaseException:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            process.communicate()
+            raise
+        completed_return_code = process.returncode
+        stdout = stdout_text.encode("utf-8")
+        stderr = stderr_text.encode("utf-8")
         if len(stdout) > self.max_output_bytes or len(stderr) > self.max_output_bytes:
             raise SandboxExecutionError("plugin process output exceeded configured limit")
-        if completed.returncode != 0:
-            raise SandboxExecutionError(f"plugin process failed with exit code {completed.returncode}")
+        if completed_return_code != 0:
+            raise SandboxExecutionError(f"plugin process failed with exit code {completed_return_code}")
         try:
-            output = json.loads(completed.stdout)
+            output = json.loads(stdout_text)
         except json.JSONDecodeError as exc:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
             raise SandboxExecutionError("plugin process response must be a JSON object")
-        return SandboxResult(plugin_id, completed.returncode, output)
+        return SandboxResult(plugin_id, completed_return_code, output)
