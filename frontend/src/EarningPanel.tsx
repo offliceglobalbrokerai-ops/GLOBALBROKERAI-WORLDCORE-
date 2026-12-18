@@ -15,6 +15,7 @@ type PluginSubmission = { submission_id: string; name: string; version: string; 
 type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
+type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
 type ReviewQueue = {
   trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
   microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
@@ -60,6 +61,7 @@ export default function EarningPanel() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+  const [myOpportunities, setMyOpportunities] = useState<OpportunitySubmission[]>([]);
   const [growth, setGrowth] = useState<{ counts: Record<string, number>; milestones: Array<{ id: string; title: string; achieved: boolean }> } | null>(null);
   const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
   const [skillName, setSkillName] = useState("");
@@ -90,7 +92,7 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult] = await Promise.all([
+      const [courseResult, learningResult, businessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
@@ -98,13 +100,15 @@ export default function EarningPanel() {
         call<{ items: Match[] }>("/hub/earning/radar/matches", session),
         call<typeof growth>("/hub/earning/growth/me", session),
         call<{ items: PluginSubmission[] }>("/hub/earning/plugins/submissions/me", session),
-        call<{ items: LedgerEntry[] }>("/hub/my/revenue-ledger", session)
+        call<{ items: LedgerEntry[] }>("/hub/my/revenue-ledger", session),
+        call<{ items: OpportunitySubmission[] }>("/hub/earning/opportunities/me", session)
       ]);
       setCourses(courseResult.items);
       setLearning(learningResult.items);
       setBusinesses(businessResult.items);
       setSkills(skillResult.items);
       setMatches(matchResult.items);
+      setMyOpportunities(opportunityResult.items);
       setGrowth(growthResult);
       setPluginSubmissions(pluginResult.items);
       setLedger(ledgerResult.items);
@@ -203,6 +207,17 @@ export default function EarningPanel() {
       await refresh(token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not submit opportunity");
+    } finally { setBusy(false); }
+  }
+
+  async function withdrawOpportunity(opportunityId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/opportunities/${encodeURIComponent(opportunityId)}/withdraw`, token, { method: "POST" });
+      setNotice("Opportunity withdrawn. It is no longer visible in the radar.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not withdraw opportunity");
     } finally { setBusy(false); }
   }
 
@@ -461,6 +476,11 @@ export default function EarningPanel() {
             </div>
             <button className="secondary" type="submit" disabled={busy}>Submit opportunity for review</button>
           </form>
+          <div className="subheading">MY SUBMITTED OPPORTUNITIES</div>
+          {myOpportunities.length ? myOpportunities.slice(0, 5).map((item) => <article className="earning-item" key={item.opportunity_id}>
+            <strong>{item.title}</strong><p>{item.category} · {item.country_code} · {item.language} · {item.status}</p>
+            {(item.status === "pending_review" || item.status === "open") && <button className="text-button danger-text" disabled={busy} onClick={() => void withdrawOpportunity(item.opportunity_id)}>Withdraw</button>}
+          </article>) : <p className="muted">No opportunities submitted yet.</p>}
           <div className="subheading">WORLD OPPORTUNITY RADAR</div>
           <form className="earning-radar-filters" onSubmit={applyRadarFilters}>
             <input aria-label="Country code" placeholder="Country (e.g. CZ)" value={radarCountry} onChange={(event) => setRadarCountry(event.target.value)} maxLength={2} />
