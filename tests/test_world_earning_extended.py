@@ -560,3 +560,49 @@ def test_opportunity_reports_can_suspend_a_listing_after_independent_review(tmp_
         reporter_notifications = client.get("/hub/earning/notifications/me", headers=reporter_headers)
         assert any(item["notification_type"] == "opportunity_report_upheld" for item in owner_notifications.json()["items"])
         assert any(item["notification_type"] == "opportunity_report" for item in reporter_notifications.json()["items"])
+
+
+def test_approved_plugin_submission_registers_existing_org_package_declaration(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "plugin-org-link.sqlite3")) as client:
+        seller_token = _token(client, "org-plugin-seller@example.test")
+        reviewer_token = _token(client, "org-plugin-reviewer@example.test")
+        seller_headers = {"Authorization": f"Bearer {seller_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        organization = client.post(
+            "/organizations", headers=seller_headers,
+            json={"name": "Plugin Seller Workspace"}
+        )
+        assert organization.status_code == 201
+        organization_id = organization.json()["organization_id"]
+        submission = client.post(
+            "/hub/earning/plugins/submissions", headers=seller_headers,
+            json={"name": "Organization Report Tool", "version": "1.0.0",
+                  "category": "business-tools",
+                  "description": "Creates structured reporting summaries for organization teams.",
+                  "pricing_model": "free", "price_amount": 0,
+                  "permissions": ["storage.read"],
+                  "organization_id": organization_id}
+        )
+        assert submission.status_code == 201
+        submission_id = submission.json()["submission_id"]
+        queued = client.post(
+            f"/hub/earning/plugins/submissions/{submission_id}/request-review",
+            headers=seller_headers
+        )
+        assert queued.status_code == 200
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        decision = client.post(
+            f"/hub/earning/review/plugins/{submission_id}/decision",
+            headers=reviewer_headers, json={"decision": "approved", "note": "Manifest reviewed"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["organization_plugin_registered"] is True
+        plugins = client.get(
+            f"/organizations/{organization_id}/plugins", headers=seller_headers
+        )
+        assert plugins.status_code == 200
+        registered = plugins.json()["plugins"][0]
+        assert registered["plugin_id"] == decision.json()["plugin_id"]
+        assert registered["permissions"] == ["storage.read"]
+        assert registered["state"] == "metadata_only"
