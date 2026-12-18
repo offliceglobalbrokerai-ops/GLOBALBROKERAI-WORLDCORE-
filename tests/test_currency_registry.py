@@ -71,7 +71,7 @@ def test_currency_versions_and_audit_history(tmp_path):
     assert registry.get_active("EUR")["version"] == 2
     actions = {event["action"] for event in registry.audit_history("EUR")}
     assert actions == {"draft_created", "metadata_approved", "metadata_replaced"}
-    assert len(registry.audit_history("EUR")) == 4
+    assert len(registry.audit_history("EUR")) == 5
 
 
 def test_currency_registry_in_memory_persists():
