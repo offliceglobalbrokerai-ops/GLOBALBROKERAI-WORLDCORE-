@@ -24,6 +24,7 @@ class WorkerProfile:
     supported_tasks: tuple[str, ...]
     status: str = "available"
     autonomy_level: str = "L0"
+    version: str = "1.0.0"
 
 
 WORKERS: tuple[WorkerProfile, ...] = (
