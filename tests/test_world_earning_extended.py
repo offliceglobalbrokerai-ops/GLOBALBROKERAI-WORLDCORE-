@@ -167,7 +167,9 @@ def test_growth_dashboard_does_not_claim_income(tmp_path):
         assert response.json()["verified_growth_claims"] is False
         assert response.json()["counts"]["opportunities_submitted"] == 0
         assert response.json()["counts"]["completed_provider_orders"] == 0
-        assert len(response.json()["milestones"]) == 11
+        assert len(response.json()["milestones"]) == 14
+        assert response.json()["counts"]["business_inquiries_received"] == 0
+        assert response.json()["counts"]["business_inquiries_sent"] == 0
 
 def test_microbusiness_publication_requires_owned_draft_and_review(tmp_path):
     with TestClient(create_app(tmp_path / "business-review.sqlite3")) as client:
