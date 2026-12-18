@@ -64,6 +64,7 @@ class KernelWorkerPool:
         if (
             not isinstance(execution_id, str)
             or not execution_id.strip()
+            or execution_id != execution_id.strip()
             or len(execution_id) > 128
         ):
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
@@ -73,7 +74,12 @@ class KernelWorkerPool:
             if execution_id in self._futures:
                 raise ValueError("execution_id is already submitted to this worker pool")
             tenant_id = getattr(request, "tenant_id", None)
-            if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+            if (
+                not isinstance(tenant_id, str)
+                or not tenant_id.strip()
+                or tenant_id != tenant_id.strip()
+                or len(tenant_id) > 128
+            ):
                 raise ValueError("request tenant_id must be a non-empty string of at most 128 characters")
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
