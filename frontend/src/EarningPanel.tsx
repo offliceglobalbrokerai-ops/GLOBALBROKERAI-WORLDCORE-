@@ -63,6 +63,8 @@ export default function EarningPanel() {
   const [skillName, setSkillName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
+  const [businessCountry, setBusinessCountry] = useState("CZ");
+  const [businessCurrency, setBusinessCurrency] = useState("EUR");
   const [pluginName, setPluginName] = useState("");
   const [pluginDescription, setPluginDescription] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
@@ -240,7 +242,7 @@ export default function EarningPanel() {
       await call("/hub/earning/microbusinesses", token, {
         method: "POST", body: JSON.stringify({
           name: businessName, category: "digital-services",
-          description: businessDescription, country_code: "CZ", currency: "EUR"
+          description: businessDescription, country_code: businessCountry.toUpperCase(), currency: businessCurrency.toUpperCase()
         })
       });
       setBusinessName(""); setBusinessDescription("");
@@ -355,6 +357,10 @@ export default function EarningPanel() {
             <input id="earning-business-name" value={businessName} onChange={(event) => setBusinessName(event.target.value)} minLength={2} maxLength={160} required />
             <label htmlFor="earning-business-description">Description</label>
             <textarea id="earning-business-description" value={businessDescription} onChange={(event) => setBusinessDescription(event.target.value)} minLength={10} maxLength={3000} required rows={2} />
+            <div className="earning-country-row">
+              <div><label htmlFor="earning-business-country">Country code</label><input id="earning-business-country" value={businessCountry} onChange={(event) => setBusinessCountry(event.target.value.toUpperCase())} minLength={2} maxLength={2} required /></div>
+              <div><label htmlFor="earning-business-currency">Currency</label><input id="earning-business-currency" value={businessCurrency} onChange={(event) => setBusinessCurrency(event.target.value.toUpperCase())} minLength={3} maxLength={3} required /></div>
+            </div>
             <button className="secondary" type="submit" disabled={busy}>Create draft</button>
           </form>
           {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button>}</span></div>)}
