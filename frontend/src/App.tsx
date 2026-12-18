@@ -5,6 +5,7 @@ import IntelligencePanel from "./IntelligencePanel";
 import SalesCatalogue from "./SalesCatalogue";
 import ConsumerEcosystem from "./ConsumerEcosystem";
 import GlobalEntry from "./GlobalEntry";
+import WorkforcePanel from "./WorkforcePanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -124,6 +125,8 @@ function Dashboard() {
         <Metric label="Succeeded" value={counts.succeeded} />
         <Metric label="Failed" value={counts.failed} />
       </section>
+
+      <WorkforcePanel />
 
       <section className="workspace">
         <div className="panel task-panel">
