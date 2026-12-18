@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 54%
+## Overall implementation estimate: 57%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -18,8 +18,8 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.6 WORLD MICROBUSINESS | 55% | Draft creation, account listing, publication request and reviewer approval/rejection workflow | Public storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 55% | Seller submission metadata, version uniqueness, pricing model, review queue and reviewer decision audit | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
-| 2.9 WORLD REVENUE | 20% | Server-controlled fee policy and decimal estimate endpoint | Provider integration, payment intents, signed webhooks, immutable financial ledger, reconciliation, refunds and payouts |
-| 2.10 Integration and release readiness | 60% | Routers mounted, React workspace integrated, earning and marketplace reviewer workflows, test suites authored, API and constraints documented | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.9 WORLD REVENUE | 45% | Server-controlled fee policy, decimal estimates, signed sandbox webhook, idempotent capture/full-refund ledger entries and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
+| 2.10 Integration and release readiness | 65% | Routers mounted, React workspace integrated, reviewer workflows, signed sandbox ledger contract, test suites authored and API constraints documented | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -33,6 +33,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
 - `WORLDCORE_EARNING_REVIEWER_IDS`: server-side allowlist for earning submission decisions; decisions are persisted in an audit table.
 - `WORLDCORE_MARKETPLACE_REVIEWER_IDS`: server-side allowlist for marketplace dispute resolution; decisions are persisted on dispute records.
+- `WORLDCORE_SANDBOX_WEBHOOK_SECRET`: optional sandbox-only HMAC secret for idempotent payment-event ingestion; no charge is initiated.
 
 ## Deferred validation
 - Tests are written but **NOT RUN**, at the user's request.
@@ -48,7 +49,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 4. Production-grade opportunity sources, matching and moderation.
 5. Payment settlement, notifications, service-level tooling and production dispute case management.
 6. Plugin package storage, scanning, sandbox review, publication, licensing and billing.
-7. Payment provider integration, signed/idempotent webhooks, immutable ledger, reconciliation, refunds and payouts.
+7. Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls. Sandbox webhook and ledger primitives are implemented.
 8. Frontend integration, accessibility and localization.
 9. Data retention/export/deletion, privacy threat model, security review and country-specific legal review.
 10. Run tests, lint, frontend build and manual acceptance in the separate validation environment.
