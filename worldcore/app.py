@@ -1123,11 +1123,16 @@ def create_app(
             raise HTTPException(status_code=422, detail="Select an explicitly registered AI provider")
         try:
             worker_ids, plan = plan_work(payload.objective, payload.task_type, payload.worker_ids or None)
-            return application.state.workforce_store.create_request(
+            created = application.state.workforce_store.create_request(
                 owner_id=str(user["user_id"]), objective=payload.objective,
                 task_type=payload.task_type, worker_ids=worker_ids, plan=plan,
                 provider=payload.provider, model=payload.model, action_type=payload.action_type,
             )
+            kernel.record_event("ai.workforce.request_created", {
+                "request_id": created["request_id"], "owner_id": str(user["user_id"]),
+                "worker_ids": worker_ids, "task_type": payload.task_type,
+            })
+            return created
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1158,6 +1163,10 @@ def create_app(
         )
         if updated is None:
             raise HTTPException(status_code=409, detail="Approval decision could not be recorded")
+        kernel.record_event("ai.workforce.approval_decided", {
+            "request_id": request_id, "owner_id": str(user["user_id"]),
+            "decision": payload.decision,
+        })
         return updated
 
     @application.post("/workforce/requests/{request_id}/cancel", tags=["workforce"])
@@ -1244,6 +1253,15 @@ def create_app(
                 request_id, owner_id=owner_id, result=final_result,
             )
             if completed is None:
+                current = application.state.workforce_store.get_request(request_id, owner_id=owner_id)
+                if current is not None and current["status"] == "cancel_requested":
+                    cancelled = application.state.workforce_store.mark_cancelled(request_id, owner_id=owner_id)
+                    if cancelled is not None:
+                        kernel.record_event("ai.workforce.execution_cancelled", {
+                            "request_id": request_id, "owner_id": owner_id,
+                            "completed_steps": len(outputs),
+                        })
+                        return cancelled
                 raise RuntimeError("Work request completion state changed unexpectedly")
             kernel.record_event("ai.workforce.execution_succeeded", {
                 "request_id": request_id, "owner_id": owner_id,
