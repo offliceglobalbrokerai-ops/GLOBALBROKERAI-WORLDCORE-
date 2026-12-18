@@ -62,7 +62,7 @@ class LinuxNamespacePolicy:
             not isinstance(python_executable, str)
             or not python_executable.strip()
             or python_executable != python_executable.strip()
-            or "\\x00" in python_executable
+            or "\x00" in python_executable
         ):
             raise ValueError("python_executable must be a canonical non-empty path")
         return [
