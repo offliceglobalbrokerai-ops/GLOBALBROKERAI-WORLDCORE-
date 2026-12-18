@@ -32,7 +32,7 @@ Do not infer successful validation from the existence of test files.
 
 ## 3. Functional acceptance
 
-- Account authentication, invalid/expired session rejection, account-to-account data isolation and notification ownership/read-state controls.
+- Account authentication, invalid/expired session rejection, account-to-account data isolation and notification ownership/read-state controls and marketplace participant event notifications.
 - Opportunity submissions always use `user_demand` provenance and start in `pending_review`.
 - Authors cannot approve their own opportunities; unauthorized reviewers are denied.
 - Only approved opportunities appear in public listings and radar results.
