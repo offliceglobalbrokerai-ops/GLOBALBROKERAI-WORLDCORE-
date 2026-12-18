@@ -320,3 +320,47 @@ def test_supervisor_preserves_cancellation_during_process_startup(tmp_path, monk
     assert len(errors) == 1
     assert isinstance(errors[0], SandboxExecutionCancelled)
     assert supervisor.cancel("cancel-during-startup") is False
+
+
+def test_supervisor_rejects_duplicate_execution_id_while_starting(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    import subprocess
+
+    original_popen = subprocess.Popen
+    startup_entered = threading.Event()
+    allow_startup = threading.Event()
+
+    def delayed_popen(*args, **kwargs):
+        startup_entered.set()
+        assert allow_startup.wait(timeout=2)
+        return original_popen(*args, **kwargs)
+
+    monkeypatch.setattr("worldcore.plugins.sandbox.subprocess.Popen", delayed_popen)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(0.1)"], timeout_seconds=3
+    )
+    errors = []
+
+    def run():
+        try:
+            supervisor.execute(
+                plugin_id="sample.plugin", version="1.0.0",
+                package_root=tmp_path, entrypoint="main.py", payload={},
+                execution_id="same-starting-id",
+            )
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert startup_entered.wait(timeout=2)
+    with pytest.raises(SandboxExecutionError, match="already has an active process"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={},
+            execution_id="same-starting-id",
+        )
+    allow_startup.set()
+    worker.join(timeout=3)
+    assert not worker.is_alive()
+    assert errors == []
