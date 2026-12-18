@@ -29,10 +29,12 @@ New user-submitted opportunities remain private in `pending_review` until an ind
 - `POST /learning/lessons/complete`
 - `GET /learning/me`
 - `GET /learning/assessment-attempts/me` (account-scoped result history)
+- `POST /learning/projects` (submit practical work for a completed lesson)
+- `GET /learning/projects/me` (learner's own project submissions)
 - `GET /learning/assessments/{course_id}`
 - `POST /learning/assessments/{course_id}/submit`
 
-Includes three starter learning paths with lesson explanations, practical exercises and deliverables, enrollment, idempotent completion with required learner reflections, three-question knowledge checks, stored assessment attempts and progress. A 67% assessment score is recorded as passed; a learning path is marked completed only after all lessons and a passing assessment. Completion and scores are internal learning records—not accredited certificates or proof of professional competence.
+Includes three starter learning paths with lesson explanations, practical exercises and deliverables, enrollment, idempotent completion with required learner reflections, three-question knowledge checks, stored assessment attempts and progress. Learners can submit a project only for a completed lesson; an independent reviewer can approve/reject it. Approval adds project-based verified skill evidence to the learner's account. A 67% assessment score is recorded as passed; a learning path is marked completed only after all lessons and a passing assessment. Completion and scores are internal learning records—not accredited certificates or proof of professional competence.
 
 ### WORLD TRUST
 - `POST /skills/evidence`
@@ -41,11 +43,12 @@ Includes three starter learning paths with lesson explanations, practical exerci
 - `GET /trust/me`
 - `GET /review/queue`
 - `POST /review/opportunities/{opportunity_id}/decision`
+- `POST /review/learning-projects/{project_id}/decision` (independent reviewer; approved project creates verified skill evidence)
 - `POST /review/trust/{review_id}/decision`
 - `POST /review/businesses/{business_id}/decision`
 - `POST /review/plugins/{submission_id}/decision`
 
-Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Duplicate concurrent review decisions are guarded by conditional state transitions. Self-review is blocked for opportunities, skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
+Evidence begins unverified. Review requests enter `pending_review`; an environment-configured reviewer allowlist can approve or reject skill evidence, microbusiness requests and plugin submissions. Decisions are written to an audit table. Duplicate concurrent review decisions are guarded by conditional state transitions. Self-review is blocked for opportunities, skill evidence, microbusiness submissions, plugin submissions and marketplace disputes. Configure `WORLDCORE_EARNING_REVIEWER_IDS` as a comma-separated list of authenticated user IDs. The frontend includes a basic reviewer queue for allowlisted accounts, including practical learning projects; a full case-management console, identity-provider verification, accreditation and automated fraud decision are not implemented.
 
 ### WORLD WORK and MICROBUSINESS
 - Existing Stage 1 marketplace routes remain the source of truth for service listings, buyer demand, matching, provider interest, quotes and internal orders.
@@ -86,7 +89,7 @@ Provides account-scoped progress counts and deterministic milestones across revi
 
 The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
-- Learning catalogue with practical lesson content/exercises, enrollment, reflection-gated lesson completion and interactive knowledge checks.
+- Learning catalogue with practical lesson content/exercises, enrollment, reflection-gated lesson completion, interactive knowledge checks, project submission and project-review status.
 - Skill evidence submission and review request.
 - Opportunity submission with moderation status, owner withdrawal, country/language/category/budget filters and opportunity match display with heuristic disclaimer.
 - Microbusiness draft creation/editing, editable country/currency, publication-review request, approved public directory, authenticated customer inquiries and owner reply inbox.
