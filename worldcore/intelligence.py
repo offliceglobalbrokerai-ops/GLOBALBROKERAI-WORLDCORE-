@@ -694,6 +694,14 @@ class IntelligenceStore:
                 (event["event_id"],event_type,subject,json.dumps(details or {},sort_keys=True),event["occurred_at"]))
         return event
 
+    def get_event(self, event_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM intelligence_events WHERE event_id=? AND tenant_id IS NULL", (event_id,)).fetchone()
+        if row is None:
+            return None
+        return {"event_id": row["event_id"], "event_type": row["event_type"], "subject": row["subject"],
+                "details": json.loads(row["details"]), "occurred_at": row["occurred_at"]}
+
     def list_events(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500: raise ValueError("limit must be between 1 and 500")
         with self._connect() as db:
@@ -856,6 +864,14 @@ class IntelligenceStore:
             db.execute("INSERT INTO intelligence_events(event_id,event_type,subject,details,occurred_at,tenant_id) VALUES (?,?,?,?,?,?)",
                 (event["event_id"],event_type,subject,json.dumps(details or {},sort_keys=True),event["occurred_at"],tenant_id))
         return event
+
+    def get_tenant_event(self, tenant_id: str, event_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM intelligence_events WHERE event_id=? AND tenant_id=?", (event_id, tenant_id)).fetchone()
+        if row is None:
+            return None
+        return {"event_id": row["event_id"], "event_type": row["event_type"], "subject": row["subject"],
+                "details": json.loads(row["details"]), "occurred_at": row["occurred_at"]}
 
     def list_tenant_events(self, tenant_id: str, limit: int = 100) -> list[dict[str, Any]]:
         if not 1<=limit<=500: raise ValueError("limit must be between 1 and 500")

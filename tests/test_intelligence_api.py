@@ -163,3 +163,23 @@ def test_market_signal_analysis_groups_sources_without_claiming_verification(tmp
     assert group["verification_status"] == "unverified"
     assert "do not prove independent sourcing" in result["limitations"][0]
     assert client.get("/intelligence/signals/analysis?limit=0").status_code == 422
+
+
+def test_market_signal_integrity_fingerprint_detects_tampering(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-signal-integrity.sqlite"))
+    response = client.post("/intelligence/signals", json={
+        "signal_type": "market_change",
+        "subject": "Battery material demand",
+        "summary": "Demand is increasing.",
+        "source_name": "Industry bulletin",
+        "source_reference": "https://example.test/bulletin",
+    })
+    assert response.status_code == 201
+    event_id = response.json()["event_id"]
+
+    intact = client.get(f"/intelligence/signals/{event_id}/integrity")
+    assert intact.status_code == 200
+    assert intact.json()["integrity_status"] == "intact"
+    assert intact.json()["algorithm"] == "sha256"
+    assert intact.json()["verification_status"] == "unverified"
+    assert "does not verify the source" in intact.json()["meaning"]

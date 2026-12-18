@@ -1,10 +1,44 @@
 """Local-first WORLDCORE HTTP API."""
 
 import hmac
+import hashlib
+import json
 import os
 import sqlite3
 from pathlib import Path
 
+
+
+
+def _market_signal_integrity_digest(subject: str, details: dict[str, object]) -> str:
+    """Hash the submitted signal snapshot; this proves integrity, not truth."""
+    snapshot = {key: value for key, value in details.items()
+                if key not in {"integrity", "verification_status"}}
+    canonical = json.dumps(
+        {"subject": subject, "details": snapshot},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _market_signal_integrity_result(event: dict[str, object]) -> dict[str, object]:
+    details = event.get("details")
+    if not isinstance(details, dict):
+        return {"integrity_status": "invalid_record", "algorithm": "sha256"}
+    integrity = details.get("integrity")
+    expected = integrity.get("sha256") if isinstance(integrity, dict) else None
+    if not isinstance(expected, str):
+        return {"integrity_status": "fingerprint_missing", "algorithm": "sha256"}
+    actual = _market_signal_integrity_digest(str(event.get("subject", "")), details)
+    return {
+        "event_id": event.get("event_id"),
+        "integrity_status": "intact" if hmac.compare_digest(expected, actual) else "mismatch",
+        "algorithm": "sha256",
+        "expected_sha256": expected,
+        "calculated_sha256": actual,
+        "verification_status": details.get("verification_status", "unverified"),
+        "meaning": "Snapshot integrity only; this does not verify the source or truth of the signal.",
+    }
 
 def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, object]:
     """Group signals by normalized type and subject; never imply source verification."""
@@ -1120,6 +1154,7 @@ def create_app(
                 "details": payload.details,
                 "verification_status": "unverified",
             }
+            details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
             return application.state.intelligence_store.record_tenant_event(
                 ctx.organization_id, "market.signal", payload.subject, details
             )
@@ -1140,6 +1175,18 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/signals/{event_id}/integrity", tags=["tenant-intelligence"])
+    def inspect_tenant_market_signal_integrity(organization_id: str, event_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            event = application.state.intelligence_store.get_tenant_event(ctx.organization_id, event_id)
+            if event is None or event["event_type"] != "market.signal":
+                raise HTTPException(status_code=404, detail="Market signal not found")
+            return _market_signal_integrity_result(event)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     @application.get("/organizations/{organization_id}/intelligence/signals", tags=["tenant-intelligence"])
     def list_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
@@ -1337,6 +1384,7 @@ def create_app(
             "details": payload.details,
             "verification_status": "unverified",
         }
+        details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
         try:
             return application.state.intelligence_store.record_event(
                 "market.signal", payload.subject, details
@@ -1349,6 +1397,13 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_events(signals)
+
+    @application.get("/intelligence/signals/{event_id}/integrity", tags=["market-intelligence"])
+    def inspect_market_signal_integrity(event_id: str) -> dict[str, object]:
+        event = application.state.intelligence_store.get_event(event_id)
+        if event is None or event["event_type"] != "market.signal":
+            raise HTTPException(status_code=404, detail="Market signal not found")
+        return _market_signal_integrity_result(event)
 
     @application.get("/intelligence/signals", tags=["market-intelligence"])
     def list_market_signals(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:

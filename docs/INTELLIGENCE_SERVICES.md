@@ -63,3 +63,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - `GET /intelligence/signals/analysis?limit=500` groups signals by normalized signal type and subject, counts occurrences and distinct submitted source names, and calculates a mean of submitted confidence values where present.
 - Organization-scoped analysis is available at `GET /organizations/{organization_id}/intelligence/signals/analysis?limit=500`; it requires viewer access and reads only that organization's signal events.
 - Groups with multiple source names are labelled `multi_source_candidate`, not verified. Similar subjects and different source labels do not establish independent sources, truth, or corroboration. All results retain `verification_status: unverified`.
+
+
+## Market Signal Snapshot Integrity
+- Every newly ingested global or tenant market signal receives a SHA-256 fingerprint over its submitted subject and canonical JSON details. The fingerprint excludes its own integrity field and the mutable verification label.
+- Inspect a global signal with `GET /intelligence/signals/{event_id}/integrity`; inspect a tenant signal with `GET /organizations/{organization_id}/intelligence/signals/{event_id}/integrity` (viewer permission required).
+- The inspection recalculates the digest from the stored snapshot and reports `intact`, `mismatch`, or `fingerprint_missing`. Tenant lookup is scoped in SQL by both tenant and event ID.
+- A matching digest only indicates that the stored snapshot matches its recorded fingerprint. It does not establish source authenticity, publisher independence, factual truth, or protection against an administrator who can rewrite both data and fingerprint. External retrieval and signed/immutable audit storage remain future work.
