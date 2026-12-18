@@ -98,6 +98,17 @@ class ProjectWorkStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_work_events_tenant_entity
                     ON work_events(tenant_id,entity_type,entity_id,event_id DESC);
+                CREATE TABLE IF NOT EXISTS work_calendar_events (
+                    event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT,
+                    title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                    starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, location TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled')),
+                    created_by TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    FOREIGN KEY(project_id) REFERENCES work_projects(project_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_work_calendar_tenant_time
+                    ON work_calendar_events(tenant_id,starts_at,ends_at);
                 CREATE TRIGGER IF NOT EXISTS work_events_no_update
                     BEFORE UPDATE ON work_events BEGIN SELECT RAISE(ABORT,'work events are append-only'); END;
                 CREATE TRIGGER IF NOT EXISTS work_events_no_delete
