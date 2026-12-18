@@ -35,7 +35,7 @@ def attach_self_and_exec(cgroup_path: str | os.PathLike[str], argv: list[str]) -
         raise
     except OSError as exc:
         raise CgroupExecError("launcher could not join the required execution cgroup") from exc
-    os.execvpe(argv[0], argv, {"PATH": os.defpath, "WORLDCORE_CGROUP_ENFORCED": "1"})
+    os.execvpe(argv[0], argv, {"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1", "WORLDCORE_CGROUP_ENFORCED": "1"})
 
 
 def main() -> int:
