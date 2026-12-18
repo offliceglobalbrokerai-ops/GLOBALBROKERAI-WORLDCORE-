@@ -38,7 +38,12 @@ def test_unknown_offering_is_rejected():
 
 def test_free_core_invariants_are_explicit_and_permanent():
     invariants = free_core_invariants()
-    assert all(invariants.values())
+    assert invariants["exists"] is True
+    assert invariants["permanently_free"] is True
+    assert invariants["billing_model_is_free"] is True
+    assert invariants["remote_license_required"] is False
+    assert invariants["payment_required"] is False
+    assert invariants["premium_cancellation_can_disable_free_core"] is False
     assert get_offering("worldcore.free") is not None
 
 
