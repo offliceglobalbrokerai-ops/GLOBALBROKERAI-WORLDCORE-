@@ -7,10 +7,10 @@ Run all build, unit, integration, browser, security and acceptance checks in a s
 ## Implemented in this development increment
 
 - Built-in specialist catalogue with 12 worker profiles, declared capabilities, task types, autonomy level and profile version.
-- Deterministic bounded work planner with explicit objective, task type and optional specialist selection (maximum four unique specialists), assigning a specialist to each of three workflow steps.
+- Deterministic bounded work planner with explicit objective, task type and optional specialist selection (maximum four unique specialists), assigning a specialist to each of four workflow steps.
 - SQLite persistence for personal work requests and approval decisions.
 - Authenticated personal-workforce API: list workers, create/list/read requests, record approval/rejection, and execute an explicitly selected provider request.
-- Execution runs three sequential specialist passes (scope, specialist work, review), passing bounded prior output into the next pass through the existing provider-neutral AI orchestrator; no implicit provider selection or paid fallback.
+- Execution runs three sequential specialist passes (scope, analysis, delivery, review), passing bounded prior output into the next pass through the existing provider-neutral AI orchestrator; no implicit provider selection or paid fallback.
 - Consequential action categories are created in `awaiting_approval` and cannot enter the execution endpoint until approved.
 - Personal request records are scoped to the authenticated owner; organization/tenant workforce endpoints are not implemented in this increment.
 - Atomic database claim prevents concurrent duplicate execution; state transitions are planned/approved → running → succeeded/failed.
@@ -25,7 +25,7 @@ This increment is a governed workforce foundation, not a fully autonomous multi-
 
 - [ ] Frontend workforce panel renders and loads catalogue, providers and personal request history.
 - [ ] Provider selector only offers providers returned by the authenticated backend.
-- [ ] A user can select zero to four specialists and see the resulting assigned three-step plan.
+- [ ] A user can select zero to four specialists and see the resulting assigned four-step plan.
 - [ ] Each step is executed as a separate provider call and receives only bounded previous-step output.
 - [ ] Long provider responses are truncated to configured per-step and total result bounds.
 - [ ] UI displays running, succeeded and failed states and allows result inspection.
@@ -71,5 +71,5 @@ The workforce UI and sequential three-pass specialist workflow have been added t
 ## Cancellation and operational limits — current boundary
 
 - Cancellation is cooperative between model calls. It cannot interrupt a provider request already in progress; each call currently has a 60-second timeout.
-- The current workflow has three fixed specialist steps, a maximum four specialists in the request, 20,000-character objective limit, 20,000-character per-step result cap and 60,000-character final result cap.
+- The current workflow has four fixed specialist steps, a maximum four specialists in the request, 20,000-character objective limit, 20,000-character per-step result cap and 60,000-character final result cap.
 - Provider token usage and monetary cost are not metered by this layer yet; configure provider-side limits until workforce usage accounting is implemented.
