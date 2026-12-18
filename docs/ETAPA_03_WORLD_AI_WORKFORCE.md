@@ -210,3 +210,9 @@ This is still not production-certified. No build, unit, integration, browser or 
 - Each provider call is bounded to 60 seconds; objective, per-step output, prior context and total output have explicit character caps.
 - Cancellation does not forcibly interrupt a provider call already in progress. Token/cost metering, quotas and provider-side budget enforcement are still outstanding.
 - Consequential actions remain blocked without a dedicated execution adapter, even after approval.
+
+## Request quotas
+
+- Workforce request intake currently enforces a limit of 30 new requests per user per UTC day and five simultaneously active requests per user.
+- Task categories are allowlisted and validated before planning.
+- These are protective application limits, not usage-based cost metering; provider token and monetary costs still require provider-side controls.
