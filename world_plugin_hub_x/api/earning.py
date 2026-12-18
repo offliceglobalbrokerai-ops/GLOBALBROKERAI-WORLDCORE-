@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import sqlite3
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from uuid import uuid4
@@ -399,6 +400,74 @@ def current_user(request: Request):
     if user is None:
         raise HTTPException(status_code=401, detail="Account session is invalid or expired")
     return user
+
+
+@router.get("/data-export")
+def export_my_earning_data(request: Request):
+    """Export the authenticated account's own earning and marketplace records as JSON."""
+    user = current_user(request)
+    user_id = str(user["user_id"])
+    earning = request.app.state.earning_store
+    extended = request.app.state.earning_extended_store
+    marketplace = request.app.state.hub_marketplace
+
+    def rows(db, sql, params=(user_id,)):
+        return [dict(row) for row in db.execute(sql, params).fetchall()]
+
+    with earning.connect() as db:
+        earning_data = {
+            "opportunities": rows(db, "SELECT * FROM hub_opportunity_signals WHERE owner_user_id=? ORDER BY created_at"),
+            "skill_evidence": rows(db, "SELECT * FROM hub_skill_evidence WHERE user_id=? ORDER BY created_at"),
+            "microbusinesses": rows(db, "SELECT * FROM hub_microbusinesses WHERE owner_user_id=? ORDER BY created_at"),
+            "business_inquiries": rows(db, """SELECT * FROM hub_microbusiness_inquiries
+                WHERE owner_user_id=? OR sender_user_id=? ORDER BY created_at""", (user_id, user_id)),
+            "opportunity_reports_submitted": rows(db, "SELECT * FROM hub_opportunity_reports WHERE reporter_user_id=? ORDER BY created_at"),
+            "notifications": rows(db, "SELECT * FROM hub_user_notifications WHERE user_id=? ORDER BY created_at"),
+        }
+
+    with extended.connect() as db:
+        learning_data = {
+            "learning_enrollments": rows(db, "SELECT * FROM hub_learning_enrollments WHERE user_id=? ORDER BY enrolled_at"),
+            "learning_completions": rows(db, "SELECT * FROM hub_learning_completions WHERE user_id=? ORDER BY completed_at"),
+            "assessment_attempts": rows(db, "SELECT * FROM hub_learning_assessment_attempts WHERE user_id=? ORDER BY submitted_at"),
+            "learning_projects": rows(db, "SELECT * FROM hub_learning_project_submissions WHERE user_id=? ORDER BY created_at"),
+            "trust_review_requests": rows(db, "SELECT * FROM hub_trust_review_requests WHERE user_id=? ORDER BY created_at"),
+            "plugin_submissions": rows(db, "SELECT * FROM hub_plugin_submissions WHERE seller_user_id=? ORDER BY created_at"),
+            "review_actions": rows(db, "SELECT * FROM hub_earning_review_audit WHERE reviewer_user_id=? ORDER BY created_at"),
+        }
+
+    with marketplace._connect() as db:
+        marketplace_data = {
+            "service_listings": rows(db, "SELECT * FROM hub_listings WHERE provider_user_id=? ORDER BY created_at"),
+            "service_demands": rows(db, "SELECT * FROM hub_demands WHERE buyer_user_id=? ORDER BY created_at"),
+            "interests": rows(db, "SELECT * FROM hub_interests WHERE provider_user_id=? OR buyer_user_id=? ORDER BY created_at", (user_id, user_id)),
+            "quotes": rows(db, "SELECT * FROM hub_quotes WHERE provider_user_id=? OR buyer_user_id=? ORDER BY created_at", (user_id, user_id)),
+            "orders": rows(db, "SELECT * FROM hub_orders WHERE buyer_user_id=? OR provider_user_id=? ORDER BY created_at", (user_id, user_id)),
+            "order_messages": rows(db, """SELECT m.* FROM hub_order_messages m
+                JOIN hub_orders o ON o.order_id=m.order_id
+                WHERE o.buyer_user_id=? OR o.provider_user_id=? ORDER BY m.created_at""", (user_id, user_id)),
+            "disputes": rows(db, """SELECT d.* FROM hub_order_disputes d
+                JOIN hub_orders o ON o.order_id=d.order_id
+                WHERE o.buyer_user_id=? OR o.provider_user_id=? ORDER BY d.created_at""", (user_id, user_id)),
+            "sandbox_ledger": rows(db, """SELECT * FROM hub_financial_ledger
+                WHERE buyer_user_id=? OR provider_user_id=? ORDER BY created_at""", (user_id, user_id)),
+            "sandbox_payment_events": rows(db, """SELECT e.provider,e.provider_event_id,e.event_type,
+                e.order_id,e.amount_minor,e.currency,e.payload_sha256,e.created_at
+                FROM hub_payment_events e JOIN hub_orders o ON o.order_id=e.order_id
+                WHERE o.buyer_user_id=? OR o.provider_user_id=? ORDER BY e.created_at""", (user_id, user_id)),
+        }
+
+    categories = {**earning_data, **learning_data, **marketplace_data}
+    return {
+        "export_version": 1,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "account_user_id": user_id,
+        "scope": "records owned by or involving the authenticated account",
+        "categories": categories,
+        "record_counts": {name: len(items) for name, items in categories.items()},
+        "deletion_supported": False,
+        "note": "This export does not include records held by external providers or constitute a deletion request.",
+    }
 
 @router.get("/health")
 def earning_health():
