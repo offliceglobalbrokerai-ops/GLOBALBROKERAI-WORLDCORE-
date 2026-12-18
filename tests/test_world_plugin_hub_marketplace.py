@@ -208,3 +208,41 @@ def test_quote_must_be_owned_by_provider_and_use_demand_currency(tmp_path):
             },
         )
         assert wrong_currency.status_code == 409
+
+
+def test_accepting_quote_rejects_competing_quotes_for_same_demand(tmp_path):
+    app = create_app(tmp_path / "hub-competing-quotes.sqlite3")
+    with TestClient(app) as client:
+        seller_one = _account(client, "seller-one@example.test")
+        seller_two = _account(client, "seller-two@example.test")
+        buyer = _account(client, "buyer-competing@example.test")
+        listing_one = _listing(client, seller_one)
+        listing_two = _listing(client, seller_two)
+        demand = _demand(client, buyer)
+
+        quote_one = _quote(
+            client, seller_one, demand["demand_id"], listing_one["listing_id"]
+        )
+        quote_two = _quote(
+            client, seller_two, demand["demand_id"], listing_two["listing_id"]
+        )
+        assert quote_one.status_code == quote_two.status_code == 201
+
+        accepted = client.post(
+            f"/hub/quotes/{quote_one.json()['quote_id']}/accept",
+            headers={"Authorization": f"Bearer {buyer}"},
+        )
+        assert accepted.status_code == 201
+
+        seller_two_quotes = client.get(
+            "/hub/my/quotes",
+            headers={"Authorization": f"Bearer {seller_two}"},
+        )
+        assert seller_two_quotes.status_code == 200
+        assert seller_two_quotes.json()["items"][0]["status"] == "rejected"
+
+        second_acceptance = client.post(
+            f"/hub/quotes/{quote_two.json()['quote_id']}/accept",
+            headers={"Authorization": f"Bearer {buyer}"},
+        )
+        assert second_acceptance.status_code == 409
