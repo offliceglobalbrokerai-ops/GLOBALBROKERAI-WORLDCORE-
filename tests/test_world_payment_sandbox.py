@@ -73,6 +73,12 @@ def test_signed_sandbox_payment_is_idempotent_and_refundable(tmp_path, monkeypat
         duplicate = _signed_post(client, capture, secret)
         assert duplicate.status_code == 200
         assert duplicate.json()["duplicate"] is True
+        altered = {
+            "id": "evt_capture_001", "type": "payment.succeeded",
+            "data": {"order_id": order["order_id"], "amount_minor": 39900, "currency": "EUR"}
+        }
+        reused_id = _signed_post(client, altered, secret)
+        assert reused_id.status_code == 422
 
         ledger = client.get("/hub/my/revenue-ledger", headers=provider)
         assert ledger.status_code == 200
