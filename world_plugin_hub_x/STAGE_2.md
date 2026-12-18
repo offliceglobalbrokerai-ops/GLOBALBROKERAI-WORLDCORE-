@@ -15,6 +15,8 @@ All endpoints are mounted under `/hub/earning`. Authenticated endpoints use the 
 - `GET /dashboard`
 - `GET /fee-quote?amount=100&currency=EUR`
 - `GET /revenue/policy`
+- `POST /payments/webhooks/sandbox`
+- `GET /my/revenue-ledger`
 
 Radar matches are a transparent keyword baseline against self-submitted skill names and user-submitted opportunities. It is not autonomous global market intelligence, external demand discovery, an employment decision, or a verified skill assessment.
 
@@ -87,7 +89,7 @@ The panel is integrated into the existing application shell. Frontend build and 
 - Organization-level tenancy, reviewer frontend, identity verification, appeals, retention/export/deletion workflows and production migrations remain release blockers.
 
 ## Explicitly not implemented
-- No payment provider, card charging, escrow, custody, payout, refunds, chargebacks or real financial ledger. Marketplace order status is an internal workflow and does not indicate payment settlement.
+- No real payment provider SDK, card charging, escrow, custody, payout, chargebacks or production financial ledger. The local ledger accepts only configured signed sandbox webhook events. Marketplace order status is an internal workflow and does not indicate payment settlement.
 - No actual plugin publishing, execution or paid licensing.
 - No public microbusiness storefront or company registration.
 - No identity verification or accredited certification.
