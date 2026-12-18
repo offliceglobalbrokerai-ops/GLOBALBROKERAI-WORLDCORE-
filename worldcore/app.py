@@ -1528,6 +1528,80 @@ def create_app(
             raise HTTPException(status_code=404, detail="Enquiry not found")
         return enquiry
 
+    @application.post("/organizations/{organization_id}/commerce-enquiries",
+                      status_code=201, tags=["commerce"])
+    def create_business_commerce_enquiry(
+        organization_id: str, payload: CommerceEnquiryCreate, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "admin"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Organization admin permission required") from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=409, detail="Create a business commerce account before submitting an enquiry")
+        try:
+            return application.state.commerce_enquiry_store.create(
+                customer_id=str(account["customer_id"]),
+                offering_id=payload.offering_id,
+                message=payload.message,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Offering not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/commerce-enquiries",
+                     tags=["commerce"])
+    def list_business_commerce_enquiries(
+        organization_id: str, request: Request,
+        limit: int = Query(default=50, ge=1, le=100)
+    ):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Organization membership required") from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Commerce account not found")
+        return {"enquiries": application.state.commerce_enquiry_store.list_for_customer(
+            str(account["customer_id"]), limit=limit
+        )}
+
+    @application.get("/organizations/{organization_id}/commerce-enquiries/{enquiry_id}",
+                     tags=["commerce"])
+    def get_business_commerce_enquiry(
+        organization_id: str, enquiry_id: str, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=404, detail="Enquiry not found") from exc
+        account = application.state.commerce_account_store.get_by_principal(
+            "business", organization_id
+        )
+        if account is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        enquiry = application.state.commerce_enquiry_store.get(
+            enquiry_id, customer_id=str(account["customer_id"])
+        )
+        if enquiry is None:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+        return enquiry
+
     @application.post("/commerce/account", status_code=201, tags=["commerce"])
     def create_person_commerce_account(payload: CommerceAccountCreate, request: Request):
         user, _ = require_account(request)
