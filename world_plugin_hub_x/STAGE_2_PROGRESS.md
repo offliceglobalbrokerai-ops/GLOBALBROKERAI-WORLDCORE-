@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 76%
+## Overall implementation estimate: 77%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -29,6 +29,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - Added owner-only microbusiness draft editing, locked after submission for publication review, plus a privacy-limited public directory for approved records that omits owner account IDs. Authenticated customers can send inquiries, owners can reply from an account-scoped inbox, and senders can view replies; the React workspace supports both sides.
 - Added practical learning project submissions gated on completed lessons, an independent reviewer queue, self-review protection and reviewer-approved project evidence added to the learner's skill profile.
 - Added account-scoped in-app notifications with unread counts and read state, triggered by business inquiries/replies, marketplace order/message/dispute events and opportunity, learning-project, skill, business and plugin review outcomes.
+- Plugin submissions now generate a validated package manifest using the existing WORLDCORE manifest parser, including semantic version, requested capabilities, dependencies and safe relative entrypoint checks; reviewers see the declared permission set. Package bytes are not yet uploaded or scanned.
 - Expanded WORLD GROWTH with account-scoped counts and deterministic milestones for verified skills, approved opportunities/businesses/plugins and completed marketplace provider orders. Income attribution remains explicitly unavailable.
 - Radar matching now supports country, language, category and budget filters, with transparent text overlap and additional weighting for independently reviewed evidence.
 - Fee estimates now use zero-, two- and three-decimal currency minor units, aligned with the sandbox ledger.
