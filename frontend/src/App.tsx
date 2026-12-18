@@ -235,12 +235,16 @@ function App() {
           <div className="product-side"><div className="product-side-top">WORLD CORE X / ACCESS</div><div className="access-ring"><span>FREE</span><strong>CORE</strong><small>ALWAYS FREE</small></div><div className="product-side-bottom"><span>NO EXPIRY</span><span>NO REQUIRED BILLING</span></div></div>
         </div>
         <div className="module-grid">
-          <article><span>MODULE 01</span><h3>PICO Intelligence</h3><p>Analytika, signály a inteligentní přehledy.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
-          <article><span>MODULE 02</span><h3>AI Orchestration</h3><p>Řízení AI úloh, modelů a poskytovatelů.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
-          <article><span>MODULE 03</span><h3>Business Workspace</h3><p>Pracovní prostředí pro týmy a organizace.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
-          <article><span>MODULE 04</span><h3>Global API</h3><p>Integrace služeb, aplikací a datových toků.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
-          <article><span>MODULE 05</span><h3>Plugin Marketplace</h3><p>Rozšiřování platformy ověřenými pluginy.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
-          <article><span>MODULE 06</span><h3>Enterprise Governance</h3><p>Řízení přístupů, pravidel a odpovědností.</p><small>ROZŠIŘUJÍCÍ MODUL</small></article>
+          <article><span>MODULE 01</span><h3>Personal Workspace</h3><p>Osobní digitální pracovní prostor, přehled úkolů, souborů a služeb.</p><small>OSOBNÍ PRODUKT</small></article>
+          <article><span>MODULE 02</span><h3>PICO Intelligence</h3><p>Analytika, signály, souhrny a inteligentní přehledy nad dostupnými daty.</p><small>INTELIGENCE A ANALYTIKA</small></article>
+          <article><span>MODULE 03</span><h3>AI Orchestration</h3><p>Řízení AI úloh, modelů, poskytovatelů a automatizovaných pracovních postupů.</p><small>AI INFRASTRUKTURA</small></article>
+          <article><span>MODULE 04</span><h3>Business Workspace</h3><p>Firemní pracovní prostředí, týmy, role, organizace a řízení přístupů.</p><small>FIREMNÍ PRODUKT</small></article>
+          <article><span>MODULE 05</span><h3>Global API & Integrations</h3><p>API, konektory a napojení externích aplikací, systémů a datových toků.</p><small>PRO VÝVOJÁŘE A PARTNERY</small></article>
+          <article><span>MODULE 06</span><h3>Plugin Marketplace</h3><p>Distribuce, instalace a správa rozšíření s ověřováním vydavatelů a integrity.</p><small>TRŽIŠTĚ ROZŠÍŘENÍ</small></article>
+          <article><span>MODULE 07</span><h3>Global Trade Intelligence</h3><p>Prostor pro obchodní přehledy, analýzu trhů a podporu mezinárodního rozhodování.</p><small>OBCHODNÍ INTELIGENCE</small></article>
+          <article><span>MODULE 08</span><h3>Enterprise Governance</h3><p>Pokročilá správa identit, oprávnění, auditů, zásad a odpovědností organizací.</p><small>ENTERPRISE SLUŽBA</small></article>
+          <article><span>MODULE 09</span><h3>Jurisdiction & Compliance Packs</h3><p>Regionální konfigurace pravidel, lokalizace, ochrany dat a regulatorních požadavků.</p><small>REGIONÁLNÍ MODULY</small></article>
+          <article><span>MODULE 10</span><h3>White-label & Platform Partnerships</h3><p>Možnosti partnerského nasazení, integrace a přizpůsobení platformy značce partnera.</p><small>PARTNERSKÁ NABÍDKA</small></article>
         </div>
       </section>
 
