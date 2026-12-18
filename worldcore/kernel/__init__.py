@@ -7,6 +7,7 @@ from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
+from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
 
 __all__ = [
     "CapabilityPolicy",
@@ -20,4 +21,7 @@ __all__ = [
     "ModuleRegistry",
     "ModuleState",
     "RegisteredModule",
+    "ResourceLimits",
+    "ResourceManager",
+    "ResourceReservation",
 ]
