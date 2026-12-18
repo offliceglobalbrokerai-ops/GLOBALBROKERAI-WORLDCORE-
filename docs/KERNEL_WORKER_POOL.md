@@ -16,11 +16,11 @@ sandbox launcher and is never imported or executed by the dispatcher.
 
 ## Cancellation and safety boundary
 
-A Future cannot safely terminate an already-running external process. Running
-execution cancellation requires a process identity/control protocol in the
-sandbox supervisor and is deliberately not claimed by this pool. Resource
-quotas remain accounting controls, not OS enforcement. Production deployments
-must configure a separately reviewed OS sandbox and process resource limits.
+A Future cannot safely terminate an already-running external process by
+itself. The pool therefore delegates running-task cancellation through the
+execution-ID process-control protocol described below. Resource quotas remain
+accounting controls, not OS enforcement. Production deployments must configure
+a separately reviewed OS sandbox and process resource limits.
 
 ## Usage
 
