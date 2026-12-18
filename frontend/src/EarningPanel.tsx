@@ -8,7 +8,7 @@ type Course = {
   level: string;
   lessons: Array<{ lesson_id: string; title: string }>;
 };
-type Learning = { course_id: string; title: string; status: string; progress_percent: number };
+type Learning = { course_id: string; title: string; status: string; progress_percent: number; completed_lessons: number; total_lessons: number };
 type Business = { business_id: string; name: string; category: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
 type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
@@ -22,6 +22,13 @@ type ReviewQueue = {
 };
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+
+const zeroDecimalCurrencies = new Set(["BIF","CLP","DJF","GNF","ISK","JPY","KMF","KRW","PYG","RWF","UGX","UYI","VND","VUV","XAF","XOF","XPF"]);
+const threeDecimalCurrencies = new Set(["BHD","IQD","JOD","KWD","LYD","OMR","TND"]);
+function formatMinorUnits(amount: number, currency: string) {
+  const exponent = zeroDecimalCurrencies.has(currency) ? 0 : threeDecimalCurrencies.has(currency) ? 3 : 2;
+  return `${(amount / (10 ** exponent)).toFixed(exponent)} ${currency}`;
+}
 
 async function call<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const response = await fetch(apiBase + path, {
@@ -367,7 +374,7 @@ export default function EarningPanel() {
         </div>
         <div>
           <div className="subheading">WORLD REVENUE / SANDBOX LEDGER</div>
-          {ledger.length ? ledger.slice(0, 5).map((entry) => <div className="list-row" key={entry.entry_id}><strong>{entry.entry_type} · {entry.order_id.slice(0, 8)}</strong><span>{(entry.net_minor / 100).toFixed(2)} {entry.currency}</span></div>) : <p className="muted">No signed sandbox payment events have been recorded.</p>}
+          {ledger.length ? ledger.slice(0, 5).map((entry) => <div className="list-row" key={entry.entry_id}><strong>{entry.entry_type} · {entry.order_id.slice(0, 8)}</strong><span>{formatMinorUnits(entry.net_minor, entry.currency)}</span></div>) : <p className="muted">No signed sandbox payment events have been recorded.</p>}
           <small className="muted">Ledger data reflects signed sandbox events only; no live payment provider is connected.</small>
         </div>
       </div>
