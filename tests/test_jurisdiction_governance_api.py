@@ -1,0 +1,95 @@
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+
+
+PASSWORD = "secure-password-long-123"
+
+
+def register_and_login(client, email, name):
+    created = client.post("/auth/register", json={
+        "email": email, "display_name": name, "password": PASSWORD,
+    })
+    assert created.status_code == 201
+    user_id = created.json()["user_id"]
+    logged_in = client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert logged_in.status_code == 200
+    return user_id, {"Authorization": "Bearer " + logged_in.json()["access_token"]}
+
+
+def proposal_payload():
+    return {
+        "country_code": "CZ",
+        "jurisdiction_code": "COUNTRY",
+        "rule_type": "privacy",
+        "rule_id": "governance-api-test",
+        "version": 1,
+        "status": "unverified",
+        "decision": "manual_review_required",
+    }
+
+
+def test_governance_api_requires_login_and_allowlisted_global_reviewer(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "governance-api.sqlite3"))
+    assert client.post("/jurisdiction/governance/proposals", json=proposal_payload()).status_code == 401
+
+    author_id, author = register_and_login(client, "author@example.com", "Author")
+    reviewer_a_id, reviewer_a = register_and_login(client, "reviewer-a@example.com", "Reviewer A")
+    reviewer_b_id, reviewer_b = register_and_login(client, "reviewer-b@example.com", "Reviewer B")
+    stranger_id, stranger = register_and_login(client, "stranger@example.com", "Stranger")
+
+    monkeypatch.setenv("WORLDCORE_JURISDICTION_REVIEWERS", f"{reviewer_a_id},{reviewer_b_id}")
+    created = client.post("/jurisdiction/governance/proposals", headers=author,
+                          json=proposal_payload())
+    assert created.status_code == 201
+    proposal = created.json()["proposal"]
+    assert proposal["proposer"] == author_id
+    assert created.json()["audit_dispatch"]["delivered"] == 1
+
+    denied = client.post(
+        f"/jurisdiction/governance/proposals/{proposal['proposal_id']}/decision",
+        headers=stranger, json={"decision": "approve"},
+    )
+    assert denied.status_code == 403
+
+    first = client.post(
+        f"/jurisdiction/governance/proposals/{proposal['proposal_id']}/decision",
+        headers=reviewer_a, json={"decision": "approve"},
+    )
+    assert first.status_code == 200
+    assert first.json()["proposal"]["status"] == "pending"
+
+    second = client.post(
+        f"/jurisdiction/governance/proposals/{proposal['proposal_id']}/decision",
+        headers=reviewer_b, json={"decision": "approve"},
+    )
+    assert second.status_code == 200
+    assert second.json()["proposal"]["status"] == "approved"
+
+    audit = client.app.state.kernel.list_audit(limit=100)
+    decisions = [item for item in audit if item["action"] == "jurisdiction_rule.review_decided"]
+    assert {item["actor_id"] for item in decisions} == {reviewer_a_id, reviewer_b_id}
+    assert client.app.state.kernel.audit_integrity()["ok"] is True
+
+
+def test_governance_api_fails_closed_when_reviewer_allowlist_missing(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_JURISDICTION_REVIEWERS", raising=False)
+    client = TestClient(create_app(tmp_path / "governance-no-reviewers.sqlite3"))
+    _, user = register_and_login(client, "user@example.com", "User")
+    created = client.post("/jurisdiction/governance/proposals", headers=user,
+                          json=proposal_payload())
+    assert created.status_code == 201
+    proposal_id = created.json()["proposal"]["proposal_id"]
+    denied = client.post(
+        f"/jurisdiction/governance/proposals/{proposal_id}/decision",
+        headers=user, json={"decision": "approve"},
+    )
+    assert denied.status_code == 503
+
+
+def test_governance_review_schedule_requires_configured_reviewer(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_JURISDICTION_REVIEWERS", raising=False)
+    client = TestClient(create_app(tmp_path / "governance-schedule.sqlite3"))
+    _, user = register_and_login(client, "reviewer@example.com", "Reviewer")
+    response = client.get("/jurisdiction/governance/review-schedule", headers=user)
+    assert response.status_code == 503
