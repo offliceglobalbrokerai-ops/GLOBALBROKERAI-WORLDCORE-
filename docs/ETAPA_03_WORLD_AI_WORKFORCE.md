@@ -200,3 +200,13 @@ Added to the frontend:
 - Production-grade security, accessibility and performance review.
 
 This is still not production-certified. No build, unit, integration, browser or security tests have been run.
+
+
+## Implementation increment 3 — cancellation and bounded operations
+
+- Added authenticated request cancellation.
+- Pending requests transition to `cancelled`; running requests transition to `cancel_requested` and stop cooperatively between provider calls.
+- Added a cancellation control to the workforce workspace and visible cancellation states.
+- Each provider call is bounded to 60 seconds; objective, per-step output, prior context and total output have explicit character caps.
+- Cancellation does not forcibly interrupt a provider call already in progress. Token/cost metering, quotas and provider-side budget enforcement are still outstanding.
+- Consequential actions remain blocked without a dedicated execution adapter, even after approval.
