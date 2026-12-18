@@ -78,6 +78,10 @@ class PluginSubmissionCreate(BaseModel):
     price_amount: float | None = Field(default=None, ge=0, le=100000)
     currency: str = Field(default="EUR", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
 
+class ReviewDecision(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+    note: str = Field(default="", max_length=2000)
+
 class EarningExtendedStore:
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
@@ -122,6 +126,15 @@ class EarningExtendedStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_hub_plugin_seller
                     ON hub_plugin_submissions(seller_user_id, status);
+                CREATE TABLE IF NOT EXISTS hub_earning_review_audit (
+                    audit_id TEXT PRIMARY KEY, record_type TEXT NOT NULL,
+                    record_id TEXT NOT NULL, reviewer_user_id TEXT NOT NULL,
+                    decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_review_audit_record
+                    ON hub_earning_review_audit(record_type, record_id, created_at);
             """)
 
     def connect(self):
@@ -385,6 +398,113 @@ def revenue_policy():
         "financial_ledger": "not_implemented",
         "quote_is_not_a_payment": True,
     }
+
+
+def _require_reviewer(request: Request) -> str:
+    user_id = _user_id(request)
+    allowed = {
+        item.strip() for item in __import__("os").environ.get(
+            "WORLDCORE_EARNING_REVIEWER_IDS", ""
+        ).split(",") if item.strip()
+    }
+    if not allowed or user_id not in allowed:
+        raise HTTPException(status_code=403, detail="This account is not authorized to review earning submissions")
+    return user_id
+
+@router.get("/review/queue")
+def earning_review_queue(request: Request):
+    _require_reviewer(request)
+    extended = request.app.state.earning_extended_store
+    earning = request.app.state.earning_store
+    with extended.connect() as db:
+        trust = [dict(r) for r in db.execute(
+            "SELECT review_id,evidence_id,user_id,context,created_at FROM hub_trust_review_requests "
+            "WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+        ).fetchall()]
+        plugins = [dict(r) for r in db.execute(
+            "SELECT submission_id,seller_user_id,name,version,category,created_at "
+            "FROM hub_plugin_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+        ).fetchall()]
+        businesses = [dict(r) for r in db.execute(
+            "SELECT business_id,owner_user_id,name,category,country_code,created_at "
+            "FROM hub_microbusinesses WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+        ).fetchall()]
+    return {"trust_reviews": trust, "plugin_submissions": plugins,
+            "microbusinesses": businesses}
+
+@router.post("/review/trust/{review_id}/decision")
+def decide_trust_review(review_id: str, payload: ReviewDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT evidence_id,user_id FROM hub_trust_review_requests "
+            "WHERE review_id=? AND status='pending_review'", (review_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending trust review not found")
+        status = "verified" if payload.decision == "approved" else "rejected"
+        db.execute("UPDATE hub_trust_review_requests SET status=? WHERE review_id=?",
+                   (payload.decision, review_id))
+        db.execute("UPDATE hub_skill_evidence SET verification_status=? WHERE evidence_id=? AND user_id=?",
+                   (status, row["evidence_id"], row["user_id"]))
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "skill_evidence", row["evidence_id"], reviewer_id,
+             payload.decision, payload.note.strip()),
+        )
+    return {"review_id": review_id, "status": payload.decision,
+            "evidence_verification_status": status, "reviewer_user_id": reviewer_id}
+
+@router.post("/review/businesses/{business_id}/decision")
+def decide_business_review(business_id: str, payload: ReviewDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT business_id FROM hub_microbusinesses WHERE business_id=? AND status='pending_review'",
+            (business_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending microbusiness review not found")
+        status = "approved" if payload.decision == "approved" else "rejected"
+        db.execute("UPDATE hub_microbusinesses SET status=? WHERE business_id=?",
+                   (status, business_id))
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "microbusiness", business_id, reviewer_id,
+             payload.decision, payload.note.strip()),
+        )
+    return {"business_id": business_id, "status": status,
+            "public_storefront_enabled": False}
+
+@router.post("/review/plugins/{submission_id}/decision")
+def decide_plugin_review(submission_id: str, payload: ReviewDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT submission_id FROM hub_plugin_submissions "
+            "WHERE submission_id=? AND status='pending_review'", (submission_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending plugin review not found")
+        status = "approved_for_package_review" if payload.decision == "approved" else "rejected"
+        db.execute("UPDATE hub_plugin_submissions SET status=? WHERE submission_id=?",
+                   (status, submission_id))
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "plugin_submission", submission_id, reviewer_id,
+             payload.decision, payload.note.strip()),
+        )
+    return {"submission_id": submission_id, "status": status,
+            "published": False, "executable": False}
 
 @router.get("/growth/me")
 def growth_dashboard(request: Request):
