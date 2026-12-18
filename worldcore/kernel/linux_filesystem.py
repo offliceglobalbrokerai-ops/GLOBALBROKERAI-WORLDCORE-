@@ -16,7 +16,7 @@ class LinuxFilesystemPolicy:
         self,
         *,
         bubblewrap_executable: str = "bwrap",
-        rootfs: str = "/",
+        rootfs: str,
         working_directory: str = "/",
         scratch_directory: str = "/tmp",
     ) -> None:
@@ -26,8 +26,10 @@ class LinuxFilesystemPolicy:
         self.rootfs = self._absolute_path(rootfs, "rootfs")
         self.working_directory = self._absolute_path(working_directory, "working_directory")
         self.scratch_directory = self._absolute_path(scratch_directory, "scratch_directory")
-        if self.scratch_directory in {"/", "/proc", "/dev", "/sys"}:
-            raise ValueError("scratch_directory must not replace a critical filesystem mount")
+        if self.rootfs == "/":
+            raise ValueError("rootfs must be a dedicated plugin filesystem, never the host root")
+        if self.scratch_directory not in {"/tmp", "/var/tmp"}:
+            raise ValueError("scratch_directory must be /tmp or /var/tmp")
 
     @staticmethod
     def _absolute_path(value: str, name: str) -> str:
@@ -59,6 +61,9 @@ class LinuxFilesystemPolicy:
             self.bubblewrap_executable,
             "--die-with-parent",
             "--new-session",
+            "--clearenv",
+            "--setenv", "PATH", "/usr/bin:/bin",
+            "--setenv", "HOME", self.scratch_directory,
             "--unshare-all",
             "--ro-bind", self.rootfs, "/",
             "--proc", "/proc",
