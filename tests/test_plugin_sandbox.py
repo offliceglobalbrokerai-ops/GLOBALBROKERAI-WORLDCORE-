@@ -165,3 +165,28 @@ def test_supervisor_kills_descendant_that_keeps_output_pipes_open(tmp_path):
 def test_supervisor_rejects_invalid_configuration(kwargs):
     with pytest.raises(ValueError):
         PluginProcessSupervisor(**kwargs)
+
+
+
+def test_supervisor_timeout_cleanup_is_bounded_with_descendant(tmp_path):
+    if os.name != "posix":
+        pytest.skip("process-group cleanup is POSIX-specific")
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    code = (
+        "import subprocess,sys,time; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)']); "
+        "time.sleep(5)"
+    )
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", code], timeout_seconds=0.1, max_output_bytes=1024
+    )
+    started = time.monotonic()
+    with pytest.raises(SandboxExecutionError, match="time limit"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )
+    assert time.monotonic() - started < 2
