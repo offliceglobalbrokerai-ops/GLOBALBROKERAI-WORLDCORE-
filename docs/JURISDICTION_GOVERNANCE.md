@@ -1,7 +1,7 @@
 # Jurisdiction Rule Approval Workflow
 
 ## Purpose
-The governance ledger adds a two-person review workflow for proposed jurisdiction rule records. It is separate from the rule registry and has no public API route in this milestone.
+The governance ledger adds a two-person review workflow for proposed jurisdiction rule records. It is separate from the operational rule registry and is exposed through authenticated API routes.
 
 ## Workflow
 A proposer submits a schema-validated immutable rule proposal. The proposal is identified by a SHA-256 digest of its canonical JSON representation. The proposer cannot approve their own proposal. Two distinct approvers are required for an approved status. A rejection closes the proposal. Each approver can act only once per proposal. Proposal and review-decision mutations also write a durable audit-outbox event in the same SQLite transaction as the governance change. This prevents a committed proposal/review from silently losing its audit work item.
