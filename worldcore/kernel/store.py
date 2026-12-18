@@ -371,6 +371,7 @@ class KernelStore:
                 "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
                 "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
                 "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
+                "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
         return {"ok": result == "ok", "integrity": result, "counts": counts}
