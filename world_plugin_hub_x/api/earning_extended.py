@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+
+from worldcore.plugins.package_manifest import PackageManifest
 
 router = APIRouter(prefix="/hub/earning", tags=["world-earning-extended"])
 
@@ -160,6 +163,9 @@ class PluginSubmissionCreate(BaseModel):
     pricing_model: str = Field(pattern="^(free|one_time|subscription|usage_based)$")
     price_amount: float | None = Field(default=None, ge=0, le=100000)
     currency: str = Field(default="EUR", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    permissions: list[str] = Field(default_factory=list, max_length=50)
+    dependencies: dict[str, str] = Field(default_factory=dict, max_length=50)
+    entrypoint: str | None = Field(default=None, max_length=300)
 
 class OpportunityReportDecision(BaseModel):
     decision: str = Field(pattern="^(upheld|dismissed)$")
@@ -228,6 +234,7 @@ class EarningExtendedStore:
                     name TEXT NOT NULL, version TEXT NOT NULL, category TEXT NOT NULL,
                     description TEXT NOT NULL, pricing_model TEXT NOT NULL,
                     price_amount REAL, currency TEXT NOT NULL,
+                    manifest_json TEXT NOT NULL DEFAULT '{}',
                     status TEXT NOT NULL DEFAULT 'draft',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(seller_user_id, name, version)
@@ -244,6 +251,11 @@ class EarningExtendedStore:
                 CREATE INDEX IF NOT EXISTS idx_hub_review_audit_record
                     ON hub_earning_review_audit(record_type, record_id, created_at);
             """)
+            plugin_columns = {row["name"] for row in db.execute("PRAGMA table_info(hub_plugin_submissions)")}
+            if "manifest_json" not in plugin_columns:
+                db.execute(
+                    "ALTER TABLE hub_plugin_submissions ADD COLUMN manifest_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     def connect(self):
         db = sqlite3.connect(self.database_path, timeout=15)
@@ -471,16 +483,31 @@ class EarningExtendedStore:
         if payload.pricing_model != "free" and payload.price_amount is None:
             raise HTTPException(status_code=422, detail="A price is required for paid pricing models")
         sid = str(uuid4())
+        slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-") or "plugin"
+        plugin_id = f"{slug[:48]}-{sid[:8]}"
+        try:
+            manifest = PackageManifest.from_dict({
+                "plugin_id": plugin_id,
+                "version": payload.version.strip(),
+                "description": payload.description.strip()[:500],
+                "permissions": payload.permissions,
+                "dependencies": payload.dependencies,
+                "entrypoint": payload.entrypoint,
+            })
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid plugin package manifest: {exc}") from exc
+        manifest_json = json.dumps(manifest.to_dict(), sort_keys=True)
         with self.connect() as db:
             try:
                 db.execute(
                     """INSERT INTO hub_plugin_submissions
                        (submission_id,seller_user_id,name,version,category,description,
-                        pricing_model,price_amount,currency)
-                       VALUES (?,?,?,?,?,?,?,?,?)""",
+                        pricing_model,price_amount,currency,manifest_json)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
                     (sid, user_id, payload.name.strip(), payload.version.strip(),
                      payload.category.lower(), payload.description.strip(),
-                     payload.pricing_model, payload.price_amount, payload.currency.upper()),
+                     payload.pricing_model, payload.price_amount, payload.currency.upper(),
+                     manifest_json),
                 )
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(status_code=409, detail="This plugin version already exists for this seller") from exc
