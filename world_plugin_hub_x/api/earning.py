@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Query, Request
+from world_plugin_hub_x.api.marketplace import _currency_exponent
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/hub/earning", tags=["world-earning"])
@@ -200,12 +201,19 @@ def fee_quote(amount: float = Query(gt=0, le=100000000),
         raise HTTPException(status_code=503, detail="Platform fee configuration is invalid") from exc
     if not 0 <= fee_rate_bps <= 2000:
         raise HTTPException(status_code=503, detail="Platform fee configuration is outside the permitted range")
-    gross = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    currency_code = currency.upper()
+    try:
+        exponent = _currency_exponent(currency_code)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    quantum = Decimal(1).scaleb(-exponent)
+    gross = Decimal(str(amount)).quantize(quantum, rounding=ROUND_HALF_UP)
     fee = (gross * Decimal(fee_rate_bps) / Decimal(10000)).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        quantum, rounding=ROUND_HALF_UP
     )
     net = gross - fee
-    return {"gross_amount": float(gross), "currency": currency.upper(),
+    return {"gross_amount": float(gross), "currency": currency_code,
+            "currency_minor_unit_exponent": exponent,
             "platform_fee_rate_bps": fee_rate_bps, "platform_fee": float(fee),
             "provider_net_estimate": float(net),
             "is_payment": False, "requires_payment_provider": True,
