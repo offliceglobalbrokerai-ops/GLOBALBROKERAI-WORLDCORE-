@@ -75,7 +75,6 @@ Customers with an authenticated session and an existing personal commerce profil
 
 ## Not implemented yet
 
-- Staff enquiry management and its separate administrative authorization.
 - Quotes, checkout, orders, subscriptions, invoices, credits and refunds.
 - Payment provider integrations, usage metering and reconciliation.
 - Signed customer entitlements and renewal/cancellation lifecycle.
@@ -98,7 +97,7 @@ subscription, checkout session or payment record.
 - Status values are limited to open, qualified, closed and withdrawn.
 - No payment details, tax identifiers, prices or billing credentials are stored.
 
-The store is exposed through authenticated personal-customer routes and organization routes that verify membership and resolve the customer profile server-side. Staff status updates are not exposed; they require a separately authorized administrative interface. No customer payments should be collected through this component.
+The store is exposed through authenticated personal-customer routes, organization routes that verify membership, and separate global-administrator routes for internal enquiry management. Status changes require the global_admin jurisdiction role and are recorded in an audit table. No customer payments should be collected through this component.
 
 
 ## Internal enquiry administration
@@ -108,6 +107,10 @@ all enquiries through `/commerce/admin/enquiries`, update an enquiry status thro
 `PATCH /commerce/admin/enquiries/{enquiry_id}/status`, and inspect its status history
 through `/commerce/admin/enquiries/{enquiry_id}/audit`. These routes require an active
 authenticated account and the global role; organization membership alone is not enough.
+The deployment must bootstrap at least one active global administrator by setting
+`WORLDCORE_JURISDICTION_ADMINS` to a comma-separated list of account user IDs before
+starting the service. Without that bootstrap, the internal management endpoints remain
+unavailable to ordinary accounts.
 Every actual status transition stores the actor, previous status, new status and timestamp
 in the same SQLite transaction as the update. Repeating the current status creates no
 duplicate audit event. Enquiry statuses remain non-commercial workflow states and cannot
