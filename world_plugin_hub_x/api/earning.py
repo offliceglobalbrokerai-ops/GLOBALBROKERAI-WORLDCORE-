@@ -174,7 +174,7 @@ class EarningStore:
 
     def public_business_directory(self, country_code, category, limit):
         sql = (
-            "SELECT business_id,name,category,description,country_code,currency,created_at "
+            "SELECT business_id,name,category,description,country_code,currency,created_at,'approved' AS status "
             "FROM hub_microbusinesses WHERE status='approved'"
         )
         params = []
