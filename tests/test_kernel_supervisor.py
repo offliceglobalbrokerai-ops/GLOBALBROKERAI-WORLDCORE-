@@ -267,6 +267,44 @@ def test_execution_writes_reject_invalid_or_naive_timestamps(tmp_path, bad_times
     assert kernel.store.get_execution("exec-valid-time")["status"] == "queued"
 
 
+def test_execution_lease_has_single_atomic_owner(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-lease", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-lease", "worker-a", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:05:01Z",
+    )
+    assert not kernel.store.claim_execution(
+        "exec-lease", "worker-b", "2026-12-18T10:00:02Z",
+        "2026-12-18T10:05:02Z",
+    )
+    assert not kernel.store.heartbeat_execution(
+        "exec-lease", "worker-b", "2026-12-18T10:00:03Z",
+        "2026-12-18T10:05:03Z",
+    )
+    assert kernel.store.heartbeat_execution(
+        "exec-lease", "worker-a", "2026-12-18T10:01:00Z",
+        "2026-12-18T10:06:00Z",
+    )
+
+
+def test_execution_lease_rejects_expiry_before_heartbeat(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-lease-invalid", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    with pytest.raises(ValueError, match="later than heartbeat_at"):
+        kernel.store.claim_execution(
+            "exec-lease-invalid", "worker-a", "2026-12-18T10:00:02Z",
+            "2026-12-18T10:00:01Z",
+        )
+    assert kernel.store.get_execution("exec-lease-invalid")["status"] == "queued"
+
+
 def test_recovery_compares_timezone_offsets_as_instants(tmp_path):
     kernel = _kernel(tmp_path)
     kernel.store.create_execution(
