@@ -11,6 +11,8 @@ type Course = {
 type Learning = { course_id: string; title: string; status: string; progress_percent: number };
 type Business = { business_id: string; name: string; category: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
+type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
+type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type ReviewQueue = {
   trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
@@ -54,17 +56,23 @@ export default function EarningPanel() {
   const [skillName, setSkillName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
+  const [pluginName, setPluginName] = useState("");
+  const [pluginDescription, setPluginDescription] = useState("");
+  const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
 
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, skillResult, matchResult, growthResult] = await Promise.all([
+      const [courseResult, learningResult, businessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
         call<{ items: Skill[] }>("/hub/earning/skills/me", session),
         call<{ items: Match[] }>("/hub/earning/radar/matches", session),
-        call<typeof growth>("/hub/earning/growth/me", session)
+        call<typeof growth>("/hub/earning/growth/me", session),
+        call<{ items: PluginSubmission[] }>("/hub/earning/plugins/submissions/me", session),
+        call<{ items: LedgerEntry[] }>("/hub/my/revenue-ledger", session)
       ]);
       setCourses(courseResult.items);
       setLearning(learningResult.items);
@@ -72,6 +80,8 @@ export default function EarningPanel() {
       setSkills(skillResult.items);
       setMatches(matchResult.items);
       setGrowth(growthResult);
+      setPluginSubmissions(pluginResult.items);
+      setLedger(ledgerResult.items);
       let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], disputes: [] };
       let reviewer = false;
       try {
@@ -141,6 +151,78 @@ export default function EarningPanel() {
       await refresh(token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save skill evidence");
+    } finally { setBusy(false); }
+  }
+
+
+  async function completeNextLesson(courseId: string) {
+    const course = courses.find((item) => item.course_id === courseId);
+    const progress = learning.find((item) => item.course_id === courseId);
+    if (!course || !progress) return;
+    const nextLesson = course.lessons[progress.completed_lessons ?? Math.floor(progress.progress_percent / 100 * course.lessons.length)];
+    if (!nextLesson) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call("/hub/earning/learning/lessons/complete", token, {
+        method: "POST", body: JSON.stringify({ lesson_id: nextLesson.lesson_id, reflection: "Completed from the WORLDCORE workspace." })
+      });
+      setNotice(`Lesson completed: ${nextLesson.title}`);
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Lesson completion failed");
+    } finally { setBusy(false); }
+  }
+
+  async function requestSkillReview(evidenceId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call("/hub/earning/trust/reviews", token, {
+        method: "POST", body: JSON.stringify({ evidence_id: evidenceId, context: "Please review this submitted skill evidence." })
+      });
+      setNotice("Skill evidence sent to the review queue.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not request skill review");
+    } finally { setBusy(false); }
+  }
+
+  async function requestBusinessPublication(businessId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/microbusinesses/${encodeURIComponent(businessId)}/request-publication`, token, { method: "POST" });
+      setNotice("Business draft submitted for review. It is not public yet.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit business draft");
+    } finally { setBusy(false); }
+  }
+
+  async function addPlugin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call("/hub/earning/plugins/submissions", token, {
+        method: "POST", body: JSON.stringify({
+          name: pluginName, version: "0.1.0", category: "business-tools",
+          description: pluginDescription, pricing_model: "free", price_amount: 0
+        })
+      });
+      setPluginName(""); setPluginDescription("");
+      setNotice("Plugin submission draft saved. Package execution and publication remain disabled.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create plugin submission");
+    } finally { setBusy(false); }
+  }
+
+  async function requestPluginReview(submissionId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/plugins/submissions/${encodeURIComponent(submissionId)}/request-review`, token, { method: "POST" });
+      setNotice("Plugin submission sent to the package-review queue.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not request plugin review");
     } finally { setBusy(false); }
   }
 
@@ -237,6 +319,7 @@ export default function EarningPanel() {
               <strong>{course.title}</strong><p>{course.description}</p>
               <small>{course.level.toUpperCase()} · {course.lessons.length} lessons · {progress ? `${progress.progress_percent}% complete` : "Not started"}</small>
               {!progress && <button className="text-button" disabled={busy} onClick={() => void enroll(course.course_id)}>Start learning path</button>}
+              {progress && progress.progress_percent < 100 && <button className="text-button" disabled={busy} onClick={() => void completeNextLesson(course.course_id)}>Complete next lesson</button>}
             </article>;
           })}
         </div>
@@ -256,7 +339,7 @@ export default function EarningPanel() {
             <input id="earning-skill" value={skillName} onChange={(event) => setSkillName(event.target.value)} minLength={2} maxLength={100} required placeholder="e.g. web-development" />
             <button className="secondary" type="submit" disabled={busy}>Save evidence</button>
           </form>
-          {skills.map((skill) => <div className="list-row" key={skill.evidence_id}><strong>{skill.skill_name}</strong><span>{skill.verification_status}</span></div>)}
+          {skills.map((skill) => <div className="list-row" key={skill.evidence_id}><strong>{skill.skill_name}</strong><span>{skill.verification_status} {skill.verification_status === "unverified" && <button className="text-button" disabled={busy} onClick={() => void requestSkillReview(skill.evidence_id)}>Request review</button>}</span></div>)}
         </div>
         <div>
           <div className="subheading">WORLD MICROBUSINESS</div>
@@ -267,7 +350,25 @@ export default function EarningPanel() {
             <textarea id="earning-business-description" value={businessDescription} onChange={(event) => setBusinessDescription(event.target.value)} minLength={10} maxLength={3000} required rows={2} />
             <button className="secondary" type="submit" disabled={busy}>Create draft</button>
           </form>
-          {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status}</span></div>)}
+          {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button>}</span></div>)}
+        </div>
+      </div>
+      <div className="earning-columns">
+        <div>
+          <div className="subheading">WORLD PLUGIN / SELLER</div>
+          <form className="earning-business-form" onSubmit={addPlugin}>
+            <label htmlFor="earning-plugin-name">Plugin or automation name</label>
+            <input id="earning-plugin-name" value={pluginName} onChange={(event) => setPluginName(event.target.value)} minLength={3} maxLength={120} required />
+            <label htmlFor="earning-plugin-description">Description</label>
+            <textarea id="earning-plugin-description" value={pluginDescription} onChange={(event) => setPluginDescription(event.target.value)} minLength={20} maxLength={3000} required rows={2} />
+            <button className="secondary" type="submit" disabled={busy}>Save plugin submission</button>
+          </form>
+          {pluginSubmissions.map((plugin) => <div className="list-row" key={plugin.submission_id}><strong>{plugin.name} · {plugin.version}</strong><span>{plugin.status} {plugin.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestPluginReview(plugin.submission_id)}>Request review</button>}</span></div>)}
+        </div>
+        <div>
+          <div className="subheading">WORLD REVENUE / SANDBOX LEDGER</div>
+          {ledger.length ? ledger.slice(0, 5).map((entry) => <div className="list-row" key={entry.entry_id}><strong>{entry.entry_type} · {entry.order_id.slice(0, 8)}</strong><span>{(entry.net_minor / 100).toFixed(2)} {entry.currency}</span></div>) : <p className="muted">No signed sandbox payment events have been recorded.</p>}
+          <small className="muted">Ledger data reflects signed sandbox events only; no live payment provider is connected.</small>
         </div>
       </div>
       {growth && <div className="earning-milestones"><div className="subheading">WORLD GROWTH</div>{growth.milestones.map((item) => <span className={item.achieved ? "milestone achieved" : "milestone"} key={item.id}>{item.achieved ? "✓" : "○"} {item.title}</span>)}</div>}
