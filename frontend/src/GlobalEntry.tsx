@@ -30,7 +30,7 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
   const browserLocale = typeof navigator !== "undefined" ? navigator.language : "cs-CZ";
   const localeGuess = (browserLocale.slice(0,2) as Locale);
   const initialLocale: Locale = ["cs","en","de","es","fr"].includes(localeGuess) ? localeGuess : "en";
-  const browserCountry = (browserLocale.split("-")[1] || "CZ").toUpperCase();
+  const browserCountry = (browserLocale.match(/-([A-Z]{2})(?:-|$)/i)?.[1] || "CZ").toUpperCase();
   const [country,setCountry] = useState(()=>{ const saved=readSaved("country",browserCountry); return countryCodes.includes(saved) ? saved : (countryCodes.includes(browserCountry) ? browserCountry : "CZ"); });
   const [locale,setLocale] = useState<Locale>(()=>{ const saved=readSaved("locale",initialLocale); return ["cs","en","de","es","fr"].includes(saved) ? saved as Locale : initialLocale; });
   const [currency,setCurrency] = useState(()=>{ const saved=readSaved("currency",currencyByCountry[browserCountry] || "EUR"); return currencies.includes(saved) ? saved : (currencyByCountry[browserCountry] || "EUR"); });
@@ -38,7 +38,7 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
   const t = translations[locale] || translations.en;
   const countryOptions = useMemo(()=>{ const names=new Intl.DisplayNames([locale],{type:"region"}); return countryCodes.map(code=>({code,name:names.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)); },[locale]);
   useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify({country,locale,currency,customer})); },[country,locale,currency,customer]);
-  function changeCountry(next: string) { setCountry(next); if (currencyByCountry[next]) setCurrency(currencyByCountry[next]); }
+  function changeCountry(next: string) { setCountry(next); setCurrency(currencyByCountry[next] || "USD"); }
   function enterWorkspace() {
     const context={country,locale,currency,customer};
     save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify(context));
