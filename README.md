@@ -158,3 +158,8 @@ The META-2700 documentation defines ten proposed modules for regional resilience
 ## META-2800 – Global security, trust and identity
 
 The META-2800 documentation defines ten proposed modules for global identity, authentication, federation, authorization, cryptographic key lifecycle, secrets, privacy, consent, trust attestations and security response. These are specifications, not claims of implementation or certification. See [META-2800 overview](docs/META_2800_GLOBAL_SECURITY_TRUST_IDENTITY/README.md).
+
+
+## META-2900 – Global data intelligence
+
+Ten proposed modules for global data fabric, ingestion, quality, metadata, knowledge graph, search, analytics, interoperability, governance and explainability. Documentation only; implementation and testing are not confirmed. See [META-2900 overview](docs/META_2900_GLOBAL_DATA_INTELLIGENCE/README.md).
