@@ -69,3 +69,10 @@ def test_store_does_not_create_payment_or_tax_identifier_fields(tmp_path):
     account = store.create_account(principal_type="person", principal_id="user-1")
     assert "payment_method" not in account
     assert "tax_id" not in account
+
+def test_in_memory_database_persists_across_connections():
+    store = CommerceAccountStore(":memory:")
+    account = store.create_account(principal_type="person", principal_id="memory-user")
+    assert store.get_by_principal("person", "memory-user")["customer_id"] == account["customer_id"]
+    updated = store.update_preferences(account["customer_id"], currency_code="EUR")
+    assert updated["currency_code"] == "EUR"
