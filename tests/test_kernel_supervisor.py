@@ -84,6 +84,8 @@ def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
     kernel.store.transition_execution(
         "exec-004", "queued", "running", "2026-01-01T00:00:01+00:00"
     )
-    recovered = ExecutionSupervisor(kernel, _supervisor(kernel).gateway)
+    launcher = [sys.executable, "-c", "print('{}')"]
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
+    recovered = ExecutionSupervisor(kernel, gateway)
     assert recovered.recovered_on_startup == 1
     assert recovered.get("exec-004")["status"] == "interrupted"
