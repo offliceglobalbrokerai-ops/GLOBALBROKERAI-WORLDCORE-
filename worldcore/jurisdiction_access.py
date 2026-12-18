@@ -5,6 +5,7 @@ import json
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
+from threading import RLock
 from typing import Any
 
 ROLES = frozenset({"global_admin", "reviewer", "auditor"})
@@ -16,9 +17,19 @@ class JurisdictionAccessControl:
     def __init__(self, database_path: str | Path, auth_store: Any) -> None:
         self.database_path = str(database_path)
         self.auth_store = auth_store
+        self._lock = RLock()
+        self._memory_uri = (
+            "file:worldcore_jurisdiction_" + uuid4().hex + "?mode=memory&cache=shared"
+            if self.database_path == ":memory:" else None
+        )
+        self._anchor_connection = (
+            sqlite3.connect(self._memory_uri, timeout=10, uri=True)
+            if self._memory_uri else None
+        )
+        self._closed = False
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jurisdiction_global_roles (
                 user_id TEXT PRIMARY KEY,
                 role TEXT NOT NULL CHECK(role IN ('global_admin','reviewer','auditor')),
@@ -39,9 +50,22 @@ class JurisdictionAccessControl:
             )""")
 
     def _connect(self):
-        db = sqlite3.connect(self.database_path, timeout=10)
+        if self._closed:
+            raise RuntimeError("JurisdictionAccessControl is closed")
+        target = self._memory_uri or self.database_path
+        db = sqlite3.connect(target, timeout=10, uri=self._memory_uri is not None)
         db.row_factory = sqlite3.Row
         return db
+
+    def close(self) -> None:
+        """Release the in-memory database after all users of this store are finished."""
+        with self._lock:
+            if self._closed:
+                return
+            if self._anchor_connection is not None:
+                self._anchor_connection.close()
+                self._anchor_connection = None
+            self._closed = True
 
     def _active_user(self, user_id: str) -> dict[str, Any]:
         if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 200:
@@ -57,7 +81,7 @@ class JurisdictionAccessControl:
         for role, raw in (("global_admin", admins), ("reviewer", reviewers)):
             for user_id in sorted({part.strip() for part in raw.split(",") if part.strip()}):
                 self._active_user(user_id)
-                with self._connect() as db:
+                with self._lock, self._connect() as db:
                     cur = db.execute(
                         "INSERT OR IGNORE INTO jurisdiction_global_roles(user_id,role,granted_by) VALUES(?,?,?)",
                         (user_id, role, "environment-bootstrap"),
@@ -71,7 +95,7 @@ class JurisdictionAccessControl:
     def role(self, user_id: str) -> str | None:
         if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 200:
             raise ValueError("A valid account user ID is required")
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             row = db.execute(
                 "SELECT role FROM jurisdiction_global_roles WHERE user_id=?", (user_id,)
             ).fetchone()
@@ -89,7 +113,7 @@ class JurisdictionAccessControl:
         if role not in ROLES:
             raise ValueError("Unsupported global jurisdiction role")
         self._active_user(subject_user_id)
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
                 "SELECT role FROM jurisdiction_global_roles WHERE user_id=?",
@@ -115,7 +139,7 @@ class JurisdictionAccessControl:
 
     def revoke(self, *, actor_id: str, subject_user_id: str) -> bool:
         self.require(actor_id, "global_admin")
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT role FROM jurisdiction_global_roles WHERE user_id=?",
                              (subject_user_id,)).fetchone()
@@ -136,7 +160,7 @@ class JurisdictionAccessControl:
         return True
 
     def list_roles(self) -> list[dict[str, Any]]:
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             rows = db.execute("""SELECT r.user_id,r.role,r.granted_by,r.created_at,
                 u.email,u.display_name,u.is_active
                 FROM jurisdiction_global_roles r
@@ -147,7 +171,7 @@ class JurisdictionAccessControl:
     def audit_history(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             rows = db.execute("""SELECT * FROM jurisdiction_global_role_audit
                 ORDER BY event_id DESC LIMIT ?""", (limit,)).fetchall()
         return [dict(row) for row in rows]
@@ -167,7 +191,7 @@ class JurisdictionAccessControl:
     def pending_audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
-        with self._connect() as db:
+        with self._lock, self._connect() as db:
             rows = db.execute("""SELECT * FROM jurisdiction_global_role_outbox
                 WHERE delivered_at IS NULL ORDER BY created_at,audit_event_id LIMIT ?""",
                 (limit,)).fetchall()
@@ -178,7 +202,7 @@ class JurisdictionAccessControl:
         delivered = 0
         for event in events:
             recorder(event["event_type"], event["payload"])
-            with self._connect() as db:
+            with self._lock, self._connect() as db:
                 db.execute("""UPDATE jurisdiction_global_role_outbox SET delivered_at=
                     strftime('%Y-%m-%dT%H:%M:%fZ','now')
                     WHERE audit_event_id=? AND delivered_at IS NULL""",
