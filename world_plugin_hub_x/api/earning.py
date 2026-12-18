@@ -33,6 +33,12 @@ class MicrobusinessCreate(BaseModel):
     country_code: str = Field(min_length=2, max_length=2)
     currency: str = Field(default="EUR", min_length=3, max_length=3)
 
+class BusinessInquiryCreate(BaseModel):
+    message: str = Field(min_length=10, max_length=4000)
+
+class BusinessInquiryReply(BaseModel):
+    message: str = Field(min_length=2, max_length=4000)
+
 class EarningStore:
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
@@ -65,6 +71,18 @@ class EarningStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
                 CREATE INDEX IF NOT EXISTS idx_hub_business_owner ON hub_microbusinesses(owner_user_id);
+                CREATE TABLE IF NOT EXISTS hub_microbusiness_inquiries (
+                    inquiry_id TEXT PRIMARY KEY, business_id TEXT NOT NULL,
+                    owner_user_id TEXT NOT NULL, sender_user_id TEXT NOT NULL,
+                    message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+                    reply TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    replied_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_business_inquiries_owner
+                    ON hub_microbusiness_inquiries(owner_user_id,status,created_at);
+                CREATE INDEX IF NOT EXISTS idx_hub_business_inquiries_sender
+                    ON hub_microbusiness_inquiries(sender_user_id,created_at);
             """)
 
     def connect(self):
@@ -186,6 +204,60 @@ class EarningStore:
         with self.connect() as db:
             return [dict(row) for row in db.execute(sql, params).fetchall()]
 
+    def create_business_inquiry(self, sender_user_id, business_id, message):
+        inquiry_id = str(uuid4())
+        with self.connect() as db:
+            business = db.execute(
+                "SELECT owner_user_id FROM hub_microbusinesses WHERE business_id=? AND status='approved'",
+                (business_id,),
+            ).fetchone()
+            if business is None:
+                raise HTTPException(status_code=404, detail="Approved public business not found")
+            if business["owner_user_id"] == sender_user_id:
+                raise HTTPException(status_code=409, detail="Business owners cannot inquire about their own listing")
+            db.execute(
+                """INSERT INTO hub_microbusiness_inquiries
+                   (inquiry_id,business_id,owner_user_id,sender_user_id,message)
+                   VALUES (?,?,?,?,?)""",
+                (inquiry_id, business_id, business["owner_user_id"], sender_user_id, message.strip()),
+            )
+        return {"inquiry_id": inquiry_id, "business_id": business_id, "status": "open"}
+
+    def business_inquiries(self, owner_user_id):
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT i.inquiry_id,i.business_id,b.name AS business_name,
+                          i.sender_user_id,i.message,i.status,i.reply,i.created_at,i.replied_at
+                   FROM hub_microbusiness_inquiries i
+                   JOIN hub_microbusinesses b ON b.business_id=i.business_id
+                   WHERE i.owner_user_id=? ORDER BY i.created_at DESC LIMIT 100""",
+                (owner_user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def reply_business_inquiry(self, owner_user_id, inquiry_id, message):
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT inquiry_id FROM hub_microbusiness_inquiries "
+                "WHERE inquiry_id=? AND owner_user_id=? AND status='open'",
+                (inquiry_id, owner_user_id),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Open inquiry owned by this account not found")
+            cur = db.execute(
+                """UPDATE hub_microbusiness_inquiries SET reply=?,status='replied',
+                   replied_at=CURRENT_TIMESTAMP
+                   WHERE inquiry_id=? AND owner_user_id=? AND status='open'""",
+                (message.strip(), inquiry_id, owner_user_id),
+            )
+            if cur.rowcount != 1:
+                raise HTTPException(status_code=409, detail="Inquiry was already answered")
+            result = db.execute(
+                "SELECT inquiry_id,business_id,status,reply,replied_at FROM hub_microbusiness_inquiries WHERE inquiry_id=?",
+                (inquiry_id,),
+            ).fetchone()
+        return dict(result)
+
     def businesses(self, user_id):
         with self.connect() as db:
             return [dict(r) for r in db.execute(
@@ -249,6 +321,25 @@ def add_skill_evidence(payload: SkillEvidenceCreate, request: Request):
 def my_skill_evidence(request: Request):
     user = current_user(request)
     return {"items": request.app.state.earning_store.evidence(str(user["user_id"]))}
+
+@router.post("/microbusinesses/public/{business_id}/inquiries", status_code=201)
+def create_microbusiness_inquiry(business_id: str, payload: BusinessInquiryCreate, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.create_business_inquiry(
+        str(user["user_id"]), business_id, payload.message
+    )
+
+@router.get("/microbusinesses/inquiries/me")
+def my_microbusiness_inquiries(request: Request):
+    user = current_user(request)
+    return {"items": request.app.state.earning_store.business_inquiries(str(user["user_id"]))}
+
+@router.post("/microbusinesses/inquiries/{inquiry_id}/reply")
+def reply_microbusiness_inquiry(inquiry_id: str, payload: BusinessInquiryReply, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.reply_business_inquiry(
+        str(user["user_id"]), inquiry_id, payload.message
+    )
 
 @router.get("/microbusinesses/public")
 def public_microbusiness_directory(
