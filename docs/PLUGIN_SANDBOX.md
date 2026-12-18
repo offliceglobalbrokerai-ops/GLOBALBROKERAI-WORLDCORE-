@@ -96,13 +96,15 @@ descendant termination still requires a platform-specific job-object adapter.
 
 ### Execution-scoped cancellation
 
-The process supervisor can register an active process under an execution ID.
-A cancellation request terminates the registered process group on POSIX, or the
-immediate child on other platforms. The execution supervisor records an
-explicit `cancelled` terminal state and the gateway releases its accounting
-reservation in its normal cleanup path. Cancellation is available only after
-the external process has been registered; callers should treat a false return
-as "not currently cancellable" and may retry while the task is starting.
+The process supervisor reserves an execution ID before starting the
+external process. A cancellation request received during process startup is
+retained and applied immediately after process creation; requests for a
+registered process terminate its process group on POSIX, or the immediate
+child on other platforms. This closes the dispatch-to-process-registration
+window in which a cancellation could previously be lost. The execution
+supervisor records an explicit `cancelled` terminal state and the gateway
+releases its accounting reservation in its normal cleanup path. A false return
+means the execution ID is neither starting nor registered as active.
 
 
 If the operating system refuses the termination request, cancellation returns
