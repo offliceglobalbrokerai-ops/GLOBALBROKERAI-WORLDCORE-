@@ -7,6 +7,7 @@ implemented and reviewed.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 from uuid import uuid4
@@ -403,9 +404,8 @@ def revenue_policy():
 def _require_reviewer(request: Request) -> str:
     user_id = _user_id(request)
     allowed = {
-        item.strip() for item in __import__("os").environ.get(
-            "WORLDCORE_EARNING_REVIEWER_IDS", ""
-        ).split(",") if item.strip()
+        item.strip() for item in os.environ.get("WORLDCORE_EARNING_REVIEWER_IDS", "").split(",")
+        if item.strip()
     }
     if not allowed or user_id not in allowed:
         raise HTTPException(status_code=403, detail="This account is not authorized to review earning submissions")
