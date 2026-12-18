@@ -34,6 +34,7 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+from worldcore.organization_jurisdiction_governance import OrganizationJurisdictionGovernance
 
 
 class TaskCreate(BaseModel):
@@ -269,6 +270,7 @@ def create_app(
     application.state.kernel = kernel
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
+    application.state.organization_jurisdiction_governance = OrganizationJurisdictionGovernance(database_path)
     application.state.module_registry = kernel.registry
     application.state.capability_policy = kernel.policy
     application.state.event_bus = kernel.events
@@ -291,6 +293,53 @@ def create_app(
         application.state.tenant_plugin_packages,
         application.state.plugin_process_supervisor,
     )
+
+
+    @application.post("/organizations/{organization_id}/jurisdiction/governance/proposals", status_code=201, tags=["organization-jurisdiction"])
+    def propose_organization_jurisdiction_rule(organization_id: str, payload: JurisdictionRulePayload, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(organization_id, str(user["user_id"]), "admin")
+            proposal = application.state.organization_jurisdiction_governance.propose(
+                organization_id, JurisdictionRule(**payload.model_dump()), proposer=str(user["user_id"])
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Organization admin permission required") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Proposal conflicts with an existing organization submission") from exc
+        return {"proposal": proposal}
+
+    @application.get("/organizations/{organization_id}/jurisdiction/governance/proposals/{proposal_id}", tags=["organization-jurisdiction"])
+    def get_organization_jurisdiction_proposal(organization_id: str, proposal_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.organization_access.require(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=404, detail="Proposal not found") from exc
+        proposal = application.state.organization_jurisdiction_governance.get(organization_id, proposal_id)
+        if proposal is None:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        return proposal
+
+    @application.post("/organizations/{organization_id}/jurisdiction/governance/proposals/{proposal_id}/decision", tags=["organization-jurisdiction"])
+    def decide_organization_jurisdiction_proposal(organization_id: str, proposal_id: str, payload: JurisdictionReviewDecision, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            application.state.organization_access.require(organization_id, actor_id, "admin")
+            result = application.state.organization_jurisdiction_governance.approve(
+                organization_id, proposal_id, approver=actor_id,
+                decision=payload.decision, comment=payload.comment,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Organization admin permission required") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Proposal not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"proposal": result}
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
