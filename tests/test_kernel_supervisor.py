@@ -155,3 +155,19 @@ def test_started_audit_failure_marks_execution_failed(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="audit storage unavailable"):
         supervisor.run("exec-audit-failure", _request(tmp_path))
     assert supervisor.get("exec-audit-failure")["status"] == "failed"
+
+
+def test_success_audit_failure_does_not_rewrite_terminal_success(tmp_path, monkeypatch):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    original_record_event = kernel.record_event
+
+    def fail_success_event(name, payload, **kwargs):
+        if name == "kernel.execution.succeeded":
+            raise RuntimeError("success audit unavailable")
+        return original_record_event(name, payload, **kwargs)
+
+    monkeypatch.setattr(kernel, "record_event", fail_success_event)
+    with pytest.raises(RuntimeError, match="success audit unavailable"):
+        supervisor.run("exec-success-audit-failure", _request(tmp_path))
+    assert supervisor.get("exec-success-audit-failure")["status"] == "succeeded"
