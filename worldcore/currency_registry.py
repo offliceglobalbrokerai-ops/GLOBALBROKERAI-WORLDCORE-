@@ -57,7 +57,8 @@ class CurrencyRegistry:
                 CREATE INDEX IF NOT EXISTS idx_commerce_currency_status
                     ON commerce_currencies(currency_code,status,version DESC);
                 CREATE TABLE IF NOT EXISTS commerce_currency_audit (
-                    audit_id TEXT PRIMARY KEY,
+                    sequence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_id TEXT NOT NULL UNIQUE,
                     currency_code TEXT NOT NULL,
                     version INTEGER NOT NULL,
                     actor_id TEXT NOT NULL,
@@ -198,7 +199,7 @@ class CurrencyRegistry:
         with self._lock, self._connect() as db:
             rows = db.execute(
                 """SELECT * FROM commerce_currency_audit WHERE currency_code=?
-                   ORDER BY created_at DESC,audit_id DESC LIMIT ?""",
+                   ORDER BY sequence_id DESC LIMIT ?""",
                 (currency_code.strip().upper(), limit),
             ).fetchall()
         return [dict(row) for row in rows]
