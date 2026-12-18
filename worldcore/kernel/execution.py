@@ -1,0 +1,75 @@
+"""Fail-closed execution gateway joining kernel authorization, quotas and sandbox.
+
+This gateway never executes plugin code in-process. It delegates only to the
+operator-configured external sandbox process supervisor.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from worldcore.plugins.sandbox import (
+    PluginProcessSupervisor,
+    SandboxResult,
+    SandboxUnavailableError,
+)
+
+
+@dataclass(frozen=True)
+class ExecutionRequest:
+    module_id: str
+    plugin_id: str
+    version: str
+    permission: str
+    package_root: str
+    entrypoint: str
+    payload: dict[str, object]
+    cpu_units: int = 1
+    memory_mb: int = 64
+
+
+class KernelExecutionGateway:
+    """Authorize, account and delegate a single isolated module invocation."""
+
+    def __init__(self, kernel: Any, supervisor: PluginProcessSupervisor) -> None:
+        self.kernel = kernel
+        self.supervisor = supervisor
+
+    def execute(self, request: ExecutionRequest) -> SandboxResult:
+        if not isinstance(request.payload, dict):
+            raise ValueError("execution payload must be a JSON object")
+        try:
+            # Reject NaN/Infinity and non-JSON values before crossing process boundary.
+            json.dumps(request.payload, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("execution payload must contain finite JSON values only") from exc
+        if not self.supervisor.enabled:
+            raise SandboxUnavailableError(
+                "execution denied: no independently reviewed external sandbox is configured"
+            )
+
+        # Capability policy is deny-by-default and requires an enabled module.
+        self.kernel.require_capability(request.module_id, request.permission)
+        # A module must have explicit quotas before it can request execution.
+        reservation = self.kernel.resources.reserve(
+            request.module_id,
+            cpu_units=request.cpu_units,
+            memory_mb=request.memory_mb,
+        )
+        try:
+            scoped_payload = {
+                "module_id": request.module_id,
+                "input": request.payload,
+            }
+            return self.supervisor.execute(
+                plugin_id=request.plugin_id,
+                version=request.version,
+                package_root=Path(request.package_root),
+                entrypoint=request.entrypoint,
+                payload=scoped_payload,
+            )
+        finally:
+            # Release accounting even if the launcher fails or times out.
+            self.kernel.resources.release(reservation.reservation_id)
