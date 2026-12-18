@@ -132,3 +132,44 @@ def test_growth_dashboard_does_not_claim_income(tmp_path):
         assert response.status_code == 200
         assert response.json()["income_tracking"] == "not_available_until_payment_ledger_exists"
         assert response.json()["verified_growth_claims"] is False
+
+def test_microbusiness_publication_requires_owned_draft_and_review(tmp_path):
+    with TestClient(create_app(tmp_path / "business-review.sqlite3")) as client:
+        token = _token(client, "business-owner@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        created = client.post(
+            "/hub/earning/microbusinesses", headers=headers,
+            json={"name": "Studio North", "category": "design",
+                  "description": "A small independent design and branding service.",
+                  "country_code": "CZ", "currency": "EUR"}
+        )
+        assert created.status_code == 201
+        business_id = created.json()["business_id"]
+        queued = client.post(
+            f"/hub/earning/microbusinesses/{business_id}/request-publication",
+            headers=headers
+        )
+        assert queued.status_code == 200
+        assert queued.json()["status"] == "pending_review"
+
+
+def test_revenue_policy_discloses_missing_money_movement(tmp_path):
+    with TestClient(create_app(tmp_path / "revenue-policy.sqlite3")) as client:
+        token = _token(client, "revenue@example.test")
+        response = client.get(
+            "/hub/earning/revenue/policy",
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200
+        assert response.json()["payment_processing"] == "not_integrated"
+        assert response.json()["financial_ledger"] == "not_implemented"
+        assert response.json()["quote_is_not_a_payment"] is True
+
+
+def test_fee_rate_cannot_be_overridden_by_request_parameter(monkeypatch):
+    monkeypatch.setenv("WORLDCORE_PLATFORM_FEE_BPS", "500")
+    with TestClient(create_app()) as client:
+        response = client.get("/hub/earning/fee-quote?amount=100&fee_rate_bps=0")
+        assert response.status_code == 200
+        assert response.json()["platform_fee_rate_bps"] == 500
+        assert response.json()["platform_fee"] == 5.0
