@@ -32,9 +32,11 @@ def test_customer_can_submit_and_list_non_binding_enquiries(tmp_path):
     created = client.post("/commerce/enquiries", headers=headers, json={
         "offering_id": "pico.intelligence",
         "message": "Please contact me when this planned service is available.",
+        "customer_id": "forged-customer-id",
     })
     assert created.status_code == 201
     assert created.json()["customer_id"] == customer["customer_id"]
+    assert created.json()["customer_id"] != "forged-customer-id"
     assert created.json()["status"] == "open"
 
     listed = client.get("/commerce/enquiries", headers=headers)
