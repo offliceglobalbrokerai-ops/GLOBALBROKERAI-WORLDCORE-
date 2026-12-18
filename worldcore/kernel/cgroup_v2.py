@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,8 +39,8 @@ class CgroupV2Manager:
     REQUIRED_CONTROLLERS = frozenset({"cpu", "memory", "pids"})
 
     def __init__(self, delegated_root: str | os.PathLike[str]) -> None:
-        if os.name != "posix":
-            raise CgroupV2UnavailableError("cgroup v2 is supported only on POSIX/Linux")
+        if not sys.platform.startswith("linux"):
+            raise CgroupV2UnavailableError("cgroup v2 is supported only on Linux")
         try:
             root = Path(delegated_root).resolve(strict=True)
         except (OSError, RuntimeError) as exc:
