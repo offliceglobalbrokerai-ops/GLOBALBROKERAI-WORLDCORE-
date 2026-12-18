@@ -134,6 +134,7 @@ class KernelWorkerPool:
         """Return a point-in-time view of bounded dispatch and task states."""
         with self._lock:
             futures = tuple(self._futures.values())
+            tenant_pending = dict(self._tenant_pending)
             closed = self._closed
         # Future state is sampled without holding the submission lock; counts
         # are intentionally documented as an approximate point-in-time view.
@@ -143,7 +144,7 @@ class KernelWorkerPool:
             "max_workers": self.max_workers,
             "max_pending": self.max_pending,
             "max_pending_per_tenant": self.max_pending_per_tenant,
-            "tenant_pending": dict(self._tenant_pending),
+            "tenant_pending": tenant_pending,
             "pending": len(futures),
             "queued": queued,
             "running": running,
