@@ -111,7 +111,7 @@ The next plugin security milestone specifies publisher identities, Ed25519 packa
 Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation is metadata-only: package code is not executed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
 
 
-## Kernel execution readiness
+## Kernel resource accounting\n\nThe kernel includes an in-memory, thread-safe resource quota accountant with explicit per-module CPU-unit and memory-MiB reservations. These are accounting limits only; they do not enforce OS resource limits or provide process isolation. See [docs/KERNEL_RESOURCE_MANAGER.md](docs/KERNEL_RESOURCE_MANAGER.md).\n\n## Kernel execution readiness
 
 A bounded static review confirms that the current kernel provides lifecycle, persistence, capability-policy and audit foundations, but its module registry remains metadata-only. Safe module execution, OS sandbox enforcement, resource quotas, supervision and distributed execution are not established. See [docs/KERNEL_EXECUTION_GAP_AUDIT.md](docs/KERNEL_EXECUTION_GAP_AUDIT.md) for priorities and acceptance evidence. The audit did not run tests or GitHub Actions.
 
