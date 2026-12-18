@@ -23,9 +23,9 @@ class WorkerPoolClosed(RuntimeError):
 class KernelWorkerPool:
     """Bounded parallel dispatcher around the durable execution supervisor.
 
-    max_pending is the total number of running plus queued tasks. Cancellation
-    is guaranteed only before a task starts; running external processes require
-    a separate process-control channel and are not force-cancelled by Future.
+    max_pending is the total number of running plus queued tasks. Queued work
+    is cancelled through Future; running external processes use the supervisor's
+    execution-ID process-control channel.
     """
 
     def __init__(
