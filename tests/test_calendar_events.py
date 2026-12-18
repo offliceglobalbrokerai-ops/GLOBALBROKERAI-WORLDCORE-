@@ -46,3 +46,19 @@ def test_calendar_event_cannot_link_cross_tenant_project(tmp_path):
     assert store.create_calendar_event(tenant_id="org-b", actor_id="u2", title="Foreign",
         starts_at="2027-01-10T10:00:00Z", ends_at="2027-01-10T11:00:00Z",
         project_id=project["project_id"]) is None
+
+
+def test_calendar_overlap_normalizes_different_timezone_offsets(tmp_path):
+    store = ProjectWorkStore(tmp_path / "calendar-timezones.db")
+    event = store.create_calendar_event(
+        tenant_id="org-a", actor_id="u1", title="Offset event",
+        starts_at="2027-01-10T10:00:00+02:00",
+        ends_at="2027-01-10T11:00:00+02:00",
+    )
+    assert event["starts_at"] == "2027-01-10T08:00:00.000000Z"
+    found = store.list_calendar_events(
+        tenant_id="org-a",
+        from_at="2027-01-10T07:30:00Z",
+        to_at="2027-01-10T08:30:00Z",
+    )
+    assert [item["event_id"] for item in found] == [event["event_id"]]
