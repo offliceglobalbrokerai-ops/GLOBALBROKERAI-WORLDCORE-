@@ -364,3 +364,58 @@ def test_supervisor_rejects_duplicate_execution_id_while_starting(tmp_path, monk
     worker.join(timeout=3)
     assert not worker.is_alive()
     assert errors == []
+
+
+def test_startup_cancellation_cleans_registration_when_group_termination_fails(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    import subprocess
+
+    original_popen = subprocess.Popen
+    startup_entered = threading.Event()
+    allow_startup = threading.Event()
+
+    def delayed_popen(*args, **kwargs):
+        startup_entered.set()
+        assert allow_startup.wait(timeout=2)
+        return original_popen(*args, **kwargs)
+
+    def fail_group_termination(_process):
+        raise OSError("process-group signal denied")
+
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(5)"], timeout_seconds=3
+    )
+    errors = []
+    with monkeypatch.context() as patch:
+        patch.setattr("worldcore.plugins.sandbox.subprocess.Popen", delayed_popen)
+        patch.setattr(supervisor, "_terminate_process", fail_group_termination)
+
+        def run():
+            try:
+                supervisor.execute(
+                    plugin_id="sample.plugin", version="1.0.0",
+                    package_root=tmp_path, entrypoint="main.py", payload={},
+                    execution_id="startup-cleanup",
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        worker = threading.Thread(target=run)
+        worker.start()
+        assert startup_entered.wait(timeout=2)
+        assert supervisor.cancel("startup-cleanup") is True
+        allow_startup.set()
+        worker.join(timeout=3)
+        assert not worker.is_alive()
+
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionError)
+    assert "full process boundary" in str(errors[0])
+    assert supervisor.cancel("startup-cleanup") is False
+    supervisor._launcher = (sys.executable, "-c", "print('{}')")
+    result = supervisor.execute(
+        plugin_id="sample.plugin", version="1.0.0",
+        package_root=tmp_path, entrypoint="main.py", payload={},
+        execution_id="startup-cleanup",
+    )
+    assert result.output == {}
