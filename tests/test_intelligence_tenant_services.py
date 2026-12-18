@@ -155,3 +155,36 @@ def test_matching_validates_limit_and_supports_tenant_scoped_features(tmp_path):
         store.match_tenant("org-a", source["record_id"], limit=0)
     with pytest.raises(ValueError):
         store.match_tenant("", source["record_id"])
+
+
+def test_graph_analysis_returns_direct_and_explained_second_degree_links(tmp_path):
+    store = IntelligenceStore(tmp_path / "graph-analysis.sqlite")
+    a = store.create_record(kind="company", name="A")
+    b = store.create_record(kind="supplier", name="B")
+    c = store.create_record(kind="product", name="C")
+    d = store.create_record(kind="investor", name="D")
+    store.link_records(a["record_id"], b["record_id"], "buys_from")
+    store.link_records(b["record_id"], c["record_id"], "supplies")
+    store.link_records(b["record_id"], d["record_id"], "funded_by")
+    result = store.analyze_graph(a["record_id"])
+    assert result["degree"] == 1
+    assert result["relation_counts"] == {"buys_from": 1}
+    assert result["neighbors"][0]["record"]["record_id"] == b["record_id"]
+    assert {item["record"]["record_id"] for item in result["second_degree_candidates"]} == {
+        c["record_id"], d["record_id"]
+    }
+    assert "not asserted" in result["explanation"]
+
+
+def test_tenant_graph_analysis_cannot_cross_organization_boundary(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-graph.sqlite")
+    a = store.create_tenant_record(tenant_id="org-a", kind="company", name="A")
+    b = store.create_tenant_record(tenant_id="org-a", kind="supplier", name="B")
+    other = store.create_tenant_record(tenant_id="org-b", kind="supplier", name="Other")
+    store.link_tenant_records("org-a", a["record_id"], b["record_id"], "buys_from")
+    result = store.analyze_tenant_graph("org-a", a["record_id"])
+    assert [item["record"]["record_id"] for item in result["neighbors"]] == [b["record_id"]]
+    with pytest.raises(KeyError):
+        store.analyze_tenant_graph("org-a", other["record_id"])
+    with pytest.raises(ValueError):
+        store.analyze_tenant_graph("", a["record_id"])

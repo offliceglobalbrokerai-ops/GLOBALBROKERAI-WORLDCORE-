@@ -236,7 +236,7 @@ class IntelligenceStore:
             return {str(value).strip().casefold() for value in raw if str(value).strip()}
 
         def tokens(value: Any) -> set[str]:
-            return set(re.findall(r"[\\w-]+", str(value).casefold(), flags=re.UNICODE))
+            return set(re.findall(r"[\w-]+", str(value).casefold(), flags=re.UNICODE))
 
         source_attrs = source.get("attributes") or {}
         source_features = {
@@ -307,6 +307,64 @@ class IntelligenceStore:
         if source is None:
             raise KeyError("Record not found")
         return self._rank_matches(source, self.list_records(limit=500), limit)
+
+    @staticmethod
+    def _analyze_graph_node(record_id: str, records: list[dict[str, Any]],
+                            links: list[dict[str, Any]], limit: int) -> dict[str, Any]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        by_id = {record["record_id"]: record for record in records}
+        source = by_id.get(record_id)
+        if source is None:
+            raise KeyError("Record not found")
+        adjacency: dict[str, list[tuple[str, str]]] = {}
+        for link in links:
+            left, right = link["source_id"], link["target_id"]
+            if left in by_id and right in by_id:
+                relation = str(link.get("relation", "related"))
+                adjacency.setdefault(left, []).append((right, relation))
+                adjacency.setdefault(right, []).append((left, relation))
+        direct = adjacency.get(record_id, [])
+        direct_ids = {neighbor_id for neighbor_id, _ in direct}
+        neighbors = []
+        for neighbor_id, relation in direct:
+            outgoing = any(link["source_id"] == record_id and
+                           link["target_id"] == neighbor_id and
+                           link.get("relation") == relation for link in links)
+            neighbors.append({"record": by_id[neighbor_id], "relation": relation,
+                              "direction": "outgoing" if outgoing else "incoming"})
+        neighbors.sort(key=lambda item: (item["record"]["name"].casefold(),
+                                         item["relation"], item["record"]["record_id"]))
+        second: dict[str, dict[str, Any]] = {}
+        for neighbor_id, _ in direct:
+            for candidate_id, relation in adjacency.get(neighbor_id, []):
+                if candidate_id == record_id or candidate_id in direct_ids:
+                    continue
+                entry = second.setdefault(candidate_id, {
+                    "record": by_id[candidate_id], "via": [], "relations": set()
+                })
+                entry["via"].append(by_id[neighbor_id]["name"])
+                entry["relations"].add(relation)
+        indirect = [{"record": item["record"],
+                     "via": sorted(set(item["via"]), key=str.casefold),
+                     "relations": sorted(item["relations"])} for item in second.values()]
+        indirect.sort(key=lambda item: (-len(item["via"]),
+                                        item["record"]["name"].casefold(),
+                                        item["record"]["record_id"]))
+        counts: dict[str, int] = {}
+        for _, relation in direct:
+            counts[relation] = counts.get(relation, 0) + 1
+        return {
+            "record": source, "degree": len(direct),
+            "relation_counts": dict(sorted(counts.items())),
+            "neighbors": neighbors[:limit],
+            "second_degree_candidates": indirect[:limit],
+            "explanation": "Second-degree candidates are connected through a direct neighbor; they are not asserted to have a direct relationship.",
+        }
+
+    def analyze_graph(self, record_id: str, limit: int = 50) -> dict[str, Any]:
+        return self._analyze_graph_node(record_id, self.list_records(limit=500),
+                                        self.list_links(limit=500), limit)
 
     def register_agent(self, *, agent_id: str, name: str, purpose: str,
                        capabilities: list[str]) -> dict[str, Any]:
@@ -468,6 +526,15 @@ class IntelligenceStore:
         if source is None:
             raise KeyError("Record not found")
         return self._rank_matches(source, self.list_tenant_records(tenant_id, limit=500), limit)
+
+    def analyze_tenant_graph(self, tenant_id: str, record_id: str,
+                             limit: int = 50) -> dict[str, Any]:
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        return self._analyze_graph_node(
+            record_id, self.list_tenant_records(tenant_id, limit=500),
+            self.list_tenant_links(tenant_id, limit=500), limit
+        )
 
     def register_tenant_agent(self, tenant_id: str, *, agent_id: str, name: str, purpose: str, capabilities: list[str]) -> dict[str, Any]:
         if not tenant_id.strip() or not agent_id.strip() or not name.strip(): raise ValueError("tenant, agent_id and name are required")
