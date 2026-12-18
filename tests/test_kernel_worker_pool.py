@@ -139,3 +139,59 @@ def test_worker_pool_snapshot_reports_point_in_time_queue_counts():
     running.result(timeout=2)
     assert queued.cancelled()
     pool.shutdown()
+
+
+def test_stale_cancel_does_not_target_reused_execution_id():
+    from threading import Thread
+
+    class ReusableIdSupervisor:
+        def __init__(self):
+            self.started = [Event(), Event()]
+            self.release = [Event(), Event()]
+            self.calls = 0
+            self.cancel_calls = []
+
+        def run(self, execution_id, request):
+            index = self.calls
+            self.calls += 1
+            self.started[index].set()
+            assert self.release[index].wait(timeout=3)
+            return {"execution_id": execution_id, "run": index}
+
+        def cancel(self, execution_id):
+            self.cancel_calls.append(execution_id)
+            return True
+
+    supervisor = ReusableIdSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
+    first = pool.submit("reused-id", object())
+    assert supervisor.started[0].wait(timeout=2)
+
+    cancel_entered = Event()
+    allow_cancel = Event()
+
+    def delayed_cancel():
+        cancel_entered.set()
+        assert allow_cancel.wait(timeout=2)
+        return False
+
+    first.cancel = delayed_cancel
+    cancel_result = []
+    cancel_thread = Thread(target=lambda: cancel_result.append(pool.cancel("reused-id")))
+    cancel_thread.start()
+    assert cancel_entered.wait(timeout=2)
+
+    supervisor.release[0].set()
+    assert first.result(timeout=2)["run"] == 0
+    second = pool.submit("reused-id", object())
+    assert supervisor.started[1].wait(timeout=2)
+
+    allow_cancel.set()
+    cancel_thread.join(timeout=2)
+    assert not cancel_thread.is_alive()
+    assert cancel_result == [False]
+    assert supervisor.cancel_calls == []
+
+    supervisor.release[1].set()
+    assert second.result(timeout=2)["run"] == 1
+    pool.shutdown()
