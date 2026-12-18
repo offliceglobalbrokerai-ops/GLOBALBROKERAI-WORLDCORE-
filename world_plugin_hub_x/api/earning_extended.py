@@ -166,6 +166,7 @@ class PluginSubmissionCreate(BaseModel):
     permissions: list[str] = Field(default_factory=list, max_length=50)
     dependencies: dict[str, str] = Field(default_factory=dict, max_length=50)
     entrypoint: str | None = Field(default=None, max_length=300)
+    organization_id: str | None = Field(default=None, min_length=8, max_length=100)
 
 class OpportunityReportDecision(BaseModel):
     decision: str = Field(pattern="^(upheld|dismissed)$")
@@ -235,6 +236,7 @@ class EarningExtendedStore:
                     description TEXT NOT NULL, pricing_model TEXT NOT NULL,
                     price_amount REAL, currency TEXT NOT NULL,
                     manifest_json TEXT NOT NULL DEFAULT '{}',
+                    organization_id TEXT,
                     status TEXT NOT NULL DEFAULT 'draft',
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE(seller_user_id, name, version)
@@ -255,6 +257,10 @@ class EarningExtendedStore:
             if "manifest_json" not in plugin_columns:
                 db.execute(
                     "ALTER TABLE hub_plugin_submissions ADD COLUMN manifest_json TEXT NOT NULL DEFAULT '{}'"
+                )
+            if "organization_id" not in plugin_columns:
+                db.execute(
+                    "ALTER TABLE hub_plugin_submissions ADD COLUMN organization_id TEXT"
                 )
 
     def connect(self):
@@ -477,7 +483,7 @@ class EarningExtendedStore:
                 (user_id,),
             ).fetchall()]
 
-    def submit_plugin(self, user_id: str, payload: PluginSubmissionCreate):
+    def submit_plugin(self, user_id: str, payload: PluginSubmissionCreate, organization_id: str | None = None):
         if payload.pricing_model == "free" and payload.price_amount not in (None, 0):
             raise HTTPException(status_code=422, detail="Free submissions cannot have a positive price")
         if payload.pricing_model != "free" and payload.price_amount is None:
@@ -502,12 +508,12 @@ class EarningExtendedStore:
                 db.execute(
                     """INSERT INTO hub_plugin_submissions
                        (submission_id,seller_user_id,name,version,category,description,
-                        pricing_model,price_amount,currency,manifest_json)
-                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                        pricing_model,price_amount,currency,manifest_json,organization_id)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                     (sid, user_id, payload.name.strip(), payload.version.strip(),
                      payload.category.lower(), payload.description.strip(),
                      payload.pricing_model, payload.price_amount, payload.currency.upper(),
-                     manifest_json),
+                     manifest_json, organization_id),
                 )
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(status_code=409, detail="This plugin version already exists for this seller") from exc
@@ -681,7 +687,19 @@ def opportunity_matches(
 
 @router.post("/plugins/submissions", status_code=201)
 def create_plugin_submission(payload: PluginSubmissionCreate, request: Request):
-    return request.app.state.earning_extended_store.submit_plugin(_user_id(request), payload)
+    user_id = _user_id(request)
+    organization_id = None
+    if payload.organization_id:
+        try:
+            ctx = request.app.state.tenant_access.resolve(
+                payload.organization_id, user_id, "admin"
+            )
+            organization_id = ctx.organization_id
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return request.app.state.earning_extended_store.submit_plugin(
+        user_id, payload, organization_id
+    )
 
 @router.get("/plugins/submissions/me")
 def my_plugin_submissions(request: Request):
@@ -770,7 +788,7 @@ def earning_review_queue(request: Request):
         ).fetchall()]
         plugins = [dict(r) for r in db.execute(
             "SELECT submission_id,seller_user_id,name,version,category,description,"
-            "pricing_model,price_amount,currency,manifest_json,created_at "
+            "pricing_model,price_amount,currency,manifest_json,organization_id,created_at "
             "FROM hub_plugin_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
         for plugin in plugins:
