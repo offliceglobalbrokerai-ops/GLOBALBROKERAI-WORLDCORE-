@@ -139,3 +139,19 @@ def test_store_get_execution_returns_one_record(tmp_path):
     assert record is not None
     assert record["execution_id"] == "exec-single"
     assert kernel.store.get_execution("missing") is None
+
+
+def test_started_audit_failure_marks_execution_failed(tmp_path, monkeypatch):
+    kernel = _kernel(tmp_path)
+    original_record_event = kernel.record_event
+
+    def fail_started_event(name, payload, **kwargs):
+        if name == "kernel.execution.started":
+            raise RuntimeError("audit storage unavailable")
+        return original_record_event(name, payload, **kwargs)
+
+    monkeypatch.setattr(kernel, "record_event", fail_started_event)
+    supervisor = _supervisor(kernel)
+    with pytest.raises(RuntimeError, match="audit storage unavailable"):
+        supervisor.run("exec-audit-failure", _request(tmp_path))
+    assert supervisor.get("exec-audit-failure")["status"] == "failed"
