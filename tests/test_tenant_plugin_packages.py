@@ -203,3 +203,28 @@ def test_install_does_not_overwrite_or_delete_preexisting_archive(tmp_path):
 
     assert archive_path.read_bytes() == original
     assert manager.list_versions("org-a", "crm.connector") == []
+
+
+
+def test_runtime_integrity_is_checked_when_signature_is_not_required(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    result = manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    verification = manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+    assert verification == {"verified": True, "signature_required": False}
+
+    row = manager._record("org-a", "crm.connector", "1.0.0")
+    Path(row["archive_path"]).write_bytes(b"tampered archive")
+    with pytest.raises(PermissionError, match="archive was modified"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_runtime_rejects_modified_unsigned_install_tree(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    result = manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    (Path(result["path"]) / "README.md").write_text("tampered")
+    with pytest.raises(PermissionError, match="installed package files were modified"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
