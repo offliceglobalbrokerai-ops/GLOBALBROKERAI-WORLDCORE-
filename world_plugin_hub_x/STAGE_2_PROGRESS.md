@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 47%
+## Overall implementation estimate: 51%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -13,13 +13,13 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.1 Earning Engine foundation | 80% | Authenticated API, SQLite storage, personal dashboard, platform-configured decimal fee quote | Organization tenancy, event audit, migrations, production operations |
 | 2.2 Opportunity Radar | 45% | Opportunity intake, country/category filters, transparent skill-keyword matching | Licensed external demand feeds, ranking quality, language/budget/availability matching, abuse moderation |
 | 2.3 WORLD LEARN | 60% | Starter course catalogue, enrollment, idempotent lesson completion, progress tracking | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
-| 2.4 WORLD TRUST | 35% | User-owned skill evidence, evidence ownership checks, review-request queue | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
+| 2.4 WORLD TRUST | 55% | User-owned skill evidence, review queue, environment-allowlisted decisions and audit records | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 45% | Reuses Stage 1 marketplace listings, demands, interest, quotes and internal orders | Fulfilment lifecycle, messaging, dispute workflow, service-level controls and payments |
-| 2.6 WORLD MICROBUSINESS | 50% | Draft creation, account listing, controlled publication-review request and frontend draft form | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
-| 2.7 WORLD PLUGIN | 40% | Seller submission metadata, version uniqueness, pricing model, review queue | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
+| 2.6 WORLD MICROBUSINESS | 55% | Draft creation, account listing, publication request and reviewer approval/rejection workflow | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
+| 2.7 WORLD PLUGIN | 55% | Seller submission metadata, version uniqueness, pricing model, review queue and reviewer decision audit | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 20% | Server-controlled fee policy and decimal estimate endpoint | Provider integration, payment intents, signed webhooks, immutable financial ledger, reconciliation, refunds and payouts |
-| 2.10 Integration and release readiness | 55% | Routers mounted, React workspace integrated, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 58% | Routers mounted, React workspace integrated, reviewer workflows, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -31,6 +31,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - `world_plugin_hub_x/STAGE_2.md`: endpoint inventory, behavior and explicit non-production boundaries.
 - `frontend/src/EarningPanel.tsx`: account sign-in, learning enrollment, skill evidence and microbusiness draft UI; token held in memory only.
 - `frontend/src/App.tsx` and `frontend/src/styles.css`: integrated responsive workspace.
+- `WORLDCORE_EARNING_REVIEWER_IDS`: server-side allowlist for reviewer-only API decisions; decisions are persisted in an audit table.
 
 ## Deferred validation
 - Tests are written but **NOT RUN**, at the user's request.
@@ -41,7 +42,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 
 ## Remaining release blockers
 1. Organization/tenant-level authorization across every earning and marketplace record.
-2. Authorized review console and auditable reviewer decisions for evidence, businesses and plugins.
+2. Reviewer console, identity verification, appeals and operational separation of duties (API reviewer allowlist and audit trail are only the first layer).
 3. Full course management, assessment and practical skill evaluation.
 4. Production-grade opportunity sources, matching and moderation.
 5. Marketplace fulfilment, messaging and dispute handling.
