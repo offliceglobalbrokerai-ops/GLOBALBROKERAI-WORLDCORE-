@@ -380,7 +380,6 @@ def request_microbusiness_publication(business_id: str, request: Request):
 
 @router.get("/revenue/policy")
 def revenue_policy():
-    import os
     try:
         rate = int(os.environ.get("WORLDCORE_PLATFORM_FEE_BPS", "500"))
     except ValueError as exc:
