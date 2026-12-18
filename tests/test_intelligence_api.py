@@ -360,3 +360,46 @@ def test_market_signal_conflict_detection_ignores_unknown_polarity(tmp_path):
     assert result.status_code == 200
     assert result.json()["conflict_count"] == 0
 
+
+
+def test_market_signal_timeline_orders_observations_by_timestamp(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-timeline.sqlite"))
+    common = {
+        "signal_type": "market_change",
+        "subject": "Industrial battery demand",
+        "source_name": "Industry bulletin",
+        "source_reference": "https://bulletin.example.test/report",
+    }
+    later = client.post("/intelligence/signals", json={
+        **common, "summary": "Demand decreased in the latest report.",
+        "observed_at": "2026-12-18T12:00:00Z",
+    })
+    earlier = client.post("/intelligence/signals", json={
+        **common, "summary": "Demand increased in the earlier report.",
+        "observed_at": "2026-12-17T12:00:00Z",
+    })
+    assert later.status_code == earlier.status_code == 201
+    result = client.get("/intelligence/signals/timeline")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["timeline_count"] == 1
+    history = body["timelines"][0]["history"]
+    assert history[0]["event_id"] == earlier.json()["event_id"]
+    assert history[1]["event_id"] == later.json()["event_id"]
+    assert history[0]["temporal_relation"] == "first_observation"
+    assert history[1]["temporal_relation"] == "later_observation"
+    assert "rather than a factual contradiction" in body["timelines"][0]["interpretation"]
+
+
+def test_market_signal_timeline_reports_missing_or_invalid_times(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-timeline-invalid.sqlite"))
+    created = client.post("/intelligence/signals", json={
+        "signal_type": "market_change", "subject": "Copper demand",
+        "summary": "A report without an observation timestamp.",
+        "source_name": "Source", "source_reference": "https://source.example.test/report",
+    })
+    assert created.status_code == 201
+    result = client.get("/intelligence/signals/timeline")
+    assert result.status_code == 200
+    assert result.json()["invalid_or_missing_timestamp_count"] == 0
+    assert result.json()["timeline_count"] == 1

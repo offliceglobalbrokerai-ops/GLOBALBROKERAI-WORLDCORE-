@@ -242,6 +242,80 @@ def _detect_market_signal_conflicts(events: list[dict[str, object]]) -> dict[str
     }
 
 
+def _analyze_market_signal_timeline(events: list[dict[str, object]]) -> dict[str, object]:
+    """Build timestamp-ordered histories without treating time change as contradiction."""
+    from datetime import datetime, timezone
+
+    groups: dict[tuple[str, str], list[dict[str, object]]] = {}
+    invalid_timestamps = 0
+    for event in events:
+        details = event.get("details") or {}
+        if not isinstance(details, dict):
+            continue
+        signal_type = str(details.get("signal_type", "")).strip().casefold()
+        subject = " ".join(
+            "".join(ch if ch.isalnum() else " " for ch in str(event.get("subject", "")).casefold()).split()
+        )
+        raw_time = details.get("observed_at") or event.get("occurred_at")
+        if not signal_type or not subject or not isinstance(raw_time, str):
+            invalid_timestamps += 1
+            continue
+        try:
+            parsed = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.astimezone(timezone.utc)
+        except ValueError:
+            invalid_timestamps += 1
+            continue
+        groups.setdefault((signal_type, subject), []).append({
+            "event_id": event.get("event_id"),
+            "summary": str(details.get("summary", "")),
+            "observed_at": parsed.isoformat().replace("+00:00", "Z"),
+            "source_host": details.get("source_host"),
+            "source_publisher_id": details.get("source_publisher_id"),
+            "verification_status": "unverified",
+            "_sort": parsed,
+        })
+
+    timelines = []
+    for (signal_type, subject), items in groups.items():
+        items.sort(key=lambda item: (item["_sort"], str(item["event_id"])))
+        entries = []
+        previous = None
+        for item in items:
+            entry = {key: value for key, value in item.items() if key != "_sort"}
+            if previous is None:
+                entry["temporal_relation"] = "first_observation"
+            elif item["_sort"] > previous:
+                entry["temporal_relation"] = "later_observation"
+            else:
+                entry["temporal_relation"] = "same_observation_time"
+            entries.append(entry)
+            previous = item["_sort"]
+        timelines.append({
+            "signal_type": signal_type,
+            "normalized_subject": subject,
+            "observation_count": len(entries),
+            "first_observed_at": entries[0]["observed_at"],
+            "last_observed_at": entries[-1]["observed_at"],
+            "history": entries,
+            "interpretation": "Chronological observations only; a changed summary may reflect evolving conditions rather than a factual contradiction.",
+        })
+    timelines.sort(key=lambda item: (str(item["normalized_subject"]), str(item["signal_type"])))
+    return {
+        "timelines": timelines,
+        "timeline_count": len(timelines),
+        "invalid_or_missing_timestamp_count": invalid_timestamps,
+        "method": "ISO-8601 observed_at, falling back to event recording time; normalized signal type and subject",
+        "limitations": [
+            "The engine orders observations but does not infer causality, trend direction, or whether measurements are comparable.",
+            "Different units, geographies, populations, and reporting windows are not reconciled.",
+            "All source claims remain unverified; temporal succession is not proof of truth or correction.",
+        ],
+    }
+
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -1343,6 +1417,17 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/timeline", tags=["tenant-intelligence"])
+    def analyze_tenant_market_signal_timeline(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _analyze_market_signal_timeline(signals)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/conflicts", tags=["tenant-intelligence"])
     def detect_tenant_market_signal_conflicts(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1613,6 +1698,12 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_events(signals)
+
+    @application.get("/intelligence/signals/timeline", tags=["market-intelligence"])
+    def analyze_market_signal_timeline(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _analyze_market_signal_timeline(signals)
 
     @application.get("/intelligence/signals/conflicts", tags=["market-intelligence"])
     def detect_market_signal_conflicts(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:

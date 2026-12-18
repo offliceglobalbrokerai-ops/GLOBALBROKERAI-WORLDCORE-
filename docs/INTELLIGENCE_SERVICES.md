@@ -112,3 +112,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - `GET /organizations/{organization_id}/intelligence/signals/conflicts?limit=500` applies the same bounded heuristic to that organization's event stream after viewer access resolution.
 - Results preserve both claim summaries, event IDs, publisher/host metadata and observation timestamps. They are labelled `unverified` and are review candidates only.
 - The first version uses explicit English and Czech keyword sets. It does not understand negation, units, nuanced context, causality, or time/geography differences. Opposing words therefore do not establish a factual contradiction; absence of a match does not establish agreement.
+
+
+## Temporal Intelligence
+- `GET /intelligence/signals/timeline?limit=500` returns chronological histories grouped by normalized signal type and subject.
+- Organization-scoped histories are available at `GET /organizations/{organization_id}/intelligence/signals/timeline?limit=500`; the route resolves viewer membership and reads only tenant events.
+- The engine uses ISO-8601 `observed_at`, falling back to the event recording timestamp, and preserves event IDs, summaries and source identity metadata.
+- Chronological change is not automatically classified as contradiction or correction. Units, geography, population and reporting windows are not yet reconciled; claims remain unverified.
