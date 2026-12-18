@@ -111,6 +111,7 @@ export const api = {
   createWorkforceRequest: (payload: { objective: string; task_type: string; provider: string; model: string; worker_ids: string[]; action_type: string }) =>
     request<WorkforceRequest>("/workforce/requests", { method: "POST", body: JSON.stringify(payload) }),
   runWorkforceRequest: (id: string) => request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/run`, { method: "POST" }),
+  cancelWorkforceRequest: (id: string) => request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   decideWorkforceRequest: (id: string, decision: "approved" | "rejected", note = "") =>
     request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) }),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
