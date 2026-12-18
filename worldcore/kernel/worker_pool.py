@@ -86,10 +86,17 @@ class KernelWorkerPool:
             return False
         if future.cancel():
             return True
-        cancel = getattr(self.supervisor, "cancel", None)
-        if cancel is None:
-            return False
-        return bool(cancel(execution_id))
+        # The Future may have completed and its ID may have been submitted
+        # again between the first lookup and this cancellation request.
+        # Verify object identity while holding the lock so a stale cancel
+        # cannot be redirected to a newer Future using the same execution ID.
+        with self._lock:
+            if self._futures.get(execution_id) is not future:
+                return False
+            cancel = getattr(self.supervisor, "cancel", None)
+            if cancel is None:
+                return False
+            return bool(cancel(execution_id))
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
