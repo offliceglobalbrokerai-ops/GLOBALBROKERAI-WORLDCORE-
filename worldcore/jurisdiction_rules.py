@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json, re, sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any, Literal
@@ -197,6 +197,60 @@ class JurisdictionRuleRegistry:
         else:
             return {"decision": rule["decision"], "reason": "active_reviewed_rule", "rule": rule}
         return {"decision": "manual_review_required", "reason": reason, "rule": rule}
+
+
+    def review_schedule(self, *, at: str | None = None,
+                        window_days: int = 30) -> dict[str, Any]:
+        """Report latest rule versions with review and legal-validity deadlines.
+
+        This is a read-only operational report. It does not send notifications or
+        change rule status. Missing review deadlines are surfaced explicitly.
+        """
+        if not 0 <= window_days <= 365:
+            raise ValueError("window_days must be between 0 and 365")
+        now = _timestamp(at, "at") if at else datetime.now(timezone.utc)
+        horizon = now + timedelta(days=window_days)
+        with self._lock, self._connect() as db:
+            rows = db.execute("""SELECT r.* FROM jurisdiction_rules r
+                WHERE r.version = (
+                    SELECT MAX(latest.version) FROM jurisdiction_rules latest
+                    WHERE latest.country_code=r.country_code
+                      AND latest.jurisdiction_code=r.jurisdiction_code
+                      AND latest.rule_type=r.rule_type
+                      AND latest.rule_id=r.rule_id)
+                ORDER BY r.country_code,r.jurisdiction_code,r.rule_type,r.rule_id""").fetchall()
+        items: list[dict[str, Any]] = []
+        counts = {"overdue": 0, "due_soon": 0, "missing_due_date": 0,
+                  "current": 0, "expired": 0, "expiring_soon": 0}
+        for row in rows:
+            item = self._decode(row)
+            due = _timestamp(item["review_due_at"], "review_due_at")
+            end = _timestamp(item["effective_until"], "effective_until")
+            if due is None:
+                review_state = "missing_due_date"
+            elif due <= now:
+                review_state = "overdue"
+            elif due <= horizon:
+                review_state = "due_soon"
+            else:
+                review_state = "current"
+            if end is None:
+                validity_state = "not_limited"
+            elif end <= now:
+                validity_state = "expired"
+            elif end <= horizon:
+                validity_state = "expiring_soon"
+            else:
+                validity_state = "current"
+            if review_state in counts:
+                counts[review_state] += 1
+            if validity_state in counts:
+                counts[validity_state] += 1
+            item["review_state"] = review_state
+            item["validity_state"] = validity_state
+            items.append(item)
+        return {"as_of": now.isoformat(), "window_days": window_days,
+                "items": items, "counts": counts}
 
     def registry_status(self) -> dict[str, Any]:
         with self._lock, self._connect() as db:
