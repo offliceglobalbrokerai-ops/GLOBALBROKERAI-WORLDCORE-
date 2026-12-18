@@ -1,0 +1,83 @@
+"""Bounded in-process dispatch pool for durable kernel executions.
+
+Plugin code is never run by this pool. Each task enters ExecutionSupervisor,
+which delegates execution to the configured external sandbox launcher.
+"""
+from __future__ import annotations
+
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import BoundedSemaphore, Lock
+from typing import Any
+
+from worldcore.kernel.execution import ExecutionRequest
+
+
+class WorkerPoolFull(RuntimeError):
+    """Raised when all worker and queue slots are occupied."""
+
+
+class WorkerPoolClosed(RuntimeError):
+    """Raised when submitting to a shut down worker pool."""
+
+
+class KernelWorkerPool:
+    """Bounded parallel dispatcher around the durable execution supervisor.
+
+    max_pending is the total number of running plus queued tasks. Cancellation
+    is guaranteed only before a task starts; running external processes require
+    a separate process-control channel and are not force-cancelled by Future.
+    """
+
+    def __init__(
+        self, supervisor: Any, *, max_workers: int = 4, max_pending: int = 16,
+        thread_name_prefix: str = "worldcore-worker",
+    ) -> None:
+        for name, value in (("max_workers", max_workers), ("max_pending", max_pending)):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if max_pending < max_workers:
+            raise ValueError("max_pending must be greater than or equal to max_workers")
+        self.supervisor = supervisor
+        self.max_workers = max_workers
+        self.max_pending = max_pending
+        self._slots = BoundedSemaphore(max_pending)
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix=thread_name_prefix
+        )
+        self._lock = Lock()
+        self._closed = False
+
+    def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
+        """Queue one durable execution, rejecting overload instead of growing unbounded."""
+        with self._lock:
+            if self._closed:
+                raise WorkerPoolClosed("worker pool is shut down")
+            if not self._slots.acquire(blocking=False):
+                raise WorkerPoolFull("worker pool capacity reached")
+            try:
+                future = self._executor.submit(self.supervisor.run, execution_id, request)
+            except BaseException:
+                self._slots.release()
+                raise
+            future.add_done_callback(lambda _future: self._slots.release())
+            return future
+
+    def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
+        """Stop accepting tasks and optionally cancel tasks not yet started."""
+        with self._lock:
+            self._closed = True
+        self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
+
+    def snapshot(self) -> dict[str, object]:
+        """Return bounded-dispatch configuration and lifecycle state."""
+        with self._lock:
+            closed = self._closed
+        # Semaphore internals are intentionally not inspected; exact live counts
+        # are not exposed as they would race with submissions and completions.
+        return {
+            "max_workers": self.max_workers,
+            "max_pending": self.max_pending,
+            "closed": closed,
+            "bounded": True,
+            "cancellation_scope": "queued_tasks_only",
+        }
