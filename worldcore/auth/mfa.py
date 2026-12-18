@@ -13,7 +13,6 @@ import secrets
 import struct
 import time
 from dataclasses import dataclass
-from typing import Iterable
 from urllib.parse import quote, urlencode
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -120,6 +119,8 @@ def verify_totp(secret: str, code: str, *, timestamp: int | float | None = None,
     """Return the matching time counter, or None; caller must reject reused counters."""
     if not isinstance(code, str) or not code.isdigit() or len(code) != TOTP_DIGITS:
         return None
+    if period < 1:
+        raise ValueError("TOTP period must be positive")
     if window < 0 or window > 2:
         raise ValueError("TOTP window must be between zero and two steps")
     instant = time.time() if timestamp is None else timestamp
