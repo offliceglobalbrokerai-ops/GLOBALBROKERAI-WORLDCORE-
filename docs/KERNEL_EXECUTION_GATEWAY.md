@@ -79,3 +79,9 @@ execution rows are intentionally discarded by this migration.
 Cancellation remains best-effort process control. POSIX process groups are
 terminated as a unit; non-POSIX platforms currently terminate only the direct
 child. Windows Job Objects and enforced OS resource limits remain future work.
+
+
+Schema inspection and compatibility migration run under an immediate SQLite
+write transaction. This serializes startup migration across separate
+`KernelStore` instances sharing the same database file, preventing two
+processes from simultaneously attempting to rename the legacy execution table.
