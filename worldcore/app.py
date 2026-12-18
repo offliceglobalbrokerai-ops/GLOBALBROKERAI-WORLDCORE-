@@ -32,6 +32,7 @@ from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
 from worldcore.commerce_pricing import CommercePricingStore, evaluate_commerce_region
+from worldcore.currency_registry import CurrencyRegistry
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
@@ -67,6 +68,18 @@ class CommerceAccountCreate(BaseModel):
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: str | None = Field(default=None, min_length=3, max_length=254)
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CurrencyDraftCreate(BaseModel):
+    currency_code: str = Field(min_length=3, max_length=3)
+    display_name: str = Field(min_length=1, max_length=120)
+    minor_unit: int = Field(ge=0, le=4, strict=True)
+    numeric_code: str | None = Field(default=None, min_length=3, max_length=3)
+
+
+class CurrencyApproval(BaseModel):
+    source_reference: str = Field(min_length=1, max_length=1000)
+    reviewed_at: str = Field(min_length=20, max_length=40)
 
 
 class CommercePriceDraftCreate(BaseModel):
@@ -277,6 +290,7 @@ def create_app(
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
+    application.state.currency_registry = CurrencyRegistry(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
@@ -395,10 +409,62 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.post("/commerce/admin/currencies", status_code=201, tags=["commerce-admin"])
+    def create_currency_draft(payload: CurrencyDraftCreate, request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            return application.state.currency_registry.create_draft(
+                **payload.model_dump(), created_by=str(user["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/commerce/admin/currencies", tags=["commerce-admin"])
+    def list_currency_records(request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
+        return {"currencies": application.state.currency_registry.list_admin(limit=limit)}
+
+    @application.post("/commerce/admin/currencies/{currency_code}/{version}/approve", tags=["commerce-admin"])
+    def approve_currency_metadata(
+        currency_code: str, version: int, payload: CurrencyApproval, request: Request
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        try:
+            currency = application.state.currency_registry.approve(
+                currency_code, version, approver_id=str(user["user_id"]),
+                **payload.model_dump(),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if currency is None:
+            raise HTTPException(status_code=404, detail="Currency draft not found")
+        return currency
+
+    @application.get("/commerce/currencies/{currency_code}", tags=["commerce"])
+    def get_public_currency_metadata(currency_code: str):
+        try:
+            currency = application.state.currency_registry.get_active(currency_code)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if currency is None:
+            raise HTTPException(status_code=404, detail="Currency metadata is not approved")
+        return {
+            "currency_code": currency["currency_code"],
+            "display_name": currency["display_name"],
+            "minor_unit": currency["minor_unit"],
+            "numeric_code": currency["numeric_code"],
+            "version": currency["version"],
+        }
+
     @application.post("/commerce/admin/prices", status_code=201, tags=["commerce-admin"])
     def create_commerce_price_draft(payload: CommercePriceDraftCreate, request: Request):
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        if application.state.currency_registry.get_active(payload.currency_code) is None:
+            raise HTTPException(status_code=409, detail="Currency metadata must be independently approved first")
         try:
             return application.state.commerce_pricing_store.create_draft(
                 **payload.model_dump(), created_by=str(user["user_id"])
@@ -478,6 +544,7 @@ def create_app(
             "offering_id": price["offering_id"],
             "country_code": price["country_code"],
             "currency_code": price["currency_code"],
+            "minor_unit": (application.state.currency_registry.get_active(price["currency_code"]) or {}).get("minor_unit"),
             "amount_minor": price["amount_minor"],
             "billing_interval": price["billing_interval"],
             "version": price["version"],
