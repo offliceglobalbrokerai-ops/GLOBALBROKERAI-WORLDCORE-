@@ -195,6 +195,19 @@ def test_public_business_inquiries_are_scoped_and_owner_replied(tmp_path, monkey
         )
         assert inquiry.status_code == 201
         inquiry_id = inquiry.json()["inquiry_id"]
+        owner_notifications = client.get("/hub/earning/notifications/me", headers=owner_headers)
+        assert owner_notifications.status_code == 200
+        assert owner_notifications.json()["unread_count"] == 1
+        notification_id = owner_notifications.json()["items"][0]["notification_id"]
+        wrong_owner_read = client.post(
+            f"/hub/earning/notifications/{notification_id}/read", headers=other_headers
+        )
+        assert wrong_owner_read.status_code == 404
+        marked = client.post(
+            f"/hub/earning/notifications/{notification_id}/read", headers=owner_headers
+        )
+        assert marked.status_code == 200
+        assert client.get("/hub/earning/notifications/me", headers=owner_headers).json()["unread_count"] == 0
         inbox = client.get("/hub/earning/microbusinesses/inquiries/me", headers=owner_headers)
         assert inbox.status_code == 200
         assert inbox.json()["items"][0]["inquiry_id"] == inquiry_id
@@ -212,6 +225,9 @@ def test_public_business_inquiries_are_scoped_and_owner_replied(tmp_path, monkey
         sent = client.get("/hub/earning/microbusinesses/inquiries/sent", headers=requester_headers)
         assert sent.status_code == 200
         assert sent.json()["items"][0]["reply"] == "Thank you. I will send the project brief."
+        requester_notifications = client.get("/hub/earning/notifications/me", headers=requester_headers)
+        assert requester_notifications.json()["unread_count"] == 1
+        assert requester_notifications.json()["items"][0]["notification_type"] == "business_inquiry_reply"
         duplicate = client.post(
             f"/hub/earning/microbusinesses/inquiries/{inquiry_id}/reply",
             headers=owner_headers, json={"message": "A second reply"}
