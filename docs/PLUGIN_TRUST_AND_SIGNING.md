@@ -131,3 +131,24 @@ This milestone does not certify publisher identity, guarantee that signed code
 is benign, provide an operating-system sandbox, approve legal compliance, or
 prove production readiness for global scale. Those require independent
 operational, security and legal reviews.
+
+
+## Implemented foundation (development branch)
+
+The development branch now contains `worldcore/plugins/publisher_trust.py`
+with a SQLite publisher registry, public-key-only storage, pending/active/revoked
+key states, explicit activation, revocation, audit records and Ed25519 verification
+over the exact supplied package bytes. The implementation uses the
+`cryptography` package dependency.
+
+Tests have been added in `tests/test_plugin_publisher_trust.py` for explicit
+activation, exact-byte tamper rejection, revoked-key rejection, invalid keys and
+in-memory persistence. They have **not** been executed as part of this GitHub
+write operation.
+
+Important integration gap: this registry is not yet connected to
+`TenantPluginPackageManager.install`. Existing package installation therefore
+still relies on its current SHA-256 integrity flow and does not yet enforce
+publisher signatures. The next step is to require a verified publisher/key
+identity at installation time under an explicit signature-required policy,
+then add runtime re-verification before execution.
