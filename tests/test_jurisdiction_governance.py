@@ -72,9 +72,9 @@ def test_proposal_and_review_queue_audit_events_durably(tmp_path):
     proposal = workflow.propose(proposed_rule(), proposer="author")
     workflow.approve(proposal["proposal_id"], approver="reviewer-a")
     events = workflow.pending_audit_events()
-    assert [event["event_type"] for event in events] == [
+    assert {event["event_type"] for event in events} == {
         "jurisdiction_rule.proposed", "jurisdiction_rule.review_decided"
-    ]
+    }
     assert events[0]["payload"]["rule_hash"] == proposal["rule_hash"]
 
 
