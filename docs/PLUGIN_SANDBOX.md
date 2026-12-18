@@ -218,3 +218,22 @@ is not a valid integration environment. The automated tests mock group
 creation/removal and verify supervisor lifecycle ordering; they do not prove
 kernel-level resource enforcement. The cgroup path placeholder must only be
 used in a trusted launcher configuration controlled by the operator.
+
+
+## Linux namespace argv policy
+
+`worldcore.kernel.linux_namespaces.LinuxNamespacePolicy` builds an argv
+prefix for the system `unshare` utility. It requires user, mapped-root,
+mount, PID, network, IPC and UTS namespaces, plus a private proc mount.
+The child command is validated as a non-empty sequence of NUL-free strings;
+the returned argv must be passed to a process API with `shell=False`.
+
+This is a command builder, not an isolation runtime. It does not execute
+`unshare`, verify kernel support, configure a restricted filesystem root,
+drop capabilities, install seccomp filters, or constrain network interfaces.
+A trusted launcher must treat any namespace creation failure as fatal and
+must not start plugin code outside the requested namespaces. User namespace
+creation may be disabled by the host kernel or distribution policy. The
+operator must test this policy on the actual deployment host before enabling
+plugin execution. Cgroup membership should be established before this command
+is executed so the namespace utility and its descendants inherit the limits.
