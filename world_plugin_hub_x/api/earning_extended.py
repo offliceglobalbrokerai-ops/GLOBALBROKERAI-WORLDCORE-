@@ -437,28 +437,89 @@ def my_trust_reviews(request: Request):
             "identity_verified": False, "skill_certification": "not_granted"}
 
 @router.get("/radar/matches")
-def opportunity_matches(request: Request, limit: int = Query(default=20, ge=1, le=50)):
+def opportunity_matches(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=50),
+    country_code: str | None = Query(default=None, min_length=2, max_length=2),
+    category: str | None = Query(default=None, min_length=2, max_length=60),
+    language: str | None = Query(default=None, min_length=2, max_length=12),
+    min_budget: float | None = Query(default=None, ge=0),
+    max_budget: float | None = Query(default=None, ge=0),
+):
+    if min_budget is not None and max_budget is not None and min_budget > max_budget:
+        raise HTTPException(status_code=422, detail="min_budget cannot exceed max_budget")
     user_id = _user_id(request)
     earning = request.app.state.earning_store
     with earning.connect() as db:
-        skills = [r["skill_name"].lower() for r in db.execute(
-            "SELECT skill_name FROM hub_skill_evidence WHERE user_id=?", (user_id,)
+        evidence = [dict(r) for r in db.execute(
+            "SELECT skill_name,description,verification_status FROM hub_skill_evidence WHERE user_id=?",
+            (user_id,),
         ).fetchall()]
-        opportunities = [dict(r) for r in db.execute(
-            "SELECT * FROM hub_opportunity_signals WHERE status='open' ORDER BY created_at DESC LIMIT 200"
-        ).fetchall()]
+        sql = "SELECT * FROM hub_opportunity_signals WHERE status='open'"
+        params = []
+        if country_code:
+            sql += " AND country_code=?"; params.append(country_code.upper())
+        if category:
+            sql += " AND category=?"; params.append(category.lower())
+        if language:
+            sql += " AND language=?"; params.append(language.lower())
+        if min_budget is not None:
+            sql += " AND budget_amount IS NOT NULL AND budget_amount>=?"; params.append(min_budget)
+        if max_budget is not None:
+            sql += " AND budget_amount IS NOT NULL AND budget_amount<=?"; params.append(max_budget)
+        sql += " ORDER BY created_at DESC LIMIT 500"
+        opportunities = [dict(r) for r in db.execute(sql, params).fetchall()]
+
+    stop_words = {"and", "the", "with", "for", "from", "that", "this", "your", "you", "are", "was"}
+    skill_terms = set()
+    verified_terms = set()
+    for item in evidence:
+        terms = {
+            term for term in (item["skill_name"] + " " + item["description"]).lower().replace("/", " ").replace("-", " ").split()
+            if len(term) > 2 and term not in stop_words
+        }
+        skill_terms.update(terms)
+        if item["verification_status"] == "verified":
+            verified_terms.update(terms)
+
     matches = []
     for item in opportunities:
-        category = item["category"].lower()
-        score = 35 if category in skills else 0
-        matched = [skill for skill in skills if skill in category or category in skill]
-        score += min(45, len(matched) * 15)
-        if score:
-            matches.append({"opportunity": item, "match_score": min(score, 80),
-                            "matched_skills": matched, "score_explanation": "Category and self-submitted skill text overlap; not a hiring decision."})
+        category = item["category"].lower().replace("-", " ")
+        text = (item["title"] + " " + item["description"] + " " + category).lower().replace("-", " ")
+        matched = sorted(term for term in skill_terms if term in text)
+        if not matched:
+            continue
+        category_match = any(term in category.split() for term in matched)
+        verified_match = any(term in verified_terms for term in matched)
+        score = min(60, len(matched) * 12)
+        if category_match:
+            score += 20
+        if verified_match:
+            score += 10
+        score = min(score, 90)
+        matches.append({
+            "opportunity": item,
+            "match_score": score,
+            "matched_skills": matched,
+            "verified_evidence_overlap": verified_match,
+            "score_explanation": "Keyword overlap in submitted skill names/descriptions and opportunity text; category and reviewed evidence add weight. This is a discovery aid, not a hiring decision or guarantee.",
+        })
     matches.sort(key=lambda x: (x["match_score"], x["opportunity"]["created_at"]), reverse=True)
-    return {"items": matches[:limit], "matching_mode": "transparent_keyword_baseline",
-            "external_market_data": False, "skill_verification": "not_performed"}
+    return {
+        "items": matches[:limit],
+        "matching_mode": "transparent_keyword_baseline_v2",
+        "filters": {
+            "country_code": country_code.upper() if country_code else None,
+            "category": category.lower() if category else None,
+            "language": language.lower() if language else None,
+            "min_budget": min_budget,
+            "max_budget": max_budget,
+        },
+        "external_market_data": False,
+        "skill_verification": "only independently reviewed evidence receives additional score weight",
+        "employment_decision": False,
+        "income_guaranteed": False,
+    }
 
 @router.post("/plugins/submissions", status_code=201)
 def create_plugin_submission(payload: PluginSubmissionCreate, request: Request):
