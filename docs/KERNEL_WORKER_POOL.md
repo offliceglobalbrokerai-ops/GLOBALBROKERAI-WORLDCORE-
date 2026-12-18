@@ -45,3 +45,18 @@ The sandbox supervisor terminates the registered process group on POSIX (or the
 immediate child on other platforms) and the durable execution record becomes
 `cancelled`. This is a best-effort process-control channel, not a guarantee
 that arbitrary descendants can be controlled on every operating system.
+
+
+## Per-tenant admission fairness
+
+The per-tenant pending limit caps queued plus running submissions owned by
+one tenant. It defaults to the global max_pending value; operators can choose
+a lower value to prevent one tenant from occupying every slot. Requests must
+carry a non-empty tenant_id, used as the admission identity. Capacity is
+released when the Future finishes or is cancelled. A tenant at its limit
+receives WorkerPoolFull, while other tenants may still use remaining capacity.
+
+This is single-process admission control, not a distributed quota: multiple
+worker-pool instances do not share counters. It does not guarantee equal CPU
+time or completion latency, and it does not replace durable authorization or
+tenant checks in the execution gateway.
