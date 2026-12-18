@@ -30,6 +30,8 @@ from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
+from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
+from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 
 
 class TaskCreate(BaseModel):
@@ -163,6 +165,31 @@ class KernelConfigUpdate(BaseModel):
     value: object
 
 
+class JurisdictionRulePayload(BaseModel):
+    country_code: str = Field(min_length=2, max_length=2)
+    jurisdiction_code: str = Field(min_length=1, max_length=20)
+    rule_type: str = Field(min_length=1, max_length=40)
+    rule_id: str = Field(min_length=1, max_length=160)
+    version: int = Field(ge=1)
+    status: str = "unverified"
+    decision: str = "manual_review_required"
+    parameters: dict[str, object] = Field(default_factory=dict)
+    effective_from: str | None = None
+    effective_until: str | None = None
+    source_reference: str | None = None
+    source_publisher: str | None = None
+    reviewed_at: str | None = None
+    review_due_at: str | None = None
+    reviewer: str | None = None
+    owner: str | None = None
+    notes: str | None = None
+
+
+class JurisdictionReviewDecision(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    comment: str | None = Field(default=None, max_length=2000)
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -226,6 +253,8 @@ def create_app(
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
+    application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
+    application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
     application.state.capability_policy = kernel.policy
     application.state.event_bus = kernel.events
@@ -1172,6 +1201,99 @@ def create_app(
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
         return user, token.strip()
+
+
+    def require_jurisdiction_reviewer(user_id: str) -> None:
+        configured = {
+            item.strip() for item in os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", "").split(",")
+            if item.strip()
+        }
+        if not configured:
+            raise HTTPException(
+                status_code=503,
+                detail="Jurisdiction reviewer allowlist is not configured",
+            )
+        if user_id not in configured:
+            raise HTTPException(status_code=403, detail="Global jurisdiction reviewer role required")
+
+    def dispatch_jurisdiction_audit() -> dict[str, object]:
+        governance = application.state.jurisdiction_rule_governance
+        try:
+            return governance.dispatch_audit_events(
+                lambda name, payload: kernel.record_event(
+                    name, payload, actor_id=str(payload["actor_id"]),
+                    event_id=str(payload["audit_event_id"]),
+                )
+            )
+        except Exception:
+            return {
+                "delivered": 0,
+                "remaining": len(governance.pending_audit_events()),
+                "delivery_pending": True,
+            }
+
+    @application.post("/jurisdiction/governance/proposals", status_code=201, tags=["jurisdiction-governance"])
+    def propose_jurisdiction_rule(payload: JurisdictionRulePayload, request: Request):
+        user, _ = require_account(request)
+        rule = JurisdictionRule(**payload.model_dump())
+        try:
+            proposal = application.state.jurisdiction_rule_governance.propose(
+                rule, proposer=str(user["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=409, detail="Proposal conflicts with an existing submission") from exc
+        return {
+            "proposal": proposal,
+            "audit_dispatch": dispatch_jurisdiction_audit(),
+        }
+
+    @application.get("/jurisdiction/governance/proposals/{proposal_id}", tags=["jurisdiction-governance"])
+    def get_jurisdiction_proposal(proposal_id: str, request: Request):
+        user, _ = require_account(request)
+        proposal = application.state.jurisdiction_rule_governance.get(proposal_id)
+        if proposal is None:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        configured = {
+            item.strip() for item in os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", "").split(",")
+            if item.strip()
+        }
+        if str(user["user_id"]) != proposal["proposer"] and str(user["user_id"]) not in configured:
+            raise HTTPException(status_code=404, detail="Proposal not found")
+        return proposal
+
+    @application.post("/jurisdiction/governance/proposals/{proposal_id}/decision", tags=["jurisdiction-governance"])
+    def decide_jurisdiction_proposal(
+        proposal_id: str, payload: JurisdictionReviewDecision, request: Request
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_reviewer(str(user["user_id"]))
+        try:
+            result = application.state.jurisdiction_rule_governance.approve(
+                proposal_id, approver=str(user["user_id"]),
+                decision=payload.decision, comment=payload.comment,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Proposal not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            "proposal": result,
+            "audit_dispatch": dispatch_jurisdiction_audit(),
+        }
+
+    @application.get("/jurisdiction/governance/review-schedule", tags=["jurisdiction-governance"])
+    def jurisdiction_review_schedule(request: Request, window_days: int = Query(default=30, ge=0, le=365)):
+        user, _ = require_account(request)
+        require_jurisdiction_reviewer(str(user["user_id"]))
+        return application.state.jurisdiction_rule_registry.review_schedule(window_days=window_days)
+
+    @application.post("/jurisdiction/governance/audit/dispatch", tags=["jurisdiction-governance"])
+    def dispatch_pending_jurisdiction_audit(request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_reviewer(str(user["user_id"]))
+        return dispatch_jurisdiction_audit()
 
     def check_auth_rate(request: Request) -> None:
         client_host = request.client.host if request.client else "unknown"
