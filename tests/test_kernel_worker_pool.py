@@ -192,7 +192,7 @@ def test_stale_cancel_does_not_target_reused_execution_id():
 
     supervisor.release[0].set()
     assert first.result(timeout=2)["run"] == 0
-    second = pool.submit("reused-id", object())
+    second = pool.submit("reused-id", _request())
     assert supervisor.started[1].wait(timeout=2)
 
     allow_cancel.set()
