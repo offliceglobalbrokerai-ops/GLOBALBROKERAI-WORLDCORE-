@@ -9,7 +9,7 @@ type Course = {
   lessons: Array<{ lesson_id: string; title: string }>;
 };
 type Learning = { course_id: string; title: string; status: string; progress_percent: number; completed_lessons: number; total_lessons: number };
-type Business = { business_id: string; name: string; category: string; status: string };
+type Business = { business_id: string; name: string; category: string; description?: string; country_code?: string; currency?: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
 type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
 type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
@@ -67,6 +67,8 @@ export default function EarningPanel() {
   const [skillName, setSkillName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
+  const [businessCategory, setBusinessCategory] = useState("digital-services");
+  const [editingBusinessId, setEditingBusinessId] = useState("");
   const [businessCountry, setBusinessCountry] = useState("CZ");
   const [businessCurrency, setBusinessCurrency] = useState("EUR");
   const [pluginName, setPluginName] = useState("");
@@ -352,18 +354,37 @@ export default function EarningPanel() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try {
-      await call("/hub/earning/microbusinesses", token, {
-        method: "POST", body: JSON.stringify({
-          name: businessName, category: "digital-services",
-          description: businessDescription, country_code: businessCountry.toUpperCase(), currency: businessCurrency.toUpperCase()
-        })
-      });
-      setBusinessName(""); setBusinessDescription("");
-      setNotice("Microbusiness draft created. Publication requires review.");
+      const payload = {
+        name: businessName, category: businessCategory,
+        description: businessDescription, country_code: businessCountry.toUpperCase(), currency: businessCurrency.toUpperCase()
+      };
+      if (editingBusinessId) {
+        await call(`/hub/earning/microbusinesses/${encodeURIComponent(editingBusinessId)}`, token, {
+          method: "PUT", body: JSON.stringify(payload)
+        });
+        setNotice("Microbusiness draft updated.");
+      } else {
+        await call("/hub/earning/microbusinesses", token, {
+          method: "POST", body: JSON.stringify(payload)
+        });
+        setNotice("Microbusiness draft created. Publication requires review.");
+      }
+      setBusinessName(""); setBusinessDescription(""); setBusinessCategory("digital-services");
+      setEditingBusinessId("");
       await refresh(token);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not create microbusiness");
+      setError(reason instanceof Error ? reason.message : "Could not save microbusiness");
     } finally { setBusy(false); }
+  }
+
+  function editBusiness(business: Business) {
+    setEditingBusinessId(business.business_id);
+    setBusinessName(business.name);
+    setBusinessDescription(business.description ?? "");
+    setBusinessCategory(business.category);
+    setBusinessCountry(business.country_code ?? "CZ");
+    setBusinessCurrency(business.currency ?? "EUR");
+    setNotice("Editing draft. Submit the form to save changes.");
   }
 
   async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "dispute", id: string, decision: string) {
@@ -514,15 +535,18 @@ export default function EarningPanel() {
           <form className="earning-business-form" onSubmit={addBusiness}>
             <label htmlFor="earning-business-name">Business draft name</label>
             <input id="earning-business-name" value={businessName} onChange={(event) => setBusinessName(event.target.value)} minLength={2} maxLength={160} required />
+            <label htmlFor="earning-business-category">Category</label>
+            <input id="earning-business-category" value={businessCategory} onChange={(event) => setBusinessCategory(event.target.value)} minLength={2} maxLength={60} required />
             <label htmlFor="earning-business-description">Description</label>
             <textarea id="earning-business-description" value={businessDescription} onChange={(event) => setBusinessDescription(event.target.value)} minLength={10} maxLength={3000} required rows={2} />
             <div className="earning-country-row">
               <div><label htmlFor="earning-business-country">Country code</label><input id="earning-business-country" value={businessCountry} onChange={(event) => setBusinessCountry(event.target.value.toUpperCase())} minLength={2} maxLength={2} required /></div>
               <div><label htmlFor="earning-business-currency">Currency</label><input id="earning-business-currency" value={businessCurrency} onChange={(event) => setBusinessCurrency(event.target.value.toUpperCase())} minLength={3} maxLength={3} required /></div>
             </div>
-            <button className="secondary" type="submit" disabled={busy}>Create draft</button>
+            <button className="secondary" type="submit" disabled={busy}>{editingBusinessId ? "Save draft changes" : "Create draft"}</button>
+            {editingBusinessId && <button className="text-button" type="button" disabled={busy} onClick={() => { setEditingBusinessId(""); setBusinessName(""); setBusinessDescription(""); setBusinessCategory("digital-services"); }}>Cancel edit</button>}
           </form>
-          {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button>}</span></div>)}
+          {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <><button className="text-button" disabled={busy} onClick={() => editBusiness(business)}>Edit</button><button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button></>}</span></div>)}
         </div>
       </div>
       <div className="earning-columns">
