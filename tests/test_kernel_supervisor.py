@@ -472,3 +472,55 @@ def test_recovery_preserves_unexpired_lease_even_if_created_before_cutoff(tmp_pa
     assert record["status"] == "running"
     assert record["owner_token"] == "live-worker"
     assert record["lease_expires_at"] == "2026-12-18T10:10:00Z"
+
+
+def test_recovery_preview_is_read_only_and_explains_reason(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "preview-expired", "tenant.example", "plugin.sample", "4" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "preview-expired", "worker-a", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:01:00Z",
+    )
+    kernel.store.create_execution(
+        "preview-legacy", "tenant.example", "plugin.sample", "5" * 64,
+        "2026-12-18T09:00:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "preview-legacy", "queued", "running", "2026-12-18T09:00:01Z",
+    )
+    candidates = kernel.store.list_recoverable_executions(
+        "2026-12-18T10:02:00Z", older_than="2026-12-18T09:30:00Z",
+    )
+    by_id = {item["execution_id"]: item for item in candidates}
+    assert by_id["preview-expired"]["recovery_reason"] == "expired_lease"
+    assert by_id["preview-legacy"]["recovery_reason"] == "legacy_stale_timestamp"
+    assert kernel.store.get_execution("preview-expired")["status"] == "running"
+    assert kernel.store.get_execution("preview-expired")["owner_token"] == "worker-a"
+    assert kernel.store.get_execution("preview-legacy")["status"] == "running"
+
+
+def test_recovery_preview_excludes_unexpired_and_terminal_executions(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "preview-live", "tenant.example", "plugin.sample", "6" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "preview-live", "worker-live", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:10:00Z",
+    )
+    kernel.store.create_execution(
+        "preview-done", "tenant.example", "plugin.sample", "7" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "preview-done", "queued", "interrupted", "2026-12-18T10:00:01Z",
+        error_code="previous_failure",
+    )
+    candidates = kernel.store.list_recoverable_executions(
+        "2026-12-18T10:05:00Z", older_than="2026-12-18T09:00:00Z",
+    )
+    assert candidates == []
