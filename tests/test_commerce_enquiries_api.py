@@ -170,3 +170,30 @@ def test_shared_memory_stores_keep_data_across_connections():
     assert enquiries.get(
         enquiry["enquiry_id"], customer_id=customer["customer_id"]
     )["enquiry_id"] == enquiry["enquiry_id"]
+
+
+def test_commerce_admin_api_requires_global_admin_and_records_status_audit(tmp_path):
+    app = create_app(tmp_path / "commerce-admin.sqlite3")
+    client = TestClient(app)
+    admin_headers = login(client, "global-admin@example.com")
+    customer_headers = login(client, "customer-admin-test@example.com")
+    admin_me = client.get("/auth/me", headers=admin_headers).json()
+    app.state.jurisdiction_access.seed_from_environment(admins=admin_me["user_id"])
+    customer = create_customer(client, customer_headers)
+    created = client.post("/commerce/enquiries", headers=customer_headers, json={"offering_id": "pico.intelligence"})
+    assert created.status_code == 201
+    enquiry_id = created.json()["enquiry_id"]
+    assert client.get("/commerce/admin/enquiries").status_code == 401
+    assert client.get("/commerce/admin/enquiries", headers=customer_headers).status_code == 403
+    listed = client.get("/commerce/admin/enquiries", headers=admin_headers)
+    assert listed.status_code == 200
+    assert listed.json()["enquiries"][0]["customer_id"] == customer["customer_id"]
+    changed = client.patch(f"/commerce/admin/enquiries/{enquiry_id}/status", headers=admin_headers, json={"status": "qualified"})
+    assert changed.status_code == 200
+    assert changed.json()["status"] == "qualified"
+    audit = client.get(f"/commerce/admin/enquiries/{enquiry_id}/audit", headers=admin_headers)
+    assert audit.status_code == 200
+    assert len(audit.json()["events"]) == 1
+    assert audit.json()["events"][0]["actor_id"] == admin_me["user_id"]
+    invalid = client.patch(f"/commerce/admin/enquiries/{enquiry_id}/status", headers=admin_headers, json={"status": "paid"})
+    assert invalid.status_code == 422
