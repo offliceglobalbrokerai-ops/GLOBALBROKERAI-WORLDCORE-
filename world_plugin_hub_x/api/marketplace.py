@@ -5,13 +5,16 @@ payments, escrow funds, verify providers, or guarantee transactions.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import os
 import sqlite3
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/hub", tags=["world-plugin-hub"])
@@ -158,6 +161,27 @@ class MarketplaceStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_hub_disputes_status
                     ON hub_order_disputes(status, created_at);
+
+                CREATE TABLE IF NOT EXISTS hub_payment_events (
+                    event_record_id TEXT PRIMARY KEY, provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL, event_type TEXT NOT NULL,
+                    order_id TEXT NOT NULL, amount_minor INTEGER NOT NULL,
+                    currency TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(provider, provider_event_id)
+                );
+                CREATE TABLE IF NOT EXISTS hub_financial_ledger (
+                    entry_id TEXT PRIMARY KEY, provider TEXT NOT NULL,
+                    provider_event_id TEXT NOT NULL, order_id TEXT NOT NULL,
+                    buyer_user_id TEXT NOT NULL, provider_user_id TEXT NOT NULL,
+                    entry_type TEXT NOT NULL CHECK(entry_type IN ('capture','refund')),
+                    gross_minor INTEGER NOT NULL, fee_minor INTEGER NOT NULL,
+                    net_minor INTEGER NOT NULL, currency TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(provider, provider_event_id, entry_type)
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_ledger_users
+                    ON hub_financial_ledger(buyer_user_id, provider_user_id, created_at);
             """)
 
     @staticmethod
@@ -481,6 +505,94 @@ class MarketplaceStore:
                              (dispute_id,)).fetchone()
         return dict(row)
 
+
+    def ingest_payment_event(self, provider: str, event_id: str, event_type: str,
+                             order_id: str, amount_minor: int, currency: str,
+                             payload_sha256: str):
+        if provider != "sandbox":
+            raise ValueError("Only the explicitly named sandbox provider is enabled")
+        if event_type not in ("payment.succeeded", "payment.refunded"):
+            raise ValueError("Unsupported sandbox payment event type")
+        if amount_minor <= 0 or len(currency) != 3 or not currency.isalpha():
+            raise ValueError("Invalid payment amount or currency")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            duplicate = db.execute(
+                "SELECT event_record_id FROM hub_payment_events WHERE provider=? AND provider_event_id=?",
+                (provider, event_id),
+            ).fetchone()
+            if duplicate:
+                return {"accepted": True, "duplicate": True, "provider_event_id": event_id}
+            order = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+            if order is None:
+                raise KeyError("Order not found")
+            if order["currency"].upper() != currency.upper():
+                raise ValueError("Webhook currency does not match the order currency")
+            expected_minor = int((Decimal(str(order["agreed_amount"])) * Decimal(100)).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            ))
+            if amount_minor != expected_minor:
+                raise ValueError("Webhook amount does not match the agreed order amount")
+            rate = int(os.environ.get("WORLDCORE_PLATFORM_FEE_BPS", "500"))
+            if not 0 <= rate <= 2000:
+                raise ValueError("Platform fee configuration is outside the permitted range")
+            if event_type == "payment.succeeded":
+                if order["payment_status"] not in ("not_integrated", "pending"):
+                    raise ValueError("Order is not awaiting a payment capture")
+                fee_minor = (amount_minor * rate + 5000) // 10000
+                gross_minor, net_minor = amount_minor, amount_minor - fee_minor
+                payment_status = "paid"
+                entry_type = "capture"
+            else:
+                if order["payment_status"] != "paid":
+                    raise ValueError("Only a captured order can be refunded")
+                capture = db.execute(
+                    "SELECT gross_minor,fee_minor,net_minor FROM hub_financial_ledger "
+                    "WHERE order_id=? AND entry_type='capture' ORDER BY created_at LIMIT 1",
+                    (order_id,),
+                ).fetchone()
+                if capture is None or amount_minor != capture["gross_minor"]:
+                    raise ValueError("Only a full refund of the captured amount is supported")
+                gross_minor, fee_minor, net_minor = (
+                    -capture["gross_minor"], -capture["fee_minor"], -capture["net_minor"]
+                )
+                payment_status = "refunded"
+                entry_type = "refund"
+            db.execute(
+                """INSERT INTO hub_payment_events
+                   (event_record_id,provider,provider_event_id,event_type,order_id,
+                    amount_minor,currency,payload_sha256)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (str(uuid4()), provider, event_id, event_type, order_id,
+                 amount_minor, currency.upper(), payload_sha256),
+            )
+            db.execute(
+                """INSERT INTO hub_financial_ledger
+                   (entry_id,provider,provider_event_id,order_id,buyer_user_id,
+                    provider_user_id,entry_type,gross_minor,fee_minor,net_minor,currency)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (str(uuid4()), provider, event_id, order_id, order["buyer_user_id"],
+                 order["provider_user_id"], entry_type, gross_minor, fee_minor,
+                 net_minor, currency.upper()),
+            )
+            db.execute("UPDATE hub_orders SET payment_status=? WHERE order_id=?",
+                       (payment_status, order_id))
+        return {"accepted": True, "duplicate": False, "provider_event_id": event_id,
+                "order_id": order_id, "payment_status": payment_status,
+                "entry_type": entry_type}
+
+    def my_revenue_ledger(self, user_id: str):
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT entry_id,order_id,entry_type,gross_minor,fee_minor,net_minor,
+                          currency,created_at
+                   FROM hub_financial_ledger
+                   WHERE buyer_user_id=? OR provider_user_id=?
+                   ORDER BY created_at DESC""",
+                (user_id, user_id),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def my_disputes(self, user_id: str):
         with self._connect() as db:
             return [dict(row) for row in db.execute(
@@ -719,6 +831,44 @@ def create_order_dispute(order_id: str, payload: OrderDisputeCreate, request: Re
 def my_disputes(request: Request):
     user = _current_user(request)
     return {"items": request.app.state.hub_marketplace.my_disputes(str(user["user_id"]))}
+
+@router.post("/payments/webhooks/{provider}")
+async def payment_webhook(provider: str, request: Request,
+                          x_worldcore_signature: str | None = Header(default=None)):
+    secret = os.environ.get("WORLDCORE_SANDBOX_WEBHOOK_SECRET", "")
+    if provider != "sandbox" or not secret:
+        raise HTTPException(status_code=503, detail="Sandbox payment webhook is not configured")
+    raw = await request.body()
+    if len(raw) > 65536:
+        raise HTTPException(status_code=413, detail="Webhook payload is too large")
+    supplied = (x_worldcore_signature or "").removeprefix("sha256=").strip().lower()
+    expected = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    if not supplied or not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Invalid webhook signature")
+    try:
+        payload = json.loads(raw)
+        event_id = str(payload["id"])
+        event_type = str(payload["type"])
+        data = payload["data"]
+        order_id = str(data["order_id"])
+        amount_minor = int(data["amount_minor"])
+        currency = str(data["currency"]).upper()
+        if not event_id or not order_id or amount_minor <= 0:
+            raise ValueError("Missing or invalid event fields")
+        return request.app.state.hub_marketplace.ingest_payment_event(
+            provider, event_id, event_type, order_id, amount_minor, currency,
+            hashlib.sha256(raw).hexdigest()
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+@router.get("/my/revenue-ledger")
+def my_revenue_ledger(request: Request):
+    user = _current_user(request)
+    return {"items": request.app.state.hub_marketplace.my_revenue_ledger(str(user["user_id"])),
+            "mode": "sandbox_webhook_events_only",
+            "production_payments_enabled": False}
+
 
 @router.post("/disputes/{dispute_id}/decision")
 def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Request):
