@@ -149,6 +149,29 @@ class EarningStore:
             row = db.execute("SELECT * FROM hub_microbusinesses WHERE business_id=?", (bid,)).fetchone()
         return dict(row)
 
+    def update_business(self, user_id, business_id, p):
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT status FROM hub_microbusinesses WHERE business_id=? AND owner_user_id=?",
+                (business_id, user_id),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Owned microbusiness not found")
+            if row["status"] != "draft":
+                raise HTTPException(status_code=409, detail="Only draft microbusinesses can be edited")
+            db.execute(
+                """UPDATE hub_microbusinesses
+                   SET name=?,category=?,description=?,country_code=?,currency=?
+                   WHERE business_id=? AND owner_user_id=? AND status='draft'""",
+                (p.name.strip(), p.category.lower(), p.description.strip(),
+                 p.country_code.upper(), p.currency.upper(), business_id, user_id),
+            )
+            updated = db.execute(
+                "SELECT * FROM hub_microbusinesses WHERE business_id=? AND owner_user_id=?",
+                (business_id, user_id),
+            ).fetchone()
+        return dict(updated)
+
     def businesses(self, user_id):
         with self.connect() as db:
             return [dict(r) for r in db.execute(
@@ -217,6 +240,11 @@ def my_skill_evidence(request: Request):
 def create_microbusiness(payload: MicrobusinessCreate, request: Request):
     user = current_user(request)
     return request.app.state.earning_store.create_business(str(user["user_id"]), payload)
+
+@router.put("/microbusinesses/{business_id}")
+def update_microbusiness(business_id: str, payload: MicrobusinessCreate, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.update_business(str(user["user_id"]), business_id, payload)
 
 @router.get("/microbusinesses/me")
 def my_microbusinesses(request: Request):
