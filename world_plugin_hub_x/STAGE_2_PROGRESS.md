@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 78%
+## Overall implementation estimate: 79%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -19,7 +19,7 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.7 WORLD PLUGIN | 65% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and frontend seller/reviewer actions | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 52% | Account-scoped counts and milestones for reviewed skills, approved opportunities/businesses/plugins, learning, completed provider orders and two-way business inquiries | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 68% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger, per-currency provider net/fee and buyer-spend summaries | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and revenue summaries, in-app notifications and 32 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and revenue summaries, in-app notifications and 33 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -29,7 +29,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - Added owner-only microbusiness draft editing, locked after submission for publication review, plus a privacy-limited public directory for approved records that omits owner account IDs. Authenticated customers can send inquiries, owners can reply from an account-scoped inbox, and senders can view replies; the React workspace supports both sides.
 - Added practical learning project submissions gated on completed lessons, an independent reviewer queue, self-review protection and reviewer-approved project evidence added to the learner's skill profile.
 - Added account-scoped in-app notifications with unread counts and read state, triggered by business inquiries/replies, marketplace order/message/dispute events and opportunity, learning-project, skill, business and plugin review outcomes.
-- Plugin submissions now generate a validated package manifest using the existing WORLDCORE manifest parser, including semantic version, requested capabilities, dependencies and safe relative entrypoint checks; reviewers see the declared permission set. Package bytes are not yet uploaded or scanned.
+- Plugin submissions now generate a validated package manifest using the existing WORLDCORE manifest parser, including semantic version, requested capabilities, dependencies and safe relative entrypoint checks; reviewers see the declared permission set. When a seller links an organization they administer, approval registers the declaration in the existing tenant plugin store, allowing package upload through the existing organization package API. Package bytes are not yet uploaded or scanned.
 - Added account revenue summaries grouped by currency, separating provider net/fees from buyer spend and applying signed refund entries; the UI labels all figures sandbox-only and performs no currency conversion.
 - Expanded WORLD GROWTH with account-scoped counts and deterministic milestones for verified skills, approved opportunities/businesses/plugins and completed marketplace provider orders. Income attribution remains explicitly unavailable.
 - Radar matching now supports country, language, category and budget filters, with transparent text overlap and additional weighting for independently reviewed evidence.
