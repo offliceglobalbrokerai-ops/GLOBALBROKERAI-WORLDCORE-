@@ -105,3 +105,38 @@ def test_concurrent_store_startup_serializes_legacy_schema_migration(tmp_path):
     check.close()
     assert "'cancelled'" in schema
     assert legacy == 0
+
+
+def test_execution_store_rejects_incomplete_terminal_records(tmp_path):
+    store = KernelStore(tmp_path / "terminal-invariants.sqlite3")
+    assert store.create_execution("bad-success", "tenant", "module", "d" * 64, "t0")
+    assert store.transition_execution("bad-success", "queued", "running", "t1")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="require a result"):
+        store.transition_execution("bad-success", "running", "succeeded", "t2")
+
+    assert store.create_execution("bad-failure", "tenant", "module", "e" * 64, "t0")
+    assert store.transition_execution("bad-failure", "queued", "running", "t1")
+    with pytest.raises(ValueError, match="require an error_code"):
+        store.transition_execution("bad-failure", "running", "failed", "t2")
+
+    assert store.create_execution("bad-payload", "tenant", "module", "f" * 64, "t0")
+    assert store.transition_execution("bad-payload", "queued", "running", "t1")
+    with pytest.raises(ValueError, match="JSON object"):
+        store.transition_execution(
+            "bad-payload", "running", "succeeded", "t2", result=["not", "an", "object"]
+        )
+
+
+def test_execution_store_rejects_error_code_on_success(tmp_path):
+    store = KernelStore(tmp_path / "success-invariants.sqlite3")
+    assert store.create_execution("mixed-terminal", "tenant", "module", "1" * 64, "t0")
+    assert store.transition_execution("mixed-terminal", "queued", "running", "t1")
+    import pytest
+    with pytest.raises(ValueError, match="cannot have an error_code"):
+        store.transition_execution(
+            "mixed-terminal", "running", "succeeded", "t2",
+            result={"ok": True}, error_code="unexpected",
+        )
