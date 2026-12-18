@@ -740,3 +740,32 @@ def test_execution_priority_rejects_invalid_values(tmp_path, priority):
     )
     with pytest.raises(ValueError, match="priority"):
         kernel.store.set_execution_priority("priority-invalid", priority)
+
+
+def test_execution_priority_aging_prevents_indefinite_starvation(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "aging-old-low", "tenant.example", "plugin.sample", "c" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    kernel.store.create_execution(
+        "aging-new-high", "tenant.example", "plugin.sample", "d" * 64,
+        "2026-12-18T10:20:00Z",
+    )
+    assert kernel.store.set_execution_priority("aging-old-low", -10)
+    assert kernel.store.set_execution_priority("aging-new-high", 100)
+    ready = kernel.store.list_ready_executions(
+        as_of="2026-12-18T19:10:00Z", aging_interval_seconds=300,
+    )
+    assert ready[0]["execution_id"] == "aging-old-low"
+    assert ready[0]["priority"] == -10
+    assert ready[0]["effective_priority"] == 100
+    assert ready[1]["effective_priority"] == 100
+
+
+def test_execution_priority_aging_validates_clock_and_interval(tmp_path):
+    kernel = _kernel(tmp_path)
+    with pytest.raises(ValueError, match="aging_interval_seconds"):
+        kernel.store.list_ready_executions(aging_interval_seconds=True)
+    with pytest.raises(ValueError, match="as_of"):
+        kernel.store.list_ready_executions(as_of="2026-12-18T10:00:00")
