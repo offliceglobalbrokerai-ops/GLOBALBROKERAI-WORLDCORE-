@@ -1,10 +1,10 @@
 """Composition contract for the Linux plugin sandbox building blocks.
 
-This module deliberately does not launch plugins. It composes the cgroup-first
-Bubblewrap command and emits the separate OCI seccomp document, while making
-the current integration gap explicit: Bubblewrap does not consume an OCI
-seccomp JSON document through this argv interface. A complete launch is
-therefore rejected until a reviewed adapter installs the syscall policy.
+This module builds, but does not execute, a cgroup-first Bubblewrap command.
+It places a native libseccomp installer inside the Bubblewrap boundary so the
+filter is loaded after sandbox setup and before the plugin process is exec'd.
+Kernel-level enforcement still requires runtime execution and independent
+verification.
 """
 from __future__ import annotations
 
