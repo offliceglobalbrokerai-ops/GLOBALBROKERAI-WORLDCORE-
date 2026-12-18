@@ -289,6 +289,10 @@ def test_execution_lease_has_single_atomic_owner(tmp_path):
         "exec-lease", "worker-a", "2026-12-18T10:01:00Z",
         "2026-12-18T10:06:00Z",
     )
+    assert not kernel.store.heartbeat_execution(
+        "exec-lease", "worker-a", "2026-12-18T10:00:30Z",
+        "2026-12-18T10:07:00Z",
+    )
 
 
 def test_execution_lease_rejects_expiry_before_heartbeat(tmp_path):
