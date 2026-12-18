@@ -36,3 +36,13 @@ The supervisor is synchronous and does not create background threads or
 process pools. The external launcher remains responsible for actual OS
 isolation and resource enforcement. Tenant identity is mandatory and passed
 to the sandbox protocol.
+
+ 
+## Recovery ownership
+
+Creating another supervisor instance does not automatically interrupt work
+owned by a live worker. Startup recovery is opt-in through
+`ExecutionSupervisor(..., recover_on_startup=True)` and must be invoked only
+by the process that has exclusive startup ownership of the store. This is not
+a distributed lease or leader election; multi-process deployments still need
+an external single-owner startup protocol before enabling recovery.
