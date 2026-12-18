@@ -79,3 +79,8 @@ public plugin invocation endpoint is exposed yet. This gate is not an
 operating-system sandbox. The operator-supplied launcher must independently
 enforce filesystem, network, syscall and resource limits. Do not treat
 application-level grants as OS isolation.
+
+
+## Kernel execution gateway
+
+`KernelExecutionGateway` is an explicit library boundary for a future plugin invocation path. It requires an enabled kernel module with an explicit capability grant, requires explicit per-module resource accounting limits, validates payloads as finite JSON, and delegates only to `PluginProcessSupervisor`. Reservations are released in a `finally` block. The gateway is not exposed as a public API route. The configured external launcher remains responsible for real OS isolation and resource enforcement; application quotas are accounting only.
