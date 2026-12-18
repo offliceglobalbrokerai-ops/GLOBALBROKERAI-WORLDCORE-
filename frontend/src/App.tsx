@@ -3,6 +3,7 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import SalesCatalogue from "./SalesCatalogue";
+import ConsumerEcosystem from "./ConsumerEcosystem";
 
 type Snapshot = {
   healthy: boolean;
@@ -249,6 +250,7 @@ function App() {
         </div>
       </section>
 
+      <ConsumerEcosystem />
       <SalesCatalogue />
 
       <section className="home-security" id="bezpecnost">
