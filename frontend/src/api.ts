@@ -60,7 +60,7 @@ export type WorkforceStep = { step_id: string; title: string; description: strin
 export type WorkforceRequest = {
   request_id: string; owner_id: string; objective: string; task_type: string;
   worker_ids: string[]; plan: WorkforceStep[]; provider: string; model: string;
-  action_type: string; status: string; result?: string | null; error_code?: string | null;
+  action_type: string; status: string; current_step: number; result?: string | null; error_code?: string | null;
   created_at: string; updated_at: string;
 };
 
