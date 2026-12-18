@@ -29,6 +29,7 @@ from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
+from worldcore.commerce_catalog import list_offerings
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
@@ -340,6 +341,19 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"proposal": result}
+
+    @application.get("/commerce/offerings", tags=["commerce"])
+    def get_commerce_offerings() -> dict[str, object]:
+        """Return the public product catalogue; planned offerings are not purchasable."""
+        offerings = list_offerings()
+        return {
+            "offerings": offerings,
+            "sellable_offering_ids": [
+                item["offering_id"] for item in offerings
+                if item["availability"] == "available"
+            ],
+            "checkout_enabled": False,
+        }
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
