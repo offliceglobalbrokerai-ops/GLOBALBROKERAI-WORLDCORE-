@@ -20,6 +20,23 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/hub", tags=["world-plugin-hub"])
 
+_ZERO_DECIMAL_CURRENCIES = {
+    "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW",
+    "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF",
+}
+_THREE_DECIMAL_CURRENCIES = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}
+
+
+def _currency_exponent(currency: str) -> int:
+    code = currency.upper()
+    if not code.isascii() or len(code) != 3 or not code.isalpha():
+        raise ValueError("Currency must be a three-letter ISO-style code")
+    if code in _ZERO_DECIMAL_CURRENCIES:
+        return 0
+    if code in _THREE_DECIMAL_CURRENCIES:
+        return 3
+    return 2
+
 
 class ListingCreate(BaseModel):
     title: str = Field(min_length=5, max_length=140)
@@ -531,7 +548,9 @@ class MarketplaceStore:
                 raise KeyError("Order not found")
             if order["currency"].upper() != currency.upper():
                 raise ValueError("Webhook currency does not match the order currency")
-            expected_minor = int((Decimal(str(order["agreed_amount"])) * Decimal(100)).quantize(
+            exponent = _currency_exponent(currency)
+            scale = Decimal(10) ** exponent
+            expected_minor = int((Decimal(str(order["agreed_amount"])) * scale).quantize(
                 Decimal("1"), rounding=ROUND_HALF_UP
             ))
             if amount_minor != expected_minor:
