@@ -82,3 +82,13 @@ This integrity gate does not provide OS isolation. The configured external
 sandbox launcher remains mandatory for execution and must enforce filesystem,
 network, CPU, memory and process restrictions. Runtime and security tests have
 been added but have not yet been executed in this workflow.
+
+
+### Bounded timeout cleanup
+
+Timeout handling signals the POSIX process group and uses bounded waits for
+the launcher, output-reader threads and input writer. If inherited pipe handles
+do not close promptly, the supervisor closes its pipe endpoints rather than
+waiting indefinitely. This is best-effort process cleanup; it is not a
+cross-platform guarantee against uninterruptible processes. Non-POSIX
+descendant termination still requires a platform-specific job-object adapter.
