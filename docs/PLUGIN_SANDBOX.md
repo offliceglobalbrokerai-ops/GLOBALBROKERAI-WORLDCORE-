@@ -27,3 +27,14 @@ The current supervisor is a protocol and process-launch boundary only. It is
 not wired to plugin API execution, and it does not claim that arbitrary plugin
 code is safe. Keep plugin packages as data until a reviewed sandbox wrapper
 and platform-specific integration tests exist.
+
+
+## Additional process-boundary controls
+
+The launcher now receives a finite-JSON request subject to a configurable
+input byte limit. On POSIX, the launcher is started in a new session and a
+timeout terminates its process group, not only its immediate process. On
+other platforms, the immediate process is terminated. This remains process
+lifecycle hardening, not an OS security sandbox. Output size is checked after
+the child exits; deployments must still use an OS-level sandbox/runtime that
+limits output, memory, CPU, filesystem and network access.
