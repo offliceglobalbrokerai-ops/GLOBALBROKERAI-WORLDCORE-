@@ -71,7 +71,7 @@ class CommerceAccountCreate(BaseModel):
 
 
 class CurrencyDraftCreate(BaseModel):
-    currency_code: str = Field(min_length=3, max_length=3)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
     display_name: str = Field(min_length=1, max_length=120)
     minor_unit: int = Field(ge=0, le=4, strict=True)
     numeric_code: str | None = Field(default=None, min_length=3, max_length=3)
@@ -85,8 +85,8 @@ class CurrencyApproval(BaseModel):
 class CommercePriceDraftCreate(BaseModel):
     offering_id: str = Field(min_length=1, max_length=160)
     country_code: str = Field(min_length=2, max_length=2)
-    currency_code: str = Field(min_length=3, max_length=3)
-    amount_minor: int = Field(gt=0, le=9_000_000_000_000_000)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    amount_minor = Field(gt=0, le=9_000_000_000_000_000)
     billing_interval: str = Field(pattern="^(one_time|month|year|usage_unit|contract)$")
     effective_from: str = Field(min_length=20, max_length=40)
     effective_until: str | None = Field(default=None, min_length=20, max_length=40)
@@ -476,7 +476,11 @@ def create_app(
     def create_commerce_price_draft(payload: CommercePriceDraftCreate, request: Request):
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin")
-        if application.state.currency_registry.get_active(payload.currency_code) is None:
+        try:
+            active_currency = application.state.currency_registry.get_active(payload.currency_code)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if active_currency is None:
             raise HTTPException(status_code=409, detail="Currency metadata must be independently approved first")
         try:
             return application.state.commerce_pricing_store.create_draft(
