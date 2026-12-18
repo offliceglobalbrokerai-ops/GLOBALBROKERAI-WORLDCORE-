@@ -117,3 +117,38 @@ def test_sandbox_webhook_requires_integer_minor_units(tmp_path, monkeypatch):
             "data": {"order_id": "missing-order", "amount_minor": 1250.5, "currency": "EUR"}
         }, secret)
         assert response.status_code == 422
+
+def test_sandbox_ledger_respects_zero_decimal_currency(tmp_path, monkeypatch):
+    secret = "local-sandbox-webhook-secret"
+    monkeypatch.setenv("WORLDCORE_SANDBOX_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("WORLDCORE_PLATFORM_FEE_BPS", "500")
+    with TestClient(create_app(tmp_path / "payment-jpy.sqlite3")) as client:
+        buyer = {"Authorization": f"Bearer {_login(client, 'jpy-buyer@example.test')}"}
+        provider = {"Authorization": f"Bearer {_login(client, 'jpy-provider@example.test')}"}
+        listing = client.post("/hub/listings", headers=provider, json={
+            "title": "Japanese market website",
+            "description": "A responsive website package for a Japanese small business.",
+            "category": "web-development", "price_amount": 400,
+            "currency": "JPY", "delivery_days": 10
+        })
+        demand = client.post("/hub/demands", headers=buyer, json={
+            "title": "Japanese business website",
+            "description": "A small business needs a responsive website and contact form.",
+            "category": "web-development", "budget_amount": 500, "currency": "JPY"
+        })
+        quote = client.post(
+            f"/hub/demands/{demand.json()['demand_id']}/quotes?listing_id={listing.json()['listing_id']}",
+            headers=provider,
+            json={"amount": 400, "currency": "JPY", "delivery_days": 10,
+                  "message": "I can deliver the agreed responsive website package."}
+        )
+        order = client.post(f"/hub/quotes/{quote.json()['quote_id']}/accept", headers=buyer).json()
+        response = _signed_post(client, {
+            "id": "evt_jpy_001", "type": "payment.succeeded",
+            "data": {"order_id": order["order_id"], "amount_minor": 400, "currency": "JPY"}
+        }, secret)
+        assert response.status_code == 200
+        ledger = client.get("/hub/my/revenue-ledger", headers=provider).json()["items"][0]
+        assert ledger["gross_minor"] == 400
+        assert ledger["fee_minor"] == 20
+        assert ledger["net_minor"] == 380
