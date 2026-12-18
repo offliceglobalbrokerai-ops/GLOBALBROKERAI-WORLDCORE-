@@ -1,0 +1,90 @@
+"""Authenticated, customer-scoped pre-release commerce enquiry API tests."""
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+
+
+PASSWORD = "secure-password-long-123"
+
+
+def login(client, email):
+    registered = client.post("/auth/register", json={
+        "email": email, "display_name": email.split("@")[0],
+        "password": PASSWORD,
+    })
+    assert registered.status_code in {200, 201}
+    response = client.post("/auth/login", json={"email": email, "password": PASSWORD})
+    assert response.status_code == 200
+    return {"Authorization": "Bearer " + response.json()["access_token"]}
+
+
+def create_customer(client, headers):
+    response = client.post("/commerce/account", headers=headers, json={"country_code": "CZ"})
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_customer_can_submit_and_list_non_binding_enquiries(tmp_path):
+    client = TestClient(create_app(tmp_path / "enquiries.sqlite3"))
+    headers = login(client, "buyer@example.com")
+    customer = create_customer(client, headers)
+
+    created = client.post("/commerce/enquiries", headers=headers, json={
+        "offering_id": "pico.intelligence",
+        "message": "Please contact me when this planned service is available.",
+    })
+    assert created.status_code == 201
+    assert created.json()["customer_id"] == customer["customer_id"]
+    assert created.json()["status"] == "open"
+
+    listed = client.get("/commerce/enquiries", headers=headers)
+    assert listed.status_code == 200
+    assert [row["enquiry_id"] for row in listed.json()["enquiries"]] == [created.json()["enquiry_id"]]
+
+    detail = client.get("/commerce/enquiries/" + created.json()["enquiry_id"], headers=headers)
+    assert detail.status_code == 200
+
+
+def test_enquiry_api_requires_session_and_customer_profile(tmp_path):
+    client = TestClient(create_app(tmp_path / "enquiries-auth.sqlite3"))
+    assert client.post("/commerce/enquiries", json={"offering_id": "pico.intelligence"}).status_code == 401
+
+    headers = login(client, "profile@example.com")
+    response = client.post("/commerce/enquiries", headers=headers, json={
+        "offering_id": "pico.intelligence",
+    })
+    assert response.status_code == 409
+
+
+def test_enquiry_cannot_be_read_by_another_customer(tmp_path):
+    client = TestClient(create_app(tmp_path / "enquiries-isolation.sqlite3"))
+    owner_headers = login(client, "owner@example.com")
+    other_headers = login(client, "other@example.com")
+    create_customer(client, owner_headers)
+    create_customer(client, other_headers)
+
+    created = client.post("/commerce/enquiries", headers=owner_headers, json={
+        "offering_id": "workspace.business",
+    })
+    assert created.status_code == 201
+
+    hidden = client.get(
+        "/commerce/enquiries/" + created.json()["enquiry_id"],
+        headers=other_headers,
+    )
+    assert hidden.status_code == 404
+
+
+def test_enquiry_api_rejects_free_core_and_unknown_offerings(tmp_path):
+    client = TestClient(create_app(tmp_path / "enquiries-validation.sqlite3"))
+    headers = login(client, "validation@example.com")
+    create_customer(client, headers)
+
+    free = client.post("/commerce/enquiries", headers=headers, json={
+        "offering_id": "worldcore.free",
+    })
+    unknown = client.post("/commerce/enquiries", headers=headers, json={
+        "offering_id": "not.a.real.offering",
+    })
+    assert free.status_code == 422
+    assert unknown.status_code == 404
