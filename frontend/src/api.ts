@@ -80,7 +80,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+export type CommerceOffering = {
+  offering_id: string;
+  name: string;
+  availability: "available" | "planned" | "beta" | "retired";
+  billing_model: string;
+  permanently_free: boolean;
+};
+
 export const api = {
+  commerceOfferings: () => request<{ offerings: CommerceOffering[]; sellable_offering_ids: string[]; checkout_enabled: boolean }>("/commerce/offerings"),
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
