@@ -208,3 +208,4 @@ These are architecture and delivery-control documents. Proposed entities and end
 
 - [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
 - [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
+- [Implementační balík a aktuální omezení](docs/ETAPA_04_WORLD_BUSINESS_OS_IMPLEMENTATION.md)

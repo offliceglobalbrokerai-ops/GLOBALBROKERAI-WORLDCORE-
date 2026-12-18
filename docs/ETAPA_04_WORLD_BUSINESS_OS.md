@@ -1,6 +1,6 @@
 # Etapa 4 — WORLD BUSINESS OS
 
-Status: implementation foundation in progress; external acceptance not run.
+Status: tenant-scoped backend foundation and authenticated generic frontend console implemented; specialized domain engines remain in progress; external acceptance not run.
 Target branch: `worldcore-development`.
 
 ## 20 functional workstreams
@@ -65,12 +65,14 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - Document binary storage adapter, malware scanning and retention.
 - Contract signature-provider evidence and obligation tracking.
 - Workflow execution engine with explicit capability grants, approval gates and idempotency.
-- Business OS frontend panels and role-aware UX.
+- Specialized Business OS panels and role-aware UX beyond the generic CRUD console.
 - Export, deletion, retention and audit review.
 - Production PostgreSQL adapter and operational observability.
 
 ## Current integration gaps
 
 - The backend routes are connected to the existing account session and organization membership authorization.
-- The current frontend does not yet expose an authenticated account/session flow for these organization routes. A Business OS screen must be added together with a real token lifecycle; do not ship a UI that silently calls protected endpoints without a session.
+- The frontend now exposes registration/login, in-memory bearer session handling, organization selection/creation, and generic CRUD/search/archive for all 20 resource families. Session is intentionally not persisted in browser storage; users must sign in again after reload.
+- The current frontend is a generic resource console, not yet a set of dedicated role-aware screens for every business process.
 - The typed business rules listed above are still resource metadata contracts, not complete CRM, project management, accounting, procurement, contract signing or workflow execution engines.
+- The console has not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
