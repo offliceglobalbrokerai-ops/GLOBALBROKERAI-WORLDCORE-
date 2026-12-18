@@ -33,10 +33,11 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
   const browserCountry = (browserLocale.match(/-([A-Z]{2})(?:-|$)/i)?.[1] || "CZ").toUpperCase();
   const [country,setCountry] = useState(()=>{ const saved=readSaved("country",browserCountry); return countryCodes.includes(saved) ? saved : (countryCodes.includes(browserCountry) ? browserCountry : "CZ"); });
   const [locale,setLocale] = useState<Locale>(()=>{ const saved=readSaved("locale",initialLocale); return ["cs","en","de","es","fr"].includes(saved) ? saved as Locale : initialLocale; });
-  const [currency,setCurrency] = useState(()=>{ const saved=readSaved("currency",currencyByCountry[browserCountry] || "EUR"); return currencies.includes(saved) ? saved : (currencyByCountry[browserCountry] || "EUR"); });
+  const [currency,setCurrency] = useState(()=>{ const saved=readSaved("currency",currencyByCountry[browserCountry] || "USD"); return currencies.includes(saved) ? saved : (currencyByCountry[browserCountry] || "USD"); });
   const [customer,setCustomer] = useState<CustomerType>(()=>{ const saved=readSaved("customer","personal"); return customerTypes.includes(saved as CustomerType) ? saved as CustomerType : "personal"; });
   const t = translations[locale] || translations.en;
   const countryOptions = useMemo(()=>{ const names=new Intl.DisplayNames([locale],{type:"region"}); return countryCodes.map(code=>({code,name:names.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)); },[locale]);
+  const countryDisplayName = useMemo(()=>new Intl.DisplayNames([locale],{type:"region"}).of(country) || country,[locale,country]);
   useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify({country,locale,currency,customer})); },[country,locale,currency,customer]);
   function changeCountry(next: string) { setCountry(next); setCurrency(currencyByCountry[next] || "USD"); }
   function enterWorkspace() {
@@ -59,7 +60,7 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
         <span className="global-entry-eyebrow">{t.eyebrow}</span>
         <h2 id="global-entry-title">{t.title}<br/><em>{t.accent}</em></h2>
         <p>{t.intro}</p>
-        <div className="global-entry-market"><span className="entry-globe">◎</span><span>{t.region}: <strong>{countryNames.of(country) || country}</strong></span><span className="entry-market-code">{country} · {currency}</span></div>
+        <div className="global-entry-market"><span className="entry-globe">◎</span><span>{t.region}: <strong>{countryDisplayName}</strong></span><span className="entry-market-code">{country} · {currency}</span></div>
       </div>
       <div className="global-entry-controls">
         <label>{t.country}<select value={country} onChange={e=>changeCountry(e.target.value)}>{countryOptions.map(item=><option key={item.code} value={item.code}>{item.name} ({item.code})</option>)}</select></label>
