@@ -25,6 +25,10 @@ class SandboxExecutionError(RuntimeError):
     """Raised when an isolated plugin process fails or violates the protocol."""
 
 
+class SandboxExecutionCancelled(SandboxExecutionError):
+    """Raised when an active plugin process is explicitly cancelled."""
+
+
 @dataclass(frozen=True)
 class SandboxResult:
     plugin_id: str
@@ -65,6 +69,9 @@ class PluginProcessSupervisor:
             ):
                 raise ValueError("launcher must be a non-empty sequence of non-empty strings")
         self._launcher = tuple(launcher or ())
+        self._active_lock = threading.RLock()
+        self._active_processes: dict[str, subprocess.Popen] = {}
+        self._cancelled_ids: set[str] = set()
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
         self.max_input_bytes = max_input_bytes
@@ -90,6 +97,29 @@ class PluginProcessSupervisor:
     def enabled(self) -> bool:
         return bool(self._launcher)
 
+    def cancel(self, execution_id: str) -> bool:
+        """Terminate an active external process."""
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            raise ValueError("execution_id must be a non-empty string")
+        with self._active_lock:
+            process = self._active_processes.get(execution_id)
+            if process is None:
+                return False
+            self._cancelled_ids.add(execution_id)
+            self._terminate_process(process)
+            return True
+
+    @staticmethod
+    def _terminate_process(process: subprocess.Popen) -> None:
+        import signal
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        elif process.poll() is None:
+            process.kill()
+
     def execute(
         self,
         *,
@@ -98,6 +128,7 @@ class PluginProcessSupervisor:
         package_root: str | Path,
         entrypoint: str,
         payload: dict[str, object],
+        execution_id: str | None = None,
     ) -> SandboxResult:
         if not self.enabled:
             raise SandboxUnavailableError("plugin execution is disabled: no sandbox launcher configured")
@@ -131,6 +162,10 @@ class PluginProcessSupervisor:
             raise SandboxExecutionError("plugin request exceeded configured input limit")
         import signal
 
+        if execution_id is not None and (
+            not isinstance(execution_id, str) or not execution_id.strip()
+        ):
+            raise ValueError("execution_id must be a non-empty string")
         process = subprocess.Popen(
             [*self._launcher, "--", str(root), str(relative)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -138,20 +173,19 @@ class PluginProcessSupervisor:
             env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
             close_fds=True, start_new_session=(os.name == "posix"),
         )
+        if execution_id is not None:
+            with self._active_lock:
+                if execution_id in self._active_processes:
+                    self._terminate_process(process)
+                    process.wait()
+                    raise SandboxExecutionError("execution_id already has an active process")
+                self._active_processes[execution_id] = process
         captured: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
         overflow = threading.Event()
 
         def terminate_process() -> None:
-            # On POSIX the process-group leader may already have exited while
-            # descendants still hold inherited pipes open. Kill the group even
-            # when Popen.poll() reports that the leader has terminated.
-            if os.name == "posix":
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            elif process.poll() is None:
-                process.kill()
+            # Kill descendants too, even if the process-group leader exited.
+            self._terminate_process(process)
 
         def drain(name: str, stream: object) -> None:
             # Read in bounded chunks and terminate immediately on overflow.
@@ -241,6 +275,14 @@ class PluginProcessSupervisor:
                 raise SandboxExecutionError(
                     "plugin process input pipe did not close after launcher exit"
                 )
+        was_cancelled = False
+        if execution_id is not None:
+            with self._active_lock:
+                was_cancelled = execution_id in self._cancelled_ids
+                self._cancelled_ids.discard(execution_id)
+                self._active_processes.pop(execution_id, None)
+        if was_cancelled:
+            raise SandboxExecutionCancelled("plugin execution was cancelled")
         if overflow.is_set():
             raise SandboxExecutionError("plugin process output exceeded configured limit")
         completed_return_code = process.returncode
