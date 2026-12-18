@@ -68,7 +68,10 @@ class JurisdictionRegistry:
     def _validate(p: JurisdictionProfile) -> JurisdictionProfile:
         country, code, name = p.country_code.strip().upper(), p.jurisdiction_code.strip().upper(), p.display_name.strip()
         if not _COUNTRY.fullmatch(country): raise ValueError("country_code must be a two-letter code")
-        if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,31}", code): raise ValueError("invalid jurisdiction_code")
+        if code != "COUNTRY" and not re.fullmatch(r"[A-Z]{2}-[A-Z0-9]{1,6}", code):
+            raise ValueError("subnational jurisdiction_code must use ISO 3166-2 form")
+        if code != "COUNTRY" and not code.startswith(country + "-"):
+            raise ValueError("subnational jurisdiction country prefix does not match country_code")
         if not name or len(name) > 160: raise ValueError("display_name must contain 1 to 160 characters")
         if p.version < 1: raise ValueError("version must be positive")
         if p.status not in _STATUS: raise ValueError("unsupported status")
