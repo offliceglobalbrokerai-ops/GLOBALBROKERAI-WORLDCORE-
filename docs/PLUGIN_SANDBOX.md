@@ -149,3 +149,26 @@ verification flags remain false until a reviewed platform adapter and
 independent integration evidence exist. POSIX process-group handling is
 lifecycle control only. Windows process-tree containment is not provided by
 the in-process supervisor.
+
+
+## Linux cgroup v2 resource-control adapter
+
+`worldcore.kernel.cgroup_v2.CgroupV2Manager` provides a dependency-free
+adapter for an operator-delegated cgroup v2 directory. It requires the
+`cpu`, `memory` and `pids` controllers and configures `cpu.max`,
+`memory.max` and `pids.max`, then reads each value back before reporting
+success. It uses a stable, non-reversible execution-ID digest for group names
+and only removes empty groups (never recursively deletes cgroup contents).
+
+The trusted launcher must call `create()`, then `attach()` for its own PID,
+and only then start untrusted plugin code. Attaching an already-running
+untrusted process is too late: it may have created descendants before entering
+the cgroup. The delegated root must be prepared by the host administrator;
+this library does not mount cgroupfs, change parent delegation, or elevate
+privileges. Missing controllers, permissions, or read-back mismatches fail
+closed.
+
+This adapter enforces resource accounting at the Linux cgroup boundary. It does
+not provide namespaces, syscall filtering, filesystem isolation, network
+isolation, privilege dropping, or a complete sandbox. Those controls remain
+separate release requirements. Windows Job Objects are not implemented.
