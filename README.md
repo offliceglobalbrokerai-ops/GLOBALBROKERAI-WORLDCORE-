@@ -114,3 +114,8 @@ Kernel events are additionally recorded in a sequential SHA-256 hash-linked audi
 ## Tenant plugin runtime security
 
 A fail-closed tenant runtime policy checks organization-specific declarations, explicit grants, installed versions and package health before delegation to the external plugin supervisor. Execution is refused without a configured external sandbox launcher. The policy is wired into application state but is not itself an OS sandbox and is not exposed as a public plugin invocation endpoint; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+
+## Global platform architecture
+
+WORLD CORE X is designed as a global platform for individuals, businesses, institutions, software platforms and their customers across jurisdictions. The target architecture, commercial foundations, tenant-isolation requirements, jurisdiction model, regional scaling stages and Free Core guarantees are documented in [docs/GLOBAL_PLATFORM_ARCHITECTURE.md](docs/GLOBAL_PLATFORM_ARCHITECTURE.md). This is a target specification, not a claim that global production scale or complete compliance is already implemented.
