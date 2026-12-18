@@ -284,8 +284,14 @@ class KernelStore:
         self, execution_id: str, expected_status: str, status: str, updated_at: str,
         *, result: dict[str, object] | None = None, error_code: str | None = None,
     ) -> bool:
+        allowed_transitions = {
+            "queued": {"running", "interrupted"},
+            "running": {"succeeded", "failed", "interrupted"},
+        }
         if status not in {"queued", "running", "succeeded", "failed", "interrupted"}:
             raise ValueError("invalid execution status")
+        if status not in allowed_transitions.get(expected_status, set()):
+            raise ValueError("invalid execution state transition")
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
