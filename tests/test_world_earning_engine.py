@@ -81,3 +81,31 @@ def test_fee_quote_respects_zero_and_three_decimal_currencies():
 
         invalid = client.get("/hub/earning/fee-quote?amount=100&currency=12$")
         assert invalid.status_code == 422
+
+
+def test_opportunity_owner_status_and_withdrawal_are_scoped(tmp_path):
+    with TestClient(create_app(tmp_path / "opportunity-owner.sqlite3")) as client:
+        owner_token = _account(client, "opportunity-owner@example.test")
+        other_token = _account(client, "opportunity-other@example.test")
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        other_headers = {"Authorization": f"Bearer {other_token}"}
+        created = client.post(
+            "/hub/earning/opportunities", headers=owner_headers,
+            json={"title": "Design a product landing page",
+                  "description": "Create a responsive product landing page for a small business.",
+                  "category": "web-design", "country_code": "CZ"}
+        )
+        opportunity_id = created.json()["opportunity_id"]
+        own = client.get("/hub/earning/opportunities/me", headers=owner_headers)
+        assert own.status_code == 200
+        assert own.json()["items"][0]["status"] == "pending_review"
+        denied = client.post(
+            f"/hub/earning/opportunities/{opportunity_id}/withdraw", headers=other_headers
+        )
+        assert denied.status_code == 404
+        withdrawn = client.post(
+            f"/hub/earning/opportunities/{opportunity_id}/withdraw", headers=owner_headers
+        )
+        assert withdrawn.status_code == 200
+        assert withdrawn.json()["status"] == "withdrawn"
+        assert client.get("/hub/earning/opportunities?country_code=CZ", headers=owner_headers).json()["items"] == []
