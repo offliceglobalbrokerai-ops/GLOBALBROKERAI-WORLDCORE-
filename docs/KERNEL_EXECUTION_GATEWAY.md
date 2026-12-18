@@ -141,7 +141,9 @@ compared as instants. Invalid or unparseable stored timestamps do not satisfy
 the stale predicate and are left untouched for operator inspection.
 
 
-Recovery cutoff and update timestamps must be valid timezone-aware ISO-8601
-values (including a UTC offset); a trailing `Z` is accepted. Naive timestamps
-and malformed values are rejected before the recovery transaction starts,
-rather than silently producing a zero-row recovery.
+Execution creation timestamps, state-transition timestamps, and recovery
+cutoff/update timestamps must be valid timezone-aware ISO-8601 values
+(including a UTC offset); a trailing `Z` is accepted. Naive timestamps and
+malformed values are rejected before a write transaction starts. Timestamp
+validation is applied consistently at the persistence boundary, not only
+during startup recovery.
