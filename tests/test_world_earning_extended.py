@@ -35,6 +35,10 @@ def test_learning_enrollment_and_idempotent_lesson_completion(tmp_path):
         courses = client.get("/hub/earning/learning/courses")
         assert courses.status_code == 200
         assert len(courses.json()["items"]) >= 3
+        assert all(
+            lesson.get("content") and lesson.get("exercise") and lesson.get("deliverable")
+            for course in courses.json()["items"] for lesson in course["lessons"]
+        )
 
         enrolled = client.post(
             "/hub/earning/learning/enroll/digital-freelance-foundations",
@@ -42,6 +46,11 @@ def test_learning_enrollment_and_idempotent_lesson_completion(tmp_path):
         )
         assert enrolled.status_code == 201
         assert enrolled.json()["status"] == "in_progress"
+        missing_reflection = client.post(
+            "/hub/earning/learning/lessons/complete", headers=headers,
+            json={"lesson_id": "offer-design"}
+        )
+        assert missing_reflection.status_code == 422
 
         first = client.post(
             "/hub/earning/learning/lessons/complete", headers=headers,
