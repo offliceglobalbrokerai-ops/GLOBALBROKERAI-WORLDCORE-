@@ -1,48 +1,58 @@
 # WORLD PLUGIN HUB X
 
-A global digital economy platform concept and executable foundation built on the existing GLOBALBROKERAI-WORLDCORE repository.
+A global digital economy platform concept and executable pilot built on the existing GLOBALBROKERAI-WORLDCORE repository.
 
-## Product promise
+## Product direction
 
-One account and one coherent platform for people and organizations to learn, work, sell, build, operate digital services, and earn from real customer value.
+One account and one coherent platform for people and organizations to learn, work, sell, build, and operate digital services. The commercial focus is to connect real customer demand with providers who can deliver measurable work.
 
-## What this delivery contains
+## What is implemented in this branch
 
-- Product and market architecture
-- Modular service catalogue
-- Demand-to-income operating model
-- Monetization and unit-economics framework
-- Security, trust, privacy and regulatory boundaries
-- A small runnable FastAPI foundation exposing the public module catalogue and a SQLite-backed opportunity register
-- Automated tests for the initial API foundation
+- Product, market and modular architecture documentation.
+- A small standalone FastAPI catalogue and SQLite opportunity register.
+- An authenticated marketplace pilot mounted inside the existing WORLDCORE API.
+- Provider service listings, customer demand posts, category matching and provider-interest records.
+- Reuse of existing WORLDCORE bearer account sessions; no duplicate identity store.
+- Automated tests for the standalone API and marketplace buyer/provider flow (not yet executed in CI).
 
-This is a foundation release, not a claim that every listed cloud, VPN, payment, marketplace, employment or education service is already implemented. Those require separate integrations, operational controls, contracts, licences and testing.
+The marketplace is an early lead-generation pilot, not a production marketplace. It does not process payments, verify providers, provide escrow, guarantee work or guarantee income. Organization-level tenant authorization, moderation, messaging, dispute handling and payment integration remain incomplete.
 
 ## Run locally
 
-From the repository root:
+Install from the repository root:
 
 ```bash
 python -m pip install -e ".[dev]"
+```
+
+The integrated API is the primary entry point:
+
+```bash
+uvicorn worldcore.app:app --host 127.0.0.1 --port 8000
+```
+
+Use the existing WORLDCORE account routes to register and log in, then send the returned bearer token to `/hub/*` routes. Open `http://127.0.0.1:8000/docs` for the API schema.
+
+The separate local prototype remains available:
+
+```bash
 uvicorn world_plugin_hub_x.api.app:app --host 127.0.0.1 --port 8010
 ```
 
-Open `http://127.0.0.1:8010/docs`.
+## Marketplace endpoints
 
-The service uses a local SQLite database. Set `WORLD_PLUGIN_HUB_DB` to choose another database path. Do not expose this prototype publicly or use it to process real payments or sensitive customer data.
+See [MARKETPLACE_PILOT.md](MARKETPLACE_PILOT.md) for routes, request fields, privacy boundaries and release gates.
 
-## Initial endpoints
+## Initial prototype endpoints
 
 - `GET /health`
 - `GET /v1/catalog/modules`
 - `GET /v1/opportunities`
 - `POST /v1/opportunities`
 
-The opportunity register is a basic foundation. Authentication, moderation, tenant isolation, payment settlement, fraud controls and production-grade migrations are future milestones.
-
 ## Design principles
 
-1. Build on the existing WORLDCORE kernel; do not replace working code blindly.
+1. Build on the existing WORLDCORE kernel and account identity.
 2. Keep services modular and use one identity and policy layer.
 3. Make demand and earnings depend on real, verifiable work or sales.
 4. No guaranteed-income claims, fake jobs, paid-to-work schemes or pyramid mechanics.
