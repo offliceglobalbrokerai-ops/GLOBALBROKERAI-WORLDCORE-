@@ -13,7 +13,7 @@ Earning endpoints are mounted under `/hub/earning`; marketplace and payment endp
 - `GET /opportunities?country_code=CZ&category=web-development` (approved/open opportunities only)
 - `GET /opportunities/me` (owner-scoped moderation status)
 - `POST /opportunities/{opportunity_id}/withdraw` (owner-only withdrawal)
-- `GET /radar/matches?country_code=CZ&language=cs&category=web-development&min_budget=100&max_budget=1000`
+- `GET /radar/matches?country_code=CZ&language=cs&category=web-development&min_budget=100&max_budget=1000&currency=EUR`
 - `POST /review/opportunities/{opportunity_id}/decision` (allowlisted reviewer; audited)
 - `GET /dashboard`
 - `GET /fee-quote?amount=100&currency=EUR`
@@ -21,7 +21,7 @@ Earning endpoints are mounted under `/hub/earning`; marketplace and payment endp
 - `POST /hub/payments/webhooks/sandbox`
 - `GET /hub/my/revenue-ledger`
 
-New user-submitted opportunities remain private in `pending_review` until an independent reviewer approves them. Authors cannot approve their own submissions. Owners can inspect status and withdraw pending or open opportunities. Radar filters support country, language, category and budget. Matching uses text overlap from submitted skill names/descriptions, with additional weight for evidence marked verified by a reviewer. It remains a transparent discovery heuristic, not autonomous global market intelligence, a hiring decision, or a guarantee of work.
+New user-submitted opportunities remain private in `pending_review` until an independent reviewer approves them. Authors cannot approve their own submissions. Owners can inspect status and withdraw pending or open opportunities. Radar filters support country, language, category and budget; min/max budget filters require an explicit currency so amounts in different currencies are never compared. Matching uses text overlap from submitted skill names/descriptions, with additional weight for evidence marked verified by a reviewer. It remains a transparent discovery heuristic, not autonomous global market intelligence, a hiring decision, or a guarantee of work.
 
 ### WORLD LEARN
 - `GET /learning/courses`
@@ -106,6 +106,7 @@ The panel is integrated into the existing application shell and conditionally ex
 - No guarantee of work, customers or income.
 
 ## Validation status
+- External test and release acceptance plan: `world_plugin_hub_x/STAGE_2_TEST_PLAN.md`.
 - API and integration test files are committed but **have not been executed**.
 - GitHub Actions/workflows have **not** been run.
 - No deployment, production migration or public launch has been performed.
