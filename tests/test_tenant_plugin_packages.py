@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import zipfile
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -135,3 +136,50 @@ def test_signature_required_install_rejects_tampered_package(tmp_path):
             publisher_id="acme", key_id="release-1", signature_b64=signature,
         )
     assert manager.list_versions("org-a", "crm.connector") == []
+
+
+def _signed_manager(tmp_path):
+    db = tmp_path / "signed.sqlite"
+    metadata = TenantPluginStore(db)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    trust = PublisherTrustRegistry(tmp_path / "trust.sqlite")
+    trust.register_publisher("acme", "Acme Publisher", "platform-admin")
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    trust.register_key("acme", "release-1", base64.b64encode(public).decode(), "platform-admin")
+    trust.activate_key("acme", "release-1", "security-reviewer")
+    manager = TenantPluginPackageManager(db, metadata, trust_registry=trust, signature_required=True)
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    signature = base64.b64encode(private.sign(data)).decode()
+    result = manager.install(
+        "org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a",
+        publisher_id="acme", key_id="release-1", signature_b64=signature,
+    )
+    return manager, trust, result
+
+
+def test_runtime_reverification_rejects_revoked_publisher_key(tmp_path):
+    manager, trust, _ = _signed_manager(tmp_path)
+    assert manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")["verified"] is True
+    trust.revoke_key("acme", "release-1", "security-admin")
+    with pytest.raises(PermissionError, match="not active"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_runtime_reverification_rejects_modified_installed_files(tmp_path):
+    manager, _, result = _signed_manager(tmp_path)
+    assert manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")["verified"] is True
+    (Path(result["path"]) / "README.md").write_text("modified after installation")
+    with pytest.raises(PermissionError, match="installed package files were modified"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_runtime_reverification_rejects_modified_retained_archive(tmp_path):
+    manager, _, _ = _signed_manager(tmp_path)
+    row = manager._record("org-a", "crm.connector", "1.0.0")
+    Path(row["archive_path"]).write_bytes(b"tampered archive")
+    with pytest.raises(PermissionError, match="archive was modified"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
