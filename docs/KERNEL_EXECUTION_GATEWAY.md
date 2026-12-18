@@ -27,22 +27,24 @@ identical completed request returns its stored result rather than running it
 again. A request already marked queued or running is not started twice.
 
 Startup recovery is opt-in and requires an explicit `recovery_before`
-timestamp. Only queued/running records whose `updated_at` is older than that
-cutoff are marked `interrupted`; recent records are left untouched. This
-reduces the risk that a second process will mark a still-active worker as
-interrupted. The cutoff is an operator-supplied staleness heuristic, not a
-distributed ownership lease: deployments with multiple live supervisors must
-still coordinate recovery ownership externally.
+timestamp. For records with a lease, recovery uses the actual lease expiry;
+for legacy records without lease metadata, it uses the `updated_at` cutoff.
+The read-only `list_recoverable_executions(as_of, older_than=...)` preview
+shows the exact candidates and reason before mutation. An unexpired lease is
+preserved. Recovery remains an operator-triggered SQLite operation, not a
+distributed leader-election protocol; multi-process deployments still need
+an external single-owner startup protocol.
 
 The system deliberately does not replay interrupted work automatically: a
 process may have performed an external side effect before it crashed. Operators
 must inspect the outcome and explicitly submit a new execution ID when retry
 is safe. This is conservative at-most-once dispatch, not exactly-once execution.
 
-The supervisor is synchronous and does not create background threads or
-process pools. The external launcher remains responsible for actual OS
-isolation and resource enforcement. Tenant identity is mandatory and passed
-to the sandbox protocol.
+The supervisor executes requests synchronously and uses a dedicated daemon
+heartbeat thread while each request is active. The in-process worker pool may
+provide bounded dispatch separately. The external launcher remains responsible
+for actual OS isolation and resource enforcement. Tenant identity is mandatory
+and passed to the sandbox protocol.
 
  
 ## Recovery ownership
@@ -64,8 +66,10 @@ SQLite database. Startup recovery is serialized with these state transitions.
 Connections configure a 10-second SQLite busy timeout.
 
 These guarantees apply to SQLite transaction coordination on the shared
-database file. They do not provide distributed worker ownership, leases,
-leader election, or safe automatic recovery while another process is alive.
+database file. Owner tokens and expiring leases provide single-database worker
+ownership and stale-owner fencing. They are not a consensus protocol, leader
+election service, or safe substitute for coordinating recovery across
+independent database files or regions.
 
 
 ## Cancellation state and schema migration
