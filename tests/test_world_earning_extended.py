@@ -292,6 +292,12 @@ def test_microbusiness_reviewer_approval_is_not_publication(tmp_path, monkeypatc
         assert decision.status_code == 200
         assert decision.json()["status"] == "approved"
         assert decision.json()["public_storefront_enabled"] is False
+        directory = client.get("/hub/earning/microbusinesses/public?country_code=CZ")
+        assert directory.status_code == 200
+        assert directory.json()["directory_only"] is True
+        assert directory.json()["full_storefront"] is False
+        assert directory.json()["items"][0]["name"] == "North Studio"
+        assert "owner_user_id" not in directory.json()["items"][0]
 
 def test_learning_assessment_hides_answers_and_records_attempt(tmp_path):
     with TestClient(create_app(tmp_path / "assessment.sqlite3")) as client:
