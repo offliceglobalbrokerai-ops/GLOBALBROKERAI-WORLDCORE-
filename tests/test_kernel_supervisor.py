@@ -333,3 +333,55 @@ def test_recovery_compares_timezone_offsets_as_instants(tmp_path):
     assert recovery.recovered_on_startup == 1
     assert recovery.get("exec-offset-stale")["status"] == "interrupted"
     assert recovery.get("exec-offset-fresh")["status"] == "running"
+
+
+def test_owned_transition_requires_matching_unexpired_lease(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-owned-transition", "tenant.example", "plugin.sample", "9" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-owned-transition", "worker-a", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:05:01Z",
+    )
+    assert not kernel.store.transition_execution_owned(
+        "exec-owned-transition", "worker-b", "running", "succeeded",
+        "2026-12-18T10:00:02Z", result={"ok": True},
+    )
+    assert not kernel.store.transition_execution_owned(
+        "exec-owned-transition", "worker-a", "running", "succeeded",
+        "2026-12-18T10:06:00Z", result={"ok": True},
+    )
+    assert kernel.store.get_execution("exec-owned-transition")["status"] == "running"
+    assert kernel.store.transition_execution_owned(
+        "exec-owned-transition", "worker-a", "running", "succeeded",
+        "2026-12-18T10:01:00Z", result={"ok": True},
+    )
+    record = kernel.store.get_execution("exec-owned-transition")
+    assert record["status"] == "succeeded"
+    assert record["owner_token"] is None
+    assert record["lease_expires_at"] is None
+
+
+def test_owned_transition_rejects_missing_owner_and_invalid_terminal_data(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-owned-invalid", "tenant.example", "plugin.sample", "8" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-owned-invalid", "worker-a", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:05:01Z",
+    )
+    with pytest.raises(ValueError, match="owner_token"):
+        kernel.store.transition_execution_owned(
+            "exec-owned-invalid", " ", "running", "failed",
+            "2026-12-18T10:01:00Z", error_code="RuntimeError",
+        )
+    with pytest.raises(ValueError, match="error_code"):
+        kernel.store.transition_execution_owned(
+            "exec-owned-invalid", "worker-a", "running", "failed",
+            "2026-12-18T10:01:00Z",
+        )
+    assert kernel.store.get_execution("exec-owned-invalid")["status"] == "running"
