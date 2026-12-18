@@ -104,6 +104,9 @@ class PluginProcessSupervisor:
         with self._active_lock:
             process = self._active_processes.get(execution_id)
             if process is None:
+                if execution_id in self._starting_ids:
+                    self._cancelled_ids.add(execution_id)
+                    return True
                 return False
             try:
                 self._terminate_process(process)
@@ -170,19 +173,33 @@ class PluginProcessSupervisor:
             not isinstance(execution_id, str) or not execution_id.strip()
         ):
             raise ValueError("execution_id must be a non-empty string")
-        process = subprocess.Popen(
-            [*self._launcher, "--", str(root), str(relative)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=False, shell=False, cwd=root,
-            env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
-            close_fds=True, start_new_session=(os.name == "posix"),
-        )
         if execution_id is not None:
             with self._active_lock:
-                if execution_id in self._active_processes:
+                if execution_id in self._active_processes or execution_id in self._starting_ids:
+                    raise SandboxExecutionError("execution_id already has an active process")
+                self._starting_ids.add(execution_id)
+        try:
+            process = subprocess.Popen(
+                [*self._launcher, "--", str(root), str(relative)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=False, shell=False, cwd=root,
+                env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
+                close_fds=True, start_new_session=(os.name == "posix"),
+            )
+        except BaseException:
+            if execution_id is not None:
+                with self._active_lock:
+                    self._starting_ids.discard(execution_id)
+                    self._cancelled_ids.discard(execution_id)
+            raise
+        if execution_id is not None:
+            with self._active_lock:
+                self._starting_ids.discard(execution_id)
+                if execution_id in self._cancelled_ids:
                     self._terminate_process(process)
                     process.wait()
-                    raise SandboxExecutionError("execution_id already has an active process")
+                    self._cancelled_ids.discard(execution_id)
+                    raise SandboxExecutionCancelled("plugin execution was cancelled during process startup")
                 self._active_processes[execution_id] = process
         captured: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
         overflow = threading.Event()
@@ -224,6 +241,7 @@ class PluginProcessSupervisor:
             if execution_id is not None:
                 with self._active_lock:
                     self._active_processes.pop(execution_id, None)
+                    self._starting_ids.discard(execution_id)
                     self._cancelled_ids.discard(execution_id)
 
         def finish_process() -> bool:
@@ -233,6 +251,7 @@ class PluginProcessSupervisor:
             with self._active_lock:
                 was_cancelled = execution_id in self._cancelled_ids
                 self._active_processes.pop(execution_id, None)
+                self._starting_ids.discard(execution_id)
                 self._cancelled_ids.discard(execution_id)
                 return was_cancelled
 
