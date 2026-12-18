@@ -51,3 +51,14 @@ Target branch: `worldcore-development`.
 - [ ] API authorization, privacy, accessibility and performance are reviewed.
 
 No build, test, browser test, security test or GitHub Actions workflow was run for this change.
+
+
+## Frontend acceptance extension
+
+- [ ] Selecting "Faktury" opens the typed finance workspace rather than the generic metadata editor.
+- [ ] A user can create a draft with invoice number, customer reference, ISO currency, due date and one invoice line.
+- [ ] The list displays draft/issued state, net, tax, total and journal reference.
+- [ ] A draft cannot be issued from the UI without a tax-review reference.
+- [ ] A member/viewer receives the correct authorization response when attempting issuance; an authorized organization administrator can issue.
+- [ ] Refresh reloads the invoice list from the authenticated API.
+- [ ] Mobile layout and keyboard/accessibility behavior are verified.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import "./BusinessOSPanel.css";
+import BusinessFinancePanel from "./BusinessFinancePanel";
 
 type Organization = { organization_id: string; name: string; created_at?: string };
 type BusinessRecord = {
@@ -221,26 +222,31 @@ export default function BusinessOSPanel() {
                 {resources.map(([key, label]) => <button key={key} className={resourceType === key ? "active" : ""} onClick={() => { setResourceType(key); setSelected(null); }}>{label}</button>)}
               </nav>
               <div className="business-os-content">
-                <div className="business-os-toolbar"><div><p className="business-os-kicker">SPRÁVA DAT</p><h3>{resourceLabel}</h3><span>{records.length} záznamů · stránka max. 100</span></div>
-                  <div><input aria-label="Hledat" value={query} onChange={event => setQuery(event.target.value)} placeholder="Hledat záznamy…" /><button type="button" onClick={() => void loadRecords()}>Hledat</button><button type="button" className="business-os-primary" onClick={beginCreate}>+ Nový záznam</button></div>
-                </div>
-                <div className="business-os-records">
-                  {records.length === 0 ? <p className="business-os-empty">V této oblasti zatím nejsou žádné záznamy.</p> : records.map(record => (
-                    <article key={record.resource_id} className={selected?.resource_id === record.resource_id ? "business-os-record selected" : "business-os-record"}>
-                      <button type="button" className="business-os-record-main" onClick={() => beginEdit(record)}><strong>{record.name}</strong><span>{record.status} · verze {record.version}</span><small>{record.description || record.resource_id}</small></button>
-                      <button type="button" onClick={() => void archiveRecord(record)} disabled={busy || record.status === "archived"}>Archivovat</button>
-                    </article>
-                  ))}
-                </div>
-                <form className="business-os-editor" onSubmit={saveRecord}>
-                  <h3>{selected ? "Upravit záznam" : "Nový záznam"}</h3>
-                  <label>Název<input value={name} onChange={event => setName(event.target.value)} maxLength={200} required /></label>
-                  <label>Popis<textarea value={description} onChange={event => setDescription(event.target.value)} maxLength={5000} rows={2} /></label>
-                  {selected && <label>Stav<input value={status} onChange={event => setStatus(event.target.value)} maxLength={40} /></label>}
-                  <label>Strukturovaná metadata (JSON)<textarea className="business-os-json" value={dataJson} onChange={event => setDataJson(event.target.value)} rows={8} spellCheck={false} /></label>
-                  <div className="business-os-editor-actions"><button type="submit" className="business-os-primary" disabled={busy || !name.trim()}>{busy ? "Ukládám…" : "Uložit záznam"}</button>{selected && <button type="button" onClick={beginCreate}>Zrušit úpravy</button>}</div>
-                  <p className="business-os-footnote">Data se ukládají do existujícího tenant-scoped API. Metadata nejsou účetní knihou ani automatickým vykonáním workflow.</p>
-                </form>
+                {resourceType === "invoices" ? (
+                  <BusinessFinancePanel token={token} organizationId={organizationId} />
+                ) : (
+                  <>
+                    <div><input aria-label="Hledat" value={query} onChange={event => setQuery(event.target.value)} placeholder="Hledat záznamy…" /><button type="button" onClick={() => void loadRecords()}>Hledat</button><button type="button" className="business-os-primary" onClick={beginCreate}>+ Nový záznam</button></div>
+                  </div>
+                  <div className="business-os-records">
+                    {records.length === 0 ? <p className="business-os-empty">V této oblasti zatím nejsou žádné záznamy.</p> : records.map(record => (
+                      <article key={record.resource_id} className={selected?.resource_id === record.resource_id ? "business-os-record selected" : "business-os-record"}>
+                        <button type="button" className="business-os-record-main" onClick={() => beginEdit(record)}><strong>{record.name}</strong><span>{record.status} · verze {record.version}</span><small>{record.description || record.resource_id}</small></button>
+                        <button type="button" onClick={() => void archiveRecord(record)} disabled={busy || record.status === "archived"}>Archivovat</button>
+                      </article>
+                    ))}
+                  </div>
+                  <form className="business-os-editor" onSubmit={saveRecord}>
+                    <h3>{selected ? "Upravit záznam" : "Nový záznam"}</h3>
+                    <label>Název<input value={name} onChange={event => setName(event.target.value)} maxLength={200} required /></label>
+                    <label>Popis<textarea value={description} onChange={event => setDescription(event.target.value)} maxLength={5000} rows={2} /></label>
+                    {selected && <label>Stav<input value={status} onChange={event => setStatus(event.target.value)} maxLength={40} /></label>}
+                    <label>Strukturovaná metadata (JSON)<textarea className="business-os-json" value={dataJson} onChange={event => setDataJson(event.target.value)} rows={8} spellCheck={false} /></label>
+                    <div className="business-os-editor-actions"><button type="submit" className="business-os-primary" disabled={busy || !name.trim()}>{busy ? "Ukládám…" : "Uložit záznam"}</button>{selected && <button type="button" onClick={beginCreate}>Zrušit úpravy</button>}</div>
+                    <p className="business-os-footnote">Data se ukládají do existujícího tenant-scoped API. Metadata nejsou účetní knihou ani automatickým vykonáním workflow.</p>
+                  </form>
+                  </>
+                )}
               </div>
             </div>
           )}

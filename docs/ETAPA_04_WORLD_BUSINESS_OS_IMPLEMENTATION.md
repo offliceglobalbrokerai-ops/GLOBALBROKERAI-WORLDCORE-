@@ -80,3 +80,6 @@ Buildy, testy a GitHub Actions nebyly spuštěny záměrně.
 A tenant-scoped finance module now provides invoice drafts, controlled issuance and immutable double-entry journal postings. The API reuses the existing organization membership service. See `docs/ETAPA_04_WORLD_BUSINESS_OS_FINANCE_ACCEPTANCE.md` for routes, boundaries and external acceptance scenarios.
 
 This is a finance foundation, not a certified accounting or tax product: line tax amounts are supplied as reviewed values; issuance requires a tax review reference but does not independently validate the evidence or legal treatment. Payment processing, allocation, credit notes, statutory reporting, FX and PostgreSQL remain outside this implementation.
+
+
+The invoices section in the Business OS console now uses the specialized finance API for draft creation, invoice listing and administrator-controlled issuance. It collects integer minor-unit values and a tax-review reference; it does not calculate tax or claim legal validation.
