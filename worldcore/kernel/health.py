@@ -76,7 +76,11 @@ class KernelHealthMonitor:
             "enforced_by_os": resource_snapshot["enforced_by_os"],
             "active_reservations": resource_snapshot["active_reservations"],
         }
-        checks["execution"] = _sandbox_execution_readiness(\n            os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()\n        )\n        try:\n            audit = self.kernel.audit_integrity()
+        checks["execution"] = _sandbox_execution_readiness(
+            os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
+        )
+        try:
+            audit = self.kernel.audit_integrity()
             checks["audit_chain"] = audit
         except Exception as exc:
             checks["audit_chain"] = {"ok": False, "error": type(exc).__name__}
