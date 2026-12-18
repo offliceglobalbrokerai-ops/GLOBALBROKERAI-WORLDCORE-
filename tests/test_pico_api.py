@@ -141,3 +141,34 @@ def test_pico_api_requires_authentication(tmp_path):
         "metric_id": "private.metric", "source": "agent", "values": [1.0]
     }).status_code == 401
     assert client.get("/pico/metrics").status_code == 401
+
+
+
+def test_pico_api_does_not_expose_personal_metrics_to_another_account(tmp_path):
+    database = tmp_path / "pico-two-users.sqlite3"
+
+    def login(email, name):
+        client = TestClient(create_app(database))
+        registration = client.post("/auth/register", json={
+            "email": email,
+            "display_name": name,
+            "password": "Correct-Horse-Battery-42!",
+        })
+        assert registration.status_code == 201
+        response = client.post("/auth/login", json={
+            "email": email,
+            "password": "Correct-Horse-Battery-42!",
+        })
+        assert response.status_code == 200
+        client.headers.update({"Authorization": f"Bearer {response.json()['access_token']}"})
+        return client
+
+    owner = login("owner@example.test", "Owner")
+    other = login("other@example.test", "Other")
+    created = owner.post("/pico/analyze", json={
+        "metric_id": "private.metric", "source": "agent", "values": [7.0]
+    })
+    assert created.status_code == 200
+    assert other.get("/pico/metrics/private.metric").json()["observations"] == []
+    assert other.delete("/pico/metrics/private.metric").json()["deleted_observations"] == 0
+    assert owner.get("/pico/metrics/private.metric").json()["observations"][0]["value"] == 7.0
