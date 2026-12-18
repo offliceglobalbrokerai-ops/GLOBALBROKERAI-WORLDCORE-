@@ -385,3 +385,41 @@ def test_owned_transition_rejects_missing_owner_and_invalid_terminal_data(tmp_pa
             "2026-12-18T10:01:00Z",
         )
     assert kernel.store.get_execution("exec-owned-invalid")["status"] == "running"
+
+
+def test_supervisor_claims_and_releases_durable_lease(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    record = supervisor.run("exec-managed-lease", _request(tmp_path))
+    assert record["status"] == "succeeded"
+    assert record["owner_token"] is None
+    assert record["lease_expires_at"] is None
+    assert record["heartbeat_at"] is not None
+
+
+def test_supervisor_renews_lease_during_long_execution(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor([
+            sys.executable, "-c",
+            "import json,sys,time; json.load(sys.stdin); time.sleep(0.35); print('{}')",
+        ]),
+    )
+    supervisor = ExecutionSupervisor(
+        kernel, gateway, lease_seconds=0.2, heartbeat_interval_seconds=0.04,
+    )
+    record = supervisor.run("exec-heartbeat-renewal", _request(tmp_path))
+    assert record["status"] == "succeeded"
+    assert record["heartbeat_at"] is not None
+
+
+@pytest.mark.parametrize("lease,interval", [(0, 1), (1, 0), (1, 1), (float("inf"), 0.1)])
+def test_supervisor_rejects_invalid_lease_timing(tmp_path, lease, interval):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    with pytest.raises(ValueError):
+        ExecutionSupervisor(
+            kernel, gateway, lease_seconds=lease,
+            heartbeat_interval_seconds=interval,
+        )
