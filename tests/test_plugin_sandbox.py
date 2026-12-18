@@ -230,3 +230,32 @@ def test_supervisor_can_cancel_active_execution(tmp_path):
     assert not worker.is_alive()
     assert len(errors) == 1
     assert isinstance(errors[0], SandboxExecutionCancelled)
+
+
+
+def test_supervisor_cancel_rejects_empty_execution_id(tmp_path):
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    with pytest.raises(ValueError, match="execution_id"):
+        supervisor.cancel("")
+
+
+def test_supervisor_cancel_returns_false_for_unknown_execution(tmp_path):
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    assert supervisor.cancel("not-running") is False
+
+
+def test_supervisor_clears_execution_id_after_process_failure(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "raise SystemExit(7)"]
+    )
+    for _ in range(2):
+        with pytest.raises(SandboxExecutionError, match="exit code 7"):
+            supervisor.execute(
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+                execution_id="reusable-execution",
+            )
