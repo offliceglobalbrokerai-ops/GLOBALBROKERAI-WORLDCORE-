@@ -119,3 +119,8 @@ A fail-closed tenant runtime policy checks organization-specific declarations, e
 ## Global platform architecture
 
 WORLD CORE X is designed as a global platform for individuals, businesses, institutions, software platforms and their customers across jurisdictions. The target architecture, commercial foundations, tenant-isolation requirements, jurisdiction model, regional scaling stages and Free Core guarantees are documented in [docs/GLOBAL_PLATFORM_ARCHITECTURE.md](docs/GLOBAL_PLATFORM_ARCHITECTURE.md). This is a target specification, not a claim that global production scale or complete compliance is already implemented.
+
+
+## Commercial catalogue
+
+The provider-neutral product catalogue and current sale-readiness states are documented in [docs/COMMERCE_CATALOGUE.md](docs/COMMERCE_CATALOGUE.md) and implemented in [worldcore/commerce_catalog.py](worldcore/commerce_catalog.py). Planned offerings are explicitly blocked from sale; the permanent Free Core remains free.
