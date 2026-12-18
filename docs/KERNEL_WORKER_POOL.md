@@ -52,7 +52,10 @@ that arbitrary descendants can be controlled on every operating system.
 The per-tenant pending limit caps queued plus running submissions owned by
 one tenant. It defaults to the global max_pending value; operators can choose
 a lower value to prevent one tenant from occupying every slot. Requests must
-carry a non-empty tenant_id, used as the admission identity. Capacity is
+carry a canonical non-empty tenant_id, used as the admission identity.
+Leading or trailing whitespace is rejected rather than silently treated as a
+distinct tenant identity. Execution IDs follow the same canonical whitespace
+rule. Capacity is
 released when the Future finishes or is cancelled. A tenant at its limit
 receives WorkerPoolFull, while other tenants may still use remaining capacity.
 
