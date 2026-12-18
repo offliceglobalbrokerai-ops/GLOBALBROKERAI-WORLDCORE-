@@ -124,14 +124,15 @@ class PluginProcessSupervisor:
         overflow = threading.Event()
 
         def terminate_process() -> None:
-            if process.poll() is not None:
-                return
+            # On POSIX the process-group leader may already have exited while
+            # descendants still hold inherited pipes open. Kill the group even
+            # when Popen.poll() reports that the leader has terminated.
             if os.name == "posix":
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
-            else:
+            elif process.poll() is None:
                 process.kill()
 
         def drain(name: str, stream: object) -> None:
@@ -181,9 +182,36 @@ class PluginProcessSupervisor:
                 reader.join()
             writer.join()
             raise
+        # A launcher can exit while a descendant keeps inherited stdout or
+        # stderr descriptors open. Never wait indefinitely for pipe EOF.
+        drain_timeout = max(0.1, min(self.timeout_seconds, 1.0))
         for reader in readers:
-            reader.join()
-        writer.join()
+            reader.join(timeout=drain_timeout)
+        if any(reader.is_alive() for reader in readers):
+            terminate_process()
+            for reader in readers:
+                reader.join(timeout=drain_timeout)
+            if any(reader.is_alive() for reader in readers):
+                for stream in (process.stdout, process.stderr):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+                raise SandboxExecutionError(
+                    "plugin process descendants kept output pipes open after launcher exit"
+                )
+        writer.join(timeout=drain_timeout)
+        if writer.is_alive():
+            terminate_process()
+            writer.join(timeout=drain_timeout)
+            if writer.is_alive():
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+                raise SandboxExecutionError(
+                    "plugin process input pipe did not close after launcher exit"
+                )
         if overflow.is_set():
             raise SandboxExecutionError("plugin process output exceeded configured limit")
         completed_return_code = process.returncode
