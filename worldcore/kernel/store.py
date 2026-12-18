@@ -402,7 +402,8 @@ class KernelStore:
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status='interrupted',
                    error_code='process_restart',updated_at=?
-                   WHERE status IN ('queued','running') AND updated_at < ?""",
+                   WHERE status IN ('queued','running')
+                   AND julianday(updated_at) < julianday(?)""",
                 (updated_at, older_than),
             )
             return cursor.rowcount
