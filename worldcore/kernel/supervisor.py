@@ -23,13 +23,24 @@ class ExecutionSupervisor:
     """
 
     def __init__(
-        self, kernel: Any, gateway: KernelExecutionGateway, *, recover_on_startup: bool = False
+        self, kernel: Any, gateway: KernelExecutionGateway, *,
+        recover_on_startup: bool = False, recovery_before: str | None = None,
     ) -> None:
+        if recover_on_startup and (
+            not isinstance(recovery_before, str) or not recovery_before.strip()
+        ):
+            raise ValueError(
+                "recovery_before is required when recovering stale executions"
+            )
+        if not recover_on_startup and recovery_before is not None:
+            raise ValueError("recovery_before requires recover_on_startup=True")
         self.kernel = kernel
         self.gateway = gateway
         self.store = kernel.store
         self.recovered_on_startup = (
-            self.store.recover_interrupted_executions(self._now()) if recover_on_startup else 0
+            self.store.recover_interrupted_executions(
+                self._now(), older_than=recovery_before
+            ) if recover_on_startup else 0
         )
 
     @staticmethod
