@@ -457,6 +457,82 @@ class IntelligenceStore:
             limit,
         )
 
+    @staticmethod
+    def _build_opportunity_network(
+        record_id: str, records: list[dict[str, Any]],
+        links: list[dict[str, Any]], limit: int,
+    ) -> dict[str, Any]:
+        """Describe evidence-backed direct and indirect parties around one opportunity."""
+        graph = IntelligenceStore._analyze_graph_node(record_id, records, links, limit)
+        opportunity = graph["record"]
+        if opportunity.get("kind") != "opportunity":
+            raise ValueError("record must be an opportunity")
+        scored = IntelligenceStore._score_opportunity_record(opportunity)
+
+        def party(item: dict[str, Any], *, direct: bool) -> dict[str, Any]:
+            record = item["record"]
+            return {
+                "record": record,
+                "kind": record.get("kind"),
+                "relationship": item.get("relation") if direct else None,
+                "direction": item.get("direction") if direct else None,
+                "direct": direct,
+                "via": [] if direct else item.get("via", []),
+                "path_relations": [] if direct else item.get("relations", []),
+            }
+
+        direct = [party(item, direct=True) for item in graph["neighbors"]]
+        indirect = [
+            party(item, direct=False)
+            for item in graph["second_degree_candidates"]
+        ]
+        role_order = {
+            "company": 0, "supplier": 1, "investor": 2, "customer": 3,
+            "person": 4, "product": 5, "tender": 6, "patent": 7,
+        }
+        sort_key = lambda item: (
+            role_order.get(str(item["kind"]), 99),
+            str(item["record"].get("name", "")).casefold(),
+            str(item["record"].get("record_id", "")),
+        )
+        direct.sort(key=sort_key)
+        indirect.sort(key=sort_key)
+        return {
+            "opportunity": opportunity,
+            "opportunity_score": scored,
+            "direct_parties": direct,
+            "indirect_candidates": indirect,
+            "direct_party_count": len(direct),
+            "indirect_candidate_count": len(indirect),
+            "relationship_counts": graph["relation_counts"],
+            "explanation": (
+                "Direct parties have an explicit stored link to the opportunity. "
+                "Indirect candidates are reachable through another record and are not "
+                "confirmed counterparties. No contact, offer or transaction is initiated."
+            ),
+        }
+
+    def analyze_opportunity_network(
+        self, record_id: str, limit: int = 50
+    ) -> dict[str, Any]:
+        """Analyze explicitly linked companies and counterparties for a global opportunity."""
+        return self._build_opportunity_network(
+            record_id, self.list_records(limit=500), self.list_links(limit=500), limit
+        )
+
+    def analyze_tenant_opportunity_network(
+        self, tenant_id: str, record_id: str, limit: int = 50
+    ) -> dict[str, Any]:
+        """Analyze an opportunity using only records and links from its tenant."""
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        return self._build_opportunity_network(
+            record_id,
+            self.list_tenant_records(tenant_id, limit=500),
+            self.list_tenant_links(tenant_id, limit=500),
+            limit,
+        )
+
     def register_agent(self, *, agent_id: str, name: str, purpose: str,
                        capabilities: list[str]) -> dict[str, Any]:
         if not agent_id.strip() or not name.strip():

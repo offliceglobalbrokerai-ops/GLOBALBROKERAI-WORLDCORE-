@@ -30,3 +30,9 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Version `opportunity-v1` uses explicit numeric attributes on a 0..100 scale: potential (35%), value (30%), urgency (15%) and risk (20%, inverted). Weights are renormalized over available valid signals.
 - Each result includes the bounded score, signal completeness (`confidence`), supplied signals, missing signals and an explanation. With no valid signals, score is `null`; incomplete data is not silently treated as zero.
 - This is a deterministic local prioritization heuristic, not a trained model, probability estimate, valuation or financial forecast. It performs no external calls and triggers no business action. Tenant scoring is isolated through tenant-scoped record listing.
+
+
+## Opportunity Intelligence Network
+- `analyze_opportunity_network(record_id, limit=50)` combines an opportunity's heuristic score with explicit Knowledge Graph relationships. `analyze_tenant_opportunity_network(tenant_id, record_id, limit=50)` uses only that tenant's records and links.
+- Direct parties are records linked directly to the opportunity, with stored relationship and direction. Second-degree records are returned separately as indirect candidates, including the path evidence; they are never represented as confirmed counterparties.
+- Results are grouped by record kind (company, supplier, investor, customer, person, product, tender and patent). This is a local graph analysis only: it does not contact parties, create offers or execute transactions.

@@ -239,3 +239,52 @@ def test_tenant_opportunity_scoring_is_isolated(tmp_path):
     assert results[0]["record"]["tenant_id"] == "org-a"
     with pytest.raises(ValueError):
         store.score_tenant_opportunities("")
+
+
+def test_opportunity_network_separates_direct_parties_and_indirect_candidates(tmp_path):
+    store = IntelligenceStore(tmp_path / "opportunity-network.sqlite")
+    opportunity = store.create_record(
+        kind="opportunity", name="Solar procurement",
+        attributes={"potential": 80, "value": 70, "urgency": 60, "risk": 20},
+    )
+    company = store.create_record(kind="company", name="Solar buyer")
+    supplier = store.create_record(kind="supplier", name="Panel supplier")
+    investor = store.create_record(kind="investor", name="Energy fund")
+    store.link_records(opportunity["record_id"], company["record_id"], "issued_by")
+    store.link_records(company["record_id"], supplier["record_id"], "buys_from")
+    store.link_records(supplier["record_id"], investor["record_id"], "funded_by")
+    result = store.analyze_opportunity_network(opportunity["record_id"])
+    assert result["direct_party_count"] == 1
+    assert result["direct_parties"][0]["record"]["record_id"] == company["record_id"]
+    assert result["direct_parties"][0]["relationship"] == "issued_by"
+    indirect_ids = {item["record"]["record_id"] for item in result["indirect_candidates"]}
+    assert supplier["record_id"] in indirect_ids
+    assert investor["record_id"] in indirect_ids
+    assert all(not item["direct"] for item in result["indirect_candidates"])
+    assert result["opportunity_score"]["score"] is not None
+    assert "not confirmed counterparties" in result["explanation"]
+
+
+def test_tenant_opportunity_network_isolated_and_validates_kind(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-opportunity-network.sqlite")
+    opportunity = store.create_tenant_record(
+        tenant_id="org-a", kind="opportunity", name="Local tender",
+    )
+    company = store.create_tenant_record(
+        tenant_id="org-a", kind="company", name="Local buyer",
+    )
+    other = store.create_tenant_record(
+        tenant_id="org-b", kind="supplier", name="Other supplier",
+    )
+    store.link_tenant_records("org-a", opportunity["record_id"], company["record_id"], "issued_by")
+    result = store.analyze_tenant_opportunity_network("org-a", opportunity["record_id"])
+    assert [item["record"]["record_id"] for item in result["direct_parties"]] == [company["record_id"]]
+    with pytest.raises(KeyError):
+        store.analyze_tenant_opportunity_network("org-a", other["record_id"])
+    non_opportunity = store.create_tenant_record(
+        tenant_id="org-a", kind="company", name="Not an opportunity",
+    )
+    with pytest.raises(ValueError):
+        store.analyze_tenant_opportunity_network("org-a", non_opportunity["record_id"])
+    with pytest.raises(ValueError):
+        store.analyze_tenant_opportunity_network("", opportunity["record_id"])
