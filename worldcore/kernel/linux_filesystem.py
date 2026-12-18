@@ -15,7 +15,7 @@ class LinuxFilesystemPolicy:
     def __init__(
         self,
         *,
-        bubblewrap_executable: str = "bwrap",
+        bubblewrap_executable: str = "/usr/bin/bwrap",
         rootfs: str,
         working_directory: str = "/",
         scratch_directory: str = "/tmp",
