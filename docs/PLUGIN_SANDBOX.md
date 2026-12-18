@@ -65,3 +65,20 @@ non-integer byte limits, and malformed launcher argument sequences. Launcher
 arguments are passed as an argv array with no shell expansion. These checks
 prevent ambiguous configuration values; they do not establish that the
 configured executable is trusted or that it enforces isolation.
+
+
+## Runtime integrity gate (development branch)
+
+Before plugin execution is authorized, the tenant runtime policy now requires
+the package store to provide a successful integrity-verification result. The
+package manager verifies the retained archive digest and extracted installation
+tree on every runtime authorization, regardless of whether publisher signatures
+are mandatory. When `WORLDCORE_PLUGIN_SIGNATURE_REQUIRED=true`, it additionally
+requires a verified publisher signature and rechecks the active publisher key;
+revoked or missing keys fail closed. Missing verifiers, modified archives and
+modified installed files deny execution.
+
+This integrity gate does not provide OS isolation. The configured external
+sandbox launcher remains mandatory for execution and must enforce filesystem,
+network, CPU, memory and process restrictions. Runtime and security tests have
+been added but have not yet been executed in this workflow.
