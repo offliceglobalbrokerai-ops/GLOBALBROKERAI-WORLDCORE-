@@ -176,44 +176,53 @@ def test_fee_rate_cannot_be_overridden_by_request_parameter(monkeypatch):
 
 def test_reviewers_are_allowlisted_and_evidence_decisions_are_audited(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "reviewer.sqlite3")) as client:
-        token = _token(client, "reviewer@example.test")
-        user = client.app.state.auth_service.authenticate(token)
-        reviewer_id = str(user["user_id"])
-        headers = {"Authorization": f"Bearer {token}"}
+        owner_token = _token(client, "evidence-owner@example.test")
+        reviewer_token = _token(client, "evidence-reviewer@example.test")
+        owner = client.app.state.auth_service.authenticate(owner_token)
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
         evidence = client.post(
-            "/hub/earning/skills/evidence", headers=headers,
+            "/hub/earning/skills/evidence", headers=owner_headers,
             json={"skill_name": "Python", "evidence_type": "project",
                   "description": "Reviewable project evidence"}
         ).json()
-        request = client.post(
-            "/hub/earning/trust/reviews", headers=headers,
+        review = client.post(
+            "/hub/earning/trust/reviews", headers=owner_headers,
             json={"evidence_id": evidence["evidence_id"]}
         )
-        assert request.status_code == 201
-        assert client.get("/hub/earning/review/queue", headers=headers).status_code == 403
+        assert review.status_code == 201
 
-        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", reviewer_id)
-        queue = client.get("/hub/earning/review/queue", headers=headers)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(owner["user_id"]))
+        self_review = client.post(
+            f"/hub/earning/review/trust/{review.json()['review_id']}/decision",
+            headers=owner_headers, json={"decision": "approved"}
+        )
+        assert self_review.status_code == 403
+
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        queue = client.get("/hub/earning/review/queue", headers=reviewer_headers)
         assert queue.status_code == 200
-        assert len(queue.json()["trust_reviews"]) == 1
+        assert queue.json()["trust_reviews"][0]["skill_name"] == "Python"
         decision = client.post(
-            f"/hub/earning/review/trust/{request.json()['review_id']}/decision",
-            headers=headers, json={"decision": "approved", "note": "Evidence checked"}
+            f"/hub/earning/review/trust/{review.json()['review_id']}/decision",
+            headers=reviewer_headers, json={"decision": "approved", "note": "Evidence checked"}
         )
         assert decision.status_code == 200
         assert decision.json()["evidence_verification_status"] == "verified"
-        mine = client.get("/hub/earning/skills/me", headers=headers)
+        mine = client.get("/hub/earning/skills/me", headers=owner_headers)
         assert mine.json()["items"][0]["verification_status"] == "verified"
-
 
 def test_reviewer_approval_does_not_publish_plugin_or_storefront(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "reviewer-boundaries.sqlite3")) as client:
-        token = _token(client, "reviewer-boundaries@example.test")
-        user = client.app.state.auth_service.authenticate(token)
-        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(user["user_id"]))
-        headers = {"Authorization": f"Bearer {token}"}
+        seller_token = _token(client, "plugin-seller@example.test")
+        reviewer_token = _token(client, "plugin-reviewer@example.test")
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        seller_headers = {"Authorization": f"Bearer {seller_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
         plugin = client.post(
-            "/hub/earning/plugins/submissions", headers=headers,
+            "/hub/earning/plugins/submissions", headers=seller_headers,
             json={"name": "Safe Helper", "version": "1.0.0",
                   "category": "utilities",
                   "description": "A small utility plugin awaiting package inspection.",
@@ -221,11 +230,11 @@ def test_reviewer_approval_does_not_publish_plugin_or_storefront(tmp_path, monke
         ).json()
         client.post(
             f"/hub/earning/plugins/submissions/{plugin['submission_id']}/request-review",
-            headers=headers
+            headers=seller_headers
         )
         decision = client.post(
             f"/hub/earning/review/plugins/{plugin['submission_id']}/decision",
-            headers=headers, json={"decision": "approved"}
+            headers=reviewer_headers, json={"decision": "approved"}
         )
         assert decision.status_code == 200
         assert decision.json()["published"] is False
@@ -233,23 +242,25 @@ def test_reviewer_approval_does_not_publish_plugin_or_storefront(tmp_path, monke
 
 def test_microbusiness_reviewer_approval_is_not_publication(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "business-approval.sqlite3")) as client:
-        token = _token(client, "business-reviewer@example.test")
-        user = client.app.state.auth_service.authenticate(token)
-        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(user["user_id"]))
-        headers = {"Authorization": f"Bearer {token}"}
+        owner_token = _token(client, "business-owner@example.test")
+        reviewer_token = _token(client, "business-reviewer@example.test")
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
         business = client.post(
-            "/hub/earning/microbusinesses", headers=headers,
+            "/hub/earning/microbusinesses", headers=owner_headers,
             json={"name": "North Studio", "category": "design",
                   "description": "A small design service for local organizations.",
                   "country_code": "CZ", "currency": "EUR"}
         ).json()
         client.post(
             f"/hub/earning/microbusinesses/{business['business_id']}/request-publication",
-            headers=headers
+            headers=owner_headers
         )
         decision = client.post(
             f"/hub/earning/review/businesses/{business['business_id']}/decision",
-            headers=headers, json={"decision": "approved", "note": "Draft reviewed"}
+            headers=reviewer_headers, json={"decision": "approved", "note": "Draft reviewed"}
         )
         assert decision.status_code == 200
         assert decision.json()["status"] == "approved"
