@@ -419,3 +419,74 @@ def test_startup_cancellation_cleans_registration_when_group_termination_fails(t
         execution_id="startup-cleanup",
     )
     assert result.output == {}
+
+
+def test_cgroup_enforcement_requires_execution_id(tmp_path):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+    from worldcore.plugins.sandbox import PluginProcessSupervisor
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    manager = CgroupV2Manager(tmp_path)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
+        cgroup_manager=manager,
+        cgroup_limits=CgroupV2Limits(),
+    )
+    (tmp_path / "main.py").write_text("# placeholder")
+    with pytest.raises(ValueError, match="execution_id"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={},
+        )
+
+
+def test_cgroup_enforcement_creates_and_removes_execution_group(tmp_path, monkeypatch):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+    from worldcore.plugins.sandbox import PluginProcessSupervisor
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    manager = CgroupV2Manager(tmp_path)
+    group = tmp_path / "worldcore-test-group"
+    calls = []
+    def create(execution_id, limits):
+        calls.append(("create", execution_id, limits))
+        return group
+    def remove(path):
+        calls.append(("remove", path))
+    monkeypatch.setattr(manager, "create", create)
+    monkeypatch.setattr(manager, "remove", remove)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
+        cgroup_manager=manager,
+        cgroup_limits=CgroupV2Limits(),
+    )
+    (tmp_path / "main.py").write_text("# placeholder")
+    result = supervisor.execute(
+        plugin_id="sample.plugin", version="1.0.0",
+        package_root=tmp_path, entrypoint="main.py", payload={},
+        execution_id="cgroup-execution",
+    )
+    assert result.output == {}
+    assert calls[0][0:2] == ("create", "cgroup-execution")
+    assert calls[-1] == ("remove", group)
+
+
+def test_cgroup_enforcement_requires_launcher_placeholder():
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    import tempfile
+    with tempfile.TemporaryDirectory() as directory:
+        root = __import__("pathlib").Path(directory)
+        (root / "cgroup.controllers").write_text("cpu memory pids")
+        manager = CgroupV2Manager(root)
+        with pytest.raises(ValueError, match="placeholder"):
+            PluginProcessSupervisor(
+                [sys.executable, "-c", "print('{}')"],
+                cgroup_manager=manager,
+                cgroup_limits=CgroupV2Limits(),
+            )
