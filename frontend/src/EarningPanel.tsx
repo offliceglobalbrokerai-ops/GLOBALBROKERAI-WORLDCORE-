@@ -17,6 +17,7 @@ type AssessmentAttempt = { attempt_id: string; course_id: string; score_percent:
 type LearningProject = { project_id: string; course_id: string; lesson_id: string; title: string; description: string; status: string };
 type LearningProjectDraft = { lesson_id: string; title: string; description: string; artifact_url: string };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
+type UserNotification = { notification_id: string; notification_type: string; title: string; message: string; read_at: string | null; created_at: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
 type BusinessInquiry = { inquiry_id: string; business_id: string; business_name: string; sender_user_id: string; message: string; status: string; reply: string };
@@ -88,6 +89,8 @@ export default function EarningPanel() {
   const [pluginDescription, setPluginDescription] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [assessmentCourse, setAssessmentCourse] = useState("");
   const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
   const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, string>>({});
@@ -109,7 +112,7 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, assessmentHistoryResult, projectResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, assessmentHistoryResult, projectResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult, notificationResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: AssessmentAttempt[] }>("/hub/earning/learning/assessment-attempts/me", session),
@@ -123,7 +126,8 @@ export default function EarningPanel() {
         call<typeof growth>("/hub/earning/growth/me", session),
         call<{ items: PluginSubmission[] }>("/hub/earning/plugins/submissions/me", session),
         call<{ items: LedgerEntry[] }>("/hub/my/revenue-ledger", session),
-        call<{ items: OpportunitySubmission[] }>("/hub/earning/opportunities/me", session)
+        call<{ items: OpportunitySubmission[] }>("/hub/earning/opportunities/me", session),
+        call<{ items: UserNotification[]; unread_count: number }>("/hub/earning/notifications/me", session)
       ]);
       setCourses(courseResult.items);
       setLearning(learningResult.items);
@@ -139,6 +143,8 @@ export default function EarningPanel() {
       setGrowth(growthResult);
       setPluginSubmissions(pluginResult.items);
       setLedger(ledgerResult.items);
+      setNotifications(notificationResult.items);
+      setUnreadNotifications(notificationResult.unread_count);
       let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], learning_projects: [], disputes: [] };
       let reviewer = false;
       try {
@@ -234,6 +240,16 @@ export default function EarningPanel() {
       await refresh(token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not submit opportunity");
+    } finally { setBusy(false); }
+  }
+
+  async function markNotificationRead(notificationId: string) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/notifications/${encodeURIComponent(notificationId)}/read`, token, { method: "POST" });
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not mark notification as read");
     } finally { setBusy(false); }
   }
 
@@ -509,6 +525,13 @@ export default function EarningPanel() {
       <div className="panel-heading"><div><p className="eyebrow">WORLD PLUGIN HUB X / STAGE 2</p><h2>WORLD EARNING ENGINE</h2></div><button className="secondary" onClick={() => { setToken(""); setGrowth(null); setReviewQueue(null); }} disabled={busy}>Sign out</button></div>
       {error && <p className="earning-error" role="alert">{error}</p>}
       {notice && <p className="earning-notice" role="status">{notice}</p>}
+      <div className="earning-notifications">
+        <div className="subheading">WORLD NOTIFICATIONS · {unreadNotifications} unread</div>
+        {notifications.length ? notifications.slice(0, 8).map((item) => <div className={item.read_at ? "earning-notification read" : "earning-notification"} key={item.notification_id}>
+          <div><strong>{item.title}</strong><p>{item.message}</p></div>
+          {!item.read_at && <button className="text-button" disabled={busy} onClick={() => void markNotificationRead(item.notification_id)}>Mark read</button>}
+        </div>) : <p className="muted">No notifications yet.</p>}
+      </div>
       {reviewQueue && <div className="earning-review">
         <div className="subheading">AUTHORIZED REVIEW QUEUE</div>
         {reviewQueue.trust_reviews.map((item) => <article className="earning-review-item" key={item.review_id}>
