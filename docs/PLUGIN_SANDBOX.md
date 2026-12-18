@@ -138,3 +138,14 @@ sandbox error rather than claiming that the full process boundary was stopped.
 This fallback does not guarantee descendant cleanup; deployments must treat
 that error as a process-containment failure and rely on the configured
 OS-level sandbox supervisor for final cleanup.
+
+## Kernel health readiness semantics
+
+The health report deliberately marks plugin execution as not ready even when a
+launcher argv is configured. Parsing configuration cannot establish that an
+executable is trusted or applies OS controls. The report exposes configuration
+validity separately from verified isolation and CPU/memory enforcement; both
+verification flags remain false until a reviewed platform adapter and
+independent integration evidence exist. POSIX process-group handling is
+lifecycle control only. Windows process-tree containment is not provided by
+the in-process supervisor.
