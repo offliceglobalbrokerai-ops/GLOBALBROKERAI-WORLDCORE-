@@ -19,7 +19,7 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.7 WORLD PLUGIN | 90% | Validated package manifests, semantic versions, declared capabilities/dependencies, organization-admin checks, tenant plugin declaration registration and seller ZIP upload through the existing package manager with SHA-256/archive validation | Malware/dependency scanning, runtime sandboxing, compatibility certification, public publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 52% | Account-scoped counts and milestones for reviewed skills, approved opportunities/businesses/plugins, learning, completed provider orders and two-way business inquiries | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 68% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and per-currency provider net/fee versus buyer-spend summaries | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 93% | Routers mounted, React workspace with practical lessons/projects, opportunity lifecycle, microbusiness directory/inquiries, plugin ZIP upload, growth metrics, in-app notifications, marketplace lifecycle and sandbox revenue summary; 33 tests authored | Execute tests/lint/build, frontend browser/accessibility verification, organization tenancy, security/privacy review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 93% | Routers mounted, React workspace with practical lessons/projects, opportunity lifecycle, microbusiness directory/inquiries, plugin ZIP upload, growth metrics, in-app notifications, marketplace lifecycle and sandbox revenue summary; 32 tests authored | Execute tests/lint/build, frontend browser/accessibility verification, organization tenancy, security/privacy review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above, rounded to the nearest whole percent.
 
@@ -55,7 +55,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 
 ## Deferred validation
 
-- Exactly 33 tests are authored across four test modules; **none have been run**.
+- Exactly 32 tests are authored across four test modules; **none have been run**.
 - Python lint/type checks and frontend TypeScript/lint/build are **not run**.
 - GitHub Actions/workflows are **not run**.
 - No merge, deployment, production migration or public launch.
