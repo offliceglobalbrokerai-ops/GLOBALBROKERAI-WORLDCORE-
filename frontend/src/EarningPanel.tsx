@@ -11,7 +11,7 @@ type Course = {
 type Learning = { course_id: string; title: string; status: string; progress_percent: number; completed_lessons: number; total_lessons: number };
 type Business = { business_id: string; name: string; category: string; description?: string; country_code?: string; currency?: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
-type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
+type PluginSubmission = { submission_id: string; name: string; version: string; status: string; organization_id: string | null; manifest: { plugin_id: string; permissions: string[] } };
 type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
 type AssessmentAttempt = { attempt_id: string; course_id: string; score_percent: number; passed: boolean; submitted_at: string };
 type LearningProject = { project_id: string; course_id: string; lesson_id: string; title: string; description: string; status: string };
@@ -93,6 +93,7 @@ export default function EarningPanel() {
   const [pluginPermissions, setPluginPermissions] = useState("");
   const [pluginOrganizationId, setPluginOrganizationId] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
+  const [pluginPackageFiles, setPluginPackageFiles] = useState<Record<string, File | null>>({});
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [revenueSummary, setRevenueSummary] = useState<RevenueSummaryItem[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
@@ -324,6 +325,37 @@ export default function EarningPanel() {
       setNotice(`Radar returned ${result.items.length} matching opportunities. Matches are discovery suggestions, not hiring decisions.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not filter opportunities");
+    } finally { setBusy(false); }
+  }
+
+  async function uploadPluginPackage(plugin: PluginSubmission) {
+    const file = pluginPackageFiles[plugin.submission_id];
+    if (!file || !plugin.organization_id || !plugin.manifest.plugin_id) return;
+    if (!file.name.toLowerCase().endsWith(".zip") || file.size > 5 * 1024 * 1024) {
+      setError("Choose a ZIP package no larger than 5 MB.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      }
+      const packageBase64 = btoa(binary);
+      const digest = await crypto.subtle.digest("SHA-256", buffer);
+      const expectedSha256 = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const result = await call<{ plugin_id: string; version: string; sha256: string }>(
+        `/organizations/${encodeURIComponent(plugin.organization_id)}/plugins/${encodeURIComponent(plugin.manifest.plugin_id)}/packages`,
+        token,
+        { method: "POST", body: JSON.stringify({ package_base64: packageBase64, expected_sha256: expectedSha256 }) }
+      );
+      setNotice(`Package ${result.plugin_id}@${result.version} uploaded and validated. It remains non-executable.`);
+      setPluginPackageFiles((current) => ({ ...current, [plugin.submission_id]: null }));
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Plugin package upload failed");
     } finally { setBusy(false); }
   }
 
@@ -751,7 +783,15 @@ export default function EarningPanel() {
             <input id="earning-plugin-organization" value={pluginOrganizationId} onChange={(event) => setPluginOrganizationId(event.target.value)} maxLength={100} placeholder="Link package to an organization workspace" />
             <button className="secondary" type="submit" disabled={busy}>Save plugin submission</button>
           </form>
-          {pluginSubmissions.map((plugin) => <div className="list-row" key={plugin.submission_id}><strong>{plugin.name} · {plugin.version}</strong><span>{plugin.status} {plugin.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestPluginReview(plugin.submission_id)}>Request review</button>}</span></div>)}
+          {pluginSubmissions.map((plugin) => <article className="earning-item" key={plugin.submission_id}>
+            <strong>{plugin.name} · {plugin.version}</strong><p>{plugin.status} · {plugin.organization_id ? `Organization ${plugin.organization_id}` : "No organization linked"}</p>
+            {plugin.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestPluginReview(plugin.submission_id)}>Request review</button>}
+            {plugin.status === "approved_for_package_review" && plugin.organization_id && <div className="earning-plugin-upload">
+              <label htmlFor={`plugin-package-${plugin.submission_id}`}>Upload ZIP package (max 5 MB)</label>
+              <input id={`plugin-package-${plugin.submission_id}`} type="file" accept=".zip,application/zip" onChange={(event) => setPluginPackageFiles((current) => ({ ...current, [plugin.submission_id]: event.target.files?.[0] ?? null }))} />
+              <button className="text-button" disabled={busy || !pluginPackageFiles[plugin.submission_id]} onClick={() => void uploadPluginPackage(plugin)}>Upload and validate package</button>
+            </div>}
+          </article>)}
         </div>
         <div>
           <div className="subheading">WORLD REVENUE / SANDBOX LEDGER</div>
