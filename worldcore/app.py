@@ -33,6 +33,7 @@ from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
 from worldcore.crm import CustomerRelationshipStore
+from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
@@ -128,6 +129,30 @@ class CommerceAccountUpdate(BaseModel):
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: str | None = Field(default=None, min_length=3, max_length=254)
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class ProjectCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    start_date: str | None = Field(default=None, max_length=10)
+    due_date: str | None = Field(default=None, max_length=10)
+
+
+class ProjectTaskCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    assignee_ref: str | None = Field(default=None, max_length=200)
+    due_date: str | None = Field(default=None, max_length=10)
+
+
+class ProjectTaskUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str | None = Field(default=None, pattern="^(open|in_progress|blocked|completed|cancelled)$")
+    assignee_ref: str | None = Field(default=None, max_length=200)
+    due_date: str | None = Field(default=None, max_length=10)
 
 
 class OrganizationCreate(BaseModel):
@@ -360,6 +385,7 @@ def create_app(
     application.state.business_os_store = BusinessOSStore(database_path)
     application.state.business_finance_store = BusinessFinanceStore(database_path)
     application.state.crm_store = CustomerRelationshipStore(database_path)
+    application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
@@ -2654,6 +2680,106 @@ def create_app(
             )}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+    @application.post("/organizations/{organization_id}/projects", status_code=201, tags=["business-os-projects"])
+    def create_business_project(organization_id: str, payload: ProjectCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.project_work_store.create_project(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/projects", tags=["business-os-projects"])
+    def list_business_projects(
+        organization_id: str, request: Request, status: str | None = None,
+        limit: int = Query(default=50, ge=1, le=100),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"projects": application.state.project_work_store.list_projects(
+                tenant_id=context.organization_id, status=status, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/projects/{project_id}/tasks", status_code=201, tags=["business-os-projects"])
+    def create_business_task(
+        organization_id: str, project_id: str, payload: ProjectTaskCreate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            task = application.state.project_work_store.create_task(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                project_id=project_id, **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if task is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return task
+
+    @application.get("/organizations/{organization_id}/projects/{project_id}/tasks", tags=["business-os-projects"])
+    def list_business_tasks(
+        organization_id: str, project_id: str, request: Request, status: str | None = None,
+        limit: int = Query(default=100, ge=1, le=200),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"tasks": application.state.project_work_store.list_tasks(
+                tenant_id=context.organization_id, project_id=project_id, status=status, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/tasks/{task_id}", tags=["business-os-projects"])
+    def update_business_task(
+        organization_id: str, task_id: str, payload: ProjectTaskUpdate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            task = application.state.project_work_store.update_task(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                task_id=task_id, **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return task
+
+    @application.get("/organizations/{organization_id}/projects/{project_id}/audit", tags=["business-os-projects"])
+    def business_project_audit(
+        organization_id: str, project_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.project_work_store.audit_history(
+                tenant_id=context.organization_id, entity_type="project", entity_id=project_id, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     return application
 
