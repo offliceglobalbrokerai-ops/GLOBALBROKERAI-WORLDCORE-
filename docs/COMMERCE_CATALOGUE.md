@@ -125,10 +125,11 @@ perform exchange-rate conversion or calculate taxes. The Free Core is explicitly
 from price creation and publication.
 
 - Draft creation requires a global administrator.
-- Approval requires a different global administrator/reviewer and separate evidence
+- Price approval requires a different global administrator/reviewer and separate evidence
   references for sales eligibility, tax review and payment configuration.
 - Activation requires a separate actor, an already approved price, an offering whose
-  catalogue status is `available`, and an effective date window.
+  catalogue status is `available`, active reviewed currency metadata, all three country
+  readiness rules set to allow, and an effective date window.
 - A draft or approved price is never returned by the public price endpoint.
 - Public lookup requires an exact offering, country and currency match; there is no
   silent country fallback or currency conversion.
@@ -153,3 +154,22 @@ Administrative endpoints:
 No actual regional prices, tax rates, exchange rates or country approvals are seeded by this
 implementation. It creates the governance and storage workflow; commercial activation
 requires real, independently reviewed data.
+## Currency metadata registry
+
+`worldcore/currency_registry.py` stores versioned currency metadata, including the
+minor-unit exponent. The platform does not assume every currency uses two decimal places.
+Currency records start as drafts and require a different global administrator/reviewer
+to approve them against a source reference. The active metadata version is exposed publicly;
+drafts are not used by price creation. Replacing a currency version retires the previous
+active version and records both transitions in the audit history.
+
+- `POST /commerce/admin/currencies` creates a currency metadata draft.
+- `POST /commerce/admin/currencies/{currency_code}/{version}/approve` approves it.
+- `GET /commerce/admin/currencies` lists internal records.
+- `GET /commerce/admin/currencies/{currency_code}/audit` reads lifecycle history.
+- `GET /commerce/currencies/{currency_code}` returns approved active metadata only.
+
+Regional price draft creation requires active reviewed currency metadata. Public price
+responses include the currency minor-unit exponent. Price activation also requires the
+country's active sales, tax and payment rules to all explicitly allow the offering.
+Missing or overdue regional rules block activation; they are not treated as approval.
