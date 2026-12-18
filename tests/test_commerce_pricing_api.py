@@ -26,6 +26,21 @@ def test_price_book_api_has_separate_global_roles_and_never_publishes_drafts(tmp
     reviewer_id = client.get("/auth/me", headers=reviewer_headers).json()["user_id"]
     app.state.jurisdiction_access.seed_from_environment(admins=creator_id, reviewers=reviewer_id)
 
+    currency = client.post(
+        "/commerce/admin/currencies", headers=creator_headers,
+        json={"currency_code": "EUR", "display_name": "Euro", "minor_unit": 2, "numeric_code": "978"},
+    )
+    assert currency.status_code == 201
+    currency_version = currency.json()["version"]
+    assert client.get("/commerce/currencies/EUR").status_code == 404
+    currency_approval = client.post(
+        f"/commerce/admin/currencies/EUR/{currency_version}/approve",
+        headers=reviewer_headers,
+        json={"source_reference": "ISO-4217-review-2026", "reviewed_at": "2026-01-01T00:00:00Z"},
+    )
+    assert currency_approval.status_code == 200
+    assert client.get("/commerce/currencies/EUR").json()["minor_unit"] == 2
+
     payload = {
         "offering_id": "pico.intelligence", "country_code": "CZ",
         "currency_code": "EUR", "amount_minor": 1299,
@@ -65,6 +80,14 @@ def test_price_book_api_has_separate_global_roles_and_never_publishes_drafts(tmp
         f"/commerce/admin/prices/{price_id}/activate", headers=creator_headers,
     )
     assert activation.status_code == 409
+    audit = client.get(
+        "/commerce/admin/currencies/EUR/audit", headers=reviewer_headers
+    )
+    assert audit.status_code == 200
+    assert [event["action"] for event in reversed(audit.json()["events"])] == [
+        "draft_created", "metadata_approved"
+    ]
+
     assert client.get("/commerce/admin/prices", headers=reviewer_headers).status_code == 200
 
 
