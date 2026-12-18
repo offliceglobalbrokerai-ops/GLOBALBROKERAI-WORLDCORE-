@@ -445,9 +445,12 @@ def opportunity_matches(
     language: str | None = Query(default=None, min_length=2, max_length=12),
     min_budget: float | None = Query(default=None, ge=0),
     max_budget: float | None = Query(default=None, ge=0),
+    currency: str | None = Query(default=None, min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$"),
 ):
     if min_budget is not None and max_budget is not None and min_budget > max_budget:
         raise HTTPException(status_code=422, detail="min_budget cannot exceed max_budget")
+    if (min_budget is not None or max_budget is not None) and currency is None:
+        raise HTTPException(status_code=422, detail="Budget filters require an explicit currency")
     user_id = _user_id(request)
     earning = request.app.state.earning_store
     with earning.connect() as db:
@@ -463,6 +466,8 @@ def opportunity_matches(
             sql += " AND category=?"; params.append(category.lower())
         if language:
             sql += " AND language=?"; params.append(language.lower())
+        if currency:
+            sql += " AND currency=?"; params.append(currency.upper())
         if min_budget is not None:
             sql += " AND budget_amount IS NOT NULL AND budget_amount>=?"; params.append(min_budget)
         if max_budget is not None:
@@ -514,6 +519,7 @@ def opportunity_matches(
             "language": language.lower() if language else None,
             "min_budget": min_budget,
             "max_budget": max_budget,
+            "currency": currency.upper() if currency else None,
         },
         "external_market_data": False,
         "skill_verification": "only independently reviewed evidence receives additional score weight",
