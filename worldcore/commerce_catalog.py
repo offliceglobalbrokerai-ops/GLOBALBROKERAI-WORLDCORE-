@@ -41,6 +41,16 @@ _OFFERINGS: tuple[Offering, ...] = (
         permanently_free=True,
     ),
     Offering(
+        offering_id="workspace.personal",
+        name="Personal Workspace",
+        category="workspace",
+        availability="planned",
+        billing_model="subscription",
+        audience=("individuals", "professionals"),
+        description="Advanced personal workspace capabilities; the basic local-first workspace remains part of Free Core.",
+        feature_ids=("workspace.personal_plus",),
+    ),
+    Offering(
         offering_id="pico.intelligence",
         name="PICO Intelligence",
         category="analytics",
@@ -98,6 +108,16 @@ _OFFERINGS: tuple[Offering, ...] = (
         description="Trade, supplier and market intelligence subject to source rights and jurisdictional review.",
     ),
     Offering(
+        offering_id="jurisdiction.compliance",
+        name="Jurisdiction and Compliance Packs",
+        category="governance",
+        availability="planned",
+        billing_model="contract",
+        audience=("businesses", "enterprises", "institutions", "software_platforms"),
+        description="Reviewed regional configuration packs for localization, data protection and jurisdiction-specific requirements.",
+        feature_ids=("governance.jurisdiction_packs",),
+    ),
+    Offering(
         offering_id="enterprise.governance",
         name="Enterprise Governance",
         category="enterprise",
@@ -105,6 +125,16 @@ _OFFERINGS: tuple[Offering, ...] = (
         billing_model="contract",
         audience=("large_enterprises", "institutions"),
         description="Enterprise administration, audit, support commitments and deployment controls.",
+    ),
+    Offering(
+        offering_id="platform.white-label",
+        name="White-label and Platform Partnerships",
+        category="partnerships",
+        availability="planned",
+        billing_model="contract",
+        audience=("software_platforms", "enterprises", "institutions", "partners"),
+        description="Partner deployments, approved branding options and platform integration agreements.",
+        feature_ids=("platform.white_label",),
     ),
 )
 
