@@ -477,3 +477,18 @@ blocked. Results are ordered by creation time and execution ID for stable
 inspection. This is a durable readiness query, not yet an automatic
 dependency-aware scheduler: callers must explicitly claim ready work through
 the existing supervisor, which remains the authority for leases and execution.
+
+
+## Durable execution priority
+
+Queued executions have a persisted integer priority in the range -100 to 100.
+The read-only readiness query sorts eligible work by descending priority,
+then by creation timestamp and execution ID for deterministic tie-breaking.
+Priority changes are accepted only while an execution is queued. Existing
+records migrate additively with priority 0, preserving their previous behavior.
+
+Priority is a dispatch hint, not a reservation or preemption guarantee.
+The current readiness query does not implement aging, starvation prevention,
+automatic scheduling or cross-worker fairness; a caller must still claim work
+through the lease-protected supervisor. A high-priority item cannot bypass
+unsatisfied dependencies or tenant isolation.
