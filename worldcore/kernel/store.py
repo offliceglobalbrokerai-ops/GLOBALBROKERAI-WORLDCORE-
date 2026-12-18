@@ -513,14 +513,31 @@ class KernelStore:
             )
             return True
 
-    def list_ready_executions(self, limit: int = 100) -> list[dict[str, object]]:
-        """List queued executions whose complete dependency set succeeded."""
+    def list_ready_executions(
+        self, limit: int = 100, *, as_of: str | None = None,
+        aging_interval_seconds: int = 300,
+    ) -> list[dict[str, object]]:
+        """List ready work using priority aging to prevent indefinite starvation.
+
+        Each complete aging interval raises effective priority by one point,
+        capped at 100. The stored priority is never modified by this read.
+        """
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be an integer between 1 and 500")
+        if (isinstance(aging_interval_seconds, bool)
+                or not isinstance(aging_interval_seconds, int)
+                or aging_interval_seconds <= 0):
+            raise ValueError("aging_interval_seconds must be a positive integer")
+        if as_of is None:
+            as_of = datetime.now().astimezone().isoformat()
+        _validate_timestamp(as_of, "as_of")
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 """SELECT e.execution_id,e.tenant_id,e.module_id,e.request_hash,
-                          e.created_at,e.updated_at,e.priority
+                          e.created_at,e.updated_at,e.priority,
+                          MIN(100, e.priority + MAX(0, CAST(
+                              (julianday(?) - julianday(e.created_at)) * 86400 / ?
+                              AS INTEGER))) AS effective_priority
                    FROM kernel_executions e
                    WHERE e.status='queued'
                      AND NOT EXISTS (
@@ -528,8 +545,8 @@ class KernelStore:
                        JOIN kernel_executions p ON p.execution_id=d.depends_on_execution_id
                        WHERE d.execution_id=e.execution_id AND p.status <> 'succeeded'
                      )
-                   ORDER BY e.priority DESC,e.created_at,e.execution_id LIMIT ?""",
-                (limit,),
+                   ORDER BY effective_priority DESC,e.created_at,e.execution_id LIMIT ?""",
+                (as_of, aging_interval_seconds, limit),
             ).fetchall()
         return [dict(row) for row in rows]
 
