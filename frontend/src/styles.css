@@ -21,3 +21,6 @@
 
 
 .earning-radar-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}.earning-radar-filters input{min-width:0;width:100%;border:1px solid #334255;border-radius:8px;background:#0d1219;color:#e8edf5;padding:9px}.earning-radar-filters button{grid-column:1/-1}@media(max-width:560px){.earning-radar-filters{grid-template-columns:1fr}}
+
+
+.earning-opportunity-form{display:grid;gap:7px;margin:10px 0 18px}.earning-opportunity-form input,.earning-opportunity-form textarea{min-width:0;width:100%;border:1px solid #334255;border-radius:8px;background:#0d1219;color:#e8edf5;padding:9px}.earning-opportunity-form label{margin-top:4px}
