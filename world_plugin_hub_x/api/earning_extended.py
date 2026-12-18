@@ -624,7 +624,7 @@ def revenue_policy():
         "escrow_or_funds_custody": False,
         "provider_payouts": "not_integrated",
         "refunds_and_disputes": "not_integrated",
-        "financial_ledger": "not_implemented",
+        "financial_ledger": "sandbox_only_not_production",
         "quote_is_not_a_payment": True,
     }
 
