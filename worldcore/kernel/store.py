@@ -516,6 +516,34 @@ class KernelStore:
             "heartbeat_at": row["heartbeat_at"], "lease_expires_at": row["lease_expires_at"],
         }
 
+    def list_recoverable_executions(
+        self, as_of: str, *, older_than: str,
+    ) -> list[dict[str, object]]:
+        """Preview stale executions without changing state or ownership."""
+        _validate_timestamp(as_of, "as_of")
+        _validate_timestamp(older_than, "older_than")
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT execution_id,tenant_id,module_id,status,request_hash,
+                          created_at,updated_at,owner_token,heartbeat_at,lease_expires_at,
+                          CASE WHEN lease_expires_at IS NOT NULL THEN 'expired_lease'
+                               ELSE 'legacy_stale_timestamp' END AS recovery_reason
+                   FROM kernel_executions
+                   WHERE status IN ('queued','running')
+                     AND (
+                       (lease_expires_at IS NOT NULL
+                        AND julianday(lease_expires_at) IS NOT NULL
+                        AND julianday(lease_expires_at) < julianday(?))
+                       OR
+                       (lease_expires_at IS NULL
+                        AND julianday(updated_at) IS NOT NULL
+                        AND julianday(updated_at) < julianday(?))
+                     )
+                   ORDER BY created_at,execution_id""",
+                (as_of, older_than),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
         """Mark only stale in-flight work interrupted; never replay it automatically."""
         _validate_timestamp(older_than, "older_than")
