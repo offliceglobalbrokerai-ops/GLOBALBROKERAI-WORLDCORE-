@@ -235,6 +235,46 @@ class WorkforceStore:
             ).fetchone()
         return self._request(row)
 
+    def request_cancel(self, request_id: str, *, owner_id: str) -> dict[str, Any] | None:
+        """Cancel pending work or request cooperative cancellation between model calls."""
+        now = _now()
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+            if row is None or row["status"] not in {"planned", "approved", "awaiting_approval", "running"}:
+                connection.rollback()
+                return None
+            status = "cancel_requested" if row["status"] == "running" else "cancelled"
+            connection.execute(
+                "UPDATE workforce_requests SET status = ?, updated_at = ? WHERE request_id = ? AND owner_id = ?",
+                (status, now, request_id, owner_id),
+            )
+            updated = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+            connection.commit()
+        return self._request(updated)
+
+    def mark_cancelled(self, request_id: str, *, owner_id: str) -> dict[str, Any] | None:
+        now = _now()
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE workforce_requests SET status = 'cancelled', updated_at = ?
+                WHERE request_id = ? AND owner_id = ? AND status = 'cancel_requested'""",
+                (now, request_id, owner_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM workforce_requests WHERE request_id = ? AND owner_id = ?",
+                (request_id, owner_id),
+            ).fetchone()
+        return self._request(row)
+
     def complete(self, request_id: str, *, owner_id: str, result: str) -> dict[str, Any] | None:
         now = _now()
         with self._lock, self._connect() as connection:
