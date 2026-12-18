@@ -5,7 +5,7 @@ Target branch: `worldcore-development`.
 
 ## 20 functional workstreams
 
-1. Business workspace profile and settings
+1. Business workspace profile and settings (business_profiles)
 2. Customer CRM
 3. Contact directory
 4. Lead intake and qualification
@@ -24,7 +24,7 @@ Target branch: `worldcore-development`.
 17. Inventory item catalogue
 18. Documents and version metadata
 19. Contracts and obligation metadata
-20. Workflow definitions and business notes
+20. Workflow definitions and governance
 
 ## Implemented foundation
 
