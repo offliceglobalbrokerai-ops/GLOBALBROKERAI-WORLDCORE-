@@ -16,6 +16,7 @@ type AssessmentQuestion = { question_id: string; prompt: string; options: string
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
+type BusinessInquiry = { inquiry_id: string; business_id: string; business_name: string; sender_user_id: string; message: string; status: string; reply: string };
 type ReviewQueue = {
   trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
   microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
@@ -60,6 +61,9 @@ export default function EarningPanel() {
   const [learning, setLearning] = useState<Learning[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [publicBusinesses, setPublicBusinesses] = useState<Business[]>([]);
+  const [businessInquiries, setBusinessInquiries] = useState<BusinessInquiry[]>([]);
+  const [inquiryDrafts, setInquiryDrafts] = useState<Record<string, string>>({});
+  const [inquiryReplies, setInquiryReplies] = useState<Record<string, string>>({});
   const [skills, setSkills] = useState<Skill[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [myOpportunities, setMyOpportunities] = useState<OpportunitySubmission[]>([]);
@@ -96,11 +100,12 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, businessResult, publicBusinessResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, businessResult, publicBusinessResult, inquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/public", session),
+        call<{ items: BusinessInquiry[] }>("/hub/earning/microbusinesses/inquiries/me", session),
         call<{ items: Skill[] }>("/hub/earning/skills/me", session),
         call<{ items: Match[] }>("/hub/earning/radar/matches", session),
         call<typeof growth>("/hub/earning/growth/me", session),
@@ -112,6 +117,7 @@ export default function EarningPanel() {
       setLearning(learningResult.items);
       setBusinesses(businessResult.items);
       setPublicBusinesses(publicBusinessResult.items);
+      setBusinessInquiries(inquiryResult.items);
       setSkills(skillResult.items);
       setMatches(matchResult.items);
       setMyOpportunities(opportunityResult.items);
@@ -213,6 +219,38 @@ export default function EarningPanel() {
       await refresh(token);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not submit opportunity");
+    } finally { setBusy(false); }
+  }
+
+  async function submitBusinessInquiry(businessId: string) {
+    const message = inquiryDrafts[businessId]?.trim() ?? "";
+    if (message.length < 10) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/microbusinesses/public/${encodeURIComponent(businessId)}/inquiries`, token, {
+        method: "POST", body: JSON.stringify({ message })
+      });
+      setInquiryDrafts((current) => ({ ...current, [businessId]: "" }));
+      setNotice("Inquiry sent to the business owner.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not send business inquiry");
+    } finally { setBusy(false); }
+  }
+
+  async function replyBusinessInquiry(inquiryId: string) {
+    const message = inquiryReplies[inquiryId]?.trim() ?? "";
+    if (message.length < 2) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(`/hub/earning/microbusinesses/inquiries/${encodeURIComponent(inquiryId)}/reply`, token, {
+        method: "POST", body: JSON.stringify({ message })
+      });
+      setInquiryReplies((current) => ({ ...current, [inquiryId]: "" }));
+      setNotice("Business inquiry reply saved.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not reply to business inquiry");
     } finally { setBusy(false); }
   }
 
@@ -551,7 +589,19 @@ export default function EarningPanel() {
           </form>
           {businesses.map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.status} {business.status === "draft" && <><button className="text-button" disabled={busy} onClick={() => editBusiness(business)}>Edit</button><button className="text-button" disabled={busy} onClick={() => void requestBusinessPublication(business.business_id)}>Request review</button></>}</span></div>)}
           <div className="subheading">APPROVED PUBLIC DIRECTORY</div>
-          {publicBusinesses.length ? publicBusinesses.slice(0, 5).map((business) => <div className="list-row" key={business.business_id}><strong>{business.name}</strong><span>{business.category} · {business.country_code}</span></div>) : <p className="muted">No approved business directory listings yet.</p>}
+          {publicBusinesses.length ? publicBusinesses.slice(0, 5).map((business) => <article className="earning-item" key={business.business_id}>
+            <strong>{business.name}</strong><p>{business.category} · {business.country_code}</p>
+            <textarea aria-label={`Inquiry for ${business.name}`} rows={2} minLength={10} maxLength={4000} placeholder="Write a question to this business..." value={inquiryDrafts[business.business_id] ?? ""} onChange={(event) => setInquiryDrafts((current) => ({ ...current, [business.business_id]: event.target.value }))} />
+            <button className="text-button" disabled={busy || (inquiryDrafts[business.business_id] ?? "").trim().length < 10} onClick={() => void submitBusinessInquiry(business.business_id)}>Send inquiry</button>
+          </article>) : <p className="muted">No approved business directory listings yet.</p>}
+          <div className="subheading">BUSINESS INQUIRY INBOX</div>
+          {businessInquiries.length ? businessInquiries.slice(0, 10).map((inquiry) => <article className="earning-item" key={inquiry.inquiry_id}>
+            <strong>{inquiry.business_name} · {inquiry.status}</strong><p>{inquiry.message}</p>
+            {inquiry.status === "open" ? <>
+              <textarea aria-label="Reply to inquiry" rows={2} minLength={2} maxLength={4000} placeholder="Write a reply..." value={inquiryReplies[inquiry.inquiry_id] ?? ""} onChange={(event) => setInquiryReplies((current) => ({ ...current, [inquiry.inquiry_id]: event.target.value }))} />
+              <button className="text-button" disabled={busy || (inquiryReplies[inquiry.inquiry_id] ?? "").trim().length < 2} onClick={() => void replyBusinessInquiry(inquiry.inquiry_id)}>Reply</button>
+            </> : <p>{inquiry.reply}</p>}
+          </article>) : <p className="muted">No customer inquiries received.</p>}
         </div>
       </div>
       <div className="earning-columns">
