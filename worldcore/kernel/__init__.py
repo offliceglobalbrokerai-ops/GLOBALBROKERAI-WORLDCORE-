@@ -8,6 +8,7 @@ from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredMod
 from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
+from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 
 __all__ = [
     "CapabilityPolicy",
