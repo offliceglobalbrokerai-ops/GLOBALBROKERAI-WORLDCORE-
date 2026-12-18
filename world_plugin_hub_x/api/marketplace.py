@@ -5,7 +5,6 @@ payments, escrow funds, verify providers, or guarantee transactions.
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -148,7 +147,9 @@ class MarketplaceStore:
                  payload.category, payload.budget_amount, payload.currency.upper()),
             )
             row = db.execute(
-                "SELECT * FROM hub_demands WHERE demand_id=?", (demand_id,)
+                """SELECT demand_id, title, description, category, budget_amount,
+                          currency, status, created_at
+                   FROM hub_demands WHERE demand_id=?""", (demand_id,)
             ).fetchone()
         return dict(row)
 
