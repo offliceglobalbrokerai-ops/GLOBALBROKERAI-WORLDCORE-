@@ -31,6 +31,7 @@ from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
+from worldcore.commerce_pricing import CommercePricingStore, evaluate_commerce_region
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
@@ -66,6 +67,22 @@ class CommerceAccountCreate(BaseModel):
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: str | None = Field(default=None, min_length=3, max_length=254)
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class CommercePriceDraftCreate(BaseModel):
+    offering_id: str = Field(min_length=1, max_length=160)
+    country_code: str = Field(min_length=2, max_length=2)
+    currency_code: str = Field(min_length=3, max_length=3)
+    amount_minor: int = Field(gt=0, le=9_000_000_000_000_000)
+    billing_interval: str = Field(pattern="^(one_time|month|year|usage_unit|contract)$")
+    effective_from: str = Field(min_length=20, max_length=40)
+    effective_until: str | None = Field(default=None, min_length=20, max_length=40)
+
+
+class CommercePriceApproval(BaseModel):
+    sales_evidence_ref: str = Field(min_length=1, max_length=1000)
+    tax_evidence_ref: str = Field(min_length=1, max_length=1000)
+    payment_evidence_ref: str = Field(min_length=1, max_length=1000)
 
 
 class CommerceEnquiryCreate(BaseModel):
@@ -259,6 +276,7 @@ def create_app(
     application.state.organization_store = OrganizationStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
+    application.state.commerce_pricing_store = CommercePricingStore(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
@@ -364,6 +382,95 @@ def create_app(
                 if item["availability"] == "available"
             ],
             "checkout_enabled": False,
+        }
+
+    @application.get("/commerce/region-readiness/{country_code}", tags=["commerce"])
+    def get_commerce_region_readiness(country_code: str, jurisdiction_code: str = "COUNTRY"):
+        try:
+            return evaluate_commerce_region(
+                application.state.jurisdiction_rule_registry,
+                country_code=country_code,
+                jurisdiction_code=jurisdiction_code,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/commerce/admin/prices", status_code=201, tags=["commerce-admin"])
+    def create_commerce_price_draft(payload: CommercePriceDraftCreate, request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            return application.state.commerce_pricing_store.create_draft(
+                **payload.model_dump(), created_by=str(user["user_id"])
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Offering not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/commerce/admin/prices", tags=["commerce-admin"])
+    def list_commerce_price_records(
+        request: Request, status: str | None = None,
+        limit: int = Query(default=50, ge=1, le=100),
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
+        try:
+            return {"prices": application.state.commerce_pricing_store.list_admin(
+                status=status, limit=limit
+            )}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/commerce/admin/prices/{price_id}/approve", tags=["commerce-admin"])
+    def approve_commerce_price(
+        price_id: str, payload: CommercePriceApproval, request: Request
+    ):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        try:
+            price = application.state.commerce_pricing_store.approve(
+                price_id, approver_id=str(user["user_id"]), **payload.model_dump()
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if price is None:
+            raise HTTPException(status_code=404, detail="Price record not found")
+        return price
+
+    @application.post("/commerce/admin/prices/{price_id}/activate", tags=["commerce-admin"])
+    def activate_commerce_price(price_id: str, request: Request):
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            price = application.state.commerce_pricing_store.activate(
+                price_id, actor_id=str(user["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if price is None:
+            raise HTTPException(status_code=404, detail="Price record not found")
+        return price
+
+    @application.get("/commerce/prices/{offering_id}", tags=["commerce"])
+    def get_public_commerce_price(
+        offering_id: str, country_code: str, currency_code: str
+    ):
+        price = application.state.commerce_pricing_store.get_active(
+            offering_id=offering_id, country_code=country_code,
+            currency_code=currency_code,
+        )
+        if price is None:
+            raise HTTPException(status_code=404, detail="No active regional price is configured")
+        return {
+            "offering_id": price["offering_id"],
+            "country_code": price["country_code"],
+            "currency_code": price["currency_code"],
+            "amount_minor": price["amount_minor"],
+            "billing_interval": price["billing_interval"],
+            "version": price["version"],
+            "effective_from": price["effective_from"],
+            "effective_until": price["effective_until"],
         }
 
     @application.get("/entitlements", tags=["system"])
