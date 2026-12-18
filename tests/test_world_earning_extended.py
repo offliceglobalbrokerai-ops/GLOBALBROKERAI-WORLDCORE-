@@ -298,3 +298,35 @@ def test_learning_assessment_hides_answers_and_records_attempt(tmp_path):
         assert submitted.json()["score_percent"] == 100
         assert submitted.json()["passed"] is True
         assert submitted.json()["accredited_certificate"] is False
+
+def test_course_requires_lessons_and_passed_assessment_for_completion(tmp_path):
+    with TestClient(create_app(tmp_path / "course-completion.sqlite3")) as client:
+        token = _token(client, "course-completion@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        enrolled = client.post(
+            "/hub/earning/learning/enroll/digital-freelance-foundations",
+            headers=headers, json={"learning_goal": "Create a freelance service"}
+        )
+        assert enrolled.status_code == 201
+        for lesson_id in ["offer-design", "portfolio-basics", "client-briefs", "delivery-quality"]:
+            response = client.post(
+                "/hub/earning/learning/lessons/complete", headers=headers,
+                json={"lesson_id": lesson_id}
+            )
+            assert response.status_code == 200
+        before_assessment = client.get("/hub/earning/learning/me", headers=headers).json()["items"][0]
+        assert before_assessment["progress_percent"] == 100
+        assert before_assessment["status"] == "in_progress"
+        result = client.post(
+            "/hub/earning/learning/assessments/digital-freelance-foundations/submit",
+            headers=headers,
+            json={"answers": {
+                "scope": "Deliverables, exclusions and acceptance criteria",
+                "portfolio": "A real project with context and outcome",
+                "change": "Document and agree the change"
+            }}
+        )
+        assert result.status_code == 200
+        assert result.json()["course_status"] == "completed"
+        after_assessment = client.get("/hub/earning/learning/me", headers=headers).json()["items"][0]
+        assert after_assessment["status"] == "completed"
