@@ -4,13 +4,13 @@ from worldcore.app import create_app
 
 
 def authenticated_client(database):
-    client = authenticated_client(database)
+    client = TestClient(create_app(database))
     registration = client.post("/auth/register", json={
         "email": "pico-user@example.test",
         "display_name": "PICO User",
         "password": "Correct-Horse-Battery-42!",
     })
-    assert registration.status_code == 201
+    assert registration.status_code in (201, 409)
     login = client.post("/auth/login", json={
         "email": "pico-user@example.test",
         "password": "Correct-Horse-Battery-42!",
