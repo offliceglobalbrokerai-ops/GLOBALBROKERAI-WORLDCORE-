@@ -42,6 +42,17 @@ WORKERS: tuple[WorkerProfile, ...] = (
     WorkerProfile("creative-product", "Creative Product Specialist", "Product concepts, design briefs and production plans.", ("ideation", "product-briefs", "design-specification"), ("product", "creative", "design")),
 )
 
+WORKFORCE_DAILY_REQUEST_LIMIT = 30
+WORKFORCE_ACTIVE_REQUEST_LIMIT = 5
+ALLOWED_TASK_TYPES = frozenset({
+    "personal", "planning", "organization", "research", "analysis", "briefing",
+    "business", "operations", "writing", "communication", "documents",
+    "development", "debugging", "documentation", "marketing", "content",
+    "campaign", "sales", "customer-success", "crm", "support",
+    "customer-service", "cases", "education", "learning", "tutoring",
+    "data", "analytics", "reporting", "workflow", "product", "creative", "design",
+})
+
 SIDE_EFFECT_ACTIONS = frozenset({
     "send_message", "publish", "purchase", "payment", "transfer", "delete",
     "external_change", "account_change", "legal_submission", "deployment",
@@ -130,6 +141,20 @@ class WorkforceStore:
         request_id = str(uuid4())
         status = "awaiting_approval" if action_type in SIDE_EFFECT_ACTIONS else "planned"
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+            daily_count = connection.execute(
+                "SELECT COUNT(*) FROM workforce_requests WHERE owner_id = ? AND created_at >= ?",
+                (owner_id, day_start),
+            ).fetchone()[0]
+            active_count = connection.execute(
+                "SELECT COUNT(*) FROM workforce_requests WHERE owner_id = ? AND status IN ('planned', 'awaiting_approval', 'approved', 'running', 'cancel_requested')",
+                (owner_id,),
+            ).fetchone()[0]
+            if daily_count >= WORKFORCE_DAILY_REQUEST_LIMIT:
+                raise ValueError("Daily workforce request limit reached")
+            if active_count >= WORKFORCE_ACTIVE_REQUEST_LIMIT:
+                raise ValueError("Active workforce request limit reached")
             connection.execute(
                 """INSERT INTO workforce_requests
                 (request_id, owner_id, tenant_id, objective, task_type, worker_ids,
@@ -301,6 +326,9 @@ def plan_work(objective: str, task_type: str, selected_worker_ids: list[str] | N
     text = objective.strip()
     if not text or len(text) > 20_000:
         raise ValueError("Objective must contain 1–20000 characters")
+    normalized_task_type = task_type.strip().lower()
+    if normalized_task_type not in ALLOWED_TASK_TYPES:
+        raise ValueError("Unsupported workforce task type")
     known = {worker.worker_id: worker for worker in WORKERS}
     if selected_worker_ids:
         if len(selected_worker_ids) > 4 or len(set(selected_worker_ids)) != len(selected_worker_ids):
@@ -309,7 +337,7 @@ def plan_work(objective: str, task_type: str, selected_worker_ids: list[str] | N
             raise ValueError("Unknown worker selected")
         worker_ids = selected_worker_ids
     else:
-        matches = [worker.worker_id for worker in WORKERS if task_type.lower() in worker.supported_tasks]
+        matches = [worker.worker_id for worker in WORKERS if normalized_task_type in worker.supported_tasks]
         worker_ids = matches[:2] or ["personal-assistant"]
     role_names = {worker.worker_id: worker.name for worker in WORKERS}
     step_specs = [
