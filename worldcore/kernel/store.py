@@ -322,6 +322,24 @@ class KernelStore:
             "updated_at": row["updated_at"],
         } for row in rows]
 
+    def get_execution(self, execution_id: str) -> dict[str, object] | None:
+        """Fetch one execution by its primary key."""
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM kernel_executions WHERE execution_id = ?",
+                (execution_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "execution_id": row["execution_id"], "tenant_id": row["tenant_id"],
+            "module_id": row["module_id"], "status": row["status"],
+            "request_hash": row["request_hash"],
+            "result": json.loads(row["result"]) if row["result"] else None,
+            "error_code": row["error_code"], "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
     def recover_interrupted_executions(self, updated_at: str) -> int:
         """Mark in-flight work interrupted; never replay arbitrary work automatically."""
         with self._lock, self._connect() as connection:
