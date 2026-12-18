@@ -25,6 +25,7 @@ from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
+from worldcore.plugins.publisher_trust import PublisherTrustRegistry
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
@@ -331,7 +332,18 @@ def create_app(
         )
     application.state.plugin_engine = plugin_engine
     application.state.tenant_plugin_store = TenantPluginStore(database_path)
-    application.state.tenant_plugin_packages = TenantPluginPackageManager(database_path, application.state.tenant_plugin_store)
+    signature_setting = os.environ.get("WORLDCORE_PLUGIN_SIGNATURE_REQUIRED", "false").strip().lower()
+    if signature_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        raise ValueError("WORLDCORE_PLUGIN_SIGNATURE_REQUIRED must be a boolean value")
+    signature_required = signature_setting in {"true", "1", "yes", "on"}
+    application.state.plugin_publisher_trust = PublisherTrustRegistry(database_path)
+    application.state.tenant_plugin_packages = TenantPluginPackageManager(
+        database_path,
+        application.state.tenant_plugin_store,
+        trust_registry=application.state.plugin_publisher_trust,
+        signature_required=signature_required,
+    )
+    application.state.plugin_signature_required = signature_required
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
         application.state.tenant_plugin_store,
