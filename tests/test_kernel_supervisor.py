@@ -608,3 +608,106 @@ def test_explicit_retry_rejects_unknown_parent_and_id_collision(tmp_path):
         kernel.store.create_retry_execution(
             "retry-parent-collision", "retry-collision", "2026-12-18T10:00:02Z",
         )
+
+
+def test_execution_dependencies_gate_readiness_until_prerequisites_succeed(tmp_path):
+    kernel = _kernel(tmp_path)
+    for execution_id, stamp in [
+        ("dep-a", "2026-12-18T10:00:00Z"),
+        ("dep-b", "2026-12-18T10:01:00Z"),
+        ("dep-c", "2026-12-18T10:02:00Z"),
+    ]:
+        kernel.store.create_execution(
+            execution_id, "tenant.example", "plugin.sample", "e" * 64, stamp,
+        )
+    assert kernel.store.add_execution_dependency(
+        "dep-c", "dep-a", "2026-12-18T10:03:00Z",
+    )
+    assert kernel.store.add_execution_dependency(
+        "dep-c", "dep-b", "2026-12-18T10:03:01Z",
+    )
+    assert not kernel.store.add_execution_dependency(
+        "dep-c", "dep-a", "2026-12-18T10:03:02Z",
+    )
+    assert [row["execution_id"] for row in kernel.store.list_ready_executions()] == [
+        "dep-a", "dep-b",
+    ]
+    assert kernel.store.transition_execution(
+        "dep-a", "queued", "interrupted", "2026-12-18T10:04:00Z",
+        error_code="prerequisite_failed",
+    )
+    assert "dep-c" not in [
+        row["execution_id"] for row in kernel.store.list_ready_executions()
+    ]
+    assert kernel.store.transition_execution(
+        "dep-a", "interrupted", "queued", "2026-12-18T10:05:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "dep-a", "queued", "running", "2026-12-18T10:05:01Z",
+    )
+    assert kernel.store.transition_execution(
+        "dep-a", "running", "succeeded", "2026-12-18T10:05:02Z",
+        result={"ok": True},
+    )
+    assert "dep-c" not in [
+        row["execution_id"] for row in kernel.store.list_ready_executions()
+    ]
+    assert kernel.store.transition_execution(
+        "dep-b", "queued", "running", "2026-12-18T10:06:00Z",
+    )
+    assert kernel.store.transition_execution(
+        "dep-b", "running", "succeeded", "2026-12-18T10:06:01Z",
+        result={"ok": True},
+    )
+    assert [row["execution_id"] for row in kernel.store.list_ready_executions()] == ["dep-c"]
+
+
+def test_execution_dependencies_reject_cycles_cross_tenant_and_late_changes(tmp_path):
+    kernel = _kernel(tmp_path)
+    for execution_id, tenant in [
+        ("graph-a", "tenant.example"),
+        ("graph-b", "tenant.example"),
+        ("graph-c", "tenant.example"),
+        ("graph-other", "tenant.other"),
+    ]:
+        kernel.store.create_execution(
+            execution_id, tenant, "plugin.sample", "f" * 64,
+            "2026-12-18T10:00:00Z",
+        )
+    assert kernel.store.add_execution_dependency(
+        "graph-b", "graph-a", "2026-12-18T10:01:00Z",
+    )
+    assert kernel.store.add_execution_dependency(
+        "graph-c", "graph-b", "2026-12-18T10:02:00Z",
+    )
+    with pytest.raises(ValueError, match="cycle"):
+        kernel.store.add_execution_dependency(
+            "graph-a", "graph-c", "2026-12-18T10:03:00Z",
+        )
+    with pytest.raises(ValueError, match="tenant boundaries"):
+        kernel.store.add_execution_dependency(
+            "graph-a", "graph-other", "2026-12-18T10:03:00Z",
+        )
+    assert kernel.store.transition_execution(
+        "graph-a", "queued", "running", "2026-12-18T10:04:00Z",
+    )
+    with pytest.raises(ValueError, match="only be changed while execution is queued"):
+        kernel.store.add_execution_dependency(
+            "graph-a", "graph-b", "2026-12-18T10:05:00Z",
+        )
+
+
+def test_execution_dependency_rejects_missing_and_self_reference(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "graph-self", "tenant.example", "plugin.sample", "1" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    with pytest.raises(ValueError, match="itself"):
+        kernel.store.add_execution_dependency(
+            "graph-self", "graph-self", "2026-12-18T10:01:00Z",
+        )
+    with pytest.raises(ValueError, match="both executions must exist"):
+        kernel.store.add_execution_dependency(
+            "graph-self", "missing", "2026-12-18T10:01:00Z",
+        )
