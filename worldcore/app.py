@@ -32,6 +32,7 @@ from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
+from worldcore.crm import CustomerRelationshipStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
@@ -169,6 +170,23 @@ class FinanceInvoiceCreate(BaseModel):
 class FinanceInvoiceIssue(BaseModel):
     model_config = {"extra": "forbid"}
     tax_review_reference: str = Field(min_length=1, max_length=1000)
+
+
+class CRMEntityCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    entity_type: str = Field(pattern="^(customer|contact|lead)$")
+    display_name: str = Field(min_length=1, max_length=200)
+    email: str | None = Field(default=None, max_length=254)
+    company_name: str = Field(default="", max_length=200)
+    phone: str = Field(default="", max_length=40)
+    source: str = Field(default="", max_length=120)
+
+
+class CRMConsentUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    purpose: str = Field(pattern="^(marketing|service_updates)$")
+    state: str = Field(pattern="^(unknown|granted|denied|withdrawn)$")
+    evidence_reference: str | None = Field(default=None, max_length=1000)
 
 class OrganizationInvite(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -341,6 +359,7 @@ def create_app(
     application.state.organization_store = OrganizationStore(database_path)
     application.state.business_os_store = BusinessOSStore(database_path)
     application.state.business_finance_store = BusinessFinanceStore(database_path)
+    application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
@@ -2539,6 +2558,102 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+    @application.post("/organizations/{organization_id}/crm/entities", status_code=201, tags=["business-os-crm"])
+    def create_crm_entity(organization_id: str, payload: CRMEntityCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.crm_store.create_entity(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/crm/entities", tags=["business-os-crm"])
+    def list_crm_entities(
+        organization_id: str, request: Request, entity_type: str | None = None,
+        lifecycle_status: str | None = None, q: str = Query(default="", max_length=120),
+        limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0, le=100000),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"entities": application.state.crm_store.list_entities(
+                tenant_id=context.organization_id, entity_type=entity_type,
+                lifecycle_status=lifecycle_status, query=q, limit=limit, offset=offset,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/crm/entities/{entity_id}", tags=["business-os-crm"])
+    def get_crm_entity(organization_id: str, entity_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            entity = application.state.crm_store.get_entity(tenant_id=context.organization_id, entity_id=entity_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if entity is None:
+            raise HTTPException(status_code=404, detail="CRM entity not found")
+        return entity
+
+    @application.post("/organizations/{organization_id}/crm/leads/{entity_id}/qualify", tags=["business-os-crm"])
+    def qualify_crm_lead(organization_id: str, entity_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            entity = application.state.crm_store.qualify_lead(
+                tenant_id=context.organization_id, entity_id=entity_id, actor_id=str(user["user_id"]),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if entity is None:
+            raise HTTPException(status_code=404, detail="Lead not found")
+        return entity
+
+    @application.put("/organizations/{organization_id}/crm/entities/{entity_id}/consent", tags=["business-os-crm"])
+    def update_crm_consent(
+        organization_id: str, entity_id: str, payload: CRMConsentUpdate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            consent = application.state.crm_store.set_consent(
+                tenant_id=context.organization_id, entity_id=entity_id, actor_id=str(user["user_id"]),
+                **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if consent is None:
+            raise HTTPException(status_code=404, detail="CRM entity not found")
+        return consent
+
+    @application.get("/organizations/{organization_id}/crm/entities/{entity_id}/audit", tags=["business-os-crm"])
+    def crm_entity_audit(
+        organization_id: str, entity_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            if application.state.crm_store.get_entity(tenant_id=context.organization_id, entity_id=entity_id) is None:
+                raise HTTPException(status_code=404, detail="CRM entity not found")
+            return {"events": application.state.crm_store.audit_history(
+                tenant_id=context.organization_id, entity_id=entity_id, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     return application
 
