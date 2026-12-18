@@ -12,6 +12,12 @@ type Learning = { course_id: string; title: string; status: string; progress_per
 type Business = { business_id: string; name: string; category: string; status: string };
 type Skill = { evidence_id: string; skill_name: string; verification_status: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
+type ReviewQueue = {
+  trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
+  microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
+  plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string }>;
+  disputes: Array<{ dispute_id: string; order_id: string; reason: string; description: string; buyer_user_id: string; provider_user_id: string }>;
+};
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
@@ -44,6 +50,7 @@ export default function EarningPanel() {
   const [skills, setSkills] = useState<Skill[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [growth, setGrowth] = useState<{ counts: Record<string, number>; milestones: Array<{ id: string; title: string; achieved: boolean }> } | null>(null);
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
   const [skillName, setSkillName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [businessDescription, setBusinessDescription] = useState("");
@@ -65,6 +72,19 @@ export default function EarningPanel() {
       setSkills(skillResult.items);
       setMatches(matchResult.items);
       setGrowth(growthResult);
+      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], disputes: [] };
+      let reviewer = false;
+      try {
+        const earningQueue = await call<Omit<ReviewQueue, "disputes">>("/hub/earning/review/queue", session);
+        queue = { ...queue, ...earningQueue };
+        reviewer = true;
+      } catch { /* Non-reviewer accounts simply do not see moderation tools. */ }
+      try {
+        const disputeQueue = await call<{ items: ReviewQueue["disputes"] }>("/hub/review/disputes", session);
+        queue.disputes = disputeQueue.items;
+        reviewer = true;
+      } catch { /* Dispute review requires its own server-side allowlist. */ }
+      setReviewQueue(reviewer ? queue : null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load earning workspace");
     }
@@ -142,6 +162,26 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
+  async function reviewItem(kind: "trust" | "business" | "plugin" | "dispute", id: string, decision: string) {
+    setBusy(true); setError(""); setNotice("");
+    const paths = {
+      trust: `/hub/earning/review/trust/${encodeURIComponent(id)}/decision`,
+      business: `/hub/earning/review/businesses/${encodeURIComponent(id)}/decision`,
+      plugin: `/hub/earning/review/plugins/${encodeURIComponent(id)}/decision`,
+      dispute: `/hub/disputes/${encodeURIComponent(id)}/decision`
+    };
+    try {
+      await call(paths[kind], token, {
+        method: "POST",
+        body: JSON.stringify({ decision, note: "Reviewed through the WORLDCORE reviewer workspace." })
+      });
+      setNotice("Review decision saved to the audit record.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Review decision failed");
+    } finally { setBusy(false); }
+  }
+
   if (!token) {
     return (
       <section className="panel earning-panel">
@@ -159,9 +199,29 @@ export default function EarningPanel() {
 
   return (
     <section className="panel earning-panel">
-      <div className="panel-heading"><div><p className="eyebrow">WORLD PLUGIN HUB X / STAGE 2</p><h2>WORLD EARNING ENGINE</h2></div><button className="secondary" onClick={() => { setToken(""); setGrowth(null); }} disabled={busy}>Sign out</button></div>
+      <div className="panel-heading"><div><p className="eyebrow">WORLD PLUGIN HUB X / STAGE 2</p><h2>WORLD EARNING ENGINE</h2></div><button className="secondary" onClick={() => { setToken(""); setGrowth(null); setReviewQueue(null); }} disabled={busy}>Sign out</button></div>
       {error && <p className="earning-error" role="alert">{error}</p>}
       {notice && <p className="earning-notice" role="status">{notice}</p>}
+      {reviewQueue && <div className="earning-review">
+        <div className="subheading">AUTHORIZED REVIEW QUEUE</div>
+        {reviewQueue.trust_reviews.map((item) => <article className="earning-review-item" key={item.review_id}>
+          <div><strong>Skill evidence: {item.skill_name}</strong><p>{item.evidence_type} · {item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("trust", item.review_id, "approved")}>Verify</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("trust", item.review_id, "rejected")}>Reject</button></div>
+        </article>)}
+        {reviewQueue.microbusinesses.map((item) => <article className="earning-review-item" key={item.business_id}>
+          <div><strong>Business: {item.name}</strong><p>{item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "approved")}>Approve</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "rejected")}>Reject</button></div>
+        </article>)}
+        {reviewQueue.plugin_submissions.map((item) => <article className="earning-review-item" key={item.submission_id}>
+          <div><strong>Plugin: {item.name} · {item.version}</strong><p>{item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "approved")}>Send to package review</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "rejected")}>Reject</button></div>
+        </article>)}
+        {reviewQueue.disputes.map((item) => <article className="earning-review-item" key={item.dispute_id}>
+          <div><strong>Order dispute: {item.reason}</strong><p>{item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_buyer")}>Resolve for buyer</button><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_provider")}>Resolve for provider</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "closed_no_action")}>Close</button></div>
+        </article>)}
+        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
+      </div>}
       <div className="earning-stats">
         <div><span>Skills recorded</span><strong>{skills.length}</strong></div>
         <div><span>Learning paths</span><strong>{learning.length}</strong></div>
