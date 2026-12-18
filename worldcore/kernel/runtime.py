@@ -135,8 +135,15 @@ class Kernel:
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
-    def record_event(self, name: str, payload: dict[str, object]) -> None:
-        self._emit(Event(name, payload))
+    def record_event(self, name: str, payload: dict[str, object], *,
+                     actor_id: str = "system", event_id: str | None = None) -> None:
+        """Append an attributed, optionally idempotent event to the kernel audit chain."""
+        event = Event(name, payload, **({"event_id": event_id} if event_id else {}))
+        inserted = self.store.append_event(
+            event.event_id, event.name, event.payload, event.occurred_at.isoformat(), actor_id
+        )
+        if inserted:
+            self.events.publish(event)
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
