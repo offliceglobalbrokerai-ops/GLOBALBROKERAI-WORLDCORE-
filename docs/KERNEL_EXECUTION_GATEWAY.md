@@ -133,3 +133,9 @@ as a non-empty string of at most 128 characters before module authorization or
 resource reservation. Invalid identifiers therefore cannot consume quota or
 enter the external launcher boundary. The ID remains optional for direct
 gateway calls that do not use durable worker supervision.
+
+
+Recovery cutoff comparisons use SQLite `julianday()` rather than lexical
+timestamp ordering, so ISO-8601 timestamps with different UTC offsets are
+compared as instants. Invalid or unparseable stored timestamps do not satisfy
+the stale predicate and are left untouched for operator inspection.
