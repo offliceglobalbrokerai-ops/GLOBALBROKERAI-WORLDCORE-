@@ -146,6 +146,15 @@ class KernelStore:
                 )
                 connection.execute("DROP TABLE kernel_executions_legacy")
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_execution_retries (
+                    parent_execution_id TEXT PRIMARY KEY,
+                    retry_execution_id TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(parent_execution_id) REFERENCES kernel_executions(execution_id),
+                    FOREIGN KEY(retry_execution_id) REFERENCES kernel_executions(execution_id)
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_config (
                     config_key TEXT PRIMARY KEY,
                     config_value TEXT NOT NULL,
@@ -348,6 +357,59 @@ class KernelStore:
                    (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
                    VALUES (?,?,?,'queued',?,?,?)""",
                 (execution_id, tenant_id, module_id, request_hash, created_at, created_at),
+            )
+            return True
+
+    def create_retry_execution(
+        self, parent_execution_id: str, retry_execution_id: str, created_at: str,
+    ) -> bool:
+        """Explicitly queue one same-request retry for a failed/interrupted execution."""
+        if not isinstance(parent_execution_id, str) or not parent_execution_id.strip():
+            raise ValueError("parent_execution_id must be a non-empty string")
+        if not isinstance(retry_execution_id, str) or not retry_execution_id.strip():
+            raise ValueError("retry_execution_id must be a non-empty string")
+        if parent_execution_id == retry_execution_id:
+            raise ValueError("retry_execution_id must differ from parent_execution_id")
+        _validate_timestamp(created_at, "created_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            parent = connection.execute(
+                """SELECT tenant_id,module_id,request_hash,status
+                   FROM kernel_executions WHERE execution_id=?""",
+                (parent_execution_id,),
+            ).fetchone()
+            if parent is None:
+                raise ValueError("parent execution does not exist")
+            if parent["status"] not in {"failed", "interrupted"}:
+                raise ValueError("only failed or interrupted executions may be retried")
+            existing_retry = connection.execute(
+                "SELECT retry_execution_id FROM kernel_execution_retries WHERE parent_execution_id=?",
+                (parent_execution_id,),
+            ).fetchone()
+            if existing_retry is not None:
+                if existing_retry["retry_execution_id"] == retry_execution_id:
+                    return False
+                raise ValueError("parent execution already has an explicit retry")
+            existing_id = connection.execute(
+                "SELECT tenant_id,module_id,request_hash FROM kernel_executions WHERE execution_id=?",
+                (retry_execution_id,),
+            ).fetchone()
+            expected = (parent["tenant_id"], parent["module_id"], parent["request_hash"])
+            if existing_id is not None:
+                if (existing_id["tenant_id"], existing_id["module_id"], existing_id["request_hash"]) != expected:
+                    raise ValueError("retry execution ID already exists with different request content")
+                raise ValueError("retry execution ID already exists without this retry relationship")
+            connection.execute(
+                """INSERT INTO kernel_executions
+                   (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
+                   VALUES (?,?,?,'queued',?,?,?)""",
+                (retry_execution_id, parent["tenant_id"], parent["module_id"],
+                 parent["request_hash"], created_at, created_at),
+            )
+            connection.execute(
+                """INSERT INTO kernel_execution_retries
+                   (parent_execution_id,retry_execution_id,created_at) VALUES (?,?,?)""",
+                (parent_execution_id, retry_execution_id, created_at),
             )
             return True
 
