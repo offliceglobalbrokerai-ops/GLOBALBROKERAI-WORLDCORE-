@@ -62,7 +62,7 @@ class KernelHealthMonitor:
             "ok": sandbox_config_valid,
             "mode": "external_launcher" if sandbox_configured and sandbox_config_valid else "disabled",
             "sandbox_launcher_configured": sandbox_configured,
-            "note": "A configured launcher is not proof of OS isolation; the kernel does not execute plugin code.",
+            "note": "A configured launcher is not proof of OS isolation; the kernel process does not execute plugin code directly.",
         }
         try:
             audit = self.kernel.audit_integrity()
