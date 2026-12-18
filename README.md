@@ -124,3 +124,7 @@ WORLD CORE X is designed as a global platform for individuals, businesses, insti
 ## Commercial catalogue
 
 The provider-neutral product catalogue and current sale-readiness states are documented in [docs/COMMERCE_CATALOGUE.md](docs/COMMERCE_CATALOGUE.md) and implemented in [worldcore/commerce_catalog.py](worldcore/commerce_catalog.py). Planned offerings are explicitly blocked from sale; the permanent Free Core remains free.
+
+## Global jurisdiction registry
+
+The versioned country and subnational metadata registry is implemented in [worldcore/jurisdictions.py](worldcore/jurisdictions.py). Its evidence, legal-review, capability-status and coverage boundaries are documented in [docs/GLOBAL_JURISDICTION_REGISTRY.md](docs/GLOBAL_JURISDICTION_REGISTRY.md). Registry metadata does not gate the permanently free core. The registry starts empty and does not claim global jurisdiction coverage.
