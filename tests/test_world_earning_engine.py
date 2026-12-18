@@ -155,3 +155,62 @@ def test_microbusiness_draft_edit_is_owner_scoped_and_locked_after_review(tmp_pa
             json={**updated_payload, "name": "Too Late Studio"}
         )
         assert locked.status_code == 409
+
+
+def test_public_business_inquiries_are_scoped_and_owner_replied(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "business-inquiries.sqlite3")) as client:
+        owner_token = _account(client, "inquiry-owner@example.test")
+        requester_token = _account(client, "inquiry-requester@example.test")
+        other_token = _account(client, "inquiry-other@example.test")
+        reviewer_token = _account(client, "inquiry-reviewer@example.test")
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        requester_headers = {"Authorization": f"Bearer {requester_token}"}
+        other_headers = {"Authorization": f"Bearer {other_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        business = client.post(
+            "/hub/earning/microbusinesses", headers=owner_headers,
+            json={"name": "Inquiry Studio", "category": "design",
+                  "description": "A small design service open to new customer inquiries.",
+                  "country_code": "CZ", "currency": "EUR"}
+        ).json()
+        client.post(
+            f"/hub/earning/microbusinesses/{business['business_id']}/request-publication",
+            headers=owner_headers
+        )
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        approved = client.post(
+            f"/hub/earning/review/businesses/{business['business_id']}/decision",
+            headers=reviewer_headers, json={"decision": "approved"}
+        )
+        assert approved.status_code == 200
+        own_inquiry = client.post(
+            f"/hub/earning/microbusinesses/public/{business['business_id']}/inquiries",
+            headers=owner_headers, json={"message": "I want to contact my own listing."}
+        )
+        assert own_inquiry.status_code == 409
+        inquiry = client.post(
+            f"/hub/earning/microbusinesses/public/{business['business_id']}/inquiries",
+            headers=requester_headers, json={"message": "Please send details about your design service."}
+        )
+        assert inquiry.status_code == 201
+        inquiry_id = inquiry.json()["inquiry_id"]
+        inbox = client.get("/hub/earning/microbusinesses/inquiries/me", headers=owner_headers)
+        assert inbox.status_code == 200
+        assert inbox.json()["items"][0]["inquiry_id"] == inquiry_id
+        denied = client.post(
+            f"/hub/earning/microbusinesses/inquiries/{inquiry_id}/reply",
+            headers=other_headers, json={"message": "Unauthorized reply"}
+        )
+        assert denied.status_code == 404
+        reply = client.post(
+            f"/hub/earning/microbusinesses/inquiries/{inquiry_id}/reply",
+            headers=owner_headers, json={"message": "Thank you. I will send the project brief."}
+        )
+        assert reply.status_code == 200
+        assert reply.json()["status"] == "replied"
+        duplicate = client.post(
+            f"/hub/earning/microbusinesses/inquiries/{inquiry_id}/reply",
+            headers=owner_headers, json={"message": "A second reply"}
+        )
+        assert duplicate.status_code == 404
