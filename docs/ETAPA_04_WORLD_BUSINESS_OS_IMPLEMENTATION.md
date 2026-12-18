@@ -93,3 +93,5 @@ Finance invoice creation is gated by the existing global currency registry: only
 The CRM domain now stores tenant-scoped customer, contact and lead entities with case-insensitive email deduplication across those types within an organization. Lead qualification is a controlled lifecycle transition. Purpose-specific marketing and service-update consent records require evidence references for recorded decisions, and CRM events are append-only. See `docs/ETAPA_04_WORLD_BUSINESS_OS_CRM_ACCEPTANCE.md`.
 
 This does not yet provide contact merge, external enrichment, campaign execution, lead scoring, automated customer conversion, cross-tenant identity resolution or jurisdiction-certified privacy retention.
+
+The customer, contact and lead navigation entries now render a specialized CRM workspace with entity creation, search, detail, lead qualification and consent capture. The UI uses the tenant CRM API and does not claim to verify evidence or execute outbound marketing.

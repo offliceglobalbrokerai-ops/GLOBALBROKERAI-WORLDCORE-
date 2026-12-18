@@ -23,3 +23,26 @@
   .business-finance-heading, .business-finance-invoice { flex-direction: column; }
   .business-finance-issue { width: 100%; min-width: 0; flex-direction: column; align-items: stretch; }
 }
+
+
+.business-crm { display:grid; gap:16px; }
+.business-crm-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+.business-crm-heading h3 { margin:4px 0 6px; }
+.business-crm-heading p { margin:0; color:#64748b; }
+.business-crm-grid { display:grid; grid-template-columns:minmax(220px, .8fr) minmax(0, 1.4fr); gap:16px; align-items:start; }
+.business-crm-list,.business-crm-form,.business-crm-detail { background:#fff; border:1px solid #dbeafe; border-radius:14px; padding:16px; }
+.business-crm-list { display:grid; gap:8px; }
+.business-crm-search { display:flex; gap:8px; }
+.business-crm-search input,.business-crm-form input,.business-crm-consent input,.business-crm-form select,.business-crm-consent select { min-width:0; width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:9px 10px; font:inherit; }
+.business-crm-item { display:grid; gap:4px; text-align:left; background:#fff; border:1px solid #e2e8f0; border-radius:9px; padding:11px; cursor:pointer; }
+.business-crm-item.selected { border-color:#60a5fa; background:#eff6ff; }
+.business-crm-item span,.business-crm-item small { color:#64748b; overflow-wrap:anywhere; }
+.business-crm-workspace { display:grid; gap:14px; }
+.business-crm-form,.business-crm-consent { display:grid; gap:10px; }
+.business-crm-form h4,.business-crm-detail h4 { margin:0 0 4px; }
+.business-crm-form label,.business-crm-consent label { display:grid; gap:5px; font-size:13px; color:#334155; }
+.business-crm-detail p { color:#64748b; }
+.business-crm-consent { border-top:1px solid #e2e8f0; margin-top:14px; padding-top:14px; }
+.business-crm-consent h5 { margin:0; }
+.business-crm-consent-status { border-top:1px solid #e2e8f0; margin-top:12px; padding-top:10px; }
+@media(max-width:760px){.business-crm-grid{grid-template-columns:1fr}.business-crm-heading{flex-direction:column}}

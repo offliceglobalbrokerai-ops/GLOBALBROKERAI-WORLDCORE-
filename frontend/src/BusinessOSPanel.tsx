@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import "./BusinessOSPanel.css";
 import BusinessFinancePanel from "./BusinessFinancePanel";
+import BusinessCRMPanel from "./BusinessCRMPanel";
 
 type Organization = { organization_id: string; name: string; created_at?: string };
 type BusinessRecord = {
@@ -224,6 +225,12 @@ export default function BusinessOSPanel() {
               <div className="business-os-content">
                 {resourceType === "invoices" ? (
                   <BusinessFinancePanel token={token} organizationId={organizationId} />
+                ) : ["customers", "contacts", "leads"].includes(resourceType) ? (
+                  <BusinessCRMPanel
+                    token={token}
+                    organizationId={organizationId}
+                    entityType={resourceType === "customers" ? "customer" : resourceType === "contacts" ? "contact" : "lead"}
+                  />
                 ) : (
                   <>
                     <div className="business-os-toolbar"><div><p className="business-os-kicker">SPRÁVA DAT</p><h3>{resourceLabel}</h3><span>{records.length} záznamů · stránka max. 100</span></div>

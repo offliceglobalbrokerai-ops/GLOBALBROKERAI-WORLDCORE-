@@ -41,3 +41,13 @@ Branch: `worldcore-development`.
 - [ ] Retention, privacy, accessibility and performance are externally reviewed.
 
 No build, test, browser, security scan or GitHub Actions workflow was run.
+
+## Frontend acceptance
+- [ ] Customer, contact and lead navigation entries open the specialized CRM workspace.
+- [ ] Create and search operations update the organization-scoped CRM list.
+- [ ] Selecting an entity loads its current detail and consent state.
+- [ ] Lead qualification updates the lifecycle state and is unavailable for non-new leads.
+- [ ] Consent decisions submit an evidence reference and refresh the displayed state.
+- [ ] A user without organization admin rights receives a denial when updating consent.
+- [ ] Duplicate email errors are legible and do not expose cross-tenant information.
+- [ ] Responsive layout, keyboard access and screen-reader labels are externally verified.
