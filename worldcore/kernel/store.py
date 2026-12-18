@@ -155,6 +155,17 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_execution_dependencies (
+                    execution_id TEXT NOT NULL,
+                    depends_on_execution_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(execution_id, depends_on_execution_id),
+                    CHECK(execution_id <> depends_on_execution_id),
+                    FOREIGN KEY(execution_id) REFERENCES kernel_executions(execution_id),
+                    FOREIGN KEY(depends_on_execution_id) REFERENCES kernel_executions(execution_id)
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_config (
                     config_key TEXT PRIMARY KEY,
                     config_value TEXT NOT NULL,
@@ -412,6 +423,84 @@ class KernelStore:
                 (parent_execution_id, retry_execution_id, created_at),
             )
             return True
+
+    def add_execution_dependency(
+        self, execution_id: str, depends_on_execution_id: str, created_at: str,
+    ) -> bool:
+        """Add a same-tenant dependency while preventing cycles and late mutation."""
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            raise ValueError("execution_id must be a non-empty string")
+        if not isinstance(depends_on_execution_id, str) or not depends_on_execution_id.strip():
+            raise ValueError("depends_on_execution_id must be a non-empty string")
+        if execution_id == depends_on_execution_id:
+            raise ValueError("an execution cannot depend on itself")
+        _validate_timestamp(created_at, "created_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            dependent = connection.execute(
+                "SELECT tenant_id,status FROM kernel_executions WHERE execution_id=?",
+                (execution_id,),
+            ).fetchone()
+            prerequisite = connection.execute(
+                "SELECT tenant_id FROM kernel_executions WHERE execution_id=?",
+                (depends_on_execution_id,),
+            ).fetchone()
+            if dependent is None or prerequisite is None:
+                raise ValueError("both executions must exist before adding a dependency")
+            if dependent["tenant_id"] != prerequisite["tenant_id"]:
+                raise ValueError("execution dependencies cannot cross tenant boundaries")
+            if dependent["status"] != "queued":
+                raise ValueError("dependencies can only be changed while execution is queued")
+            cycle = connection.execute(
+                """WITH RECURSIVE ancestors(node) AS (
+                       SELECT depends_on_execution_id FROM kernel_execution_dependencies
+                       WHERE execution_id=?
+                       UNION
+                       SELECT d.depends_on_execution_id
+                       FROM kernel_execution_dependencies d
+                       JOIN ancestors a ON d.execution_id=a.node
+                   ) SELECT 1 FROM ancestors WHERE node=? LIMIT 1""",
+                (depends_on_execution_id, execution_id),
+            ).fetchone()
+            if cycle is not None:
+                raise ValueError("execution dependency would create a cycle")
+            cursor = connection.execute(
+                """INSERT OR IGNORE INTO kernel_execution_dependencies
+                   (execution_id,depends_on_execution_id,created_at) VALUES (?,?,?)""",
+                (execution_id, depends_on_execution_id, created_at),
+            )
+            return cursor.rowcount == 1
+
+    def list_execution_dependencies(self, execution_id: str) -> list[dict[str, str]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT d.depends_on_execution_id,e.status,e.tenant_id
+                   FROM kernel_execution_dependencies d
+                   JOIN kernel_executions e ON e.execution_id=d.depends_on_execution_id
+                   WHERE d.execution_id=? ORDER BY d.depends_on_execution_id""",
+                (execution_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_ready_executions(self, limit: int = 100) -> list[dict[str, object]]:
+        """List queued executions whose complete dependency set succeeded."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT e.execution_id,e.tenant_id,e.module_id,e.request_hash,
+                          e.created_at,e.updated_at
+                   FROM kernel_executions e
+                   WHERE e.status='queued'
+                     AND NOT EXISTS (
+                       SELECT 1 FROM kernel_execution_dependencies d
+                       JOIN kernel_executions p ON p.execution_id=d.depends_on_execution_id
+                       WHERE d.execution_id=e.execution_id AND p.status <> 'succeeded'
+                     )
+                   ORDER BY e.created_at,e.execution_id LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def transition_execution(
         self, execution_id: str, expected_status: str, status: str, updated_at: str,
