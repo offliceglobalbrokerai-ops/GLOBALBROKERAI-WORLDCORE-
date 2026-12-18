@@ -214,7 +214,7 @@ function App() {
       </section>
 
       <section className="home-statement" id="platforma">
-        <div className="section-index">01 — PLATFORM A</div>
+        <div className="section-index">01 — PLATFORMA</div>
         <div><h2>Technologie bez hranic.<br/><em>Kontrola tam, kde záleží.</em></h2><p>WORLD CORE X je navržen jako společné technologické jádro s možností přizpůsobení jazykům, měnám, regionům a pravidlům jednotlivých jurisdikcí. Cílem je propojit globální ekosystém a současně respektovat místní požadavky.</p></div>
       </section>
 
