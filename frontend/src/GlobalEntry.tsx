@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 type CustomerType = "personal" | "business" | "enterprise" | "education" | "developer" | "freelancer";
 type Locale = "cs" | "en" | "de" | "es" | "fr";
 const countryCodes = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
-const countryNames = new Intl.DisplayNames(["cs"], { type: "region" });
 const currencyByCountry: Record<string, string> = {
   CZ:"CZK", SK:"EUR", DE:"EUR", AT:"EUR", FR:"EUR", ES:"EUR", IT:"EUR", NL:"EUR", BE:"EUR", FI:"EUR", IE:"EUR", PT:"EUR", GR:"EUR", SI:"EUR", EE:"EUR", LV:"EUR", LT:"EUR", LU:"EUR", CY:"EUR", MT:"EUR", HR:"EUR",
   GB:"GBP", US:"USD", CA:"CAD", AU:"AUD", NZ:"NZD", CH:"CHF", PL:"PLN", HU:"HUF", RO:"RON", BG:"BGN", DK:"DKK", SE:"SEK", NO:"NOK", IS:"ISK",
@@ -17,7 +16,7 @@ const translations: Record<Locale, Record<string, string>> = {
   es: { eyebrow:"ACCESO GLOBAL", title:"Configura tu", accent:"espacio digital.", intro:"Elige país, idioma, moneda y tipo de cliente. La experiencia se adapta a tus necesidades.", country:"País / mercado", language:"Idioma", currency:"Moneda", customer:"Tipo de cliente", continue:"Entrar en la plataforma", free:"Free Core es la base gratuita", available:"Base disponible", planned:"Planificado – aún no activo", products:"Áreas recomendadas", note:"El país y la moneda son preferencias. La disponibilidad, los impuestos y los pagos deben confirmarse localmente.", personal:"Personal", business:"Empresa", enterprise:"Enterprise", education:"Educación", developer:"Desarrollador", freelancer:"Autónomo", core:"WORLD CORE X", workspace:"Espacio personal", ai:"AI Workforce", market:"Inteligencia de mercado", commerce:"Marketplace y servicios digitales", region:"Mercado seleccionado", all:"Ver catálogo de productos" },
   fr: { eyebrow:"ACCÈS GLOBAL", title:"Configurez votre", accent:"espace numérique.", intro:"Choisissez votre pays, votre langue, votre devise et votre profil client. L’expérience s’adapte à vos besoins.", country:"Pays / marché", language:"Langue", currency:"Devise", customer:"Type de client", continue:"Accéder à la plateforme", free:"Free Core est la base gratuite", available:"Base disponible", planned:"Prévu – pas encore actif", products:"Domaines suggérés", note:"Le pays et la devise sont des préférences. La disponibilité, les taxes et les paiements doivent être confirmés localement.", personal:"Personnel", business:"Entreprise", enterprise:"Enterprise", education:"Éducation", developer:"Développeur", freelancer:"Indépendant", core:"WORLD CORE X", workspace:"Espace personnel", ai:"AI Workforce", market:"Intelligence de marché", commerce:"Marketplace et services numériques", region:"Marché sélectionné", all:"Voir le catalogue" }
 };
-const currencies = ["EUR","USD","CZK","GBP","CHF","PLN","CAD","AUD","JPY","CNY","INR","BRL","MXN","SEK","NOK","DKK","HUF","RON","TRY","AED","SAR","ZAR","SGD","HKD","NZD"];
+const currencies = "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG".split(" ");
 const customerTypes: CustomerType[] = ["personal","business","enterprise","education","developer","freelancer"];
 
 function readSaved(key: string, fallback: string): string {
@@ -31,19 +30,29 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
   const browserLocale = typeof navigator !== "undefined" ? navigator.language : "cs-CZ";
   const localeGuess = (browserLocale.slice(0,2) as Locale);
   const initialLocale: Locale = ["cs","en","de","es","fr"].includes(localeGuess) ? localeGuess : "en";
-  const [country,setCountry] = useState(()=>readSaved("country", (browserLocale.split("-")[1] || "CZ").toUpperCase()));
-  const [locale,setLocale] = useState<Locale>(()=>readSaved("locale",initialLocale) as Locale);
-  const [currency,setCurrency] = useState(()=>readSaved("currency",currencyByCountry[(browserLocale.split("-")[1] || "CZ").toUpperCase()] || "EUR"));
-  const [customer,setCustomer] = useState<CustomerType>(()=>readSaved("customer","personal") as CustomerType);
+  const browserCountry = (browserLocale.split("-")[1] || "CZ").toUpperCase();
+  const [country,setCountry] = useState(()=>{ const saved=readSaved("country",browserCountry); return countryCodes.includes(saved) ? saved : (countryCodes.includes(browserCountry) ? browserCountry : "CZ"); });
+  const [locale,setLocale] = useState<Locale>(()=>{ const saved=readSaved("locale",initialLocale); return ["cs","en","de","es","fr"].includes(saved) ? saved as Locale : initialLocale; });
+  const [currency,setCurrency] = useState(()=>{ const saved=readSaved("currency",currencyByCountry[browserCountry] || "EUR"); return currencies.includes(saved) ? saved : (currencyByCountry[browserCountry] || "EUR"); });
+  const [customer,setCustomer] = useState<CustomerType>(()=>{ const saved=readSaved("customer","personal"); return customerTypes.includes(saved as CustomerType) ? saved as CustomerType : "personal"; });
   const t = translations[locale] || translations.en;
-  const countryOptions = useMemo(()=>countryCodes.map(code=>({code,name:countryNames.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)),[locale]);
+  const countryOptions = useMemo(()=>{ const names=new Intl.DisplayNames([locale],{type:"region"}); return countryCodes.map(code=>({code,name:names.of(code) || code})).sort((a,b)=>a.name.localeCompare(b.name,locale)); },[locale]);
   useEffect(()=>{ save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify({country,locale,currency,customer})); },[country,locale,currency,customer]);
   function changeCountry(next: string) { setCountry(next); if (currencyByCountry[next]) setCurrency(currencyByCountry[next]); }
   function enterWorkspace() {
-    save("country",country); save("locale",locale); save("currency",currency); save("customer",customer);
+    const context={country,locale,currency,customer};
+    save("country",country); save("locale",locale); save("currency",currency); save("customer",customer); save("context",JSON.stringify(context));
     onContinue();
   }
   const customerLabel = t[customer];
+  const recommendations: Record<CustomerType,string[]> = {
+    personal:[t.workspace,t.ai,t.market,t.commerce],
+    business:["WORLD BUSINESS OS",t.ai,t.market,t.commerce],
+    enterprise:["WORLD BUSINESS OS","WORLD SECURITY & TRUST","WORLD CLOUD & API",t.market],
+    education:["WORLD EDUCATION & WORK",t.ai,t.workspace,t.commerce],
+    developer:["WORLD CLOUD & DEVELOPER","WORLD API & INTEGRATIONS","WORLD PLUGIN MARKETPLACE",t.ai],
+    freelancer:[t.workspace,t.ai,"WORLD BUSINESS OS",t.commerce]
+  };
   return <section className="global-entry" aria-labelledby="global-entry-title" id="global-entry">
     <div className="global-entry-shell">
       <div className="global-entry-copy">
@@ -61,9 +70,10 @@ export default function GlobalEntry({ onContinue }: { onContinue: () => void }) 
         <small>{t.note}</small>
       </div>
     </div>
+    <div className="global-entry-recommendation-heading"><strong>{t.products} · {customerLabel}</strong><span>{t.region}: {country}</span></div>
     <div className="global-entry-products">
       <div className="global-entry-product active"><span>01</span><div><strong>{t.core}</strong><small>{t.available}</small></div><b>FREE</b></div>
-      {[t.workspace,t.ai,t.market,t.commerce].map((name,index)=><div className="global-entry-product" key={name}><span>{String(index+2).padStart(2,"0")}</span><div><strong>{name}</strong><small>{t.planned}</small></div><b>SOON</b></div>)}
+      {recommendations[customer].map((name,index)=><div className="global-entry-product" key={`${customer}-${name}-${index}`}><span>{String(index+2).padStart(2,"0")}</span><div><strong>{name}</strong><small>{t.planned}</small></div><b>SOON</b></div>)}
     </div>
     <div className="global-entry-foot"><span>{t.free}</span><a href="#produkty">{t.all} ↗</a></div>
   </section>;
