@@ -46,12 +46,15 @@ class KernelWorkerPool:
         )
         self._lock = Lock()
         self._closed = False
+        self._futures: dict[str, Future] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
         with self._lock:
             if self._closed:
                 raise WorkerPoolClosed("worker pool is shut down")
+            if execution_id in self._futures:
+                raise ValueError("execution_id is already submitted to this worker pool")
             if not self._slots.acquire(blocking=False):
                 raise WorkerPoolFull("worker pool capacity reached")
             try:
@@ -59,8 +62,28 @@ class KernelWorkerPool:
             except BaseException:
                 self._slots.release()
                 raise
-            future.add_done_callback(lambda _future: self._slots.release())
+            self._futures[execution_id] = future
+
+            def finished(done: Future) -> None:
+                with self._lock:
+                    self._futures.pop(execution_id, None)
+                self._slots.release()
+
+            future.add_done_callback(finished)
             return future
+
+    def cancel(self, execution_id: str) -> bool:
+        """Cancel queued work or signal the supervisor to stop a running process."""
+        with self._lock:
+            future = self._futures.get(execution_id)
+            if future is None:
+                return False
+            if future.cancel():
+                return True
+            cancel = getattr(self.supervisor, "cancel", None)
+            if cancel is None:
+                return False
+        return bool(cancel(execution_id))
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
@@ -79,5 +102,5 @@ class KernelWorkerPool:
             "max_pending": self.max_pending,
             "closed": closed,
             "bounded": True,
-            "cancellation_scope": "queued_tasks_only",
+            "cancellation_scope": "queued_or_active_external_process",
         }
