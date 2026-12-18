@@ -770,9 +770,14 @@ def earning_review_queue(request: Request):
         ).fetchall()]
         plugins = [dict(r) for r in db.execute(
             "SELECT submission_id,seller_user_id,name,version,category,description,"
-            "pricing_model,price_amount,currency,created_at "
+            "pricing_model,price_amount,currency,manifest_json,created_at "
             "FROM hub_plugin_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
+        for plugin in plugins:
+            try:
+                plugin["manifest"] = json.loads(plugin.pop("manifest_json") or "{}")
+            except (TypeError, ValueError):
+                plugin["manifest"] = {}
         businesses = [dict(r) for r in db.execute(
             "SELECT business_id,owner_user_id,name,category,description,country_code,currency,created_at "
             "FROM hub_microbusinesses WHERE status='pending_review' ORDER BY created_at LIMIT 100"
