@@ -1,0 +1,134 @@
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+
+
+def _token(client, email):
+    password = "test-password-long-enough"
+    registered = client.post("/auth/register", json={
+        "email": email, "display_name": "Learning User", "password": password
+    })
+    assert registered.status_code == 201
+    logged_in = client.post("/auth/login", json={"email": email, "password": password})
+    assert logged_in.status_code == 200
+    return logged_in.json()["access_token"]
+
+
+def test_learning_enrollment_and_idempotent_lesson_completion(tmp_path):
+    with TestClient(create_app(tmp_path / "learning.sqlite3")) as client:
+        token = _token(client, "learn@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        courses = client.get("/hub/earning/learning/courses")
+        assert courses.status_code == 200
+        assert len(courses.json()["items"]) >= 3
+
+        enrolled = client.post(
+            "/hub/earning/learning/enroll/digital-freelance-foundations",
+            headers=headers, json={"learning_goal": "Create a service portfolio"}
+        )
+        assert enrolled.status_code == 201
+        assert enrolled.json()["status"] == "in_progress"
+
+        first = client.post(
+            "/hub/earning/learning/lessons/complete", headers=headers,
+            json={"lesson_id": "offer-design", "reflection": "Defined one service"}
+        )
+        again = client.post(
+            "/hub/earning/learning/lessons/complete", headers=headers,
+            json={"lesson_id": "offer-design", "reflection": "Retry"}
+        )
+        assert first.status_code == 200
+        assert again.json()["completed_lessons"] == 1
+        assert again.json()["progress_percent"] == 25
+
+
+def test_learning_requires_enrollment_and_authentication(tmp_path):
+    with TestClient(create_app(tmp_path / "learning-auth.sqlite3")) as client:
+        assert client.get("/hub/earning/learning/me").status_code == 401
+        token = _token(client, "not-enrolled@example.test")
+        response = client.post(
+            "/hub/earning/learning/lessons/complete",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"lesson_id": "offer-design"}
+        )
+        assert response.status_code == 409
+
+
+def test_trust_review_is_limited_to_owned_evidence(tmp_path):
+    with TestClient(create_app(tmp_path / "trust.sqlite3")) as client:
+        first = _token(client, "trust-one@example.test")
+        second = _token(client, "trust-two@example.test")
+        first_headers = {"Authorization": f"Bearer {first}"}
+        second_headers = {"Authorization": f"Bearer {second}"}
+        evidence = client.post(
+            "/hub/earning/skills/evidence", headers=first_headers,
+            json={"skill_name": "Python", "evidence_type": "project",
+                  "description": "Small sample project"}
+        )
+        assert evidence.status_code == 201
+        evidence_id = evidence.json()["evidence_id"]
+        denied = client.post(
+            "/hub/earning/trust/reviews", headers=second_headers,
+            json={"evidence_id": evidence_id}
+        )
+        assert denied.status_code == 404
+        submitted = client.post(
+            "/hub/earning/trust/reviews", headers=first_headers,
+            json={"evidence_id": evidence_id, "context": "Please review this project"}
+        )
+        assert submitted.status_code == 201
+        assert submitted.json()["status"] == "pending_review"
+
+
+def test_opportunity_radar_explains_keyword_matches(tmp_path):
+    with TestClient(create_app(tmp_path / "radar.sqlite3")) as client:
+        token = _token(client, "radar@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        client.post(
+            "/hub/earning/skills/evidence", headers=headers,
+            json={"skill_name": "web-development", "evidence_type": "portfolio"}
+        )
+        client.post(
+            "/hub/earning/opportunities", headers=headers,
+            json={"title": "Website build opportunity",
+                  "description": "A local shop needs a responsive business website.",
+                  "category": "web-development", "country_code": "CZ"}
+        )
+        matches = client.get("/hub/earning/radar/matches", headers=headers)
+        assert matches.status_code == 200
+        assert matches.json()["items"][0]["match_score"] > 0
+        assert matches.json()["external_market_data"] is False
+
+
+def test_plugin_submission_is_private_and_requires_review(tmp_path):
+    with TestClient(create_app(tmp_path / "plugins.sqlite3")) as client:
+        token = _token(client, "plugin-seller@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        created = client.post(
+            "/hub/earning/plugins/submissions", headers=headers,
+            json={"name": "Invoice Helper", "version": "0.1.0",
+                  "category": "business-tools",
+                  "description": "A helper that prepares draft invoice descriptions.",
+                  "pricing_model": "free", "price_amount": 0}
+        )
+        assert created.status_code == 201
+        submission_id = created.json()["submission_id"]
+        queued = client.post(
+            f"/hub/earning/plugins/submissions/{submission_id}/request-review",
+            headers=headers
+        )
+        assert queued.status_code == 200
+        assert queued.json()["status"] == "pending_review"
+        assert client.get("/hub/earning/plugins/submissions/me", headers=headers).json()["publication_enabled"] is False
+
+
+def test_growth_dashboard_does_not_claim_income(tmp_path):
+    with TestClient(create_app(tmp_path / "growth.sqlite3")) as client:
+        token = _token(client, "growth@example.test")
+        response = client.get(
+            "/hub/earning/growth/me",
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 200
+        assert response.json()["income_tracking"] == "not_available_until_payment_ledger_exists"
+        assert response.json()["verified_growth_claims"] is False
