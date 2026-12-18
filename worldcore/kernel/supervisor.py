@@ -74,14 +74,14 @@ class ExecutionSupervisor:
             execution_id, "queued", "running", self._now()
         ):
             raise RuntimeError("could not claim queued execution")
-        self.kernel.record_event(
-            "kernel.execution.started",
-            {"execution_id": execution_id, "tenant_id": request.tenant_id,
-             "module_id": request.module_id},
-            actor_id="kernel-worker",
-            event_id=f"execution:{execution_id}:started",
-        )
         try:
+            self.kernel.record_event(
+                "kernel.execution.started",
+                {"execution_id": execution_id, "tenant_id": request.tenant_id,
+                 "module_id": request.module_id},
+                actor_id="kernel-worker",
+                event_id=f"execution:{execution_id}:started",
+            )
             result = self.gateway.execute(request)
             safe_result = {
                 "plugin_id": result.plugin_id,
@@ -104,13 +104,17 @@ class ExecutionSupervisor:
                 execution_id, "running", "failed", self._now(),
                 error_code=type(exc).__name__,
             )
-            self.kernel.record_event(
-                "kernel.execution.failed",
-                {"execution_id": execution_id, "tenant_id": request.tenant_id,
-                 "module_id": request.module_id, "error_code": type(exc).__name__},
-                actor_id="kernel-worker",
-                event_id=f"execution:{execution_id}:failed",
-            )
+            try:
+                self.kernel.record_event(
+                    "kernel.execution.failed",
+                    {"execution_id": execution_id, "tenant_id": request.tenant_id,
+                     "module_id": request.module_id, "error_code": type(exc).__name__},
+                    actor_id="kernel-worker",
+                    event_id=f"execution:{execution_id}:failed",
+                )
+            except Exception:
+                # The durable state transition is retained even if audit storage is unavailable.
+                pass
             raise
         record = self.get(execution_id)
         if record is None:
