@@ -235,3 +235,37 @@ class CommercePricingStore:
                     (status, limit),
                 ).fetchall()
         return [dict(row) for row in rows]
+
+
+
+def evaluate_commerce_region(
+    rule_registry: Any, *, country_code: str, jurisdiction_code: str = "COUNTRY",
+    at: str | None = None,
+) -> dict[str, Any]:
+    """Fail closed unless reviewed sales, tax and payment rules all explicitly allow."""
+    country = country_code.strip().upper()
+    if not _COUNTRY.fullmatch(country):
+        raise ValueError("country_code must be a two-letter code")
+    jurisdiction = jurisdiction_code.strip().upper()
+    required = (("sales", "commerce.sales"), ("tax", "commerce.tax"),
+                ("payments", "commerce.payments"))
+    checks: dict[str, dict[str, Any]] = {}
+    decisions: list[str] = []
+    for rule_type, rule_id in required:
+        result = rule_registry.evaluate(country, jurisdiction, rule_type, rule_id, at=at)
+        rule = result.get("rule")
+        checks[rule_type] = {
+            "decision": result.get("decision", "manual_review_required"),
+            "reason": result.get("reason", "invalid_rule_result"),
+            "rule_version": rule.get("version") if isinstance(rule, dict) else None,
+            "source_reference": rule.get("source_reference") if isinstance(rule, dict) else None,
+        }
+        decisions.append(checks[rule_type]["decision"])
+    decision = ("deny" if "deny" in decisions else
+                "allow" if all(value == "allow" for value in decisions) else
+                "manual_review_required")
+    return {
+        "country_code": country, "jurisdiction_code": jurisdiction,
+        "decision": decision, "checks": checks,
+        "price_book_configured": False, "legal_compliance_certified": False,
+    }
