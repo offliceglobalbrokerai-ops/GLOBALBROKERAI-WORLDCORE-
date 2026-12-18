@@ -11,6 +11,10 @@ A modular, local-first intelligence platform designed to run without mandatory p
 - Docker and hosted deployment are optional.
 - External integrations must be opt-in and document their cost and data handling.
 
+## Kernel execution gateway
+
+The kernel exposes a fail-closed library gateway that checks enabled-module capability grants, accounts explicit resource reservations, validates finite JSON payloads, and delegates execution only to the configured external sandbox supervisor. It is not a public plugin invocation endpoint and does not provide OS isolation itself. See [docs/KERNEL_EXECUTION_GATEWAY.md](docs/KERNEL_EXECUTION_GATEWAY.md) and [docs/PLUGIN_SANDBOX.md](docs/PLUGIN_SANDBOX.md).
+
 ## Project status
 
 The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
