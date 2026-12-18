@@ -391,14 +391,19 @@ class KernelStore:
             "updated_at": row["updated_at"],
         }
 
-    def recover_interrupted_executions(self, updated_at: str) -> int:
-        """Mark in-flight work interrupted; never replay arbitrary work automatically."""
+    def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
+        """Mark only stale in-flight work interrupted; never replay it automatically."""
+        if not isinstance(older_than, str) or not older_than.strip():
+            raise ValueError("older_than must be a non-empty timestamp")
+        if not isinstance(updated_at, str) or not updated_at.strip():
+            raise ValueError("updated_at must be a non-empty timestamp")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status='interrupted',
-                   error_code='process_restart',updated_at=? WHERE status IN ('queued','running')""",
-                (updated_at,),
+                   error_code='process_restart',updated_at=?
+                   WHERE status IN ('queued','running') AND updated_at < ?""",
+                (updated_at, older_than),
             )
             return cursor.rowcount
 
