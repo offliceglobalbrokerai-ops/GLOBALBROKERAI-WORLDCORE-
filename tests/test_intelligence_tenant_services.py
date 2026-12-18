@@ -348,3 +348,27 @@ def test_tenant_opportunity_party_recommendations_are_isolated(tmp_path):
         store.recommend_tenant_opportunity_parties("org-a", company["record_id"])
     with pytest.raises(ValueError):
         store.recommend_tenant_opportunity_parties("org-a", opportunity["record_id"], limit=0)
+
+
+def test_opportunity_party_recommendations_include_all_graph_party_types(tmp_path):
+    store = IntelligenceStore(tmp_path / "opportunity-all-party-types.sqlite")
+    opportunity = store.create_record(
+        kind="opportunity", name="European robotics procurement",
+        attributes={"tags": ["robotics", "automation"], "industry": ["manufacturing"]},
+    )
+    candidates = [
+        store.create_record(
+            kind=kind, name=f"{kind.title()} robotics partner",
+            attributes={"tags": ["robotics", "automation"], "industry": ["manufacturing"]},
+        )
+        for kind in ("company", "supplier", "investor", "customer", "person",
+                     "product", "tender", "patent")
+    ]
+    result = store.recommend_opportunity_parties(opportunity["record_id"])
+    recommended = {item["record"]["record_id"] for item in result["recommendations"]}
+    assert recommended == {item["record_id"] for item in candidates}
+    assert set(result["eligible_kinds"]) == {
+        "company", "supplier", "investor", "customer", "person",
+        "product", "tender", "patent",
+    }
+    assert all(item["match_score"] > 0 for item in result["recommendations"])

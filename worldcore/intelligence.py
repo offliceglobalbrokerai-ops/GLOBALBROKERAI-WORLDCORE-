@@ -548,7 +548,7 @@ class IntelligenceStore:
         if opportunity.get("kind") != "opportunity":
             raise ValueError("record must be an opportunity")
 
-        eligible_kinds = {"company", "supplier", "investor", "customer", "person"}
+        eligible_kinds = {"company", "supplier", "investor", "customer", "person", "product", "tender", "patent"}
         candidates = [
             record for record in records
             if record.get("kind") in eligible_kinds

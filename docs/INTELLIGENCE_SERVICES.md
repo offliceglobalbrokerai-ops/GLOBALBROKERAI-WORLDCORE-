@@ -39,6 +39,6 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 
 
 ## Global Opportunity Intelligence recommendations
-- `recommend_opportunity_parties(record_id, limit=20)` ranks companies, suppliers, investors, customers and people against an opportunity using the existing weighted matching engine. `recommend_tenant_opportunity_parties(tenant_id, record_id, limit=20)` uses only records and links owned by that tenant.
+- `recommend_opportunity_parties(record_id, limit=20)` ranks companies, suppliers, investors, customers, people, products, tenders and patents against an opportunity using the existing weighted matching engine. `recommend_tenant_opportunity_parties(tenant_id, record_id, limit=20)` uses only records and links owned by that tenant.
 - Each result includes a 0..100 attribute-similarity score, matched fields and terms, and whether an explicit direct link already exists. Candidates without shared matching evidence are omitted.
 - Similarity is not a verified relationship, probability of success or certification of suitability. Recommendations require human review; no outreach, offer or transaction is initiated.
