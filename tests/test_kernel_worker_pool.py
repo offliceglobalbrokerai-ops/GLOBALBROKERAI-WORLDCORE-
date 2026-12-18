@@ -95,3 +95,18 @@ def test_worker_pool_requests_cancellation_of_running_execution():
     assert future.result(timeout=2)["status"] == "cancelled"
     assert pool.cancel("execution-cancel") is False
     pool.shutdown()
+
+
+def test_worker_pool_cancels_queued_future_and_releases_capacity():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    running = pool.submit("running", object())
+    assert supervisor.started.wait(timeout=2)
+    queued = pool.submit("queued", object())
+    assert pool.cancel("queued") is True
+    assert queued.cancelled()
+    replacement = pool.submit("replacement", object())
+    supervisor.release.set()
+    assert running.result(timeout=2)["status"] == "succeeded"
+    assert replacement.result(timeout=2)["status"] == "succeeded"
+    pool.shutdown()
