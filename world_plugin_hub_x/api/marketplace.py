@@ -519,10 +519,12 @@ class MarketplaceStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             duplicate = db.execute(
-                "SELECT event_record_id FROM hub_payment_events WHERE provider=? AND provider_event_id=?",
+                "SELECT event_record_id,payload_sha256 FROM hub_payment_events WHERE provider=? AND provider_event_id=?",
                 (provider, event_id),
             ).fetchone()
             if duplicate:
+                if duplicate["payload_sha256"] != payload_sha256:
+                    raise ValueError("Provider event ID was reused with a different payload")
                 return {"accepted": True, "duplicate": True, "provider_event_id": event_id}
             order = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
             if order is None:
