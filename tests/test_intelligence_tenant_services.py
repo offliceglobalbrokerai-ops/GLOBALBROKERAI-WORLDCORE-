@@ -288,3 +288,63 @@ def test_tenant_opportunity_network_isolated_and_validates_kind(tmp_path):
         store.analyze_tenant_opportunity_network("org-a", non_opportunity["record_id"])
     with pytest.raises(ValueError):
         store.analyze_tenant_opportunity_network("", opportunity["record_id"])
+
+
+def test_opportunity_party_recommendations_rank_evidence_and_mark_existing_links(tmp_path):
+    store = IntelligenceStore(tmp_path / "opportunity-recommendations.sqlite")
+    opportunity = store.create_record(
+        kind="opportunity", name="Industrial robotics tender",
+        description="Automation and robotic assembly procurement",
+        attributes={"tags": ["robotics", "automation"], "industry": ["manufacturing"],
+                    "regions": ["europe"], "capabilities": ["assembly"]},
+    )
+    supplier = store.create_record(
+        kind="supplier", name="Robotics integrator",
+        attributes={"tags": ["robotics", "automation"], "industry": ["manufacturing"],
+                    "regions": ["europe"], "capabilities": ["assembly"]},
+    )
+    investor = store.create_record(
+        kind="investor", name="Unrelated fund",
+        attributes={"tags": ["agriculture"], "industry": ["food"]},
+    )
+    company = store.create_record(
+        kind="company", name="Automation buyer",
+        attributes={"tags": ["automation"], "industry": ["manufacturing"]},
+    )
+    store.link_records(opportunity["record_id"], company["record_id"], "issued_by")
+    result = store.recommend_opportunity_parties(opportunity["record_id"])
+    ids = [item["record"]["record_id"] for item in result["recommendations"]]
+    assert supplier["record_id"] in ids
+    assert company["record_id"] in ids
+    assert investor["record_id"] not in ids
+    company_result = next(item for item in result["recommendations"]
+                          if item["record"]["record_id"] == company["record_id"])
+    assert company_result["relationship_status"] == "already_linked"
+    assert company_result["existing_relations"] == ["issued_by"]
+    assert company_result["match_score"] > 0
+    assert company_result["matched_terms"]
+
+
+def test_tenant_opportunity_party_recommendations_are_isolated(tmp_path):
+    store = IntelligenceStore(tmp_path / "tenant-opportunity-recommendations.sqlite")
+    opportunity = store.create_tenant_record(
+        tenant_id="org-a", kind="opportunity", name="Medical robotics",
+        attributes={"tags": ["robotics", "medical"], "industry": ["healthcare"]},
+    )
+    own = store.create_tenant_record(
+        tenant_id="org-a", kind="supplier", name="Local robotics supplier",
+        attributes={"tags": ["robotics", "medical"], "industry": ["healthcare"]},
+    )
+    store.create_tenant_record(
+        tenant_id="org-b", kind="supplier", name="Other tenant supplier",
+        attributes={"tags": ["robotics", "medical"], "industry": ["healthcare"]},
+    )
+    result = store.recommend_tenant_opportunity_parties("org-a", opportunity["record_id"])
+    assert [item["record"]["record_id"] for item in result["recommendations"]] == [own["record_id"]]
+    with pytest.raises(KeyError):
+        store.recommend_tenant_opportunity_parties("org-a", "not-a-record")
+    company = store.create_tenant_record(tenant_id="org-a", kind="company", name="Not an opportunity")
+    with pytest.raises(ValueError):
+        store.recommend_tenant_opportunity_parties("org-a", company["record_id"])
+    with pytest.raises(ValueError):
+        store.recommend_tenant_opportunity_parties("org-a", opportunity["record_id"], limit=0)

@@ -533,6 +533,97 @@ class IntelligenceStore:
             limit,
         )
 
+    @staticmethod
+    def _recommend_opportunity_parties(
+        record_id: str, records: list[dict[str, Any]],
+        links: list[dict[str, Any]], limit: int,
+    ) -> dict[str, Any]:
+        """Recommend evidence-matched counterparties without treating similarity as fact."""
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        by_id = {record["record_id"]: record for record in records}
+        opportunity = by_id.get(record_id)
+        if opportunity is None:
+            raise KeyError("Record not found")
+        if opportunity.get("kind") != "opportunity":
+            raise ValueError("record must be an opportunity")
+
+        eligible_kinds = {"company", "supplier", "investor", "customer", "person"}
+        candidates = [
+            record for record in records
+            if record.get("kind") in eligible_kinds
+        ]
+        ranked = IntelligenceStore._rank_matches(opportunity, candidates, 100)
+        direct_relations: dict[str, list[str]] = {}
+        for link in links:
+            if link.get("source_id") == record_id:
+                direct_relations.setdefault(link["target_id"], []).append(
+                    str(link.get("relation", "related"))
+                )
+            elif link.get("target_id") == record_id:
+                direct_relations.setdefault(link["source_id"], []).append(
+                    str(link.get("relation", "related"))
+                )
+
+        recommendations = []
+        for item in ranked:
+            candidate = item["record"]
+            candidate_id = candidate["record_id"]
+            relations = sorted(set(direct_relations.get(candidate_id, [])))
+            recommendations.append({
+                "record": candidate,
+                "kind": candidate.get("kind"),
+                "match_score": round(item["score"] * 100, 2),
+                "matched_fields": item["matched_fields"],
+                "matched_terms": item["matched_terms"],
+                "same_kind": item["same_kind"],
+                "relationship_status": "already_linked" if relations else "suggested_match",
+                "existing_relations": relations,
+                "explanation": (
+                    "Similarity is based on shared explicit record attributes; "
+                    "it is a candidate for review, not a confirmed business relationship."
+                ),
+            })
+        recommendations.sort(key=lambda item: (
+            -item["match_score"],
+            item["kind"],
+            str(item["record"].get("name", "")).casefold(),
+            str(item["record"].get("record_id", "")),
+        ))
+        return {
+            "opportunity": opportunity,
+            "recommendations": recommendations[:limit],
+            "recommendation_count": min(len(recommendations), limit),
+            "candidate_count": len(candidates),
+            "eligible_kinds": sorted(eligible_kinds),
+            "explanation": (
+                "Only candidates with at least one shared matching signal are returned. "
+                "Scores express attribute similarity, not probability, suitability certification "
+                "or a verified willingness to transact. Human review is required."
+            ),
+        }
+
+    def recommend_opportunity_parties(
+        self, record_id: str, limit: int = 20
+    ) -> dict[str, Any]:
+        """Recommend globally stored counterparties using explicit similarity evidence."""
+        return self._recommend_opportunity_parties(
+            record_id, self.list_records(limit=500), self.list_links(limit=500), limit
+        )
+
+    def recommend_tenant_opportunity_parties(
+        self, tenant_id: str, record_id: str, limit: int = 20
+    ) -> dict[str, Any]:
+        """Recommend counterparties using only the requested tenant's records and links."""
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        return self._recommend_opportunity_parties(
+            record_id,
+            self.list_tenant_records(tenant_id, limit=500),
+            self.list_tenant_links(tenant_id, limit=500),
+            limit,
+        )
+
     def register_agent(self, *, agent_id: str, name: str, purpose: str,
                        capabilities: list[str]) -> dict[str, Any]:
         if not agent_id.strip() or not name.strip():
