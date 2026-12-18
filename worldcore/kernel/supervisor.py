@@ -18,8 +18,9 @@ class ExecutionSupervisor:
     """Persist execution state and delegate work to the fail-closed gateway.
 
     This supervisor is synchronous by design: concurrency is delegated to the
-    deployment's process manager. On restart, in-flight work is marked
-    interrupted and is never replayed automatically.
+    deployment's process manager. Optional startup recovery marks only records
+    older than an explicit staleness cutoff interrupted; work is never replayed
+    automatically.
     """
 
     def __init__(
