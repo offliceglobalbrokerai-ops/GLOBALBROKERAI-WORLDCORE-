@@ -171,3 +171,20 @@ been executed. This integration is a library-level opt-in: production API
 configuration and operator-managed trust administration are not yet wired.
 Installed-package runtime re-verification and sandbox enforcement also remain
 outstanding.
+
+
+## Runtime re-verification (development branch)
+
+The tenant package manager now retains the original signed ZIP archive in
+tenant-scoped storage and stores its archive digest, publisher/key identity,
+signature and a deterministic digest of the extracted installation tree.
+`verify_for_runtime` rechecks that the retained archive is present and
+unchanged, asks the trust registry to verify the signature again (therefore a
+revoked key fails closed), and compares the extracted tree against its recorded
+digest. The tenant runtime authorization policy invokes this verifier directly
+before it delegates execution to the configured external sandbox supervisor.
+
+Tests have been added for revoked keys, modified installed files and modified
+retained archives. They have not been executed. This is integrity verification
+at the policy boundary, not a substitute for OS-level sandbox isolation,
+immutable storage, race-free file handles or a full runtime threat review.
