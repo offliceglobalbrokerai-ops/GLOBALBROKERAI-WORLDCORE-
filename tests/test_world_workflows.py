@@ -60,6 +60,10 @@ def test_order_lifecycle_and_participant_messages(tmp_path):
             json={"status": "in_progress"}
         )
         assert started.status_code == 200
+        buyer_notifications = client.get("/hub/earning/notifications/me", headers=buyer)
+        assert buyer_notifications.status_code == 200
+        assert buyer_notifications.json()["unread_count"] == 1
+        assert buyer_notifications.json()["items"][0]["notification_type"] == "marketplace_order"
         delivered = client.post(
             f"/hub/orders/{order_id}/status", headers=provider,
             json={"status": "delivered"}
@@ -71,6 +75,9 @@ def test_order_lifecycle_and_participant_messages(tmp_path):
             json={"message": "The first delivery is ready for your review."}
         )
         assert message.status_code == 201
+        buyer_notifications = client.get("/hub/earning/notifications/me", headers=buyer)
+        assert buyer_notifications.json()["unread_count"] == 3
+        assert buyer_notifications.json()["items"][0]["notification_type"] == "marketplace_message"
         visible = client.get(f"/hub/orders/{order_id}/messages", headers=buyer)
         assert visible.status_code == 200
         assert visible.json()["items"][0]["message"] == "The first delivery is ready for your review."
@@ -102,6 +109,8 @@ def test_order_dispute_is_participant_scoped_and_reviewer_resolved(tmp_path, mon
         )
         assert opened.status_code == 201
         assert opened.json()["status"] == "open"
+        provider_notifications = client.get("/hub/earning/notifications/me", headers=provider)
+        assert provider_notifications.json()["items"][0]["notification_type"] == "marketplace_dispute"
         assert client.get("/hub/review/disputes", headers=provider).status_code == 403
 
         provider_user = client.app.state.auth_service.authenticate(provider["Authorization"].split(" ", 1)[1])
@@ -125,5 +134,9 @@ def test_order_dispute_is_participant_scoped_and_reviewer_resolved(tmp_path, mon
         )
         assert resolved.status_code == 200
         assert resolved.json()["status"] == "resolved"
+        buyer_after_resolution = client.get("/hub/earning/notifications/me", headers=buyer)
+        provider_after_resolution = client.get("/hub/earning/notifications/me", headers=provider)
+        assert buyer_after_resolution.json()["items"][0]["notification_type"] == "marketplace_dispute_resolved"
+        assert provider_after_resolution.json()["items"][0]["notification_type"] == "marketplace_dispute_resolved"
         orders = client.get("/hub/my/orders", headers=buyer).json()["items"]
         assert orders[0]["status"] == "dispute_resolved"
