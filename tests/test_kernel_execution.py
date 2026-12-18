@@ -11,6 +11,7 @@ from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxUnavailabl
 def _request(tmp_path, **overrides):
     (tmp_path / "main.py").write_text("# launcher-owned entrypoint\n")
     values = {
+        "tenant_id": "tenant.example",
         "module_id": "plugin.sample",
         "plugin_id": "sample.plugin",
         "version": "1.0.0",
