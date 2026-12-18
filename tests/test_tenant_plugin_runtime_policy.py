@@ -149,3 +149,21 @@ def test_tenant_runtime_denies_failed_integrity_verification():
             permission="reports.read",
         )
     supervisor.execute.assert_not_called()
+
+
+def test_application_can_require_signed_plugin_packages(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.setenv("WORLDCORE_PLUGIN_SIGNATURE_REQUIRED", "true")
+    app = create_app(tmp_path / "signature-required.sqlite3")
+    assert app.state.plugin_signature_required is True
+    assert app.state.tenant_plugin_packages.signature_required is True
+    assert app.state.tenant_plugin_packages.trust_registry is app.state.plugin_publisher_trust
+
+
+def test_application_rejects_invalid_plugin_signature_setting(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.setenv("WORLDCORE_PLUGIN_SIGNATURE_REQUIRED", "sometimes")
+    with pytest.raises(ValueError, match="must be a boolean value"):
+        create_app(tmp_path / "invalid-signature-setting.sqlite3")
