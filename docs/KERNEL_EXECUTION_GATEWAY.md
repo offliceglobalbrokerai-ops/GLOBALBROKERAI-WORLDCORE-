@@ -164,3 +164,21 @@ Successful completion clears the active owner and lease fields. A stale or
 foreign worker cannot commit a result after ownership has changed or expired.
 This is a persistence primitive; the current synchronous supervisor has not
 yet been wired to claim, renew and complete through this API.
+
+
+## Supervisor-integrated worker leases
+
+Each new execution is atomically claimed with a cryptographically random owner
+token. The synchronous supervisor starts a daemon heartbeat thread that renews
+the lease at a configurable interval (default 15 seconds, with a 60-second
+lease). Terminal success/failure/cancellation is committed only through the
+owner-guarded store transition while the lease remains valid; terminal commits
+clear the owner and expiry fields. If renewal fails, the supervisor marks
+ownership as lost, requests best-effort cancellation of the external process,
+and refuses to commit a result as successful.
+
+The lease timing values are validated at construction and the heartbeat thread
+is stopped and joined on every normal completion path. This is SQLite-backed
+single-database coordination, not a consensus protocol or a substitute for
+OS-level process isolation. A hard process kill can still prevent graceful
+cleanup; expired leases are recovered only through the explicit recovery path.
