@@ -23,14 +23,20 @@ class CommerceAccountStore:
     """SQLite repository for one billing profile per person or organization."""
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
-        self.database_path = str(database_path)
+        raw_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._uri = raw_path == ":memory:"
+        self.database_path = (
+            "file:worldcore_commerce_accounts_" + uuid4().hex + "?mode=memory&cache=shared"
+            if self._uri else raw_path
+        )
+        self._keeper = sqlite3.connect(self.database_path, timeout=10, uri=True) if self._uri else None
+        if not self._uri:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection = sqlite3.connect(self.database_path, timeout=10, uri=self._uri)
         connection.row_factory = sqlite3.Row
         return connection
 
