@@ -330,3 +330,42 @@ def test_course_requires_lessons_and_passed_assessment_for_completion(tmp_path):
         assert result.json()["course_status"] == "completed"
         after_assessment = client.get("/hub/earning/learning/me", headers=headers).json()["items"][0]
         assert after_assessment["status"] == "completed"
+
+
+def test_opportunity_radar_filters_country_language_and_budget(tmp_path):
+    with TestClient(create_app(tmp_path / "radar-filters.sqlite3")) as client:
+        token = _token(client, "radar-filters@example.test")
+        headers = {"Authorization": f"Bearer {token}"}
+        evidence = client.post(
+            "/hub/earning/skills/evidence", headers=headers,
+            json={"skill_name": "Python data analysis", "evidence_type": "project",
+                  "description": "Pandas reporting and data dashboards"}
+        )
+        assert evidence.status_code == 201
+        local = client.post(
+            "/hub/earning/opportunities", headers=headers,
+            json={"title": "Python reporting dashboard", "description": "Build a Python and pandas data reporting dashboard.",
+                  "category": "data-analysis", "country_code": "CZ", "language": "cs",
+                  "budget_amount": 1200, "currency": "EUR"}
+        )
+        remote = client.post(
+            "/hub/earning/opportunities", headers=headers,
+            json={"title": "Python data automation", "description": "Create a Python data automation workflow.",
+                  "category": "data-analysis", "country_code": "US", "language": "en",
+                  "budget_amount": 400, "currency": "USD"}
+        )
+        assert local.status_code == remote.status_code == 201
+        filtered = client.get(
+            "/hub/earning/radar/matches?country_code=CZ&language=cs&min_budget=500&max_budget=1500",
+            headers=headers
+        )
+        assert filtered.status_code == 200
+        assert [item["opportunity"]["opportunity_id"] for item in filtered.json()["items"]] == [
+            local.json()["opportunity_id"]
+        ]
+        invalid = client.get(
+            "/hub/earning/radar/matches?min_budget=1500&max_budget=500", headers=headers
+        )
+        assert invalid.status_code == 422
+        assert filtered.json()["employment_decision"] is False
+        assert filtered.json()["income_guaranteed"] is False
