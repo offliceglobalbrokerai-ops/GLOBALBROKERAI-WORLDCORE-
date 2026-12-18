@@ -19,6 +19,7 @@ type ReviewQueue = {
   trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
   microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
   plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string }>;
+  opportunities: Array<{ opportunity_id: string; title: string; description: string; category: string; country_code: string; owner_user_id: string }>;
   disputes: Array<{ dispute_id: string; order_id: string; reason: string; description: string; buyer_user_id: string; provider_user_id: string }>;
 };
 
@@ -100,7 +101,7 @@ export default function EarningPanel() {
       setGrowth(growthResult);
       setPluginSubmissions(pluginResult.items);
       setLedger(ledgerResult.items);
-      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], disputes: [] };
+      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], disputes: [] };
       let reviewer = false;
       try {
         const earningQueue = await call<Omit<ReviewQueue, "disputes">>("/hub/earning/review/queue", session);
@@ -317,12 +318,13 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
-  async function reviewItem(kind: "trust" | "business" | "plugin" | "dispute", id: string, decision: string) {
+  async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "dispute", id: string, decision: string) {
     setBusy(true); setError(""); setNotice("");
     const paths = {
       trust: `/hub/earning/review/trust/${encodeURIComponent(id)}/decision`,
       business: `/hub/earning/review/businesses/${encodeURIComponent(id)}/decision`,
       plugin: `/hub/earning/review/plugins/${encodeURIComponent(id)}/decision`,
+      opportunity: `/hub/earning/review/opportunities/${encodeURIComponent(id)}/decision`,
       dispute: `/hub/disputes/${encodeURIComponent(id)}/decision`
     };
     try {
@@ -367,6 +369,11 @@ export default function EarningPanel() {
           <div><strong>Business: {item.name}</strong><p>{item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "approved")}>Approve</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "rejected")}>Reject</button></div>
         </article>)}
+
+        {reviewQueue.opportunities.map((item) => <article className="earning-review-item" key={item.opportunity_id}>
+          <div><strong>Opportunity: {item.title}</strong><p>{item.category} · {item.country_code} · {item.description}</p></div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "approved")}>Publish to radar</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "rejected")}>Reject</button></div>
+        </article>)}
         {reviewQueue.plugin_submissions.map((item) => <article className="earning-review-item" key={item.submission_id}>
           <div><strong>Plugin: {item.name} · {item.version}</strong><p>{item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "approved")}>Send to package review</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "rejected")}>Reject</button></div>
@@ -375,7 +382,7 @@ export default function EarningPanel() {
           <div><strong>Order dispute: {item.reason}</strong><p>{item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_buyer")}>Resolve for buyer</button><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_provider")}>Resolve for provider</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "closed_no_action")}>Close</button></div>
         </article>)}
-        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
+        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.opportunities.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
       </div>}
       <div className="earning-stats">
         <div><span>Skills recorded</span><strong>{skills.length}</strong></div>
