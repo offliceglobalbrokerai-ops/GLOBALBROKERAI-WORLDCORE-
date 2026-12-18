@@ -32,6 +32,7 @@ from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
+from worldcore.business_sales import BusinessSalesStore
 from worldcore.crm import CustomerRelationshipStore
 from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
@@ -129,6 +130,54 @@ class CommerceAccountUpdate(BaseModel):
     currency_code: str | None = Field(default=None, min_length=3, max_length=3)
     billing_email: str | None = Field(default=None, min_length=3, max_length=254)
     billing_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class BusinessProductCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    unit_price_minor: int = Field(gt=0, le=9_000_000_000_000_000, strict=True)
+
+
+class BusinessProductStatusUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(active|inactive)$")
+
+
+class BusinessQuoteLine(BaseModel):
+    model_config = {"extra": "forbid"}
+    product_id: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(ge=1, le=1_000_000, strict=True)
+    tax_minor: int = Field(default=0, ge=0, le=9_000_000_000_000_000, strict=True)
+
+
+class BusinessQuoteCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    quote_number: str = Field(min_length=1, max_length=80)
+    customer_ref: str | None = Field(default=None, max_length=200)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    lines: list[BusinessQuoteLine] = Field(min_length=1, max_length=100)
+
+
+class BusinessQuoteTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(sent|accepted|rejected|expired)$")
+    tax_review_reference: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
+class BusinessOrderCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    order_number: str = Field(min_length=1, max_length=80)
+
+
+class BusinessOrderTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(confirmed|fulfilled|cancelled)$")
 
 
 class CalendarEventCreate(BaseModel):
@@ -400,6 +449,7 @@ def create_app(
     application.state.organization_store = OrganizationStore(database_path)
     application.state.business_os_store = BusinessOSStore(database_path)
     application.state.business_finance_store = BusinessFinanceStore(database_path)
+    application.state.business_sales_store = BusinessSalesStore(database_path)
     application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
@@ -2596,6 +2646,163 @@ def create_app(
             return {"events": application.state.business_finance_store.audit_history(
                 tenant_id=context.organization_id, invoice_id=invoice_id, limit=limit,
             )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+
+    # Typed Business OS sales workflows. All tenant IDs come from authenticated access context.
+    @application.post("/organizations/{organization_id}/sales/products", status_code=201, tags=["business-os-sales"])
+    def create_business_product(organization_id: str, payload: BusinessProductCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            if application.state.currency_registry.get_active(payload.currency_code) is None:
+                raise HTTPException(status_code=409, detail="Currency metadata must be independently approved")
+            return application.state.business_sales_store.create_product(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/sales/products", tags=["business-os-sales"])
+    def list_business_products(organization_id: str, request: Request,
+                               status: str | None = None, q: str = Query(default="", max_length=100),
+                               limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"products": application.state.business_sales_store.list_products(
+                tenant_id=context.organization_id, status=status, search=q, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/sales/products/{product_id}/status", tags=["business-os-sales"])
+    def update_business_product_status(organization_id: str, product_id: str,
+                                       payload: BusinessProductStatusUpdate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            product = application.state.business_sales_store.set_product_status(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                product_id=product_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if product is None:
+            raise HTTPException(status_code=404, detail="Product not found")
+        return product
+
+    @application.post("/organizations/{organization_id}/sales/quotes", status_code=201, tags=["business-os-sales"])
+    def create_business_quote(organization_id: str, payload: BusinessQuoteCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            if application.state.currency_registry.get_active(payload.currency_code) is None:
+                raise HTTPException(status_code=409, detail="Currency metadata must be independently approved")
+            return application.state.business_sales_store.create_quote(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                quote_number=payload.quote_number, customer_ref=payload.customer_ref,
+                currency_code=payload.currency_code, lines=[line.model_dump() for line in payload.lines])
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/sales/quotes", tags=["business-os-sales"])
+    def list_business_quotes(organization_id: str, request: Request, status: str | None = None,
+                             limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"quotes": application.state.business_sales_store.list_quotes(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/sales/quotes/{quote_id}/status", tags=["business-os-sales"])
+    def transition_business_quote(organization_id: str, quote_id: str,
+                                  payload: BusinessQuoteTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            quote = application.state.business_sales_store.transition_quote(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                quote_id=quote_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if quote is None:
+            raise HTTPException(status_code=404, detail="Quote not found")
+        return quote
+
+    @application.post("/organizations/{organization_id}/sales/quotes/{quote_id}/orders",
+                      status_code=201, tags=["business-os-sales"])
+    def create_business_order_from_quote(organization_id: str, quote_id: str,
+                                         payload: BusinessOrderCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            order = application.state.business_sales_store.create_order_from_quote(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                quote_id=quote_id, order_number=payload.order_number)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if order is None:
+            raise HTTPException(status_code=404, detail="Quote not found")
+        return order
+
+    @application.get("/organizations/{organization_id}/sales/orders", tags=["business-os-sales"])
+    def list_business_orders(organization_id: str, request: Request, status: str | None = None,
+                             limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"orders": application.state.business_sales_store.list_orders(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/sales/orders/{order_id}/status", tags=["business-os-sales"])
+    def transition_business_order(organization_id: str, order_id: str,
+                                  payload: BusinessOrderTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            order = application.state.business_sales_store.transition_order(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                order_id=order_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if order is None:
+            raise HTTPException(status_code=404, detail="Order not found")
+        return order
+
+    @application.get("/organizations/{organization_id}/sales/{entity_type}/{entity_id}/audit",
+                     tags=["business-os-sales"])
+    def business_sales_audit(organization_id: str, entity_type: str, entity_id: str,
+                             request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.business_sales_store.audit_history(
+                tenant_id=context.organization_id, entity_type=entity_type, entity_id=entity_id, limit=limit)}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
