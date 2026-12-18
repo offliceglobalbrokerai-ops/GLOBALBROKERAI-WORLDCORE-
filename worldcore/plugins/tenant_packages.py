@@ -12,14 +12,19 @@ from typing import Any
 from worldcore.plugins.health import check_plugin_directory
 from worldcore.plugins.installer import PackageInstaller
 from worldcore.plugins.package_manifest import PackageManifest
+from worldcore.plugins.publisher_trust import PublisherTrustRegistry
 
 
 MAX_PACKAGE_BYTES = 5 * 1024 * 1024
 
 
 class TenantPluginPackageManager:
-    def __init__(self, database_path: str | Path, metadata_store: Any) -> None:
+    def __init__(self, database_path: str | Path, metadata_store: Any, trust_registry: PublisherTrustRegistry | None = None, signature_required: bool = False) -> None:
         self.database_path = str(database_path)
+        self.trust_registry = trust_registry
+        self.signature_required = bool(signature_required)
+        if self.signature_required and self.trust_registry is None:
+            raise ValueError("signature-required mode needs a publisher trust registry")
         self.metadata_store = metadata_store
         db_path = Path(self.database_path) if self.database_path != ":memory:" else Path.cwd() / ".worldcore-memory-placeholder"
         self.root = db_path.expanduser().parent / "tenant_plugin_packages"
@@ -29,7 +34,15 @@ class TenantPluginPackageManager:
                 tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL, version TEXT NOT NULL,
                 install_path TEXT NOT NULL, sha256 TEXT NOT NULL, manifest TEXT NOT NULL,
                 installed_by TEXT NOT NULL, installed_at TEXT NOT NULL,
+                publisher_id TEXT, publisher_key_id TEXT, signature_verified INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (tenant_id, plugin_id, version))""")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(tenant_plugin_packages)")}
+            if "publisher_id" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN publisher_id TEXT")
+            if "publisher_key_id" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN publisher_key_id TEXT")
+            if "signature_verified" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN signature_verified INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_packages ON tenant_plugin_packages(tenant_id, plugin_id)")
 
     def _connect(self) -> sqlite3.Connection:
@@ -45,7 +58,7 @@ class TenantPluginPackageManager:
         root.mkdir(parents=True, exist_ok=True)
         return root
 
-    def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str) -> dict[str, Any]:
+    def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str, *, publisher_id: str | None = None, key_id: str | None = None, signature_b64: str | None = None) -> dict[str, Any]:
         if not tenant_id or not actor_id or not package_bytes or len(package_bytes) > MAX_PACKAGE_BYTES:
             raise ValueError("package must be between 1 byte and 5 MiB")
         if len(expected_sha256) != 64 or any(c not in "0123456789abcdefABCDEF" for c in expected_sha256):
@@ -56,6 +69,13 @@ class TenantPluginPackageManager:
         actual = hashlib.sha256(package_bytes).hexdigest()
         if actual.lower() != expected_sha256.lower():
             raise ValueError("package SHA-256 digest does not match expected value")
+        verification = None
+        if self.signature_required and not (publisher_id and key_id and signature_b64):
+            raise PermissionError("publisher signature is required for package installation")
+        if any(value is not None for value in (publisher_id, key_id, signature_b64)):
+            if not (publisher_id and key_id and signature_b64 and self.trust_registry):
+                raise PermissionError("complete publisher signature details and trust registry are required")
+            verification = self.trust_registry.verify_package(publisher_id, key_id, package_bytes, signature_b64)
         tenant_root = self._tenant_root(tenant_id)
         temp_root = tenant_root / ".incoming"
         temp_root.mkdir(parents=True, exist_ok=True)
@@ -80,12 +100,20 @@ class TenantPluginPackageManager:
                 shutil.rmtree(installed["path"], ignore_errors=True)
                 raise ValueError("package permissions do not match organization declaration")
             with self._connect() as db:
-                db.execute("INSERT INTO tenant_plugin_packages VALUES (?,?,?,?,?,?,?,?)",
-                           (tenant_id, plugin_id, manifest.version, installed["path"], actual,
-                            json.dumps(manifest.to_dict(), sort_keys=True), actor_id, self._now()))
+                db.execute("""INSERT INTO tenant_plugin_packages
+                    (tenant_id,plugin_id,version,install_path,sha256,manifest,installed_by,installed_at,
+                     publisher_id,publisher_key_id,signature_verified)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (tenant_id, plugin_id, manifest.version, installed["path"], actual,
+                     json.dumps(manifest.to_dict(), sort_keys=True), actor_id, self._now(),
+                     verification["publisher_id"] if verification else None,
+                     verification["key_id"] if verification else None, int(verification is not None)))
                 self._audit(db, tenant_id, plugin_id, manifest.version, "package_installed", actor_id)
             return {"plugin_id": plugin_id, "version": manifest.version, "sha256": actual,
-                    "path": installed["path"], "executed": False, "status": "installed_metadata_only"}
+                    "path": installed["path"], "executed": False, "status": "installed_metadata_only",
+                    "signature_verified": verification is not None,
+                    "publisher_id": verification["publisher_id"] if verification else None,
+                    "publisher_key_id": verification["key_id"] if verification else None}
         except Exception:
             if installed_path is not None:
                 shutil.rmtree(installed_path, ignore_errors=True)
