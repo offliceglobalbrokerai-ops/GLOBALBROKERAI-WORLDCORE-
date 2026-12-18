@@ -66,7 +66,7 @@ class LinuxSeccompPolicy:
             isinstance(architectures, (str, bytes))
             or not isinstance(architectures, Sequence)
             or not architectures
-            or any(item not in self.SUPPORTED_ARCHITECTURES for item in architectures)
+            or any(not isinstance(item, str) or item not in self.SUPPORTED_ARCHITECTURES for item in architectures)
             or len(set(architectures)) != len(architectures)
         ):
             raise ValueError("architectures must be a non-empty sequence of unique supported OCI architectures")
