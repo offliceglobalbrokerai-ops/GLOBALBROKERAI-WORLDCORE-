@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 69%
+## Overall implementation estimate: 70%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -17,9 +17,9 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.5 WORLD WORK | 78% | Existing marketplace plus role-checked order transitions, participant messaging, reviewer dispute queue, audited dispute resolution and self-resolution protection | Payment settlement, notifications, service-level tooling and production case management |
 | 2.6 WORLD MICROBUSINESS | 65% | Owner-scoped draft creation/editing, country/currency settings, publication request and reviewer approval/rejection workflow | Public storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 65% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and frontend seller/reviewer actions | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
-| 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
+| 2.8 WORLD GROWTH | 45% | Account-scoped counts and milestones for independently reviewed skills, opportunities, microbusinesses, learning, plugins and completed provider orders | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 60% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 86% | Routers mounted, React workspace with interactive learning, opportunity lifecycle, editable business drafts and reviewer UI, marketplace lifecycle, signed sandbox ledger and 27 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 87% | Routers mounted, React workspace with interactive learning, opportunity lifecycle, editable business drafts, expanded growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and 27 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -27,6 +27,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - Opportunity Radar now holds all user-created demand in `pending_review` until an independent allowlisted reviewer approves it. Authors cannot approve their own opportunities; approved demand alone enters the public radar.
 - Added owner-scoped opportunity status, withdrawal, independent moderation queue and audited decisions; the frontend now supports opportunity submission, moderation and withdrawal.
 - Added owner-only microbusiness draft editing, locked after submission for publication review; the React workspace supports loading, editing, saving and canceling draft changes.
+- Expanded WORLD GROWTH with account-scoped counts and deterministic milestones for verified skills, approved opportunities/businesses/plugins and completed marketplace provider orders. Income attribution remains explicitly unavailable.
 - Radar matching now supports country, language, category and budget filters, with transparent text overlap and additional weighting for independently reviewed evidence.
 - Fee estimates now use zero-, two- and three-decimal currency minor units, aligned with the sandbox ledger.
 - `world_plugin_hub_x/api/earning_extended.py`: WORLD LEARN, trust-review request workflow, keyword opportunity matching, plugin seller submissions, microbusiness publication request, revenue policy and growth milestones.
