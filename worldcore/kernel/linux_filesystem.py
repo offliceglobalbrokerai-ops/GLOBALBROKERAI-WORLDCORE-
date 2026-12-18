@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import PurePosixPath
 import sys
 
 
@@ -41,6 +42,9 @@ class LinuxFilesystemPolicy:
             or "\x00" in value
         ):
             raise ValueError(f"{name} must be an absolute NUL-free path")
+        parsed = PurePosixPath(value)
+        if str(parsed) != value or any(part in {".", ".."} for part in parsed.parts):
+            raise ValueError(f"{name} must be a normalized path without traversal segments")
         return value
 
     @staticmethod
