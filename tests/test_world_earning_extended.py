@@ -476,3 +476,65 @@ def test_learning_project_requires_completed_lesson_and_independent_review(tmp_p
         assert evidence.json()["items"][0]["verification_status"] == "verified"
         mine = client.get("/hub/earning/learning/projects/me", headers=learner_headers)
         assert mine.json()["items"][0]["status"] == "approved"
+
+
+def test_opportunity_reports_can_suspend_a_listing_after_independent_review(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "opportunity-report.sqlite3")) as client:
+        owner_token = _token(client, "reported-owner@example.test")
+        reporter_token = _token(client, "listing-reporter@example.test")
+        reviewer_token = _token(client, "report-reviewer@example.test")
+        owner_headers = {"Authorization": f"Bearer {owner_token}"}
+        reporter_headers = {"Authorization": f"Bearer {reporter_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        opportunity = client.post(
+            "/hub/earning/opportunities", headers=owner_headers,
+            json={"title": "Remote Python data reporting", "description": "Build a small Python reporting tool for a local service provider.",
+                  "category": "data-analysis", "country_code": "CZ", "language": "cs"}
+        )
+        assert opportunity.status_code == 201
+        _approve_opportunity(
+            client, opportunity.json()["opportunity_id"], monkeypatch,
+            "initial-opportunity-reviewer@example.test"
+        )
+        owner_report = client.post(
+            f"/hub/earning/opportunities/{opportunity.json()['opportunity_id']}/reports",
+            headers=owner_headers,
+            json={"reason": "other", "description": "Owners must not report their own listing."}
+        )
+        assert owner_report.status_code == 409
+        report = client.post(
+            f"/hub/earning/opportunities/{opportunity.json()['opportunity_id']}/reports",
+            headers=reporter_headers,
+            json={"reason": "misleading", "description": "The stated delivery requirements appear inconsistent with the described budget."}
+        )
+        assert report.status_code == 201
+        duplicate = client.post(
+            f"/hub/earning/opportunities/{opportunity.json()['opportunity_id']}/reports",
+            headers=reporter_headers,
+            json={"reason": "other", "description": "A duplicate report should be rejected."}
+        )
+        assert duplicate.status_code == 409
+        reporter = client.app.state.auth_service.authenticate(reporter_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reporter["user_id"]))
+        self_review = client.post(
+            f"/hub/earning/review/opportunity-reports/{report.json()['report_id']}/decision",
+            headers=reporter_headers, json={"decision": "upheld"}
+        )
+        assert self_review.status_code == 403
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        queue = client.get("/hub/earning/review/queue", headers=reviewer_headers)
+        assert queue.status_code == 200
+        assert queue.json()["opportunity_reports"][0]["report_id"] == report.json()["report_id"]
+        decision = client.post(
+            f"/hub/earning/review/opportunity-reports/{report.json()['report_id']}/decision",
+            headers=reviewer_headers, json={"decision": "upheld", "note": "Listing evidence reviewed"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["opportunity_suspended"] is True
+        listing = client.get("/hub/earning/opportunities?country_code=CZ", headers=reporter_headers)
+        assert listing.json()["items"] == []
+        owner_notifications = client.get("/hub/earning/notifications/me", headers=owner_headers)
+        reporter_notifications = client.get("/hub/earning/notifications/me", headers=reporter_headers)
+        assert any(item["notification_type"] == "opportunity_suspended" for item in owner_notifications.json()["items"])
+        assert any(item["notification_type"] == "opportunity_report" for item in reporter_notifications.json()["items"])
