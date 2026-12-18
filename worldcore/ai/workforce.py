@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -182,7 +182,25 @@ class WorkforceStore:
                 ).fetchone()
         return self._request(row) if row else None
 
+    def recover_stale_requests(self, *, stale_after_seconds: int = 900) -> dict[str, int]:
+        """Mark abandoned executions after a conservative timeout when the queue is next accessed."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max(60, stale_after_seconds))).isoformat()
+        now = _now()
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            failed = connection.execute(
+                """UPDATE workforce_requests SET status = 'failed', error_code = 'execution_interrupted', updated_at = ?
+                WHERE status = 'running' AND updated_at < ?""",
+                (now, cutoff),
+            ).rowcount
+            cancelled = connection.execute(
+                """UPDATE workforce_requests SET status = 'cancelled', updated_at = ?
+                WHERE status = 'cancel_requested' AND updated_at < ?""",
+                (now, cutoff),
+            ).rowcount
+        return {"failed": failed, "cancelled": cancelled}
     def list_requests(self, *, owner_id: str, limit: int = 50, tenant_id: str | None = None) -> list[dict[str, Any]]:
+        self.recover_stale_requests()
         with self._lock, self._connect() as connection:
             if tenant_id is None:
                 rows = connection.execute(
