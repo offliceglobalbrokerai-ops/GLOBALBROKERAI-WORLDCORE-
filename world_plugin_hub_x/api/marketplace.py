@@ -5,6 +5,7 @@ payments, escrow funds, verify providers, or guarantee transactions.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -722,7 +723,6 @@ def my_disputes(request: Request):
 @router.post("/disputes/{dispute_id}/decision")
 def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Request):
     user = _current_user(request)
-    import os
     reviewers = {item.strip() for item in os.environ.get(
         "WORLDCORE_MARKETPLACE_REVIEWER_IDS", ""
     ).split(",") if item.strip()}
