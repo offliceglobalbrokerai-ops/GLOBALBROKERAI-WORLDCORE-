@@ -198,7 +198,7 @@ def test_revenue_policy_discloses_missing_money_movement(tmp_path):
         )
         assert response.status_code == 200
         assert response.json()["payment_processing"] == "not_integrated"
-        assert response.json()["financial_ledger"] == "not_implemented"
+        assert response.json()["financial_ledger"] == "sandbox_only_not_production"
         assert response.json()["quote_is_not_a_payment"] is True
 
 
