@@ -173,3 +173,60 @@ def test_fee_rate_cannot_be_overridden_by_request_parameter(monkeypatch):
         assert response.status_code == 200
         assert response.json()["platform_fee_rate_bps"] == 500
         assert response.json()["platform_fee"] == 5.0
+
+def test_reviewers_are_allowlisted_and_evidence_decisions_are_audited(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "reviewer.sqlite3")) as client:
+        token = _token(client, "reviewer@example.test")
+        user = client.app.state.auth_service.authenticate(token)
+        reviewer_id = str(user["user_id"])
+        headers = {"Authorization": f"Bearer {token}"}
+        evidence = client.post(
+            "/hub/earning/skills/evidence", headers=headers,
+            json={"skill_name": "Python", "evidence_type": "project",
+                  "description": "Reviewable project evidence"}
+        ).json()
+        request = client.post(
+            "/hub/earning/trust/reviews", headers=headers,
+            json={"evidence_id": evidence["evidence_id"]}
+        )
+        assert request.status_code == 201
+        assert client.get("/hub/earning/review/queue", headers=headers).status_code == 403
+
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", reviewer_id)
+        queue = client.get("/hub/earning/review/queue", headers=headers)
+        assert queue.status_code == 200
+        assert len(queue.json()["trust_reviews"]) == 1
+        decision = client.post(
+            f"/hub/earning/review/trust/{request.json()['review_id']}/decision",
+            headers=headers, json={"decision": "approved", "note": "Evidence checked"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["evidence_verification_status"] == "verified"
+        mine = client.get("/hub/earning/skills/me", headers=headers)
+        assert mine.json()["items"][0]["verification_status"] == "verified"
+
+
+def test_reviewer_approval_does_not_publish_plugin_or_storefront(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "reviewer-boundaries.sqlite3")) as client:
+        token = _token(client, "reviewer-boundaries@example.test")
+        user = client.app.state.auth_service.authenticate(token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(user["user_id"]))
+        headers = {"Authorization": f"Bearer {token}"}
+        plugin = client.post(
+            "/hub/earning/plugins/submissions", headers=headers,
+            json={"name": "Safe Helper", "version": "1.0.0",
+                  "category": "utilities",
+                  "description": "A small utility plugin awaiting package inspection.",
+                  "pricing_model": "free"}
+        ).json()
+        client.post(
+            f"/hub/earning/plugins/submissions/{plugin['submission_id']}/request-review",
+            headers=headers
+        )
+        decision = client.post(
+            f"/hub/earning/review/plugins/{plugin['submission_id']}/decision",
+            headers=headers, json={"decision": "approved"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["published"] is False
+        assert decision.json()["executable"] is False
