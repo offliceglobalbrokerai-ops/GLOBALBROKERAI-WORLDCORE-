@@ -51,6 +51,19 @@ export type Task = {
   created_at?: string;
 };
 
+
+export type WorkforceWorker = {
+  worker_id: string; name: string; description: string; capabilities: string[];
+  supported_tasks: string[]; status: string; autonomy_level: string; version: string;
+};
+export type WorkforceStep = { step_id: string; title: string; description: string; worker_id?: string; worker_name?: string };
+export type WorkforceRequest = {
+  request_id: string; owner_id: string; objective: string; task_type: string;
+  worker_ids: string[]; plan: WorkforceStep[]; provider: string; model: string;
+  action_type: string; status: string; result?: string | null; error_code?: string | null;
+  created_at: string; updated_at: string;
+};
+
 export type Plugin = {
   plugin_id: string;
   version: string;
@@ -93,6 +106,13 @@ export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
+  workforceWorkers: () => request<{ workers: WorkforceWorker[] }>("/workforce/workers"),
+  workforceRequests: () => request<{ requests: WorkforceRequest[] }>("/workforce/requests?limit=50"),
+  createWorkforceRequest: (payload: { objective: string; task_type: string; provider: string; model: string; worker_ids: string[]; action_type: string }) =>
+    request<WorkforceRequest>("/workforce/requests", { method: "POST", body: JSON.stringify(payload) }),
+  runWorkforceRequest: (id: string) => request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/run`, { method: "POST" }),
+  decideWorkforceRequest: (id: string, decision: "approved" | "rejected", note = "") =>
+    request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) }),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
