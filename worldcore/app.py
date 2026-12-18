@@ -13,7 +13,7 @@ from worldcore.auth import AuthService
 from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
-from worldcore.ai.workforce import WorkforceStore, list_workers, plan_work
+from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
@@ -1169,6 +1169,8 @@ def create_app(
             raise HTTPException(status_code=404, detail="Work request not found")
         if item["status"] not in {"planned", "approved"}:
             raise HTTPException(status_code=409, detail="Work request is not ready for execution")
+        if item["action_type"] in SIDE_EFFECT_ACTIONS:
+            raise HTTPException(status_code=409, detail="This consequential action has no approved execution adapter; approval alone cannot trigger an external action")
         if item["provider"] not in application.state.ai_orchestrator.available_providers():
             raise HTTPException(status_code=422, detail="The explicitly selected provider is unavailable")
         try:
