@@ -121,3 +121,35 @@ def test_status_never_claims_global_coverage(tmp_path):
     assert status["record_count"] == 0
     assert status["global_coverage_complete"] is False
     assert status["legal_compliance_certified"] is False
+
+
+
+def test_review_schedule_reports_overdue_upcoming_and_expired_latest_rules(tmp_path):
+    registry = JurisdictionRuleRegistry(tmp_path / "rules.db")
+    registry.register(active_rule(rule_id="overdue", review_due_at="2026-05-01T00:00:00Z"))
+    registry.register(active_rule(rule_id="upcoming", review_due_at="2026-06-20T00:00:00Z"))
+    registry.register(active_rule(rule_id="expired", effective_until="2026-05-15T00:00:00Z"))
+    registry.register(active_rule(rule_id="versioned", version=1, review_due_at="2026-05-01T00:00:00Z"))
+    registry.register(active_rule(rule_id="versioned", version=2, review_due_at="2027-01-01T00:00:00Z"))
+
+    report = registry.review_schedule(at="2026-06-01T00:00:00Z", window_days=30)
+    by_id = {item["rule_id"]: item for item in report["items"]}
+    assert by_id["overdue"]["review_state"] == "overdue"
+    assert by_id["upcoming"]["review_state"] == "due_soon"
+    assert by_id["expired"]["validity_state"] == "expired"
+    assert by_id["versioned"]["version"] == 2
+    assert by_id["versioned"]["review_state"] == "current"
+
+
+def test_review_schedule_flags_missing_deadline_and_validates_window(tmp_path):
+    registry = JurisdictionRuleRegistry(tmp_path / "rules.db")
+    registry.register(rule(status="reviewed"))
+    report = registry.review_schedule(at="2026-06-01T00:00:00Z")
+    assert report["items"][0]["review_state"] == "missing_due_date"
+    assert report["counts"]["missing_due_date"] == 1
+    try:
+        registry.review_schedule(window_days=366)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid review window accepted")
