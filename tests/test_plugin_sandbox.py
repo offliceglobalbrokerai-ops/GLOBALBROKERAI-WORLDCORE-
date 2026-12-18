@@ -94,3 +94,26 @@ def test_supervisor_rejects_non_finite_payload(tmp_path):
             entrypoint="main.py",
             payload={"bad": float("nan")},
         )
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_supervisor_terminates_process_when_output_limit_is_exceeded(tmp_path, stream):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    code = (
+        "import sys; "
+        + ("sys.stdout" if stream == "stdout" else "sys.stderr")
+        + ".write('x' * 1000000); "
+        + ("sys.stdout" if stream == "stdout" else "sys.stderr")
+        + ".flush()"
+    )
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", code], max_output_bytes=1024, timeout_seconds=3
+    )
+    with pytest.raises(SandboxExecutionError, match="output exceeded"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )
