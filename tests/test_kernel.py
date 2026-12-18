@@ -215,3 +215,24 @@ def test_kernel_capability_gate_rejects_unknown_module_and_audits_denial(tmp_pat
     event = kernel.list_events()[0]
     assert event["name"] == "kernel.capability.denied"
     assert event["payload"]["reason"] == "unknown_module"
+
+
+def test_kernel_records_attributed_idempotent_audit_events(tmp_path):
+    kernel = Kernel(tmp_path / "attributed-audit.sqlite3")
+    event_id = "stable-governance-event"
+    payload = {"audit_event_id": event_id, "actor_id": "reviewer-123", "decision": "approve"}
+
+    kernel.record_event("jurisdiction_rule.review_decided", payload,
+                        actor_id="reviewer-123", event_id=event_id)
+    kernel.record_event("jurisdiction_rule.review_decided", payload,
+                        actor_id="reviewer-123", event_id=event_id)
+
+    entries = [item for item in kernel.list_audit() if item["event_id"] == event_id]
+    assert len(entries) == 1
+    assert entries[0]["actor_id"] == "reviewer-123"
+    assert kernel.audit_integrity()["ok"] is True
+
+    with pytest.raises(ValueError, match="different audit content"):
+        kernel.record_event("jurisdiction_rule.review_decided",
+                            {**payload, "decision": "reject"},
+                            actor_id="reviewer-123", event_id=event_id)
