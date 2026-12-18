@@ -267,6 +267,13 @@ class CommercePricingStore:
                 return self._decode(row)
         return None
 
+    def get_by_id(self, price_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM commerce_price_books WHERE price_id=?", (price_id,)
+            ).fetchone()
+        return self._decode(row)
+
     def list_admin(self, *, status: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
