@@ -54,6 +54,17 @@ class CommerceEnquiryStore:
                     ON commerce_enquiries(customer_id, created_at);
                 CREATE INDEX IF NOT EXISTS idx_commerce_enquiries_status
                     ON commerce_enquiries(status, created_at);
+                CREATE TABLE IF NOT EXISTS commerce_enquiry_status_audit (
+                    audit_id TEXT PRIMARY KEY,
+                    enquiry_id TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    previous_status TEXT NOT NULL,
+                    new_status TEXT NOT NULL,
+                    changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    FOREIGN KEY(enquiry_id) REFERENCES commerce_enquiries(enquiry_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_commerce_enquiry_audit_enquiry
+                    ON commerce_enquiry_status_audit(enquiry_id, changed_at);
             """)
 
     def create(self, *, customer_id: str, offering_id: str, message: str = "") -> dict[str, Any]:
@@ -103,17 +114,87 @@ class CommerceEnquiryStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def update_status(self, enquiry_id: str, *, status: str) -> dict[str, Any] | None:
-        if status not in _ALLOWED_STATUSES:
-            raise ValueError("Unsupported enquiry status")
+    def get_by_id(self, enquiry_id: str) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
-            connection.execute(
-                """UPDATE commerce_enquiries SET status = ?,
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE enquiry_id = ?""",
-                (status, enquiry_id),
-            )
             row = connection.execute(
                 "SELECT * FROM commerce_enquiries WHERE enquiry_id = ?", (enquiry_id,)
             ).fetchone()
         return dict(row) if row else None
+
+    def list_all(
+        self, *, limit: int = 50, offset: int = 0, status: str | None = None
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("limit must be 1..100 and offset must be non-negative")
+        if status is not None and status not in _ALLOWED_STATUSES:
+            raise ValueError("Unsupported enquiry status")
+        with self._lock, self._connect() as connection:
+            if status is None:
+                rows = connection.execute(
+                    """SELECT * FROM commerce_enquiries
+                       ORDER BY created_at DESC, enquiry_id DESC LIMIT ? OFFSET ?""",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT * FROM commerce_enquiries WHERE status = ?
+                       ORDER BY created_at DESC, enquiry_id DESC LIMIT ? OFFSET ?""",
+                    (status, limit, offset),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_status(
+        self, enquiry_id: str, *, status: str, actor_id: str
+    ) -> dict[str, Any] | None:
+        if status not in _ALLOWED_STATUSES:
+            raise ValueError("Unsupported enquiry status")
+        actor = actor_id.strip() if isinstance(actor_id, str) else ""
+        if not actor or len(actor) > 200:
+            raise ValueError("A valid audit actor ID is required")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute(
+                "SELECT status FROM commerce_enquiries WHERE enquiry_id = ?",
+                (enquiry_id,),
+            ).fetchone()
+            if current is None:
+                return None
+            previous = str(current["status"])
+            if previous != status:
+                connection.execute(
+                    """UPDATE commerce_enquiries SET status = ?,
+                       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                       WHERE enquiry_id = ?""",
+                    (status, enquiry_id),
+                )
+                connection.execute(
+                    """INSERT INTO commerce_enquiry_status_audit
+                       (audit_id, enquiry_id, actor_id, previous_status, new_status)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (str(uuid4()), enquiry_id, actor, previous, status),
+                )
+            row = connection.execute(
+                "SELECT * FROM commerce_enquiries WHERE enquiry_id = ?", (enquiry_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def audit_history(
+        self, *, enquiry_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock, self._connect() as connection:
+            if enquiry_id is None:
+                rows = connection.execute(
+                    """SELECT * FROM commerce_enquiry_status_audit
+                       ORDER BY changed_at DESC, audit_id DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT * FROM commerce_enquiry_status_audit
+                       WHERE enquiry_id = ?
+                       ORDER BY changed_at DESC, audit_id DESC LIMIT ?""",
+                    (enquiry_id, limit),
+                ).fetchall()
+        return [dict(row) for row in rows]
