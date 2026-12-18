@@ -183,3 +183,23 @@ def test_runtime_reverification_rejects_modified_retained_archive(tmp_path):
     Path(row["archive_path"]).write_bytes(b"tampered archive")
     with pytest.raises(PermissionError, match="archive was modified"):
         manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+
+def test_install_does_not_overwrite_or_delete_preexisting_archive(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    tenant_root = manager._tenant_root("org-a")
+    archive_root = tenant_root / "archives"
+    archive_root.mkdir(parents=True, exist_ok=True)
+    archive_name = hashlib.sha256(b"crm.connector:1.0.0").hexdigest() + ".zip"
+    archive_path = archive_root / archive_name
+    original = b"pre-existing retained archive"
+    archive_path.write_bytes(original)
+
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    with pytest.raises(FileExistsError):
+        manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+
+    assert archive_path.read_bytes() == original
+    assert manager.list_versions("org-a", "crm.connector") == []
