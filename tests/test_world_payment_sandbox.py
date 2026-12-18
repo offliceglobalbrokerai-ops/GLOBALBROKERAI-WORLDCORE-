@@ -87,6 +87,14 @@ def test_signed_sandbox_payment_is_idempotent_and_refundable(tmp_path, monkeypat
         assert ledger.json()["items"][0]["fee_minor"] == 2000
         assert ledger.json()["items"][0]["net_minor"] == 38000
         assert ledger.json()["production_payments_enabled"] is False
+        provider_summary = client.get("/hub/my/revenue-summary", headers=provider)
+        assert provider_summary.status_code == 200
+        assert provider_summary.json()["items"][0]["provider_net_minor"] == 38000
+        assert provider_summary.json()["items"][0]["platform_fee_minor"] == 2000
+        assert provider_summary.json()["items"][0]["buyer_spend_minor"] == 0
+        buyer_summary = client.get("/hub/my/revenue-summary", headers=buyer)
+        assert buyer_summary.json()["items"][0]["buyer_spend_minor"] == 40000
+        assert buyer_summary.json()["items"][0]["provider_net_minor"] == 0
 
         refund = {
             "id": "evt_refund_001", "type": "payment.refunded",
@@ -96,6 +104,10 @@ def test_signed_sandbox_payment_is_idempotent_and_refundable(tmp_path, monkeypat
         assert refunded.status_code == 200
         assert refunded.json()["payment_status"] == "refunded"
         assert len(client.get("/hub/my/revenue-ledger", headers=provider).json()["items"]) == 2
+        refunded_summary = client.get("/hub/my/revenue-summary", headers=provider).json()
+        assert refunded_summary["items"][0]["provider_net_minor"] == 0
+        assert refunded_summary["items"][0]["provider_capture_count"] == 1
+        assert refunded_summary["items"][0]["provider_refund_count"] == 1
 
 
 def test_sandbox_webhook_rejects_invalid_signature(tmp_path, monkeypatch):
