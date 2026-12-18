@@ -233,3 +233,42 @@ def test_public_business_inquiries_are_scoped_and_owner_replied(tmp_path, monkey
             headers=owner_headers, json={"message": "A second reply"}
         )
         assert duplicate.status_code == 404
+
+
+def test_personal_data_export_is_authenticated_and_account_scoped(tmp_path):
+    with TestClient(create_app(tmp_path / "earning-export.sqlite3")) as client:
+        first_token = _account(client, "export-one@example.test")
+        second_token = _account(client, "export-two@example.test")
+        first_headers = {"Authorization": f"Bearer {first_token}"}
+        second_headers = {"Authorization": f"Bearer {second_token}"}
+
+        first_opportunity = client.post("/hub/earning/opportunities", headers=first_headers, json={
+            "title": "Export account opportunity",
+            "description": "A private opportunity belonging to the first account.",
+            "category": "research", "country_code": "CZ", "language": "cs"
+        })
+        second_opportunity = client.post("/hub/earning/opportunities", headers=second_headers, json={
+            "title": "Other account opportunity",
+            "description": "A private opportunity belonging to the second account.",
+            "category": "research", "country_code": "CZ", "language": "cs"
+        })
+        assert first_opportunity.status_code == 201
+        assert second_opportunity.status_code == 201
+        client.post("/hub/earning/skills/evidence", headers=first_headers, json={
+            "skill_name": "Data analysis", "evidence_type": "project",
+            "description": "A private sample project."
+        })
+
+        assert client.get("/hub/earning/data-export").status_code == 401
+        exported = client.get("/hub/earning/data-export", headers=first_headers)
+        assert exported.status_code == 200
+        payload = exported.json()
+        assert payload["export_version"] == 1
+        assert payload["deletion_supported"] is False
+        assert payload["record_counts"]["opportunities"] == 1
+        assert payload["categories"]["opportunities"][0]["opportunity_id"] == first_opportunity.json()["opportunity_id"]
+        assert payload["record_counts"]["skill_evidence"] == 1
+        assert payload["categories"]["skill_evidence"][0]["skill_name"] == "Data analysis"
+        assert second_opportunity.json()["opportunity_id"] not in {
+            item["opportunity_id"] for item in payload["categories"]["opportunities"]
+        }
