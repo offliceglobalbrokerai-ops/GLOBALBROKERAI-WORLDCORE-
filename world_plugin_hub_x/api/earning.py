@@ -122,6 +122,13 @@ class EarningStore:
             rows = db.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
+    def count_unread_notifications(self, user_id):
+        with self.connect() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM hub_user_notifications WHERE user_id=? AND read_at IS NULL",
+                (user_id,),
+            ).fetchone()[0]
+
     def mark_notification_read(self, user_id, notification_id):
         with self.connect() as db:
             cur = db.execute(
@@ -268,6 +275,11 @@ class EarningStore:
                    VALUES (?,?,?,?,?)""",
                 (inquiry_id, business_id, business["owner_user_id"], sender_user_id, message.strip()),
             )
+        self.create_notification(
+            business["owner_user_id"], "business_inquiry", "New business inquiry",
+            "A customer sent an inquiry to your approved business listing.",
+            "business_inquiry", inquiry_id,
+        )
         return {"inquiry_id": inquiry_id, "business_id": business_id, "status": "open"}
 
     def business_inquiries(self, owner_user_id):
@@ -297,7 +309,7 @@ class EarningStore:
     def reply_business_inquiry(self, owner_user_id, inquiry_id, message):
         with self.connect() as db:
             row = db.execute(
-                "SELECT inquiry_id FROM hub_microbusiness_inquiries "
+                "SELECT inquiry_id,sender_user_id FROM hub_microbusiness_inquiries "
                 "WHERE inquiry_id=? AND owner_user_id=? AND status='open'",
                 (inquiry_id, owner_user_id),
             ).fetchone()
@@ -315,6 +327,11 @@ class EarningStore:
                 "SELECT inquiry_id,business_id,status,reply,replied_at FROM hub_microbusiness_inquiries WHERE inquiry_id=?",
                 (inquiry_id,),
             ).fetchone()
+        self.create_notification(
+            row["sender_user_id"], "business_inquiry_reply", "Business owner replied",
+            "The owner replied to your business inquiry.",
+            "business_inquiry", inquiry_id,
+        )
         return dict(result)
 
     def businesses(self, user_id):
@@ -356,7 +373,7 @@ def my_notifications(
 ):
     user = current_user(request)
     items = request.app.state.earning_store.list_notifications(str(user["user_id"]), unread_only, limit)
-    return {"items": items, "unread_count": sum(1 for item in items if item["read_at"] is None)}
+    return {"items": items, "unread_count": request.app.state.earning_store.count_unread_notifications(str(user["user_id"]))}
 
 @router.post("/notifications/{notification_id}/read")
 def mark_notification_read(notification_id: str, request: Request):
