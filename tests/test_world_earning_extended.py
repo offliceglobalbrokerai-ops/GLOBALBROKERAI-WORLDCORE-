@@ -133,16 +133,26 @@ def test_opportunity_radar_explains_keyword_matches(tmp_path, monkeypatch):
         assert matches.json()["external_market_data"] is False
 
 
-def test_plugin_submission_is_private_and_requires_review(tmp_path):
+def test_plugin_submission_is_private_and_requires_review(tmp_path, monkeypatch):
     with TestClient(create_app(tmp_path / "plugins.sqlite3")) as client:
         token = _token(client, "plugin-seller@example.test")
         headers = {"Authorization": f"Bearer {token}"}
+        invalid_manifest = client.post(
+            "/hub/earning/plugins/submissions", headers=headers,
+            json={"name": "Invalid Helper", "version": "0.1.0",
+                  "category": "business-tools",
+                  "description": "A helper that prepares draft invoice descriptions.",
+                  "pricing_model": "free", "price_amount": 0,
+                  "permissions": ["Read Files"]}
+        )
+        assert invalid_manifest.status_code == 422
         created = client.post(
             "/hub/earning/plugins/submissions", headers=headers,
             json={"name": "Invoice Helper", "version": "0.1.0",
                   "category": "business-tools",
                   "description": "A helper that prepares draft invoice descriptions.",
-                  "pricing_model": "free", "price_amount": 0}
+                  "pricing_model": "free", "price_amount": 0,
+                  "permissions": ["storage.read", "network.fetch"]}
         )
         assert created.status_code == 201
         submission_id = created.json()["submission_id"]
@@ -152,6 +162,18 @@ def test_plugin_submission_is_private_and_requires_review(tmp_path):
         )
         assert queued.status_code == 200
         assert queued.json()["status"] == "pending_review"
+        seller = client.app.state.auth_service.authenticate(token)
+        reviewer_token = _token(client, "plugin-manifest-reviewer@example.test")
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        queue = client.get(
+            "/hub/earning/review/queue",
+            headers={"Authorization": f"Bearer {reviewer_token}"}
+        )
+        assert queue.status_code == 200
+        manifest = queue.json()["plugin_submissions"][0]["manifest"]
+        assert manifest["plugin_id"].startswith("invoice-helper-")
+        assert manifest["permissions"] == ["storage.read", "network.fetch"]
         assert client.get("/hub/earning/plugins/submissions/me", headers=headers).json()["publication_enabled"] is False
 
 
