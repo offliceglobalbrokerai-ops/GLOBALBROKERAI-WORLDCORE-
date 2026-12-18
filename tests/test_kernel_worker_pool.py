@@ -1,5 +1,5 @@
 """Bounded kernel worker pool tests."""
-from threading import Event
+from threading import Barrier, Event
 
 import pytest
 
@@ -50,3 +50,21 @@ def test_worker_pool_rejects_submit_after_shutdown():
 def test_worker_pool_rejects_invalid_capacity(max_workers, max_pending):
     with pytest.raises(ValueError):
         KernelWorkerPool(BlockingSupervisor(), max_workers=max_workers, max_pending=max_pending)
+
+
+class ConcurrentSupervisor:
+    def __init__(self, participants):
+        self.barrier = Barrier(participants)
+
+    def run(self, execution_id, request):
+        self.barrier.wait(timeout=2)
+        return {"execution_id": execution_id, "status": "succeeded"}
+
+
+def test_worker_pool_runs_multiple_tasks_concurrently():
+    pool = KernelWorkerPool(ConcurrentSupervisor(2), max_workers=2, max_pending=2)
+    first = pool.submit("parallel-1", object())
+    second = pool.submit("parallel-2", object())
+    assert first.result(timeout=3)["status"] == "succeeded"
+    assert second.result(timeout=3)["status"] == "succeeded"
+    pool.shutdown()
