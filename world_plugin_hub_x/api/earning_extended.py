@@ -161,6 +161,10 @@ class PluginSubmissionCreate(BaseModel):
     price_amount: float | None = Field(default=None, ge=0, le=100000)
     currency: str = Field(default="EUR", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
 
+class OpportunityReportDecision(BaseModel):
+    decision: str = Field(pattern="^(upheld|dismissed)$")
+    note: str = Field(default="", max_length=2000)
+
 class ReviewDecision(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
     note: str = Field(default="", max_length=2000)
@@ -754,9 +758,67 @@ def earning_review_queue(request: Request):
             "SELECT project_id,user_id,course_id,lesson_id,title,description,artifact_url,created_at "
             "FROM hub_learning_project_submissions WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
+        opportunity_reports = [dict(r) for r in db.execute(
+            """SELECT r.report_id,r.opportunity_id,r.owner_user_id,r.reporter_user_id,
+                      r.reason,r.description,r.created_at,o.title AS opportunity_title
+               FROM hub_opportunity_reports r
+               JOIN hub_opportunity_signals o ON o.opportunity_id=r.opportunity_id
+               WHERE r.status='pending_review' ORDER BY r.created_at LIMIT 100"""
+        ).fetchall()]
     return {"trust_reviews": trust, "plugin_submissions": plugins,
             "microbusinesses": businesses, "opportunities": opportunities,
-            "learning_projects": learning_projects}
+            "learning_projects": learning_projects, "opportunity_reports": opportunity_reports}
+
+@router.post("/review/opportunity-reports/{report_id}/decision")
+def decide_opportunity_report(report_id: str, payload: OpportunityReportDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT report_id,opportunity_id,owner_user_id,reporter_user_id "
+            "FROM hub_opportunity_reports WHERE report_id=? AND status='pending_review'",
+            (report_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending opportunity report not found")
+        if reviewer_id in {row["owner_user_id"], row["reporter_user_id"]}:
+            raise HTTPException(status_code=403, detail="Report participants cannot review this report")
+        status = payload.decision
+        cur = db.execute(
+            """UPDATE hub_opportunity_reports SET status=?,reviewer_user_id=?,
+               review_note=?,reviewed_at=CURRENT_TIMESTAMP
+               WHERE report_id=? AND status='pending_review'""",
+            (status, reviewer_id, payload.note.strip(), report_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Opportunity report was already reviewed")
+        if status == "upheld":
+            db.execute(
+                "UPDATE hub_opportunity_signals SET status='suspended' "
+                "WHERE opportunity_id=? AND status='open'",
+                (row["opportunity_id"],),
+            )
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "opportunity_report", report_id, reviewer_id,
+             "approved" if status == "upheld" else "rejected",
+             payload.note.strip()),
+        )
+    request.app.state.earning_store.create_notification(
+        row["reporter_user_id"], "opportunity_report", "Opportunity report reviewed",
+        "Your report was upheld." if status == "upheld" else "Your report was reviewed and dismissed.",
+        "opportunity_report", report_id,
+    )
+    if status == "upheld":
+        request.app.state.earning_store.create_notification(
+            row["owner_user_id"], "opportunity_suspended", "Opportunity listing suspended",
+            "A reviewer suspended your opportunity after reviewing a report.",
+            "opportunity", row["opportunity_id"],
+        )
+    return {"report_id": report_id, "status": status,
+            "opportunity_suspended": status == "upheld"}
 
 @router.post("/review/learning-projects/{project_id}/decision")
 def decide_learning_project(project_id: str, payload: ReviewDecision, request: Request):
