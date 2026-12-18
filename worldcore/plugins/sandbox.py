@@ -15,8 +15,10 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+if TYPE_CHECKING:
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -75,8 +77,10 @@ class PluginProcessSupervisor:
         if (cgroup_manager is None) != (cgroup_limits is None):
             raise ValueError("cgroup_manager and cgroup_limits must be configured together")
         if cgroup_manager is not None:
-            if not isinstance(cgroup_manager, CgroupV2Manager) or not isinstance(cgroup_limits, CgroupV2Limits):
-                raise TypeError("invalid cgroup manager or limits")
+            if not callable(getattr(cgroup_manager, "create", None)) or not callable(
+                getattr(cgroup_manager, "remove", None)
+            ):
+                raise TypeError("cgroup_manager must provide create() and remove()")
             if sum(item.count("{cgroup_path}") for item in (launcher or ())) != 1:
                 raise ValueError("cgroup-enabled launcher must contain exactly one {cgroup_path} placeholder")
         self._cgroup_manager = cgroup_manager
