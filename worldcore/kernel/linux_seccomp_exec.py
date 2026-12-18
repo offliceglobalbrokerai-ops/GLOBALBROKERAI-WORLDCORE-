@@ -39,6 +39,8 @@ def install_filter(
         raise SeccompInstallError("seccomp installation is supported only on Linux")
     if mode not in {"allowlist", "denylist"}:
         raise ValueError("mode must be allowlist or denylist")
+    if mode == "allowlist" and "execve" not in syscall_names:
+        raise ValueError("allowlist must include execve so the filtered process can exec its target")
     if (
         isinstance(syscall_names, (str, bytes))
         or not isinstance(syscall_names, Sequence)
