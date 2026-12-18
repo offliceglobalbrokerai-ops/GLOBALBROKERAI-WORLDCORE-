@@ -181,3 +181,12 @@ Ten proposed modules for global data fabric, ingestion, quality, metadata, knowl
 ## Bounded kernel worker pool
 
 The kernel includes an in-process bounded dispatcher for concurrent durable execution requests. It limits running plus queued submissions and rejects overload rather than allowing an unbounded queue. Plugin code remains delegated to an external sandbox launcher. See [Kernel Worker Pool](docs/KERNEL_WORKER_POOL.md).
+
+## WORLD CORE X project controls
+
+- [Master implementation map](docs/WORLD_CORE_X_MASTER_IMPLEMENTATION_MAP.md)
+- [Product module acceptance matrix](docs/PRODUCT_MODULE_ACCEPTANCE_MATRIX.md)
+- [Commercial launch playbook](docs/COMMERCIAL_LAUNCH_PLAYBOOK.md)
+- [Release and security gates](docs/RELEASE_AND_SECURITY_GATES.md)
+
+These documents define target behavior and release evidence. They do not mark planned features as implemented or production-ready.
