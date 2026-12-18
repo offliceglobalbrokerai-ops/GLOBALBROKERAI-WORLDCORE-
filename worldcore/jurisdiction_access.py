@@ -1,8 +1,10 @@
 """Database-backed global jurisdiction RBAC bound to active authenticated accounts."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 ROLES = frozenset({"global_admin", "reviewer", "auditor"})
@@ -28,6 +30,12 @@ class JurisdictionAccessControl:
                 actor_id TEXT NOT NULL, subject_user_id TEXT NOT NULL,
                 action TEXT NOT NULL, role TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS jurisdiction_global_role_outbox (
+                audit_event_id TEXT PRIMARY KEY, actor_id TEXT NOT NULL,
+                event_type TEXT NOT NULL, payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                delivered_at TEXT
             )""")
 
     def _connect(self):
@@ -55,10 +63,8 @@ class JurisdictionAccessControl:
                         (user_id, role, "environment-bootstrap"),
                     )
                     if cur.rowcount:
-                        db.execute(
-                            "INSERT INTO jurisdiction_global_role_audit(actor_id,subject_user_id,action,role) VALUES(?,?,?,?)",
-                            ("environment-bootstrap", user_id, "bootstrap_grant", role),
-                        )
+                        self._queue_audit(db, "environment-bootstrap", user_id,
+                                          "bootstrap_grant", role)
                         seeded[role] += 1
         return seeded
 
@@ -100,6 +106,7 @@ class JurisdictionAccessControl:
             db.execute("""INSERT INTO jurisdiction_global_role_audit
                 (actor_id,subject_user_id,action,role) VALUES(?,?,?,?)""",
                 (actor_id, subject_user_id, "role_granted_or_changed", role))
+            self._queue_audit(db, actor_id, subject_user_id, "role_granted_or_changed", role)
             row = db.execute("SELECT * FROM jurisdiction_global_roles WHERE user_id=?",
                              (subject_user_id,)).fetchone()
         return dict(row)
@@ -123,6 +130,7 @@ class JurisdictionAccessControl:
             db.execute("""INSERT INTO jurisdiction_global_role_audit
                 (actor_id,subject_user_id,action,role) VALUES(?,?,?,?)""",
                 (actor_id, subject_user_id, "role_revoked", row["role"]))
+            self._queue_audit(db, actor_id, subject_user_id, "role_revoked", row["role"])
         return True
 
     def list_roles(self) -> list[dict[str, Any]]:
@@ -141,3 +149,37 @@ class JurisdictionAccessControl:
             rows = db.execute("""SELECT * FROM jurisdiction_global_role_audit
                 ORDER BY event_id DESC LIMIT ?""", (limit,)).fetchall()
         return [dict(row) for row in rows]
+
+
+    @staticmethod
+    def _queue_audit(db, actor_id: str, subject_user_id: str,
+                     action: str, role: str) -> None:
+        event_id = str(uuid4())
+        payload = {"audit_event_id": event_id, "actor_id": actor_id,
+                   "subject_user_id": subject_user_id, "action": action, "role": role}
+        db.execute("""INSERT INTO jurisdiction_global_role_outbox
+            (audit_event_id,actor_id,event_type,payload_json) VALUES(?,?,?,?)""",
+            (event_id, actor_id, "jurisdiction_global_role.changed",
+             json.dumps(payload, sort_keys=True, separators=(",", ":"))))
+
+    def pending_audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            rows = db.execute("""SELECT * FROM jurisdiction_global_role_outbox
+                WHERE delivered_at IS NULL ORDER BY created_at,audit_event_id LIMIT ?""",
+                (limit,)).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
+    def dispatch_audit_events(self, recorder, limit: int = 100) -> dict[str, int]:
+        events = self.pending_audit_events(limit)
+        delivered = 0
+        for event in events:
+            recorder(event["event_type"], event["payload"])
+            with self._connect() as db:
+                db.execute("""UPDATE jurisdiction_global_role_outbox SET delivered_at=
+                    strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                    WHERE audit_event_id=? AND delivered_at IS NULL""",
+                    (event["audit_event_id"],))
+            delivered += 1
+        return {"delivered": delivered, "remaining": len(self.pending_audit_events(limit))}
