@@ -156,3 +156,13 @@ The repository already has a provider-neutral AI Orchestrator, explicit Ollama a
 - Preserve GitHub Free.
 - Do not run or enable GitHub Actions.
 - Do not run tests or builds in GitHub; testing is reserved for a separate local environment.
+
+
+## Development implementation status — 2026-12-18
+
+The first implementation increment adds:
+- `worldcore/ai/workforce.py`: 12 built-in specialist profiles, bounded deterministic planning, SQLite work-request persistence, owner-scoped reads and approval decisions.
+- `worldcore/app.py`: authenticated personal-workforce API for catalogue, planning, request history, approval/rejection and explicit-provider draft execution.
+- `docs/ETAPA_03_WORLD_AI_WORKFORCE_ACCEPTANCE.md`: external acceptance checklist.
+
+This is a partial implementation, not completion of the full stage. Execution currently performs one bounded AI generation call using the selected specialist roles and plan. Independent multi-agent step execution, tool adapters, organization workforce endpoints, a dedicated workforce UI, provider usage accounting/budgets, execution cancellation/timeouts, approval expiry and production-grade isolation remain open. No build or tests were run. Do not treat this increment as production-ready.
