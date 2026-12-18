@@ -80,7 +80,7 @@ def test_cgroup_launcher_attaches_before_unshare_and_supervisor_arguments():
     assert full_argv[unshare_separator + 1:] == ["/srv/plugins/sample", "main.py"]
 
 
-@pytest.mark.parametrize("python_executable", ["", " /usr/bin/python3", "/usr/bin/python3 ", "bad\\x00path"])
+@pytest.mark.parametrize("python_executable", ["", " /usr/bin/python3", "/usr/bin/python3 ", "bad\x00path"])
 def test_cgroup_launcher_rejects_invalid_python_executable(python_executable):
     with pytest.raises(ValueError, match="python_executable"):
         LinuxNamespacePolicy().build_cgroup_launcher(python_executable)
