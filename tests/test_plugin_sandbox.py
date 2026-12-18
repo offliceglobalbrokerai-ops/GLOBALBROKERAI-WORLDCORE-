@@ -275,3 +275,48 @@ def test_supervisor_unregisters_execution_after_success(tmp_path):
     assert result.output == {}
     assert supervisor.cancel("completed-execution") is False
 
+
+
+def test_supervisor_preserves_cancellation_during_process_startup(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    import subprocess
+
+    original_popen = subprocess.Popen
+    startup_entered = threading.Event()
+    allow_startup = threading.Event()
+
+    def delayed_popen(*args, **kwargs):
+        startup_entered.set()
+        assert allow_startup.wait(timeout=2)
+        return original_popen(*args, **kwargs)
+
+    monkeypatch.setattr("worldcore.plugins.sandbox.subprocess.Popen", delayed_popen)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(5)"], timeout_seconds=4
+    )
+    errors = []
+
+    def run():
+        try:
+            supervisor.execute(
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+                execution_id="cancel-during-startup",
+            )
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert startup_entered.wait(timeout=2)
+    assert supervisor.cancel("cancel-during-startup") is True
+    allow_startup.set()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionCancelled)
+    assert supervisor.cancel("cancel-during-startup") is False
