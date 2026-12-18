@@ -1,0 +1,88 @@
+"""Fail-closed kernel execution gateway tests."""
+import sys
+
+import pytest
+
+from worldcore.kernel import Kernel
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxUnavailableError
+
+
+def _request(tmp_path, **overrides):
+    (tmp_path / "main.py").write_text("# launcher-owned entrypoint\n")
+    values = {
+        "module_id": "plugin.sample",
+        "plugin_id": "sample.plugin",
+        "version": "1.0.0",
+        "permission": "plugin.execute",
+        "package_root": str(tmp_path),
+        "entrypoint": "main.py",
+        "payload": {"value": 7},
+        "cpu_units": 2,
+        "memory_mb": 32,
+    }
+    values.update(overrides)
+    return ExecutionRequest(**values)
+
+
+def _kernel(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.resources.set_module_limits(
+        "plugin.sample", cpu_units=10, memory_mb=128
+    )
+    return kernel
+
+
+def test_gateway_denies_execution_without_sandbox(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    with pytest.raises(SandboxUnavailableError):
+        gateway.execute(_request(tmp_path))
+    assert kernel.resources.usage().cpu_units == 0
+
+
+def test_gateway_authorizes_and_releases_quota_after_execution(tmp_path):
+    kernel = _kernel(tmp_path)
+    launcher = [
+        sys.executable, "-c",
+        "import json,sys; req=json.load(sys.stdin); "
+        "print(json.dumps({'tenant_module':req['payload']['module_id']}))",
+    ]
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
+    result = gateway.execute(_request(tmp_path))
+    assert result.output == {"tenant_module": "plugin.sample"}
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+
+
+def test_gateway_rejects_missing_capability(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    )
+    with pytest.raises(PermissionError, match="capability not granted"):
+        gateway.execute(_request(tmp_path))
+
+
+def test_gateway_rejects_non_finite_json_values(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    )
+    with pytest.raises(ValueError, match="finite JSON"):
+        gateway.execute(_request(tmp_path, payload={"bad": float("nan")}))
+
+
+def test_gateway_releases_quota_when_sandbox_fails(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "raise SystemExit(3)"])
+    )
+    with pytest.raises(Exception):
+        gateway.execute(_request(tmp_path))
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
