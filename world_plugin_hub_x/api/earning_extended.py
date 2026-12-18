@@ -619,8 +619,41 @@ def earning_review_queue(request: Request):
             "SELECT business_id,owner_user_id,name,category,description,country_code,currency,created_at "
             "FROM hub_microbusinesses WHERE status='pending_review' ORDER BY created_at LIMIT 100"
         ).fetchall()]
+        opportunities = [dict(r) for r in db.execute(
+            "SELECT opportunity_id,owner_user_id,title,description,category,country_code,language,budget_amount,currency,source_type,created_at "
+            "FROM hub_opportunity_signals WHERE status='pending_review' ORDER BY created_at LIMIT 100"
+        ).fetchall()]
     return {"trust_reviews": trust, "plugin_submissions": plugins,
-            "microbusinesses": businesses}
+            "microbusinesses": businesses, "opportunities": opportunities}
+
+@router.post("/review/opportunities/{opportunity_id}/decision")
+def decide_opportunity_review(opportunity_id: str, payload: ReviewDecision, request: Request):
+    reviewer_id = _require_reviewer(request)
+    store = request.app.state.earning_extended_store
+    with store.connect() as db:
+        row = db.execute(
+            "SELECT opportunity_id,owner_user_id FROM hub_opportunity_signals "
+            "WHERE opportunity_id=? AND status='pending_review'",
+            (opportunity_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Pending opportunity review not found")
+        if reviewer_id == row["owner_user_id"]:
+            raise HTTPException(status_code=403, detail="Reviewers cannot approve their own opportunity")
+        status = "open" if payload.decision == "approved" else "rejected"
+        db.execute(
+            "UPDATE hub_opportunity_signals SET status=? WHERE opportunity_id=? AND status='pending_review'",
+            (status, opportunity_id),
+        )
+        db.execute(
+            """INSERT INTO hub_earning_review_audit
+               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+               VALUES (?,?,?,?,?,?)""",
+            (str(uuid4()), "opportunity", opportunity_id, reviewer_id,
+             payload.decision, payload.note.strip()),
+        )
+    return {"opportunity_id": opportunity_id, "status": status,
+            "visible_in_radar": status == "open"}
 
 @router.post("/review/trust/{review_id}/decision")
 def decide_trust_review(review_id: str, payload: ReviewDecision, request: Request):
