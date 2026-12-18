@@ -41,6 +41,10 @@ The local plugin package manager is available as `worldcore-plugins`. See [docs/
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
+## WORLD BUSINESS OS — Sales
+
+Organization-scoped products, typed quote snapshots and order lifecycle APIs are documented in [the Stage 4 sales acceptance plan](docs/ETAPA_04_WORLD_BUSINESS_OS_SALES_ACCEPTANCE.md). These APIs do not process payments or calculate statutory taxes.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
