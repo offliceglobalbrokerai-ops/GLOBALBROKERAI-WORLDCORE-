@@ -8,6 +8,7 @@ Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDC
 Earning endpoints are mounted under `/hub/earning`; marketplace and payment endpoints are mounted under `/hub`. Authenticated endpoints use the existing WORLDCORE bearer account session. The sandbox payment webhook uses HMAC signature authentication instead of an account session.
 
 ### Earning engine and opportunity intake
+- `GET /data-export` (authenticated account export across earning, learning, trust, plugin, marketplace and sandbox-ledger records; does not delete data or include external-provider-held records)
 - `GET /notifications/me?unread_only=true`
 - `POST /notifications/{notification_id}/read`
 - `GET /health`
