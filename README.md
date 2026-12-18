@@ -130,6 +130,10 @@ The provider-neutral product catalogue and current sale-readiness states are doc
 The versioned country and subnational metadata registry is implemented in [worldcore/jurisdictions.py](worldcore/jurisdictions.py). Its evidence, legal-review, capability-status and coverage boundaries are documented in [docs/GLOBAL_JURISDICTION_REGISTRY.md](docs/GLOBAL_JURISDICTION_REGISTRY.md). Registry metadata does not gate the permanently free core. The registry starts empty and does not claim global jurisdiction coverage.
 
 
+## Jurisdiction rule approvals
+
+A separate two-person approval ledger records proposed rule changes, prevents self-approval, and retains reviewer decisions. Approval does not automatically activate a rule or certify legal compliance. See [docs/JURISDICTION_GOVERNANCE.md](docs/JURISDICTION_GOVERNANCE.md) and [worldcore/jurisdiction_governance.py](worldcore/jurisdiction_governance.py).
+
 ## Jurisdiction rule governance
 
 Versioned jurisdiction rules use evidence and review metadata with fail-safe decisions: missing, unverified, expired or overdue rules require manual review. This registry is separate from Free Core entitlements and does not certify legal compliance. See [docs/JURISDICTION_RULES.md](docs/JURISDICTION_RULES.md) and [worldcore/jurisdiction_rules.py](worldcore/jurisdiction_rules.py).
