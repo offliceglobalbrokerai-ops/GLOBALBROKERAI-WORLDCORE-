@@ -6,15 +6,15 @@ This plan is intended for the separate validation environment. It does not imply
 
 ## 1. Current automated test inventory
 
-The branch contains 31 authored tests across:
+The branch contains 32 authored tests across:
 
 | File | Test cases | Coverage |
 |---|---:|---|
 | `tests/test_world_earning_engine.py` | 8 | Authentication, moderated opportunities, owner-scoped withdrawal, dashboard, currency-aware fee estimates |
-| `tests/test_world_earning_extended.py` | 17 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
+| `tests/test_world_earning_extended.py` | 18 | Learning, assessment scoring, course completion, trust ownership, opportunity radar filters, plugin review, business review, revenue policy |
 | `tests/test_world_workflows.py` | 2 | Marketplace order lifecycle, participant messages, dispute review and separation of duties |
 | `tests/test_world_payment_sandbox.py` | 4 | HMAC webhook signatures, event idempotency, integer minor units, zero-decimal currency ledger |
-| **Total** | **31** | Authored only; not executed |
+| **Total** | **32** | Authored only; not executed |
 
 ## 2. Required automated checks
 
@@ -34,6 +34,7 @@ Do not infer successful validation from the existence of test files.
 
 - Account authentication, invalid/expired session rejection, account-to-account data isolation and notification ownership/read-state controls and marketplace participant event notifications.
 - Opportunity submissions always use `user_demand` provenance and start in `pending_review`.
+- Opportunity reports enforce ownership/duplicate controls, reviewer separation of duties, uphold/dismiss transitions, listing suspension and notifications.
 - Authors cannot approve their own opportunities; unauthorized reviewers are denied.
 - Only approved opportunities appear in public listings and radar results.
 - Owners can list and withdraw only their own eligible opportunities.
