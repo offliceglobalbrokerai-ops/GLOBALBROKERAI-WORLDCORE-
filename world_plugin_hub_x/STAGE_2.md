@@ -54,6 +54,18 @@ Seller submissions support version, category and pricing metadata. Publication a
 
 Provides account-scoped progress counts and deterministic milestones. It does not claim verified outcomes, customer acquisition or income.
 
+## Frontend workspace
+
+The existing React application now includes `frontend/src/EarningPanel.tsx`:
+- Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
+- Learning catalogue and enrollment.
+- Skill evidence submission.
+- Opportunity match display with heuristic disclaimer.
+- Microbusiness draft creation and progress milestones.
+- Explicit sign-out; no token is persisted to local storage.
+
+The panel is integrated into the existing application shell. Frontend build and browser verification have not been run.
+
 ## Persistence and security boundaries
 - Uses SQLite tables with indexes and uniqueness constraints; repeated lesson completion and review requests are idempotent.
 - All personal learning, evidence, business and plugin records are scoped to the authenticated user.
