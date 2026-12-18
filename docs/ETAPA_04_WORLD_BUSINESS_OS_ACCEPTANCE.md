@@ -4,7 +4,7 @@ The current API/store foundation exposes 20 organization-scoped business resourc
 
 | # | Workstream | Resource type | Implementation foundation | External check |
 |---:|---|---|---|---|
-| 1 | Business workspace profile | customers/workspace metadata | Shared tenant records; dedicated profile contract pending | Pending |
+| 1 | Business workspace profile | business_profiles | Shared tenant records; dedicated profile contract pending | Pending |
 | 2 | Customer CRM | customers | CRUD metadata and status lifecycle | Pending |
 | 3 | Contact directory | contacts | CRUD metadata and status lifecycle | Pending |
 | 4 | Lead intake | leads | Qualification statuses | Pending |
@@ -23,7 +23,7 @@ The current API/store foundation exposes 20 organization-scoped business resourc
 | 17 | Inventory | inventory_items | Item catalogue only; no stock valuation | Pending |
 | 18 | Documents | documents | Metadata only; no binary storage | Pending |
 | 19 | Contracts | contracts | Lifecycle metadata only; no e-signature | Pending |
-| 20 | Workflows and notes | workflows, notes | Definitions/status and notes metadata; no autonomous execution | Pending |
+| 20 | Workflow definitions and governance | workflows | Definitions/status and notes metadata; no autonomous execution | Pending |
 
 ## Required cross-cutting checks
 
