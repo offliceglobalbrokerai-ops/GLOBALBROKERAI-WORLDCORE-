@@ -139,3 +139,9 @@ Recovery cutoff comparisons use SQLite `julianday()` rather than lexical
 timestamp ordering, so ISO-8601 timestamps with different UTC offsets are
 compared as instants. Invalid or unparseable stored timestamps do not satisfy
 the stale predicate and are left untouched for operator inspection.
+
+
+Recovery cutoff and update timestamps must be valid timezone-aware ISO-8601
+values (including a UTC offset); a trailing `Z` is accepted. Naive timestamps
+and malformed values are rejected before the recovery transaction starts,
+rather than silently producing a zero-row recovery.
