@@ -107,6 +107,9 @@ def test_order_dispute_is_participant_scoped_and_reviewer_resolved(tmp_path, mon
         reviewer_user = client.app.state.auth_service.authenticate(reviewer_token)
         monkeypatch.setenv("WORLDCORE_MARKETPLACE_REVIEWER_IDS", str(reviewer_user["user_id"]))
         reviewer = {"Authorization": f"Bearer {reviewer_token}"}
+        review_queue = client.get("/hub/review/disputes", headers=reviewer)
+        assert review_queue.status_code == 200
+        assert len(review_queue.json()["items"]) == 1
         resolved = client.post(
             f"/hub/disputes/{opened.json()['dispute_id']}/decision", headers=reviewer,
             json={"decision": "resolved_buyer", "note": "Reviewed submitted order records"}
