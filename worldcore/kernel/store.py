@@ -287,9 +287,9 @@ class KernelStore:
     ) -> bool:
         allowed_transitions = {
             "queued": {"running", "interrupted"},
-            "running": {"succeeded", "failed", "interrupted"},
+            "running": {"succeeded", "failed", "interrupted", "cancelled"},
         }
-        if status not in {"queued", "running", "succeeded", "failed", "interrupted"}:
+        if status not in {"queued", "running", "succeeded", "failed", "interrupted", "cancelled"}:
             raise ValueError("invalid execution status")
         if status not in allowed_transitions.get(expected_status, set()):
             raise ValueError("invalid execution state transition")
