@@ -2,16 +2,16 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 
 const products = [
-  { n: "01", name: "Personal Workspace", desc: "Pokročilé osobní pracovní prostředí pro úkoly, přehledy a digitální pracovní postupy.", buyers: "Jednotlivci, profesionálové", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "02", name: "PICO Intelligence", desc: "Rozšířená analytika, souhrny, signály a přehledy nad dostupnými daty.", buyers: "Jednotlivci, firmy, analytici", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "03", name: "AI Orchestration", desc: "Řízení AI úloh, modelů, poskytovatelů a automatizovaných pracovních postupů.", buyers: "Vývojáři, firmy, digitální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "04", name: "Business Workspace", desc: "Firemní pracovní prostředí, organizace, týmy, role a řízení přístupů.", buyers: "Malé a střední firmy, korporace", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "05", name: "Global API & Integrations", desc: "Verzovaná API, konektory, webhooky a napojení externích aplikací a systémů.", buyers: "Vývojáři, IT společnosti, platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "06", name: "Plugin Marketplace", desc: "Vyhledávání a distribuce rozšíření s kontrolou vydavatelů, podpisů a integrity balíčků.", buyers: "Vývojáři, firmy, poskytovatelé pluginů", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "07", name: "Global Trade Intelligence", desc: "Obchodní, dodavatelské a tržní přehledy pro podporu mezinárodního rozhodování.", buyers: "Výrobci, exportéři, obchodníci, logistika", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "08", name: "Enterprise Governance", desc: "Podniková správa identit, oprávnění, auditů, zásad a odpovědností.", buyers: "Velké společnosti, instituce", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "09", name: "Jurisdiction & Compliance Packs", desc: "Regionální konfigurace pravidel, lokalizace, ochrany dat a regulatorních požadavků.", buyers: "Firmy, instituce, globální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
-  { n: "10", name: "White-label & Platform Partnerships", desc: "Partnerské nasazení, integrace a schválené možnosti přizpůsobení platformy značce partnera.", buyers: "Technologické firmy, platformy, strategičtí partneři", status: "PLÁNOVÁNO · NENÍ V PRODEJI" }
+  { n: "01", name: "Personal Workspace", offeringId: "workspace.personal", desc: "Pokročilé osobní pracovní prostředí pro úkoly, přehledy a digitální pracovní postupy.", buyers: "Jednotlivci, profesionálové", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "02", name: "PICO Intelligence", offeringId: "pico.intelligence", desc: "Rozšířená analytika, souhrny, signály a přehledy nad dostupnými daty.", buyers: "Jednotlivci, firmy, analytici", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "03", name: "AI Orchestration", offeringId: "ai.orchestration", desc: "Řízení AI úloh, modelů, poskytovatelů a automatizovaných pracovních postupů.", buyers: "Vývojáři, firmy, digitální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "04", name: "Business Workspace", offeringId: "workspace.business", desc: "Firemní pracovní prostředí, organizace, týmy, role a řízení přístupů.", buyers: "Malé a střední firmy, korporace", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "05", name: "Global API & Integrations", offeringId: "integration.api", desc: "Verzovaná API, konektory, webhooky a napojení externích aplikací a systémů.", buyers: "Vývojáři, IT společnosti, platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "06", name: "Plugin Marketplace", offeringId: "marketplace.plugins", desc: "Vyhledávání a distribuce rozšíření s kontrolou vydavatelů, podpisů a integrity balíčků.", buyers: "Vývojáři, firmy, poskytovatelé pluginů", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "07", name: "Global Trade Intelligence", offeringId: "intelligence.global-trade", desc: "Obchodní, dodavatelské a tržní přehledy pro podporu mezinárodního rozhodování.", buyers: "Výrobci, exportéři, obchodníci, logistika", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "08", name: "Enterprise Governance", offeringId: "enterprise.governance", desc: "Podniková správa identit, oprávnění, auditů, zásad a odpovědností.", buyers: "Velké společnosti, instituce", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "09", name: "Jurisdiction & Compliance Packs", offeringId: "jurisdiction.compliance", desc: "Regionální konfigurace pravidel, lokalizace, ochrany dat a regulatorních požadavků.", buyers: "Firmy, instituce, globální platformy", status: "PLÁNOVÁNO · NENÍ V PRODEJI" },
+  { n: "10", name: "White-label & Platform Partnerships", offeringId: "platform.white-label", desc: "Partnerské nasazení, integrace a schválené možnosti přizpůsobení platformy značce partnera.", buyers: "Technologické firmy, platformy, strategičtí partneři", status: "PLÁNOVÁNO · NENÍ V PRODEJI" }
 ];
 
 const customers = [
@@ -35,7 +35,7 @@ export default function SalesCatalogue() {
     api.commerceOfferings().then((result) => {
       if (!active) return;
       const next: Record<string, string> = {};
-      for (const offering of result.offerings) next[offering.name] = offering.availability;
+      for (const offering of result.offerings) next[offering.offering_id] = offering.availability;
       setAvailability(next);
       setCatalogueStatus(result.checkout_enabled ? "CHECKOUT AKTIVNÍ" : "KATALOG AKTUALIZOVÁN · NÁKUP VYPNUT");
     }).catch(() => {
@@ -63,7 +63,7 @@ export default function SalesCatalogue() {
       <div className="sales-product-grid">
         {products.map((product) => (
           <article className="sales-product-card" key={product.n}>
-            <div className="sales-card-top"><span>{product.n} / WORLD CORE X</span><small>{availability[product.name] === "available" ? "DOSTUPNÉ" : availability[product.name] ? "PLÁNOVÁNO · NENÍ V PRODEJI" : product.status}</small></div>
+            <div className="sales-card-top"><span>{product.n} / WORLD CORE X</span><small>{availability[product.offeringId] === "available" ? "DOSTUPNÉ" : availability[product.offeringId] ? "PLÁNOVÁNO · NENÍ V PRODEJI" : product.status}</small></div>
             <div className="sales-product-symbol" aria-hidden="true">{product.n}</div>
             <h3>{product.name}</h3>
             <p>{product.desc}</p>
