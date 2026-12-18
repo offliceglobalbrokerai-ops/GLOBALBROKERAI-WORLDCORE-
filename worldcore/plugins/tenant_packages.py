@@ -35,6 +35,7 @@ class TenantPluginPackageManager:
                 install_path TEXT NOT NULL, sha256 TEXT NOT NULL, manifest TEXT NOT NULL,
                 installed_by TEXT NOT NULL, installed_at TEXT NOT NULL,
                 publisher_id TEXT, publisher_key_id TEXT, signature_verified INTEGER NOT NULL DEFAULT 0,
+                archive_path TEXT, installed_tree_sha256 TEXT, signature_b64 TEXT,
                 PRIMARY KEY (tenant_id, plugin_id, version))""")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(tenant_plugin_packages)")}
             if "publisher_id" not in columns:
@@ -43,6 +44,12 @@ class TenantPluginPackageManager:
                 db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN publisher_key_id TEXT")
             if "signature_verified" not in columns:
                 db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN signature_verified INTEGER NOT NULL DEFAULT 0")
+            if "archive_path" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN archive_path TEXT")
+            if "installed_tree_sha256" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN installed_tree_sha256 TEXT")
+            if "signature_b64" not in columns:
+                db.execute("ALTER TABLE tenant_plugin_packages ADD COLUMN signature_b64 TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_packages ON tenant_plugin_packages(tenant_id, plugin_id)")
 
     def _connect(self) -> sqlite3.Connection:
@@ -83,6 +90,7 @@ class TenantPluginPackageManager:
             stream.write(package_bytes)
             package_path = Path(stream.name)
         installed_path: Path | None = None
+        archive_path: Path | None = None
         try:
             versions = self.list_versions(tenant_id, plugin_id)
             installed_versions = {plugin_id: item["version"] for item in versions}
@@ -99,15 +107,21 @@ class TenantPluginPackageManager:
             if sorted(manifest.permissions) != sorted(declaration["permissions"]):
                 shutil.rmtree(installed["path"], ignore_errors=True)
                 raise ValueError("package permissions do not match organization declaration")
+            archive_root = tenant_root / "archives"
+            archive_root.mkdir(parents=True, exist_ok=True)
+            archive_path = archive_root / f"{hashlib.sha256((plugin_id + ':' + manifest.version).encode()).hexdigest()}.zip"
+            archive_path.write_bytes(package_bytes)
+            tree_digest = self._tree_sha256(Path(installed["path"]))
             with self._connect() as db:
                 db.execute("""INSERT INTO tenant_plugin_packages
                     (tenant_id,plugin_id,version,install_path,sha256,manifest,installed_by,installed_at,
-                     publisher_id,publisher_key_id,signature_verified)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                     publisher_id,publisher_key_id,signature_verified,archive_path,installed_tree_sha256,signature_b64)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (tenant_id, plugin_id, manifest.version, installed["path"], actual,
                      json.dumps(manifest.to_dict(), sort_keys=True), actor_id, self._now(),
                      verification["publisher_id"] if verification else None,
-                     verification["key_id"] if verification else None, int(verification is not None)))
+                     verification["key_id"] if verification else None, int(verification is not None),
+                     str(archive_path), tree_digest, signature_b64))
                 self._audit(db, tenant_id, plugin_id, manifest.version, "package_installed", actor_id)
             return {"plugin_id": plugin_id, "version": manifest.version, "sha256": actual,
                     "path": installed["path"], "executed": False, "status": "installed_metadata_only",
@@ -117,6 +131,8 @@ class TenantPluginPackageManager:
         except Exception:
             if installed_path is not None:
                 shutil.rmtree(installed_path, ignore_errors=True)
+            if archive_path is not None:
+                archive_path.unlink(missing_ok=True)
             raise
         finally:
             package_path.unlink(missing_ok=True)
@@ -147,10 +163,50 @@ class TenantPluginPackageManager:
             raise KeyError("Plugin package not found")
         return row
 
+    @staticmethod
+    def _tree_sha256(root: Path) -> str:
+        digest = hashlib.sha256()
+        for path in sorted(item for item in root.rglob("*") if item.is_file()):
+            relative = path.relative_to(root).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(4, "big"))
+            digest.update(relative)
+            content = path.read_bytes()
+            digest.update(len(content).to_bytes(8, "big"))
+            digest.update(content)
+        return digest.hexdigest()
+
+    def verify_for_runtime(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, Any]:
+        """Re-check retained signed archive and extracted files immediately before execution."""
+        row = self._record(tenant_id, plugin_id, version)
+        if not self.signature_required:
+            return {"verified": True, "signature_required": False}
+        if not row["signature_verified"] or not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
+            raise PermissionError("runtime denied: installed package has no verified publisher signature")
+        archive = Path(row["archive_path"] or "").resolve()
+        tenant_root = self._tenant_root(tenant_id).resolve()
+        if tenant_root not in archive.parents or not archive.is_file():
+            raise PermissionError("runtime denied: retained signed package archive is missing or outside tenant storage")
+        package_bytes = archive.read_bytes()
+        if hashlib.sha256(package_bytes).hexdigest() != row["sha256"]:
+            raise PermissionError("runtime denied: retained signed package archive was modified")
+        if self.trust_registry is None:
+            raise PermissionError("runtime denied: publisher trust registry is unavailable")
+        self.trust_registry.verify_package(row["publisher_id"], row["publisher_key_id"],
+                                           package_bytes, row["signature_b64"])
+        installed_root = Path(row["install_path"]).resolve()
+        if tenant_root not in installed_root.parents or not installed_root.is_dir():
+            raise PermissionError("runtime denied: installed package directory is missing or outside tenant storage")
+        if self._tree_sha256(installed_root) != row["installed_tree_sha256"]:
+            raise PermissionError("runtime denied: installed package files were modified")
+        return {"verified": True, "signature_required": True,
+                "publisher_id": row["publisher_id"], "key_id": row["publisher_key_id"]}
+
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
         row = self._record(tenant_id, plugin_id, version)
         result = check_plugin_directory(row["install_path"], plugin_id)
-        return {**result, "version": version, "sha256": row["sha256"], "executed": False}
+        tree_ok = bool(row["installed_tree_sha256"]) and self._tree_sha256(Path(row["install_path"])) == row["installed_tree_sha256"]
+        return {**result, "version": version, "sha256": row["sha256"],
+                "installed_tree_integrity": tree_ok, "executed": False}
 
     def uninstall(self, tenant_id: str, plugin_id: str, version: str, actor_id: str) -> bool:
         row = self._record(tenant_id, plugin_id, version)
