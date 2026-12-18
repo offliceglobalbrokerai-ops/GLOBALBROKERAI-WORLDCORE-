@@ -246,3 +246,28 @@ def test_accepting_quote_rejects_competing_quotes_for_same_demand(tmp_path):
             headers={"Authorization": f"Bearer {buyer}"},
         )
         assert second_acceptance.status_code == 409
+
+
+def test_quote_cannot_exceed_buyer_budget(tmp_path):
+    app = create_app(tmp_path / "hub-budget-guard.sqlite3")
+    with TestClient(app) as client:
+        seller_token = _account(client, "seller-budget@example.test")
+        buyer_token = _account(client, "buyer-budget@example.test")
+        listing = _listing(client, seller_token)
+        demand = _demand(client, buyer_token)
+
+        over_budget = client.post(
+            f"/hub/demands/{demand['demand_id']}/quotes",
+            params={"listing_id": listing["listing_id"]},
+            headers={"Authorization": f"Bearer {seller_token}"},
+            json={
+                "amount": 501,
+                "currency": "EUR",
+                "delivery_days": 5,
+                "message": (
+                    "I can deliver the requested business website "
+                    "within five working days."
+                ),
+            },
+        )
+        assert over_budget.status_code == 409
