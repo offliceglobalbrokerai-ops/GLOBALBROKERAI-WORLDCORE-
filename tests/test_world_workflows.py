@@ -102,6 +102,7 @@ def test_order_dispute_is_participant_scoped_and_reviewer_resolved(tmp_path, mon
         )
         assert opened.status_code == 201
         assert opened.json()["status"] == "open"
+        assert client.get("/hub/review/disputes", headers=provider).status_code == 403
 
         reviewer_token = _login(client, "dispute-reviewer@example.test")
         reviewer_user = client.app.state.auth_service.authenticate(reviewer_token)
