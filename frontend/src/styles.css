@@ -15,3 +15,6 @@
 
 
 .earning-country-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.earning-country-row>div{min-width:0}
+
+
+.earning-assessment{display:grid;gap:10px;padding:12px;margin:10px 0;background:#111a25;border:1px solid #293849;border-radius:8px}.earning-assessment>div{display:grid;gap:5px}.earning-assessment label{margin:0}.earning-assessment select{width:100%;border:1px solid #334255;border-radius:8px;background:#0d1219;color:#e8edf5;padding:9px}
