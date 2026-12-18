@@ -54,3 +54,22 @@ def test_catalogue_contains_global_customer_segments():
         for segment in item["audience"]
     }
     assert {"individuals", "businesses", "software_platforms", "enterprises"} <= audience
+
+
+def test_catalogue_covers_all_public_product_areas_without_marking_them_sellable():
+    expected = {
+        "workspace.personal",
+        "pico.intelligence",
+        "ai.orchestration",
+        "workspace.business",
+        "integration.api",
+        "marketplace.plugins",
+        "intelligence.global-trade",
+        "enterprise.governance",
+        "jurisdiction.compliance",
+        "platform.white-label",
+    }
+    catalogue = {item["offering_id"]: item for item in list_offerings()}
+    assert expected <= catalogue.keys()
+    assert all(catalogue[item_id]["availability"] == "planned" for item_id in expected)
+    assert catalogue["worldcore.free"]["availability"] == "available"
