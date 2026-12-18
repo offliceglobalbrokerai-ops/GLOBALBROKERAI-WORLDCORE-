@@ -106,3 +106,52 @@ def test_ranked_discovery_validation_and_tenant_boundaries(tmp_path):
         store.discover_tenant_ranked("", "solar")
     with pytest.raises(ValueError):
         store.discover_ranked("solar", limit=0)
+
+
+def test_matching_uses_weighted_features_and_explains_results(tmp_path):
+    store = IntelligenceStore(tmp_path / "matching.sqlite")
+    source = store.create_record(
+        kind="company", name="Solar buyer",
+        description="Looking for clean power systems",
+        attributes={"tags": ["solar", "storage"], "industry": ["energy"],
+                    "regions": ["europe"], "categories": ["renewables"]},
+    )
+    strong = store.create_record(
+        kind="supplier", name="European Solar Storage",
+        description="Renewable power equipment",
+        attributes={"tags": ["solar", "storage"], "industry": ["energy"],
+                    "regions": ["europe"], "categories": ["renewables"]},
+    )
+    weak = store.create_record(
+        kind="company", name="Unrelated company",
+        attributes={"tags": ["office"], "industry": ["retail"]},
+    )
+    results = store.match(source["record_id"])
+    assert results[0]["record"]["record_id"] == strong["record_id"]
+    assert results[0]["score"] > 0.5
+    assert {"tags", "industry", "region", "categories"} <= set(results[0]["matched_fields"])
+    assert "solar" in results[0]["matched_terms"]
+    assert all(item["record"]["record_id"] != weak["record_id"] for item in results)
+
+
+def test_matching_validates_limit_and_supports_tenant_scoped_features(tmp_path):
+    store = IntelligenceStore(tmp_path / "matching-tenant.sqlite")
+    source = store.create_tenant_record(
+        tenant_id="org-a", kind="company", name="Buyer",
+        attributes={"tags": ["robotics"], "capabilities": ["assembly"]},
+    )
+    match = store.create_tenant_record(
+        tenant_id="org-a", kind="supplier", name="Robotics supplier",
+        attributes={"tags": ["robotics"], "capabilities": ["assembly"]},
+    )
+    store.create_tenant_record(
+        tenant_id="org-b", kind="supplier", name="Other tenant supplier",
+        attributes={"tags": ["robotics"], "capabilities": ["assembly"]},
+    )
+    results = store.match_tenant("org-a", source["record_id"])
+    assert [item["record"]["record_id"] for item in results] == [match["record_id"]]
+    assert results[0]["record"]["tenant_id"] == "org-a"
+    with pytest.raises(ValueError):
+        store.match_tenant("org-a", source["record_id"], limit=0)
+    with pytest.raises(ValueError):
+        store.match_tenant("", source["record_id"])

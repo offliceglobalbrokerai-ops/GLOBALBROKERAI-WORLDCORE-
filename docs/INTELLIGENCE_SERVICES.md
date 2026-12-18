@@ -6,7 +6,7 @@ This milestone adds seven local-first service domains backed by the shared SQLit
 1. **DATA CORE** — structured records for companies, suppliers, investors, customers, products, tenders, patents, people and opportunities; each record retains source provenance.
 2. **KNOWLEDGE GRAPH** — explicit typed relationships between existing records.
 3. **DISCOVERY ENGINE** — local deterministic relevance ranking across names, tags, descriptions, kinds and source identifiers. Every ranked result exposes a score and matched-field explanation; all query terms must match.
-4. **MATCHING ENGINE** — deterministic tag-overlap recommendations with transparent matched terms and a normalized score. It is a baseline matcher, not an ML claim.
+4. **MATCHING ENGINE** — deterministic weighted similarity across tags, categories, industries, capabilities, regions and description keywords. Results include a normalized score, matched fields, matched terms and same-kind signal. This is an explainable baseline matcher, not an ML claim.
 5. **AI AGENT NETWORK** — metadata-only agent registry. Agents are disabled by default; registration does not execute code.
 6. **APPROVAL CENTER** — durable pending/approved/rejected decisions with one-way transitions and decision attribution.
 7. **GLOBAL MONITORING** — append-only event history for local market and system signals.

@@ -218,26 +218,96 @@ class IntelligenceStore:
     def discover(self, query: str, kind: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         return [item["record"] for item in self.discover_ranked(query, kind, limit)]
 
+    @staticmethod
+    def _rank_matches(source: dict[str, Any], candidates: list[dict[str, Any]],
+                      limit: int) -> list[dict[str, Any]]:
+        """Return explainable, deterministic similarity matches for local records."""
+        import re
+
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+
+        def values(attributes: dict[str, Any], key: str) -> set[str]:
+            raw = attributes.get(key, [])
+            if isinstance(raw, str):
+                raw = [raw]
+            if not isinstance(raw, (list, tuple, set)):
+                return set()
+            return {str(value).strip().casefold() for value in raw if str(value).strip()}
+
+        def tokens(value: Any) -> set[str]:
+            return set(re.findall(r"[\\w-]+", str(value).casefold(), flags=re.UNICODE))
+
+        source_attrs = source.get("attributes") or {}
+        source_features = {
+            "tags": values(source_attrs, "tags"),
+            "categories": values(source_attrs, "categories"),
+            "industry": values(source_attrs, "industries") | values(source_attrs, "industry"),
+            "capabilities": values(source_attrs, "capabilities"),
+            "region": values(source_attrs, "regions") | values(source_attrs, "region"),
+            "keywords": values(source_attrs, "keywords"),
+        }
+        source_features["keywords"] |= tokens(source.get("description", ""))
+        weights = {"tags": 0.30, "categories": 0.20, "industry": 0.18,
+                   "capabilities": 0.14, "region": 0.08, "keywords": 0.10}
+        ranked: list[dict[str, Any]] = []
+
+        for candidate in candidates:
+            if candidate.get("record_id") == source.get("record_id"):
+                continue
+            attrs = candidate.get("attributes") or {}
+            candidate_features = {
+                "tags": values(attrs, "tags"),
+                "categories": values(attrs, "categories"),
+                "industry": values(attrs, "industries") | values(attrs, "industry"),
+                "capabilities": values(attrs, "capabilities"),
+                "region": values(attrs, "regions") | values(attrs, "region"),
+                "keywords": values(attrs, "keywords") | tokens(candidate.get("description", "")),
+            }
+            matched_fields: list[str] = []
+            matched_terms: set[str] = set()
+            weighted_overlap = 0.0
+            available_weight = 0.0
+            for field, weight in weights.items():
+                left, right = source_features[field], candidate_features[field]
+                if not left or not right:
+                    continue
+                available_weight += weight
+                intersection = left & right
+                union = left | right
+                if intersection:
+                    matched_fields.append(field)
+                    matched_terms.update(intersection)
+                    weighted_overlap += weight * (len(intersection) / max(len(union), 1))
+            same_kind = bool(source.get("kind") and source.get("kind") == candidate.get("kind"))
+            if available_weight == 0 and not same_kind:
+                continue
+            score = weighted_overlap / available_weight if available_weight else 0.0
+            if same_kind:
+                score = min(1.0, score + 0.05)
+                matched_fields.append("kind")
+            if not matched_terms and not same_kind:
+                continue
+            ranked.append({
+                "record": candidate,
+                "score": round(score, 4),
+                "matched_terms": sorted(matched_terms),
+                "matched_fields": sorted(matched_fields),
+                "same_kind": same_kind,
+            })
+
+        ranked.sort(key=lambda item: (
+            -item["score"],
+            str(item["record"].get("name", "")).casefold(),
+            str(item["record"].get("record_id", "")),
+        ))
+        return ranked[:limit]
+
     def match(self, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
         source = self.get_record(record_id)
         if source is None:
             raise KeyError("Record not found")
-        terms = {str(v).casefold() for v in source["attributes"].get("tags", [])}
-        if source["kind"]:
-            terms.add(source["kind"].casefold())
-        candidates = self.list_records(limit=500)
-        ranked = []
-        for candidate in candidates:
-            if candidate["record_id"] == record_id:
-                continue
-            other = {str(v).casefold() for v in candidate["attributes"].get("tags", [])}
-            if candidate["kind"]:
-                other.add(candidate["kind"].casefold())
-            overlap = sorted(terms & other)
-            if overlap:
-                ranked.append({"record": candidate, "score": round(len(overlap) / max(len(terms | other), 1), 4), "matched_terms": overlap})
-        ranked.sort(key=lambda item: (-item["score"], item["record"]["name"].casefold()))
-        return ranked[:limit]
+        return self._rank_matches(source, self.list_records(limit=500), limit)
 
     def register_agent(self, *, agent_id: str, name: str, purpose: str,
                        capabilities: list[str]) -> dict[str, Any]:
@@ -393,19 +463,12 @@ class IntelligenceStore:
         ]
 
     def match_tenant(self, tenant_id: str, record_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        source=self.get_tenant_record(tenant_id,record_id)
-        if source is None: raise KeyError("Record not found")
-        terms={str(v).casefold() for v in source["attributes"].get("tags",[])}
-        terms.add(str(source["kind"]).casefold())
-        ranked=[]
-        for candidate in self.list_tenant_records(tenant_id,limit=500):
-            if candidate["record_id"]==record_id: continue
-            other={str(v).casefold() for v in candidate["attributes"].get("tags",[])}
-            other.add(str(candidate["kind"]).casefold())
-            overlap=sorted(terms & other)
-            if overlap: ranked.append({"record":candidate,"score":round(len(overlap)/max(len(terms|other),1),4),"matched_terms":overlap})
-        ranked.sort(key=lambda item:(-item["score"],item["record"]["name"].casefold()))
-        return ranked[:limit]
+        if not tenant_id or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        source = self.get_tenant_record(tenant_id, record_id)
+        if source is None:
+            raise KeyError("Record not found")
+        return self._rank_matches(source, self.list_tenant_records(tenant_id, limit=500), limit)
 
     def register_tenant_agent(self, tenant_id: str, *, agent_id: str, name: str, purpose: str, capabilities: list[str]) -> dict[str, Any]:
         if not tenant_id.strip() or not agent_id.strip() or not name.strip(): raise ValueError("tenant, agent_id and name are required")
