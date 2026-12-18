@@ -641,10 +641,12 @@ def decide_opportunity_review(opportunity_id: str, payload: ReviewDecision, requ
         if reviewer_id == row["owner_user_id"]:
             raise HTTPException(status_code=403, detail="Reviewers cannot approve their own opportunity")
         status = "open" if payload.decision == "approved" else "rejected"
-        db.execute(
+        cur = db.execute(
             "UPDATE hub_opportunity_signals SET status=? WHERE opportunity_id=? AND status='pending_review'",
             (status, opportunity_id),
         )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Opportunity review was already completed")
         db.execute(
             """INSERT INTO hub_earning_review_audit
                (audit_id,record_type,record_id,reviewer_user_id,decision,note)
@@ -669,8 +671,12 @@ def decide_trust_review(review_id: str, payload: ReviewDecision, request: Reques
         if reviewer_id == row["user_id"]:
             raise HTTPException(status_code=403, detail="Reviewers cannot review their own evidence")
         status = "verified" if payload.decision == "approved" else "rejected"
-        db.execute("UPDATE hub_trust_review_requests SET status=? WHERE review_id=?",
-                   (payload.decision, review_id))
+        cur = db.execute(
+            "UPDATE hub_trust_review_requests SET status=? WHERE review_id=? AND status='pending_review'",
+            (payload.decision, review_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Trust review was already completed")
         db.execute("UPDATE hub_skill_evidence SET verification_status=? WHERE evidence_id=? AND user_id=?",
                    (status, row["evidence_id"], row["user_id"]))
         db.execute(
@@ -697,8 +703,12 @@ def decide_business_review(business_id: str, payload: ReviewDecision, request: R
         if reviewer_id == row["owner_user_id"]:
             raise HTTPException(status_code=403, detail="Reviewers cannot review their own business")
         status = "approved" if payload.decision == "approved" else "rejected"
-        db.execute("UPDATE hub_microbusinesses SET status=? WHERE business_id=?",
-                   (status, business_id))
+        cur = db.execute(
+            "UPDATE hub_microbusinesses SET status=? WHERE business_id=? AND status='pending_review'",
+            (status, business_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Microbusiness review was already completed")
         db.execute(
             """INSERT INTO hub_earning_review_audit
                (audit_id,record_type,record_id,reviewer_user_id,decision,note)
@@ -723,8 +733,12 @@ def decide_plugin_review(submission_id: str, payload: ReviewDecision, request: R
         if reviewer_id == row["seller_user_id"]:
             raise HTTPException(status_code=403, detail="Reviewers cannot review their own plugin")
         status = "approved_for_package_review" if payload.decision == "approved" else "rejected"
-        db.execute("UPDATE hub_plugin_submissions SET status=? WHERE submission_id=?",
-                   (status, submission_id))
+        cur = db.execute(
+            "UPDATE hub_plugin_submissions SET status=? WHERE submission_id=? AND status='pending_review'",
+            (status, submission_id),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Plugin review was already completed")
         db.execute(
             """INSERT INTO hub_earning_review_audit
                (audit_id,record_type,record_id,reviewer_user_id,decision,note)
