@@ -51,6 +51,30 @@ class LinuxNamespacePolicy:
             raise ValueError("command must be a non-empty sequence of NUL-free strings")
         return tuple(command)
 
+    def build_cgroup_launcher(self, python_executable: str) -> list[str]:
+        """Build the supervisor prefix: cgroup shim first, then unshare.
+
+        PluginProcessSupervisor appends "-- PACKAGE_ROOT ENTRYPOINT" to this
+        prefix. The resulting chain attaches the shim to cgroup before exec,
+        then asks unshare to create namespaces before starting the runtime.
+        """
+        if (
+            not isinstance(python_executable, str)
+            or not python_executable.strip()
+            or python_executable != python_executable.strip()
+            or "\\x00" in python_executable
+        ):
+            raise ValueError("python_executable must be a canonical non-empty path")
+        return [
+            python_executable,
+            "-m",
+            "worldcore.kernel.cgroup_exec",
+            "{cgroup_path}",
+            "--",
+            self.unshare_executable,
+            *self.REQUIRED_FLAGS,
+        ]
+
     def build_argv(self, command: Sequence[str]) -> list[str]:
         """Return argv for unshare; caller must use shell=False and fail closed."""
         child = self._validate_command(command)
