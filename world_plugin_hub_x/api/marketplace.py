@@ -596,6 +596,16 @@ class MarketplaceStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def review_disputes(self):
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(
+                """SELECT d.dispute_id,d.order_id,d.opened_by_user_id,d.reason,
+                          d.description,d.status,d.created_at,o.buyer_user_id,
+                          o.provider_user_id,o.agreed_amount,o.currency,o.status AS order_status
+                   FROM hub_order_disputes d JOIN hub_orders o ON o.order_id=d.order_id
+                   WHERE d.status='open' ORDER BY d.created_at LIMIT 100"""
+            ).fetchall()]
+
     def my_disputes(self, user_id: str):
         with self._connect() as db:
             return [dict(row) for row in db.execute(
@@ -875,6 +885,17 @@ def my_revenue_ledger(request: Request):
             "mode": "sandbox_webhook_events_only",
             "production_payments_enabled": False}
 
+
+@router.get("/review/disputes")
+def review_marketplace_disputes(request: Request):
+    user = _current_user(request)
+    user_id = str(user["user_id"])
+    reviewers = {item.strip() for item in os.environ.get(
+        "WORLDCORE_MARKETPLACE_REVIEWER_IDS", ""
+    ).split(",") if item.strip()}
+    if not reviewers or user_id not in reviewers:
+        raise HTTPException(status_code=403, detail="This account is not authorized to review marketplace disputes")
+    return {"items": request.app.state.hub_marketplace.review_disputes()}
 
 @router.post("/disputes/{dispute_id}/decision")
 def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Request):
