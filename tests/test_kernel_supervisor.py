@@ -704,3 +704,39 @@ def test_execution_dependency_rejects_missing_and_self_reference(tmp_path):
         kernel.store.add_execution_dependency(
             "graph-self", "missing", "2026-12-18T10:01:00Z",
         )
+
+
+def test_execution_priority_orders_ready_work_and_is_queued_only(tmp_path):
+    kernel = _kernel(tmp_path)
+    for execution_id, stamp in [
+        ("priority-low", "2026-12-18T10:00:00Z"),
+        ("priority-normal", "2026-12-18T10:01:00Z"),
+        ("priority-high", "2026-12-18T10:02:00Z"),
+    ]:
+        kernel.store.create_execution(
+            execution_id, "tenant.example", "plugin.sample", "a" * 64, stamp,
+        )
+    assert kernel.store.set_execution_priority("priority-low", -10)
+    assert kernel.store.set_execution_priority("priority-high", 50)
+    assert not kernel.store.set_execution_priority("priority-high", 50)
+    ready = kernel.store.list_ready_executions()
+    assert [row["execution_id"] for row in ready] == [
+        "priority-high", "priority-normal", "priority-low",
+    ]
+    assert [row["priority"] for row in ready] == [50, 0, -10]
+    assert kernel.store.transition_execution(
+        "priority-high", "queued", "running", "2026-12-18T10:03:00Z",
+    )
+    with pytest.raises(ValueError, match="only be changed while execution is queued"):
+        kernel.store.set_execution_priority("priority-high", 75)
+
+
+@pytest.mark.parametrize("priority", [True, 1.5, "5", -101, 101])
+def test_execution_priority_rejects_invalid_values(tmp_path, priority):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "priority-invalid", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    with pytest.raises(ValueError, match="priority"):
+        kernel.store.set_execution_priority("priority-invalid", priority)
