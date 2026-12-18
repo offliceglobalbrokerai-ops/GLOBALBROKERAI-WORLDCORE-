@@ -111,3 +111,17 @@ If the operating system refuses the termination request, cancellation returns
 false and does not mark the execution as cancelled. The caller must not assume
 that the process stopped; the durable execution will subsequently resolve
 through its normal completion, timeout or failure path.
+
+
+### Platform-specific enforcement status
+
+The current in-process supervisor does not yet create or assign a Windows
+Job Object. On Windows, its direct-child termination must not be interpreted
+as process-tree containment. A production Windows deployment must place the
+configured launcher inside an independently reviewed Job Object or container
+policy configured to terminate descendants on job close and enforce CPU,
+memory, process-count, filesystem and network restrictions. Until that adapter
+and its Windows integration tests are implemented, Windows process-tree
+containment is an explicit release blocker. The same principle applies on
+POSIX: a new process session is lifecycle control, not namespace, syscall,
+filesystem or network isolation.
