@@ -76,14 +76,14 @@ class LinuxSeccompPolicy:
             not isinstance(python_executable, str)
             or not python_executable.startswith("/")
             or python_executable != python_executable.strip()
-            or "\\x00" in python_executable
+            or "\x00" in python_executable
         ):
             raise ValueError("python_executable must be an absolute NUL-free path")
         if (
             isinstance(command, (str, bytes))
             or not isinstance(command, Sequence)
             or not command
-            or any(not isinstance(item, str) or not item or "\\x00" in item for item in command)
+            or any(not isinstance(item, str) or not item or "\x00" in item for item in command)
         ):
             raise ValueError("command must be a non-empty sequence of NUL-free strings")
         native = {
