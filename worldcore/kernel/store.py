@@ -82,6 +82,7 @@ class KernelStore:
             if execution_schema is not None and "'cancelled'" not in str(execution_schema["sql"]):
                 # SQLite cannot alter a CHECK constraint in place. Rebuild the table
                 # transactionally and copy every existing execution record unchanged.
+                connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
                     "ALTER TABLE kernel_executions RENAME TO kernel_executions_legacy"
                 )
