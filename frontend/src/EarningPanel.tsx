@@ -26,7 +26,7 @@ type BusinessInquiry = { inquiry_id: string; business_id: string; business_name:
 type ReviewQueue = {
   trust_reviews: Array<{ review_id: string; evidence_id: string; skill_name: string; evidence_type: string; description: string; user_id: string }>;
   microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
-  plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string; manifest: { plugin_id: string; permissions: string[]; dependencies: Record<string, string>; entrypoint: string | null } }>;
+  plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string; manifest: { plugin_id: string; permissions: string[]; dependencies: Record<string, string>; entrypoint: string | null }; organization_id: string | null }>;
   opportunities: Array<{ opportunity_id: string; title: string; description: string; category: string; country_code: string; owner_user_id: string }>;
   learning_projects: Array<{ project_id: string; user_id: string; course_id: string; lesson_id: string; title: string; description: string; artifact_url: string | null }>;
   opportunity_reports: Array<{ report_id: string; opportunity_id: string; opportunity_title: string; reason: string; description: string; owner_user_id: string; reporter_user_id: string }>;
@@ -91,6 +91,7 @@ export default function EarningPanel() {
   const [pluginName, setPluginName] = useState("");
   const [pluginDescription, setPluginDescription] = useState("");
   const [pluginPermissions, setPluginPermissions] = useState("");
+  const [pluginOrganizationId, setPluginOrganizationId] = useState("");
   const [pluginSubmissions, setPluginSubmissions] = useState<PluginSubmission[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [revenueSummary, setRevenueSummary] = useState<RevenueSummaryItem[]>([]);
@@ -449,7 +450,8 @@ export default function EarningPanel() {
         method: "POST", body: JSON.stringify({
           name: pluginName, version: "0.1.0", category: "business-tools",
           description: pluginDescription, pricing_model: "free", price_amount: 0,
-          permissions: pluginPermissions.split(",").map((item) => item.trim()).filter(Boolean)
+          permissions: pluginPermissions.split(",").map((item) => item.trim()).filter(Boolean),
+          organization_id: pluginOrganizationId.trim() || null
         })
       });
       setPluginName(""); setPluginDescription(""); setPluginPermissions("");
@@ -582,7 +584,7 @@ export default function EarningPanel() {
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "approved")}>Publish to radar</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "rejected")}>Reject</button></div>
         </article>)}
         {reviewQueue.plugin_submissions.map((item) => <article className="earning-review-item" key={item.submission_id}>
-          <div><strong>Plugin: {item.name} · {item.version}</strong><p>{item.description}</p><small>Package ID: {item.manifest.plugin_id} · Requested capabilities: {item.manifest.permissions.join(", ") || "none"}</small></div>
+          <div><strong>Plugin: {item.name} · {item.version}</strong><p>{item.description}</p><small>Package ID: {item.manifest.plugin_id} · Requested capabilities: {item.manifest.permissions.join(", ") || "none"} · Organization: {item.organization_id ?? "not linked"}</small></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "approved")}>Send to package review</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("plugin", item.submission_id, "rejected")}>Reject</button></div>
         </article>)}
         {reviewQueue.disputes.map((item) => <article className="earning-review-item" key={item.dispute_id}>
@@ -745,6 +747,8 @@ export default function EarningPanel() {
             <textarea id="earning-plugin-description" value={pluginDescription} onChange={(event) => setPluginDescription(event.target.value)} minLength={20} maxLength={3000} required rows={2} />
             <label htmlFor="earning-plugin-permissions">Requested capabilities (comma-separated identifiers)</label>
             <input id="earning-plugin-permissions" value={pluginPermissions} onChange={(event) => setPluginPermissions(event.target.value)} maxLength={1000} placeholder="e.g. storage.read, network.fetch" />
+            <label htmlFor="earning-plugin-organization">Organization ID (optional; requires admin access)</label>
+            <input id="earning-plugin-organization" value={pluginOrganizationId} onChange={(event) => setPluginOrganizationId(event.target.value)} maxLength={100} placeholder="Link package to an organization workspace" />
             <button className="secondary" type="submit" disabled={busy}>Save plugin submission</button>
           </form>
           {pluginSubmissions.map((plugin) => <div className="list-row" key={plugin.submission_id}><strong>{plugin.name} · {plugin.version}</strong><span>{plugin.status} {plugin.status === "draft" && <button className="text-button" disabled={busy} onClick={() => void requestPluginReview(plugin.submission_id)}>Request review</button>}</span></div>)}
