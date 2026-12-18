@@ -37,7 +37,11 @@ class JurisdictionRegistry:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_connection = None
+        if self.database_path == ":memory:":
+            self._memory_connection = sqlite3.connect(":memory:", timeout=10)
+            self._memory_connection.row_factory = sqlite3.Row
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jurisdiction_profiles (
@@ -54,6 +58,8 @@ class JurisdictionRegistry:
                 ON jurisdiction_profiles(country_code,jurisdiction_code,version DESC)""")
 
     def _connect(self):
+        if self._memory_connection is not None:
+            return self._memory_connection
         db = sqlite3.connect(self.database_path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
