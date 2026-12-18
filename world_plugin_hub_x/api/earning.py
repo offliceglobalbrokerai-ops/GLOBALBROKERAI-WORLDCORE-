@@ -1,6 +1,8 @@
 """WORLD EARNING ENGINE: authenticated opportunity, learning and business primitives."""
 from __future__ import annotations
+import os
 import sqlite3
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -189,11 +191,22 @@ def earning_dashboard(request: Request):
     return request.app.state.earning_store.dashboard(str(user["user_id"]))
 
 @router.get("/fee-quote")
-def fee_quote(amount: float = Query(gt=0),
-              currency: str = Query(default="EUR", min_length=3, max_length=3),
-              fee_rate_bps: int = Query(default=500, ge=0, le=2000)):
-    fee = round(amount * fee_rate_bps / 10000, 2)
-    return {"gross_amount": round(amount, 2), "currency": currency.upper(),
-            "platform_fee_rate_bps": fee_rate_bps, "platform_fee": fee,
-            "provider_net_estimate": round(amount-fee, 2),
-            "is_payment": False, "requires_payment_provider": True}
+def fee_quote(amount: float = Query(gt=0, le=100000000),
+              currency: str = Query(default="EUR", min_length=3, max_length=3)):
+    # The fee rate is platform configuration, never a caller-controlled input.
+    try:
+        fee_rate_bps = int(os.environ.get("WORLDCORE_PLATFORM_FEE_BPS", "500"))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Platform fee configuration is invalid") from exc
+    if not 0 <= fee_rate_bps <= 2000:
+        raise HTTPException(status_code=503, detail="Platform fee configuration is outside the permitted range")
+    gross = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    fee = (gross * Decimal(fee_rate_bps) / Decimal(10000)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    net = gross - fee
+    return {"gross_amount": float(gross), "currency": currency.upper(),
+            "platform_fee_rate_bps": fee_rate_bps, "platform_fee": float(fee),
+            "provider_net_estimate": float(net),
+            "is_payment": False, "requires_payment_provider": True,
+            "configuration_source": "WORLDCORE_PLATFORM_FEE_BPS"}
