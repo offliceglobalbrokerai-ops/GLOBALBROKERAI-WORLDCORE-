@@ -227,7 +227,12 @@ class EarningExtendedStore:
                 (user_id, course["course_id"]),
             ).fetchone()[0]
             total = len(course["lessons"])
-            status = "completed" if completed >= total else "in_progress"
+            assessment_passed = db.execute(
+                "SELECT 1 FROM hub_learning_assessment_attempts "
+                "WHERE user_id=? AND course_id=? AND passed=1 LIMIT 1",
+                (user_id, course["course_id"]),
+            ).fetchone() is not None
+            status = "completed" if completed >= total and assessment_passed else "in_progress"
             db.execute(
                 """UPDATE hub_learning_enrollments SET status=?,
                    completed_at=CASE WHEN ?='completed' THEN CURRENT_TIMESTAMP ELSE completed_at END
@@ -282,8 +287,20 @@ class EarningExtendedStore:
                 (attempt_id, user_id, course_id, score, int(passed),
                  json.dumps(answers, sort_keys=True)),
             )
+            completed_lessons = db.execute(
+                "SELECT COUNT(*) FROM hub_learning_completions WHERE user_id=? AND course_id=?",
+                (user_id, course_id),
+            ).fetchone()[0]
+            course_status = "in_progress"
+            if passed and completed_lessons >= len(next(c for c in COURSES if c["course_id"] == course_id)["lessons"]):
+                course_status = "completed"
+                db.execute(
+                    "UPDATE hub_learning_enrollments SET status='completed',completed_at=CURRENT_TIMESTAMP "
+                    "WHERE user_id=? AND course_id=?",
+                    (user_id, course_id),
+                )
         return {"attempt_id": attempt_id, "course_id": course_id,
-                "score_percent": score, "passed": passed,
+                "score_percent": score, "passed": passed, "course_status": course_status,
                 "credential_status": "internal_learning_assessment_only",
                 "accredited_certificate": False}
 
