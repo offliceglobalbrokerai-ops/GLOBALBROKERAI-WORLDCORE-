@@ -88,7 +88,10 @@ def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
     )
     launcher = [sys.executable, "-c", "print('{}')"]
     gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
-    recovered = ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
+    recovered = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-01-02T00:00:00+00:00",
+    )
     assert recovered.recovered_on_startup == 1
     assert recovered.get("exec-004")["status"] == "interrupted"
 
@@ -126,7 +129,12 @@ def test_supervisor_does_not_recover_shared_store_unless_explicit(tmp_path):
     observer = ExecutionSupervisor(kernel, gateway)
     assert observer.recovered_on_startup == 0
     assert observer.get("exec-live")["status"] == "running"
-    recovery = ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
+    with pytest.raises(ValueError, match="recovery_before is required"):
+        ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
+    recovery = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-01-02T00:00:00+00:00",
+    )
     assert recovery.recovered_on_startup == 1
     assert recovery.get("exec-live")["status"] == "interrupted"
 
@@ -211,3 +219,28 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
     assert supervisor.get("exec-cancelled")["status"] == "cancelled"
     assert kernel.resources.usage("plugin.sample").cpu_units == 0
     assert kernel.resources.usage("plugin.sample").memory_mb == 0
+
+
+def test_recovery_preserves_recently_updated_running_execution(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-recent", "tenant.example", "plugin.sample", "e" * 64,
+        "2026-12-18T14:00:00+00:00",
+    )
+    kernel.store.transition_execution(
+        "exec-recent", "queued", "running", "2026-12-18T14:05:00+00:00"
+    )
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    recovery = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-12-18T14:04:00+00:00",
+    )
+    assert recovery.recovered_on_startup == 0
+    assert recovery.get("exec-recent")["status"] == "running"
+
+
+def test_recovery_requires_explicit_stale_cutoff(tmp_path):
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    with pytest.raises(ValueError, match="recovery_before is required"):
+        ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
