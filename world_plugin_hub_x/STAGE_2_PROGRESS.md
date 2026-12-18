@@ -15,11 +15,11 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 | 2.3 WORLD LEARN | 60% | Starter course catalogue, enrollment, idempotent lesson completion, progress tracking | Course authoring/admin, assessments, practical project review, accessible content, accredited partners |
 | 2.4 WORLD TRUST | 55% | User-owned skill evidence, review queue, environment-allowlisted decisions and audit records | Reviewer console and authorization, actual verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 45% | Reuses Stage 1 marketplace listings, demands, interest, quotes and internal orders | Fulfilment lifecycle, messaging, dispute workflow, service-level controls and payments |
-| 2.6 WORLD MICROBUSINESS | 55% | Draft creation, account listing, publication request and reviewer approval/rejection workflow | Reviewer approval, storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
+| 2.6 WORLD MICROBUSINESS | 55% | Draft creation, account listing, publication request and reviewer approval/rejection workflow | Public storefront, CRM, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 55% | Seller submission metadata, version uniqueness, pricing model, review queue and reviewer decision audit | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 35% | Account progress, course completion counts and deterministic milestones | Verified outcome data, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 20% | Server-controlled fee policy and decimal estimate endpoint | Provider integration, payment intents, signed webhooks, immutable financial ledger, reconciliation, refunds and payouts |
-| 2.10 Integration and release readiness | 58% | Routers mounted, React workspace integrated, reviewer workflows, test suites authored, API and constraints documented | Execute tests/lint/build, frontend integration, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 58% | Routers mounted, React workspace integrated, reviewer workflows, test suites authored, API and constraints documented | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
