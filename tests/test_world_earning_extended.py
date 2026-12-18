@@ -423,3 +423,56 @@ def test_opportunity_radar_filters_country_language_and_budget(tmp_path, monkeyp
         assert missing_currency.status_code == 422
         assert filtered.json()["employment_decision"] is False
         assert filtered.json()["income_guaranteed"] is False
+
+
+def test_learning_project_requires_completed_lesson_and_independent_review(tmp_path, monkeypatch):
+    with TestClient(create_app(tmp_path / "learning-project.sqlite3")) as client:
+        learner_token = _token(client, "project-learner@example.test")
+        reviewer_token = _token(client, "project-reviewer@example.test")
+        learner_headers = {"Authorization": f"Bearer {learner_token}"}
+        reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+        learner = client.app.state.auth_service.authenticate(learner_token)
+        enrolled = client.post(
+            "/hub/earning/learning/enroll/web-development-starter",
+            headers=learner_headers, json={"learning_goal": "Build an accessible website"}
+        )
+        assert enrolled.status_code == 201
+        payload = {
+            "course_id": "web-development-starter", "lesson_id": "web-structure",
+            "title": "Small business sitemap",
+            "description": "A structured sitemap and page outline for a three-page local service website.",
+            "artifact_url": "https://example.test/portfolio/sitemap"
+        }
+        early = client.post("/hub/earning/learning/projects", headers=learner_headers, json=payload)
+        assert early.status_code == 409
+        completed = client.post(
+            "/hub/earning/learning/lessons/complete", headers=learner_headers,
+            json={"lesson_id": "web-structure", "reflection": "Created the sitemap and mapped page actions."}
+        )
+        assert completed.status_code == 200
+        project = client.post("/hub/earning/learning/projects", headers=learner_headers, json=payload)
+        assert project.status_code == 201
+        project_id = project.json()["project_id"]
+
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(learner["user_id"]))
+        self_review = client.post(
+            f"/hub/earning/review/learning-projects/{project_id}/decision",
+            headers=learner_headers, json={"decision": "approved"}
+        )
+        assert self_review.status_code == 403
+
+        reviewer = client.app.state.auth_service.authenticate(reviewer_token)
+        monkeypatch.setenv("WORLDCORE_EARNING_REVIEWER_IDS", str(reviewer["user_id"]))
+        queue = client.get("/hub/earning/review/queue", headers=reviewer_headers)
+        assert queue.status_code == 200
+        assert queue.json()["learning_projects"][0]["project_id"] == project_id
+        decision = client.post(
+            f"/hub/earning/review/learning-projects/{project_id}/decision",
+            headers=reviewer_headers, json={"decision": "approved", "note": "Reviewed submitted project"}
+        )
+        assert decision.status_code == 200
+        assert decision.json()["skill_evidence_created"] is True
+        evidence = client.get("/hub/earning/skills/me", headers=learner_headers)
+        assert evidence.json()["items"][0]["verification_status"] == "verified"
+        mine = client.get("/hub/earning/learning/projects/me", headers=learner_headers)
+        assert mine.json()["items"][0]["status"] == "approved"
