@@ -39,6 +39,20 @@ class QuoteCreate(BaseModel):
     delivery_days: int = Field(ge=1, le=365)
     message: str = Field(min_length=20, max_length=3000)
 
+class OrderStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(in_progress|delivered|completed)$")
+
+class OrderMessageCreate(BaseModel):
+    message: str = Field(min_length=1, max_length=5000)
+
+class OrderDisputeCreate(BaseModel):
+    reason: str = Field(min_length=3, max_length=100)
+    description: str = Field(min_length=20, max_length=4000)
+
+class DisputeDecision(BaseModel):
+    decision: str = Field(pattern="^(resolved_buyer|resolved_provider|closed_no_action)$")
+    note: str = Field(default="", max_length=2000)
+
 
 class MarketplaceStore:
     """SQLite persistence for listings, buyer demand, quotes and orders."""
@@ -125,6 +139,24 @@ class MarketplaceStore:
                     payment_status TEXT NOT NULL DEFAULT 'not_integrated',
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
+
+                CREATE TABLE IF NOT EXISTS hub_order_messages (
+                    message_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES hub_orders(order_id),
+                    sender_user_id TEXT NOT NULL, message TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_order_messages
+                    ON hub_order_messages(order_id, created_at);
+                CREATE TABLE IF NOT EXISTS hub_order_disputes (
+                    dispute_id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE REFERENCES hub_orders(order_id),
+                    opened_by_user_id TEXT NOT NULL, reason TEXT NOT NULL,
+                    description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+                    resolution TEXT, reviewer_user_id TEXT, resolution_note TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    resolved_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_disputes_status
+                    ON hub_order_disputes(status, created_at);
             """)
 
     @staticmethod
@@ -377,6 +409,108 @@ class MarketplaceStore:
             ).fetchone()
         return dict(row)
 
+
+    def _order_for_participant(self, db: sqlite3.Connection, order_id: str, user_id: str):
+        row = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+        if row is None:
+            raise KeyError("Order not found")
+        if user_id not in (row["buyer_user_id"], row["provider_user_id"]):
+            raise PermissionError("Only order participants can access this order")
+        return row
+
+    def update_order_status(self, order_id: str, user_id: str, next_status: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            order = self._order_for_participant(db, order_id, user_id)
+            if order["status"] == "disputed":
+                raise ValueError("A disputed order cannot change status until the dispute is resolved")
+            allowed = {
+                ("accepted", "in_progress"): order["provider_user_id"],
+                ("in_progress", "delivered"): order["provider_user_id"],
+                ("delivered", "completed"): order["buyer_user_id"],
+            }
+            expected_actor = allowed.get((order["status"], next_status))
+            if expected_actor is None or expected_actor != user_id:
+                raise PermissionError("This account cannot perform the requested order transition")
+            db.execute("UPDATE hub_orders SET status=? WHERE order_id=?",
+                       (next_status, order_id))
+            updated = db.execute("SELECT * FROM hub_orders WHERE order_id=?", (order_id,)).fetchone()
+        return dict(updated)
+
+    def add_order_message(self, order_id: str, user_id: str, message: str):
+        with self._connect() as db:
+            self._order_for_participant(db, order_id, user_id)
+            message_id = str(uuid4())
+            db.execute(
+                "INSERT INTO hub_order_messages(message_id,order_id,sender_user_id,message) VALUES (?,?,?,?)",
+                (message_id, order_id, user_id, message.strip()),
+            )
+            row = db.execute("SELECT * FROM hub_order_messages WHERE message_id=?",
+                             (message_id,)).fetchone()
+        return dict(row)
+
+    def order_messages(self, order_id: str, user_id: str):
+        with self._connect() as db:
+            self._order_for_participant(db, order_id, user_id)
+            return [dict(row) for row in db.execute(
+                "SELECT * FROM hub_order_messages WHERE order_id=? ORDER BY created_at,message_id",
+                (order_id,),
+            ).fetchall()]
+
+    def open_dispute(self, order_id: str, user_id: str, reason: str, description: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            order = self._order_for_participant(db, order_id, user_id)
+            if order["status"] in ("completed", "dispute_resolved"):
+                raise ValueError("A completed order cannot be disputed through this workflow")
+            if order["status"] == "disputed":
+                raise ValueError("This order already has an open dispute")
+            dispute_id = str(uuid4())
+            try:
+                db.execute(
+                    """INSERT INTO hub_order_disputes
+                       (dispute_id,order_id,opened_by_user_id,reason,description)
+                       VALUES (?,?,?,?,?)""",
+                    (dispute_id, order_id, user_id, reason.strip(), description.strip()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("A dispute already exists for this order") from exc
+            db.execute("UPDATE hub_orders SET status='disputed' WHERE order_id=?", (order_id,))
+            row = db.execute("SELECT * FROM hub_order_disputes WHERE dispute_id=?",
+                             (dispute_id,)).fetchone()
+        return dict(row)
+
+    def my_disputes(self, user_id: str):
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(
+                """SELECT d.*,o.buyer_user_id,o.provider_user_id,o.status AS order_status
+                   FROM hub_order_disputes d JOIN hub_orders o ON o.order_id=d.order_id
+                   WHERE o.buyer_user_id=? OR o.provider_user_id=?
+                   ORDER BY d.created_at DESC""",
+                (user_id, user_id),
+            ).fetchall()]
+
+    def resolve_dispute(self, dispute_id: str, reviewer_id: str, decision: str, note: str):
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            dispute = db.execute(
+                "SELECT * FROM hub_order_disputes WHERE dispute_id=? AND status='open'",
+                (dispute_id,),
+            ).fetchone()
+            if dispute is None:
+                raise KeyError("Open dispute not found")
+            db.execute(
+                """UPDATE hub_order_disputes SET status='resolved',resolution=?,
+                   reviewer_user_id=?,resolution_note=?,resolved_at=CURRENT_TIMESTAMP
+                   WHERE dispute_id=?""",
+                (decision, reviewer_id, note.strip(), dispute_id),
+            )
+            db.execute("UPDATE hub_orders SET status='dispute_resolved' WHERE order_id=?",
+                       (dispute["order_id"],))
+            row = db.execute("SELECT * FROM hub_order_disputes WHERE dispute_id=?",
+                             (dispute_id,)).fetchone()
+        return dict(row)
+
     def my_orders(self, user_id: str) -> list[dict[str, Any]]:
         with self._connect() as db:
             rows = db.execute(
@@ -527,3 +661,78 @@ def accept_quote(quote_id: str, request: Request):
 def my_orders(request: Request):
     user = _current_user(request)
     return {"items": request.app.state.hub_marketplace.my_orders(str(user["user_id"]))}
+
+@router.post("/orders/{order_id}/status")
+def update_order_status(order_id: str, payload: OrderStatusUpdate, request: Request):
+    user = _current_user(request)
+    try:
+        return request.app.state.hub_marketplace.update_order_status(
+            order_id, str(user["user_id"]), payload.status
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+@router.get("/orders/{order_id}/messages")
+def get_order_messages(order_id: str, request: Request):
+    user = _current_user(request)
+    try:
+        return {"items": request.app.state.hub_marketplace.order_messages(
+            order_id, str(user["user_id"])
+        )}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+@router.post("/orders/{order_id}/messages", status_code=201)
+def create_order_message(order_id: str, payload: OrderMessageCreate, request: Request):
+    user = _current_user(request)
+    try:
+        return request.app.state.hub_marketplace.add_order_message(
+            order_id, str(user["user_id"]), payload.message
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+@router.post("/orders/{order_id}/disputes", status_code=201)
+def create_order_dispute(order_id: str, payload: OrderDisputeCreate, request: Request):
+    user = _current_user(request)
+    try:
+        return request.app.state.hub_marketplace.open_dispute(
+            order_id, str(user["user_id"]), payload.reason, payload.description
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+@router.get("/my/disputes")
+def my_disputes(request: Request):
+    user = _current_user(request)
+    return {"items": request.app.state.hub_marketplace.my_disputes(str(user["user_id"]))}
+
+@router.post("/disputes/{dispute_id}/decision")
+def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Request):
+    user = _current_user(request)
+    import os
+    reviewers = {item.strip() for item in os.environ.get(
+        "WORLDCORE_MARKETPLACE_REVIEWER_IDS", ""
+    ).split(",") if item.strip()}
+    user_id = str(user["user_id"])
+    if not reviewers or user_id not in reviewers:
+        raise HTTPException(status_code=403, detail="This account is not authorized to resolve marketplace disputes")
+    try:
+        return request.app.state.hub_marketplace.resolve_dispute(
+            dispute_id, user_id, payload.decision, payload.note
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
