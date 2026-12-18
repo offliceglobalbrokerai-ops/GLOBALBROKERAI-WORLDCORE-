@@ -4,6 +4,7 @@ import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import SalesCatalogue from "./SalesCatalogue";
 import ConsumerEcosystem from "./ConsumerEcosystem";
+import GlobalEntry from "./GlobalEntry";
 
 type Snapshot = {
   healthy: boolean;
@@ -193,6 +194,8 @@ function App() {
         </nav>
         <button className="home-nav-cta" onClick={() => setWorkspaceOpen(true)}>Otevřít platformu <span>↗</span></button>
       </header>
+
+      <GlobalEntry />
 
       <section className="home-hero" id="top">
         <div className="hero-glow" />
