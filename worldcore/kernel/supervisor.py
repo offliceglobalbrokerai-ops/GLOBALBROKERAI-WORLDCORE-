@@ -1,9 +1,12 @@
-"""Durable worker supervisor with idempotency and conservative crash recovery."""
+"""Durable worker supervisor with idempotency, leases and conservative recovery."""
 from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+import math
+import secrets
+from datetime import UTC, datetime, timedelta
+from threading import Event, Thread
 from typing import Any
 
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
@@ -14,18 +17,22 @@ class ExecutionAlreadyInProgress(RuntimeError):
     """Raised when an execution ID is already queued or running."""
 
 
-class ExecutionSupervisor:
-    """Persist execution state and delegate work to the fail-closed gateway.
+class ExecutionLeaseLost(RuntimeError):
+    """Raised when a worker can no longer prove ownership of its execution."""
 
-    This supervisor is synchronous by design: concurrency is delegated to the
-    deployment's process manager. Optional startup recovery marks only records
-    older than an explicit staleness cutoff interrupted; work is never replayed
-    automatically.
+
+class ExecutionSupervisor:
+    """Persist execution state and run work under a renewable SQLite lease.
+
+    The heartbeat thread renews the lease while the synchronous gateway is
+    executing. If ownership cannot be renewed, the external process is asked
+    to stop and the worker is forbidden from committing a terminal result.
     """
 
     def __init__(
         self, kernel: Any, gateway: KernelExecutionGateway, *,
         recover_on_startup: bool = False, recovery_before: str | None = None,
+        lease_seconds: float = 60.0, heartbeat_interval_seconds: float = 15.0,
     ) -> None:
         if recover_on_startup and (
             not isinstance(recovery_before, str) or not recovery_before.strip()
@@ -35,9 +42,19 @@ class ExecutionSupervisor:
             )
         if not recover_on_startup and recovery_before is not None:
             raise ValueError("recovery_before requires recover_on_startup=True")
+        for name, value in (
+            ("lease_seconds", lease_seconds),
+            ("heartbeat_interval_seconds", heartbeat_interval_seconds),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite positive number")
+        if heartbeat_interval_seconds >= lease_seconds:
+            raise ValueError("heartbeat_interval_seconds must be shorter than lease_seconds")
         self.kernel = kernel
         self.gateway = gateway
         self.store = kernel.store
+        self.lease_seconds = float(lease_seconds)
+        self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
         self.recovered_on_startup = (
             self.store.recover_interrupted_executions(
                 self._now(), older_than=recovery_before
@@ -47,6 +64,9 @@ class ExecutionSupervisor:
     @staticmethod
     def _now() -> str:
         return datetime.now(UTC).isoformat()
+
+    def _lease_expiry(self) -> str:
+        return (datetime.now(UTC) + timedelta(seconds=self.lease_seconds)).isoformat()
 
     @staticmethod
     def _request_hash(request: ExecutionRequest) -> str:
@@ -72,6 +92,34 @@ class ExecutionSupervisor:
         """Cancel an active external process; queued futures are handled by the pool."""
         return self.gateway.cancel(execution_id)
 
+    def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
+        stop = Event()
+        lease_lost = Event()
+
+        def renew() -> None:
+            while not stop.wait(self.heartbeat_interval_seconds):
+                try:
+                    now = self._now()
+                    renewed = self.store.heartbeat_execution(
+                        execution_id, owner_token, now, self._lease_expiry()
+                    )
+                except Exception:
+                    renewed = False
+                if not renewed:
+                    lease_lost.set()
+                    try:
+                        self.gateway.cancel(execution_id)
+                    except Exception:
+                        # Ownership is already lost; cancellation remains best effort.
+                        pass
+                    return
+
+        thread = Thread(
+            target=renew, name=f"kernel-lease-{execution_id}", daemon=True
+        )
+        thread.start()
+        return stop, lease_lost, thread
+
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
@@ -85,12 +133,20 @@ class ExecutionSupervisor:
                 raise RuntimeError("execution record disappeared")
             if existing["status"] in {"queued", "running"}:
                 raise ExecutionAlreadyInProgress(execution_id)
+            if existing["request_hash"] != request_hash:
+                raise ValueError("execution ID already exists with different request content")
             return existing
 
-        if not self.store.transition_execution(
-            execution_id, "queued", "running", self._now()
+        owner_token = secrets.token_urlsafe(32)
+        claimed_at = self._now()
+        if not self.store.claim_execution(
+            execution_id, owner_token, claimed_at, self._lease_expiry()
         ):
-            raise RuntimeError("could not claim queued execution")
+            raise RuntimeError("could not atomically claim queued execution")
+
+        stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
+            execution_id, owner_token
+        )
         try:
             self.kernel.record_event(
                 "kernel.execution.started",
@@ -100,15 +156,18 @@ class ExecutionSupervisor:
                 event_id=f"execution:{execution_id}:started",
             )
             result = self.gateway.execute(request, execution_id=execution_id)
+            if lease_lost.is_set():
+                raise ExecutionLeaseLost("worker lease was lost while execution was running")
             safe_result = {
                 "plugin_id": result.plugin_id,
                 "return_code": result.return_code,
                 "output": result.output,
             }
-            if not self.store.transition_execution(
-                execution_id, "running", "succeeded", self._now(), result=safe_result
+            if not self.store.transition_execution_owned(
+                execution_id, owner_token, "running", "succeeded", self._now(),
+                result=safe_result,
             ):
-                raise RuntimeError("execution state changed before success was recorded")
+                raise ExecutionLeaseLost("worker could not commit success after lease validation")
             self.kernel.record_event(
                 "kernel.execution.succeeded",
                 {"execution_id": execution_id, "tenant_id": request.tenant_id,
@@ -117,17 +176,19 @@ class ExecutionSupervisor:
                 event_id=f"execution:{execution_id}:succeeded",
             )
         except Exception as exc:
-            current = self.get(execution_id)
             terminal_status = "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
-            transitioned_to_failed = bool(
-                current is not None
-                and current["status"] == "running"
-                and self.store.transition_execution(
-                    execution_id, "running", terminal_status, self._now(),
-                    error_code=type(exc).__name__,
-                )
-            )
-            if transitioned_to_failed:
+            if isinstance(exc, ExecutionLeaseLost):
+                terminal_status = "interrupted"
+            transitioned = False
+            if not lease_lost.is_set():
+                try:
+                    transitioned = self.store.transition_execution_owned(
+                        execution_id, owner_token, "running", terminal_status, self._now(),
+                        error_code=type(exc).__name__,
+                    )
+                except Exception:
+                    transitioned = False
+            if transitioned:
                 try:
                     self.kernel.record_event(
                         f"kernel.execution.{terminal_status}",
@@ -139,8 +200,11 @@ class ExecutionSupervisor:
                 except Exception:
                     # Durable execution state remains authoritative if audit storage is unavailable.
                     pass
-            # Never rewrite a terminal success as failed if its trailing audit write fails.
             raise
+        finally:
+            stop_heartbeat.set()
+            heartbeat_thread.join(timeout=max(1.0, self.heartbeat_interval_seconds + 1.0))
+
         record = self.get(execution_id)
         if record is None:
             raise RuntimeError("completed execution record could not be loaded")
