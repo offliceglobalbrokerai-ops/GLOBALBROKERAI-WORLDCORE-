@@ -1269,6 +1269,15 @@ def create_app(
             })
             return completed
         except Exception as exc:
+            current = application.state.workforce_store.get_request(request_id, owner_id=owner_id)
+            if current is not None and current["status"] == "cancel_requested":
+                cancelled = application.state.workforce_store.mark_cancelled(request_id, owner_id=owner_id)
+                if cancelled is not None:
+                    kernel.record_event("ai.workforce.execution_cancelled", {
+                        "request_id": request_id, "owner_id": owner_id,
+                        "completed_steps": len(outputs),
+                    })
+                    return cancelled
             application.state.workforce_store.fail(
                 request_id, owner_id=owner_id, error_code=type(exc).__name__,
             )
