@@ -76,3 +76,6 @@ The workforce UI and sequential three-pass specialist workflow have been added t
 
 - [ ] Daily request limit (30 per user) and active request limit (5 per user) are enforced atomically under concurrent submissions.
 - [ ] Unsupported task categories are rejected; every UI category is accepted.
+
+- [ ] Stale running requests older than 15 minutes are marked failed on queue access; stale cancellation requests are marked cancelled.
+- [ ] Provider failure during a requested cancellation leaves the request cancelled rather than stuck in cancel_requested.
