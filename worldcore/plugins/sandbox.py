@@ -8,6 +8,7 @@ plugin execution is disabled.
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import threading
@@ -42,10 +43,27 @@ class PluginProcessSupervisor:
         max_output_bytes: int = 65_536,
         max_input_bytes: int = 1_048_576,
     ) -> None:
-        if timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be positive")
-        if max_output_bytes <= 0 or max_input_bytes <= 0:
-            raise ValueError("input and output limits must be positive")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a finite positive number")
+        for name, value in (
+            ("max_output_bytes", max_output_bytes),
+            ("max_input_bytes", max_input_bytes),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if launcher is not None:
+            if (
+                isinstance(launcher, (str, bytes))
+                or not isinstance(launcher, Sequence)
+                or not launcher
+                or any(not isinstance(item, str) or not item.strip() for item in launcher)
+            ):
+                raise ValueError("launcher must be a non-empty sequence of non-empty strings")
         self._launcher = tuple(launcher or ())
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
