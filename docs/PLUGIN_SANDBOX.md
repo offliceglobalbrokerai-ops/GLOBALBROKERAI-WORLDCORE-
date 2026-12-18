@@ -325,3 +325,21 @@ The composition tests are source-level tests only. They must be run on a
 supported Linux test host before this integration is considered runtime
 validated. Do not enable plugin execution based solely on the presence of
 these builders or their generated argv.
+
+### Explicit default-deny seccomp allowlist mode
+
+`LinuxSeccompPolicy` now supports an opt-in `allowed_syscalls` sequence. When
+provided, the generated OCI profile uses `SCMP_ACT_ERRNO` as its default action
+and allows only the explicitly named syscalls. The existing no-argument mode
+remains a deny-list with `SCMP_ACT_ALLOW` as its default action for backward
+compatibility; it must not be mistaken for a restrictive allowlist.
+
+The allowlist is intentionally supplied by the deployment operator rather
+than guessed by the library. It must be derived from observed and reviewed
+workload requirements for the exact runtime, architecture and libc, then
+validated by the target OCI runtime/libseccomp. A syntactically valid syscall
+name may still be unsupported on a target architecture. An incomplete list
+can prevent the runtime from starting or functioning correctly. This feature
+only emits policy data: it does not install seccomp filters, and the composed
+Bubblewrap launcher still does not consume this OCI profile. Complete sandbox
+readiness therefore remains false.
