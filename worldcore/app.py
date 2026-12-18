@@ -527,6 +527,12 @@ class PublisherRegistryCreate(BaseModel):
     evidence_note: str = Field(default="", max_length=2000)
 
 
+class MarketSignalReviewCreate(BaseModel):
+    decision: str = Field(pattern="^(under_review|supported|disputed|rejected)$")
+    rationale: str = Field(min_length=1, max_length=5000)
+    evidence_event_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
 class MarketSignalCreate(BaseModel):
     signal_type: str = Field(min_length=1, max_length=100)
     subject: str = Field(min_length=1, max_length=300)
@@ -1473,6 +1479,34 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.post("/organizations/{organization_id}/intelligence/signals/{event_id}/reviews", status_code=201, tags=["tenant-intelligence"])
+    def create_tenant_market_signal_review(organization_id: str, event_id: str, payload: MarketSignalReviewCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.intelligence_store.record_signal_review(
+                event_id, payload.decision, payload.rationale,
+                payload.evidence_event_ids, str(user["user_id"]), ctx.organization_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/signals/{event_id}/reviews", tags=["tenant-intelligence"])
+    def list_tenant_market_signal_reviews(organization_id: str, event_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            event = application.state.intelligence_store.get_tenant_event(ctx.organization_id, event_id)
+            if event is None or event["event_type"] != "market.signal":
+                raise HTTPException(status_code=404, detail="Market signal not found")
+            return {"reviews": application.state.intelligence_store.list_signal_reviews(event_id, ctx.organization_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/verification-assessment", tags=["tenant-intelligence"])
     def assess_tenant_market_signal_evidence(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1765,6 +1799,27 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_events(signals)
+
+    @application.post("/intelligence/signals/{event_id}/reviews", status_code=201, tags=["market-intelligence"])
+    def create_market_signal_review(event_id: str, payload: MarketSignalReviewCreate, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            return application.state.intelligence_store.record_signal_review(
+                event_id, payload.decision, payload.rationale,
+                payload.evidence_event_ids, str(user["user_id"]),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/intelligence/signals/{event_id}/reviews", tags=["market-intelligence"])
+    def list_market_signal_reviews(event_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        event = application.state.intelligence_store.get_event(event_id)
+        if event is None or event["event_type"] != "market.signal":
+            raise HTTPException(status_code=404, detail="Market signal not found")
+        return {"reviews": application.state.intelligence_store.list_signal_reviews(event_id)}
 
     @application.get("/intelligence/signals/verification-assessment", tags=["market-intelligence"])
     def assess_market_signal_evidence(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:

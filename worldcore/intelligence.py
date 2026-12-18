@@ -53,6 +53,14 @@ class IntelligenceStore:
                     evidence_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
                     created_at TEXT NOT NULL, updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS intelligence_signal_reviews (
+                    review_id TEXT PRIMARY KEY, event_id TEXT NOT NULL, tenant_id TEXT,
+                    decision TEXT NOT NULL CHECK(decision IN ('under_review','supported','disputed','rejected')),
+                    rationale TEXT NOT NULL, evidence_event_ids TEXT NOT NULL,
+                    reviewer_id TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_signal_reviews_scope
+                    ON intelligence_signal_reviews(tenant_id, event_id, created_at);
                 CREATE TABLE IF NOT EXISTS intelligence_publisher_hosts (
                     host TEXT PRIMARY KEY, publisher_id TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -786,6 +794,82 @@ class IntelligenceStore:
             rows=db.execute("SELECT * FROM intelligence_events WHERE tenant_id IS NULL ORDER BY occurred_at DESC LIMIT ?",(limit,)).fetchall()
         return [{"event_id":r["event_id"],"event_type":r["event_type"],"subject":r["subject"],
                  "details":json.loads(r["details"]),"occurred_at":r["occurred_at"]} for r in rows]
+
+
+    def record_signal_review(self, event_id: str, decision: str, rationale: str,
+                             evidence_event_ids: list[str], reviewer_id: str,
+                             tenant_id: str | None = None) -> dict[str, Any]:
+        """Append a human review decision; never overwrite prior decisions or source events."""
+        allowed = {"under_review", "supported", "disputed", "rejected"}
+        if decision not in allowed:
+            raise ValueError("decision must be under_review, supported, disputed or rejected")
+        if not rationale.strip() or len(rationale) > 5000 or not reviewer_id.strip():
+            raise ValueError("a reviewer identity and rationale (up to 5000 characters) are required")
+        if len(evidence_event_ids) > 50 or len(set(evidence_event_ids)) != len(evidence_event_ids):
+            raise ValueError("evidence_event_ids must contain at most 50 unique IDs")
+        if event_id in evidence_event_ids:
+            raise ValueError("a signal cannot be used as evidence for itself")
+        scope = tenant_id.strip() if tenant_id is not None else None
+        now, review_id = self._now(), str(uuid4())
+        with self._connect() as db:
+            scope_clause = "tenant_id IS NULL" if scope is None else "tenant_id=?"
+            scope_args: tuple[Any, ...] = () if scope is None else (scope,)
+            target = db.execute(
+                f"SELECT event_id,event_type FROM intelligence_events WHERE event_id=? AND {scope_clause}",
+                (event_id, *scope_args),
+            ).fetchone()
+            if target is None or target["event_type"] != "market.signal":
+                raise KeyError("Market signal not found in this scope")
+            current = db.execute(
+                f"SELECT decision FROM intelligence_signal_reviews WHERE event_id=? AND {scope_clause} ORDER BY created_at DESC, review_id DESC LIMIT 1",
+                (event_id, *scope_args),
+            ).fetchone()
+            previous = current["decision"] if current else "unverified"
+            transitions = {
+                "unverified": {"under_review"},
+                "under_review": {"under_review", "supported", "disputed", "rejected"},
+                "supported": {"under_review"},
+                "disputed": {"under_review"},
+                "rejected": {"under_review"},
+            }
+            if decision not in transitions[previous]:
+                raise ValueError(f"invalid review transition: {previous} -> {decision}")
+            if evidence_event_ids:
+                placeholders = ",".join("?" for _ in evidence_event_ids)
+                evidence_rows = db.execute(
+                    f"SELECT event_id FROM intelligence_events WHERE event_type='market.signal' AND {scope_clause} AND event_id IN ({placeholders})",
+                    (*scope_args, *evidence_event_ids),
+                ).fetchall()
+                if {row["event_id"] for row in evidence_rows} != set(evidence_event_ids):
+                    raise KeyError("One or more evidence signals are unavailable in this scope")
+            db.execute(
+                "INSERT INTO intelligence_signal_reviews(review_id,event_id,tenant_id,decision,rationale,evidence_event_ids,reviewer_id,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                (review_id, event_id, scope, decision, rationale.strip(),
+                 json.dumps(evidence_event_ids, separators=(",", ":")), reviewer_id.strip(), now),
+            )
+        return {
+            "review_id": review_id, "event_id": event_id, "tenant_id": scope,
+            "decision": decision, "rationale": rationale.strip(),
+            "evidence_event_ids": evidence_event_ids, "reviewer_id": reviewer_id.strip(),
+            "created_at": now, "history_is_append_only": True,
+        }
+
+    def list_signal_reviews(self, event_id: str, tenant_id: str | None = None) -> list[dict[str, Any]]:
+        scope = tenant_id.strip() if tenant_id is not None else None
+        with self._connect() as db:
+            scope_clause = "tenant_id IS NULL" if scope is None else "tenant_id=?"
+            args: tuple[Any, ...] = (event_id,) if scope is None else (event_id, scope)
+            rows = db.execute(
+                f"SELECT * FROM intelligence_signal_reviews WHERE event_id=? AND {scope_clause} ORDER BY created_at, review_id",
+                args,
+            ).fetchall()
+        return [{
+            "review_id": row["review_id"], "event_id": row["event_id"],
+            "tenant_id": row["tenant_id"], "decision": row["decision"],
+            "rationale": row["rationale"],
+            "evidence_event_ids": json.loads(row["evidence_event_ids"]),
+            "reviewer_id": row["reviewer_id"], "created_at": row["created_at"],
+        } for row in rows]
 
     # Tenant-scoped methods: legacy records with tenant_id=NULL stay invisible here.
     def create_tenant_record(self, *, tenant_id: str, kind: str, name: str,

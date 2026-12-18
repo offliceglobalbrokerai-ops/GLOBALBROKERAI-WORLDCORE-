@@ -442,3 +442,51 @@ def test_market_signal_verification_assessment_handles_missing_evidence(tmp_path
     assert assessment["evidence_completeness_score"] == 0
     assert "source_reference" in assessment["missing_evidence"]
     assert assessment["verification_status"] == "unverified"
+
+
+def test_signal_review_is_append_only_and_requires_valid_transitions(tmp_path):
+    store = IntelligenceStore(tmp_path / "signal-reviews.sqlite")
+    signal = store.record_event("market.signal", "Battery demand", {"summary": "Claim"})
+    evidence = store.record_event("market.signal", "Battery shipments", {"summary": "Evidence"})
+    with pytest.raises(ValueError):
+        store.record_signal_review(signal["event_id"], "supported", "Premature decision", [], "reviewer-1")
+    first = store.record_signal_review(
+        signal["event_id"], "under_review", "Review started", [evidence["event_id"]], "reviewer-1"
+    )
+    second = store.record_signal_review(
+        signal["event_id"], "supported", "Evidence supports this claim", [evidence["event_id"]], "reviewer-2"
+    )
+    history = store.list_signal_reviews(signal["event_id"])
+    assert [item["decision"] for item in history] == ["under_review", "supported"]
+    assert history[0]["review_id"] == first["review_id"]
+    assert history[1]["review_id"] == second["review_id"]
+    with pytest.raises(ValueError):
+        store.record_signal_review(signal["event_id"], "rejected", "Invalid direct transition", [], "reviewer-3")
+
+
+def test_signal_review_rejects_unknown_or_cross_scope_evidence(tmp_path):
+    store = IntelligenceStore(tmp_path / "signal-reviews-isolation.sqlite")
+    signal_a = store.record_tenant_event("org-a", "market.signal", "Claim A", {})
+    evidence_b = store.record_tenant_event("org-b", "market.signal", "Evidence B", {})
+    with pytest.raises(KeyError):
+        store.record_signal_review(
+            signal_a["event_id"], "under_review", "Start review", [evidence_b["event_id"]], "reviewer-a", "org-a"
+        )
+    with pytest.raises(KeyError):
+        store.record_signal_review(
+            "missing-event", "under_review", "Start review", [], "reviewer-a", "org-a"
+        )
+    created = store.record_signal_review(
+        signal_a["event_id"], "under_review", "Tenant-local review", [], "reviewer-a", "org-a"
+    )
+    assert created["tenant_id"] == "org-a"
+    assert store.list_signal_reviews(signal_a["event_id"], "org-a")[0]["reviewer_id"] == "reviewer-a"
+    assert store.list_signal_reviews(signal_a["event_id"], "org-b") == []
+    assert store.list_signal_reviews(signal_a["event_id"]) == []
+
+
+def test_signal_review_rejects_self_evidence_and_duplicate_evidence(tmp_path):
+    store = IntelligenceStore(tmp_path / "signal-reviews-evidence.sqlite")
+    signal = store.record_event("market.signal", "Claim", {})
+    with pytest.raises(ValueError):
+        store.record_signal_review(signal["event_id"], "under_review", "Review", [signal["event_id"]], "reviewer")

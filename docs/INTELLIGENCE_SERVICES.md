@@ -126,3 +126,12 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Organization-scoped assessment is available at `GET /organizations/{organization_id}/intelligence/signals/verification-assessment?limit=500`; it requires viewer access and reads only that organization's signal events.
 - The weighted checks are: absolute HTTP(S) source reference (25), parsed hostname (15), exact match to an explicitly registered publisher (15), observation timestamp (15), summary detail of at least 80 characters (15), and intact stored SHA-256 snapshot (15).
 - Scores describe metadata completeness only. They are not confidence probabilities, source authentication, corroboration, or factual verification. Every claim remains `unverified`; a human evidence review process is still required.
+
+
+## Human Evidence Review and Decision History
+- Global review endpoints: `POST /intelligence/signals/{event_id}/reviews` and `GET /intelligence/signals/{event_id}/reviews`.
+- Organization-scoped equivalents are `POST /organizations/{organization_id}/intelligence/signals/{event_id}/reviews` and `GET /organizations/{organization_id}/intelligence/signals/{event_id}/reviews`; they require member access to submit and viewer access to read.
+- Review decisions are append-only: `under_review`, then one of `supported`, `disputed`, or `rejected`. A completed decision can only be reopened as `under_review` before another decision is recorded. Prior decisions are never overwritten.
+- Reviewer identity comes from the authenticated account, not the request body. Each entry stores rationale, timestamp, reviewer ID, and linked evidence event IDs.
+- Evidence links must point to market-signal events in the same global or tenant scope. Unknown, cross-tenant, duplicate, or self-referential evidence is rejected.
+- These are human review labels with recorded rationale, not automatic truth certification. Reviewers remain responsible for assessing source contents and context.
