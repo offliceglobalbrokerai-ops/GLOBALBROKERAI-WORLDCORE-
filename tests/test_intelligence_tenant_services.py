@@ -252,7 +252,7 @@ def test_opportunity_network_separates_direct_parties_and_indirect_candidates(tm
     investor = store.create_record(kind="investor", name="Energy fund")
     store.link_records(opportunity["record_id"], company["record_id"], "issued_by")
     store.link_records(company["record_id"], supplier["record_id"], "buys_from")
-    store.link_records(supplier["record_id"], investor["record_id"], "funded_by")
+    store.link_records(company["record_id"], investor["record_id"], "funded_by")
     result = store.analyze_opportunity_network(opportunity["record_id"])
     assert result["direct_party_count"] == 1
     assert result["direct_parties"][0]["record"]["record_id"] == company["record_id"]
