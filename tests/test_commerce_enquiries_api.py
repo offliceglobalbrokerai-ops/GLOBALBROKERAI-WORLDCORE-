@@ -154,3 +154,19 @@ def test_business_enquiries_are_scoped_to_authorized_organization(tmp_path):
         headers=outsider_headers,
     )
     assert denied.status_code == 403
+
+
+def test_shared_memory_stores_keep_data_across_connections():
+    from worldcore.commerce_accounts import CommerceAccountStore
+    from worldcore.commerce_enquiries import CommerceEnquiryStore
+
+    accounts = CommerceAccountStore(":memory:")
+    enquiries = CommerceEnquiryStore(":memory:")
+    customer = accounts.create_account(principal_type="person", principal_id="memory-user")
+    enquiry = enquiries.create(
+        customer_id=customer["customer_id"], offering_id="pico.intelligence"
+    )
+    assert accounts.get_by_principal("person", "memory-user")["customer_id"] == customer["customer_id"]
+    assert enquiries.get(
+        enquiry["enquiry_id"], customer_id=customer["customer_id"]
+    )["enquiry_id"] == enquiry["enquiry_id"]
