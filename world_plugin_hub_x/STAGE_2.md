@@ -79,7 +79,7 @@ Seller submissions support version, category and pricing metadata. A reviewer ca
 ### WORLD GROWTH
 - `GET /growth/me`
 
-Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance and completed provider orders. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
+Provides account-scoped progress counts and deterministic milestones across reviewed skills, approved opportunities, microbusiness review, learning completion, plugin package-review acceptance, completed provider orders and sent/received/replied business inquiries. It does not attribute revenue or claim verified commercial outcomes, customer acquisition or income.
 
 ## Frontend workspace
 
