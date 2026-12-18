@@ -152,3 +152,22 @@ still relies on its current SHA-256 integrity flow and does not yet enforce
 publisher signatures. The next step is to require a verified publisher/key
 identity at installation time under an explicit signature-required policy,
 then add runtime re-verification before execution.
+
+
+## Installer integration (development branch)
+
+`TenantPluginPackageManager` now accepts an optional
+`PublisherTrustRegistry` and an explicit `signature_required` policy.
+When signature-required mode is enabled, installation rejects missing signature
+metadata and verifies the Ed25519 signature over the exact ZIP bytes before
+creating the temporary archive or invoking the package extractor. Verified
+publisher and key IDs, plus a verification flag, are persisted with the
+tenant-scoped package record. Existing installations remain backward compatible
+when signature-required mode is disabled.
+
+The tenant package tests now include signed installation, missing-signature
+rejection and tampered-byte rejection. These tests are written but have not
+been executed. This integration is a library-level opt-in: production API
+configuration and operator-managed trust administration are not yet wired.
+Installed-package runtime re-verification and sandbox enforcement also remain
+outstanding.
