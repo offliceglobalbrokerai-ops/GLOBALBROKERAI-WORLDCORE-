@@ -23,10 +23,11 @@ limits and cleanup. Do not point this setting directly at Python, a shell, or
 an untrusted executable. The supervisor's timeout and output checks are
 additional controls, not a substitute for OS isolation.
 
-The current supervisor is a protocol and process-launch boundary only. It is
-not wired to plugin API execution, and it does not claim that arbitrary plugin
-code is safe. Keep plugin packages as data until a reviewed sandbox wrapper
-and platform-specific integration tests exist.
+The kernel execution gateway can delegate a request to this process-launch
+boundary when an operator configures a launcher. This does not make arbitrary
+plugin code safe: the launcher must itself enforce the OS isolation policy,
+and the end-to-end plugin API path remains unavailable until reviewed sandbox
+integration and platform-specific tests exist.
 
 
 ## Additional process-boundary controls
