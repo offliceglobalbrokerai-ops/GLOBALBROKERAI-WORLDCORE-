@@ -39,8 +39,16 @@ class KernelExecutionGateway:
         self.supervisor = supervisor
 
     def execute(self, request: ExecutionRequest) -> SandboxResult:
-        if not isinstance(request.tenant_id, str) or not request.tenant_id.strip():
-            raise ValueError("tenant_id is required")
+        if not isinstance(request.tenant_id, str) or not request.tenant_id.strip() or len(request.tenant_id) > 128:
+            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
+        for field_name in ("module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"):
+            value = getattr(request, field_name)
+            if not isinstance(value, str) or not value.strip() or len(value) > 1024:
+                raise ValueError(f"{field_name} must be a non-empty string of at most 1024 characters")
+        for field_name in ("cpu_units", "memory_mb"):
+            value = getattr(request, field_name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{field_name} must be a positive integer")
         if not isinstance(request.payload, dict):
             raise ValueError("execution payload must be a JSON object")
         try:
