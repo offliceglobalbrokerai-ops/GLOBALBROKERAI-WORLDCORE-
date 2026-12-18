@@ -146,7 +146,7 @@ class LearningProjectCreate(BaseModel):
     lesson_id: str = Field(min_length=2, max_length=100)
     title: str = Field(min_length=5, max_length=160)
     description: str = Field(min_length=20, max_length=3000)
-    artifact_url: str | None = Field(default=None, max_length=1000)
+    artifact_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://")
 
 class TrustReviewCreate(BaseModel):
     evidence_id: str = Field(min_length=8, max_length=80)
