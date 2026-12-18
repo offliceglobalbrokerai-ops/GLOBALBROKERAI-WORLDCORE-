@@ -93,9 +93,22 @@ class KernelStore:
                     result TEXT,
                     error_code TEXT,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    owner_token TEXT,
+                    heartbeat_at TEXT,
+                    lease_expires_at TEXT
                 )"""
             )
+            execution_columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(kernel_executions)"
+                ).fetchall()
+            }
+            for column in ("owner_token", "heartbeat_at", "lease_expires_at"):
+                if column not in execution_columns:
+                    connection.execute(
+                        f"ALTER TABLE kernel_executions ADD COLUMN {column} TEXT"
+                    )
             execution_schema = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
             ).fetchone()
@@ -372,6 +385,54 @@ class KernelStore:
             )
             return cursor.rowcount == 1
 
+    def claim_execution(
+        self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
+    ) -> bool:
+        """Atomically claim queued work for one owner with a bounded lease."""
+        if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
+            raise ValueError("owner_token must be a non-empty string of at most 256 characters")
+        _validate_timestamp(heartbeat_at, "heartbeat_at")
+        _validate_timestamp(lease_expires_at, "lease_expires_at")
+        heartbeat = datetime.fromisoformat(heartbeat_at.strip().replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(lease_expires_at.strip().replace("Z", "+00:00"))
+        if expires <= heartbeat:
+            raise ValueError("lease_expires_at must be later than heartbeat_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """UPDATE kernel_executions
+                   SET status='running', owner_token=?, heartbeat_at=?,
+                       lease_expires_at=?, updated_at=?
+                   WHERE execution_id=? AND status='queued' AND owner_token IS NULL""",
+                (owner_token, heartbeat_at, lease_expires_at, heartbeat_at, execution_id),
+            )
+            return cursor.rowcount == 1
+
+    def heartbeat_execution(
+        self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
+    ) -> bool:
+        """Renew a lease only for its current owner and before its current expiry."""
+        if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
+            raise ValueError("owner_token must be a non-empty string of at most 256 characters")
+        _validate_timestamp(heartbeat_at, "heartbeat_at")
+        _validate_timestamp(lease_expires_at, "lease_expires_at")
+        heartbeat = datetime.fromisoformat(heartbeat_at.strip().replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(lease_expires_at.strip().replace("Z", "+00:00"))
+        if expires <= heartbeat:
+            raise ValueError("lease_expires_at must be later than heartbeat_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """UPDATE kernel_executions
+                   SET heartbeat_at=?, lease_expires_at=?, updated_at=?
+                   WHERE execution_id=? AND status='running' AND owner_token=?
+                     AND lease_expires_at IS NOT NULL
+                     AND julianday(lease_expires_at) > julianday(?)""",
+                (heartbeat_at, lease_expires_at, heartbeat_at, execution_id,
+                 owner_token, heartbeat_at),
+            )
+            return cursor.rowcount == 1
+
     def list_executions(self, statuses: tuple[str, ...] | None = None) -> list[dict[str, object]]:
         with self._lock, self._connect() as connection:
             if statuses:
@@ -419,10 +480,19 @@ class KernelStore:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status='interrupted',
-                   error_code='process_restart',updated_at=?
+                   error_code='process_restart',updated_at=?,
+                   owner_token=NULL,lease_expires_at=NULL
                    WHERE status IN ('queued','running')
-                   AND julianday(updated_at) < julianday(?)""",
-                (updated_at, older_than),
+                   AND (
+                     (lease_expires_at IS NOT NULL
+                      AND julianday(lease_expires_at) IS NOT NULL
+                      AND julianday(lease_expires_at) < julianday(?))
+                     OR
+                     (lease_expires_at IS NULL
+                      AND julianday(updated_at) IS NOT NULL
+                      AND julianday(updated_at) < julianday(?))
+                   )""",
+                (updated_at, updated_at, older_than),
             )
             return cursor.rowcount
 
