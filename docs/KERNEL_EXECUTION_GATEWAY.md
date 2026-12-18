@@ -194,3 +194,14 @@ transaction. The former owner can no longer renew the lease or commit a
 terminal result through the owner-guarded transition API. Recovery does not
 automatically replay the work; retry policy remains an explicit higher-level
 decision.
+
+
+## Read-only recovery preview
+
+`KernelStore.list_recoverable_executions(as_of, older_than=...)` provides
+a read-only preview before startup recovery. It returns only queued/running
+records that would qualify under the same predicates used by recovery and
+labels each candidate as either `expired_lease` or
+`legacy_stale_timestamp`. It never changes execution status or ownership.
+Operators can inspect candidates before invoking the explicit recovery method.
+An unexpired lease and all terminal records are excluded.
