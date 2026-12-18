@@ -104,6 +104,14 @@ def test_order_dispute_is_participant_scoped_and_reviewer_resolved(tmp_path, mon
         assert opened.json()["status"] == "open"
         assert client.get("/hub/review/disputes", headers=provider).status_code == 403
 
+        provider_user = client.app.state.auth_service.authenticate(provider["Authorization"].split(" ", 1)[1])
+        monkeypatch.setenv("WORLDCORE_MARKETPLACE_REVIEWER_IDS", str(provider_user["user_id"]))
+        self_resolution = client.post(
+            f"/hub/disputes/{opened.json()['dispute_id']}/decision", headers=provider,
+            json={"decision": "resolved_provider", "note": "Attempted self-review"}
+        )
+        assert self_resolution.status_code == 403
+
         reviewer_token = _login(client, "dispute-reviewer@example.test")
         reviewer_user = client.app.state.auth_service.authenticate(reviewer_token)
         monkeypatch.setenv("WORLDCORE_MARKETPLACE_REVIEWER_IDS", str(reviewer_user["user_id"]))
