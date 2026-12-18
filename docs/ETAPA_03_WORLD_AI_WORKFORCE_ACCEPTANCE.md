@@ -73,3 +73,6 @@ The workforce UI and sequential three-pass specialist workflow have been added t
 - Cancellation is cooperative between model calls. It cannot interrupt a provider request already in progress; each call currently has a 60-second timeout.
 - The current workflow has four fixed specialist steps, a maximum four specialists in the request, 20,000-character objective limit, 20,000-character per-step result cap and 60,000-character final result cap.
 - Provider token usage and monetary cost are not metered by this layer yet; configure provider-side limits until workforce usage accounting is implemented.
+
+- [ ] Daily request limit (30 per user) and active request limit (5 per user) are enforced atomically under concurrent submissions.
+- [ ] Unsupported task categories are rejected; every UI category is accepted.
