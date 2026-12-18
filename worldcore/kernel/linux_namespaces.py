@@ -7,6 +7,7 @@ runtime result and refuse plugin startup when namespace creation fails.
 from __future__ import annotations
 
 from collections.abc import Sequence
+import sys
 
 
 class LinuxNamespaceUnavailableError(RuntimeError):
@@ -29,6 +30,8 @@ class LinuxNamespacePolicy:
     )
 
     def __init__(self, unshare_executable: str = "unshare") -> None:
+        if not sys.platform.startswith("linux"):
+            raise LinuxNamespaceUnavailableError("Linux namespaces are supported only on Linux")
         if (
             not isinstance(unshare_executable, str)
             or not unshare_executable.strip()
