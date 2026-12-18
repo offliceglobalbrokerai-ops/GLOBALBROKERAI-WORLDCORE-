@@ -63,6 +63,19 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_executions (
+                    execution_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    module_id TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed','interrupted')),
+                    request_hash TEXT NOT NULL,
+                    result TEXT,
+                    error_code TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_config (
                     config_key TEXT PRIMARY KEY,
                     config_value TEXT NOT NULL,
@@ -240,6 +253,78 @@ class KernelStore:
             }
             for row in rows
         ]
+
+
+    def create_execution(
+        self, execution_id: str, tenant_id: str, module_id: str,
+        request_hash: str, created_at: str,
+    ) -> bool:
+        """Create an idempotent execution record; reject ID reuse with different input."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT tenant_id,module_id,request_hash FROM kernel_executions WHERE execution_id=?",
+                (execution_id,),
+            ).fetchone()
+            if row is not None:
+                if (row["tenant_id"], row["module_id"], row["request_hash"]) != (
+                    tenant_id, module_id, request_hash
+                ):
+                    raise ValueError("execution_id already exists with different request content")
+                return False
+            connection.execute(
+                """INSERT INTO kernel_executions
+                   (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
+                   VALUES (?,?,?,'queued',?,?,?)""",
+                (execution_id, tenant_id, module_id, request_hash, created_at, created_at),
+            )
+            return True
+
+    def transition_execution(
+        self, execution_id: str, expected_status: str, status: str, updated_at: str,
+        *, result: dict[str, object] | None = None, error_code: str | None = None,
+    ) -> bool:
+        if status not in {"queued", "running", "succeeded", "failed", "interrupted"}:
+            raise ValueError("invalid execution status")
+        encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE kernel_executions SET status=?,result=?,error_code=?,updated_at=?
+                   WHERE execution_id=? AND status=?""",
+                (status, encoded, error_code, updated_at, execution_id, expected_status),
+            )
+            return cursor.rowcount == 1
+
+    def list_executions(self, statuses: tuple[str, ...] | None = None) -> list[dict[str, object]]:
+        with self._lock, self._connect() as connection:
+            if statuses:
+                placeholders = ",".join("?" for _ in statuses)
+                rows = connection.execute(
+                    f"SELECT * FROM kernel_executions WHERE status IN ({placeholders}) ORDER BY created_at,execution_id",
+                    statuses,
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM kernel_executions ORDER BY created_at,execution_id"
+                ).fetchall()
+        return [{
+            "execution_id": row["execution_id"], "tenant_id": row["tenant_id"],
+            "module_id": row["module_id"], "status": row["status"],
+            "request_hash": row["request_hash"],
+            "result": json.loads(row["result"]) if row["result"] else None,
+            "error_code": row["error_code"], "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        } for row in rows]
+
+    def recover_interrupted_executions(self, updated_at: str) -> int:
+        """Mark in-flight work interrupted; never replay arbitrary work automatically."""
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE kernel_executions SET status='interrupted',
+                   error_code='process_restart',updated_at=? WHERE status IN ('queued','running')""",
+                (updated_at,),
+            )
+            return cursor.rowcount
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
