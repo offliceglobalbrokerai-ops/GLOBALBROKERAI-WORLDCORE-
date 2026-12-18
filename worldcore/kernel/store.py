@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -393,10 +394,20 @@ class KernelStore:
 
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
         """Mark only stale in-flight work interrupted; never replay it automatically."""
-        if not isinstance(older_than, str) or not older_than.strip():
-            raise ValueError("older_than must be a non-empty timestamp")
-        if not isinstance(updated_at, str) or not updated_at.strip():
-            raise ValueError("updated_at must be a non-empty timestamp")
+        def validate_timestamp(value: object, field: str) -> None:
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} must be a non-empty timezone-aware ISO-8601 timestamp")
+            try:
+                parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError(
+                    f"{field} must be a valid timezone-aware ISO-8601 timestamp"
+                ) from exc
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise ValueError(f"{field} must include a UTC offset")
+
+        validate_timestamp(older_than, "older_than")
+        validate_timestamp(updated_at, "updated_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             cursor = connection.execute(
