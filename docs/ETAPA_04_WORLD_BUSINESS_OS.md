@@ -68,3 +68,9 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - Business OS frontend panels and role-aware UX.
 - Export, deletion, retention and audit review.
 - Production PostgreSQL adapter and operational observability.
+
+## Current integration gaps
+
+- The backend routes are connected to the existing account session and organization membership authorization.
+- The current frontend does not yet expose an authenticated account/session flow for these organization routes. A Business OS screen must be added together with a real token lifecycle; do not ship a UI that silently calls protected endpoints without a session.
+- The typed business rules listed above are still resource metadata contracts, not complete CRM, project management, accounting, procurement, contract signing or workflow execution engines.
