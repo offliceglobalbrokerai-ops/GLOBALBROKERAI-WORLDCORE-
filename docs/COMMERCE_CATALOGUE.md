@@ -147,6 +147,7 @@ Administrative endpoints:
 - `GET /commerce/admin/prices` lists price records for global admins/reviewers/auditors.
 - `POST /commerce/admin/prices/{price_id}/approve` records independent review.
 - `POST /commerce/admin/prices/{price_id}/activate` activates an eligible approved price.
+- `GET /commerce/admin/prices/{price_id}/audit` reads the transactional price lifecycle history.
 - `GET /commerce/prices/{offering_id}?country_code=...&currency_code=...` exposes active prices only.
 
 No actual regional prices, tax rates, exchange rates or country approvals are seeded by this
