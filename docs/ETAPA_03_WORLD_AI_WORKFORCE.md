@@ -216,3 +216,6 @@ This is still not production-certified. No build, unit, integration, browser or 
 - Workforce request intake currently enforces a limit of 30 new requests per user per UTC day and five simultaneously active requests per user.
 - Task categories are allowlisted and validated before planning.
 - These are protective application limits, not usage-based cost metering; provider token and monetary costs still require provider-side controls.
+
+- Queue access performs conservative stale-run recovery: executions older than 15 minutes are marked failed, and stale cancellation requests are finalized as cancelled.
+- Provider errors received after a cancellation request resolve to cancelled rather than leaving a stuck cancellation state.
