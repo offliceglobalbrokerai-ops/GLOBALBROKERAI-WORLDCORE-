@@ -140,3 +140,25 @@ def test_execution_store_rejects_error_code_on_success(tmp_path):
             "mixed-terminal", "running", "succeeded", "t2",
             result={"ok": True}, error_code="unexpected",
         )
+
+
+def test_recovery_requires_valid_timezone_aware_iso_timestamps(tmp_path):
+    import pytest
+
+    store = KernelStore(tmp_path / "recovery-timestamps.sqlite3")
+    for value in ("", "not-a-timestamp", "2026-12-18T10:00:00"):
+        with pytest.raises(ValueError):
+            store.recover_interrupted_executions(
+                "2026-12-18T12:00:00+00:00", older_than=value
+            )
+        with pytest.raises(ValueError):
+            store.recover_interrupted_executions(
+                value, older_than="2026-12-18T10:00:00+00:00"
+            )
+
+
+def test_recovery_accepts_utc_z_timestamp(tmp_path):
+    store = KernelStore(tmp_path / "recovery-zulu.sqlite3")
+    assert store.recover_interrupted_executions(
+        "2026-12-18T12:00:00Z", older_than="2026-12-18T10:00:00Z"
+    ) == 0
