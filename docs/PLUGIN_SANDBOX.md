@@ -56,3 +56,12 @@ startup. The default remains `false` for local development; production
 operators must explicitly enable this setting and enroll/review publisher
 keys before accepting third-party packages. Signature verification does not
 replace the separately configured OS sandbox launcher.
+
+
+### Configuration validation
+
+Supervisor construction rejects non-finite or non-positive timeouts, boolean or
+non-integer byte limits, and malformed launcher argument sequences. Launcher
+arguments are passed as an argv array with no shell expansion. These checks
+prevent ambiguous configuration values; they do not establish that the
+configured executable is trusted or that it enforces isolation.
