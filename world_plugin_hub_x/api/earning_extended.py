@@ -6,6 +6,7 @@ implemented and reviewed.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -58,12 +59,51 @@ COURSES = [
     },
 ]
 
+ASSESSMENTS = {
+    "digital-freelance-foundations": [
+        {"question_id": "scope", "prompt": "What should a clear service scope contain?",
+         "options": ["Only a price", "Deliverables, exclusions and acceptance criteria", "A vague promise"],
+         "correct": "Deliverables, exclusions and acceptance criteria"},
+        {"question_id": "portfolio", "prompt": "What makes portfolio evidence useful?",
+         "options": ["A claim without examples", "A real project with context and outcome", "Only a logo"],
+         "correct": "A real project with context and outcome"},
+        {"question_id": "change", "prompt": "How should a material scope change be handled?",
+         "options": ["Document and agree the change", "Ignore it", "Hide the extra work"],
+         "correct": "Document and agree the change"},
+    ],
+    "web-development-starter": [
+        {"question_id": "semantic", "prompt": "Why use semantic HTML elements?",
+         "options": ["For meaning and accessibility", "Only to change colors", "To replace all CSS"],
+         "correct": "For meaning and accessibility"},
+        {"question_id": "responsive", "prompt": "What is a responsive layout designed to do?",
+         "options": ["Work across screen sizes", "Load only on desktops", "Remove navigation"],
+         "correct": "Work across screen sizes"},
+        {"question_id": "accessibility", "prompt": "Which is a useful accessibility practice?",
+         "options": ["Rely only on color", "Provide labels and keyboard access", "Disable focus indicators"],
+         "correct": "Provide labels and keyboard access"},
+    ],
+    "ai-automation-practical": [
+        {"question_id": "approval", "prompt": "When should a human approval step be used?",
+         "options": ["For consequential or uncertain actions", "Never", "Only after deletion"],
+         "correct": "For consequential or uncertain actions"},
+        {"question_id": "fallback", "prompt": "What should happen when an automation fails?",
+         "options": ["Retry forever", "Hide the error", "Use a safe fallback and record the failure"],
+         "correct": "Use a safe fallback and record the failure"},
+        {"question_id": "metrics", "prompt": "Which metrics help evaluate an automation?",
+         "options": ["Only number of prompts", "Time saved, quality and failure rate", "Color of the dashboard"],
+         "correct": "Time saved, quality and failure rate"},
+    ],
+}
+
 class EnrollmentCreate(BaseModel):
     learning_goal: str = Field(default="", max_length=500)
 
 class LessonComplete(BaseModel):
     lesson_id: str = Field(min_length=2, max_length=100)
     reflection: str = Field(default="", max_length=2000)
+
+class AssessmentSubmission(BaseModel):
+    answers: dict[str, str] = Field(min_length=1, max_length=20)
 
 class TrustReviewCreate(BaseModel):
     evidence_id: str = Field(min_length=8, max_length=80)
@@ -106,6 +146,14 @@ class EarningExtendedStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_hub_learning_user
                     ON hub_learning_enrollments(user_id, status);
+                CREATE TABLE IF NOT EXISTS hub_learning_assessment_attempts (
+                    attempt_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                    course_id TEXT NOT NULL, score_percent INTEGER NOT NULL,
+                    passed INTEGER NOT NULL, answers_json TEXT NOT NULL,
+                    submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_assessment_user
+                    ON hub_learning_assessment_attempts(user_id, course_id, submitted_at);
                 CREATE TABLE IF NOT EXISTS hub_trust_review_requests (
                     review_id TEXT PRIMARY KEY, evidence_id TEXT NOT NULL,
                     user_id TEXT NOT NULL, context TEXT NOT NULL DEFAULT '',
@@ -190,6 +238,52 @@ class EarningExtendedStore:
                 "completed_lessons": completed, "total_lessons": total,
                 "progress_percent": round(completed / total * 100), "status": status,
                 "credential_status": "completion_record_only"}
+
+
+    def assessment_questions(self, user_id: str, course_id: str):
+        if course_id not in ASSESSMENTS:
+            raise HTTPException(status_code=404, detail="Assessment not found")
+        with self.connect() as db:
+            enrolled = db.execute(
+                "SELECT 1 FROM hub_learning_enrollments WHERE user_id=? AND course_id=?",
+                (user_id, course_id),
+            ).fetchone()
+        if enrolled is None:
+            raise HTTPException(status_code=409, detail="Enroll in the course first")
+        return [{"question_id": q["question_id"], "prompt": q["prompt"],
+                 "options": q["options"]} for q in ASSESSMENTS[course_id]]
+
+    def submit_assessment(self, user_id: str, course_id: str, answers: dict[str, str]):
+        questions = ASSESSMENTS.get(course_id)
+        if questions is None:
+            raise HTTPException(status_code=404, detail="Assessment not found")
+        expected_ids = {q["question_id"] for q in questions}
+        if set(answers) - expected_ids:
+            raise HTTPException(status_code=422, detail="Submission contains unknown question IDs")
+        with self.connect() as db:
+            enrolled = db.execute(
+                "SELECT 1 FROM hub_learning_enrollments WHERE user_id=? AND course_id=?",
+                (user_id, course_id),
+            ).fetchone()
+            if enrolled is None:
+                raise HTTPException(status_code=409, detail="Enroll in the course first")
+            correct = sum(
+                1 for q in questions if answers.get(q["question_id"]) == q["correct"]
+            )
+            score = round(correct / len(questions) * 100)
+            passed = score >= 75
+            attempt_id = str(uuid4())
+            db.execute(
+                """INSERT INTO hub_learning_assessment_attempts
+                   (attempt_id,user_id,course_id,score_percent,passed,answers_json)
+                   VALUES (?,?,?,?,?,?)""",
+                (attempt_id, user_id, course_id, score, int(passed),
+                 json.dumps(answers, sort_keys=True)),
+            )
+        return {"attempt_id": attempt_id, "course_id": course_id,
+                "score_percent": score, "passed": passed,
+                "credential_status": "internal_learning_assessment_only",
+                "accredited_certificate": False}
 
     def learning_dashboard(self, user_id: str):
         with self.connect() as db:
@@ -297,6 +391,20 @@ def complete_lesson(payload: LessonComplete, request: Request):
 @router.get("/learning/me")
 def my_learning(request: Request):
     return {"items": request.app.state.earning_extended_store.learning_dashboard(_user_id(request))}
+
+
+@router.get("/learning/assessments/{course_id}")
+def get_learning_assessment(course_id: str, request: Request):
+    return {"items": request.app.state.earning_extended_store.assessment_questions(
+        _user_id(request), course_id
+    ), "accredited_certificate": False}
+
+@router.post("/learning/assessments/{course_id}/submit")
+def submit_learning_assessment(course_id: str, payload: AssessmentSubmission, request: Request):
+    return request.app.state.earning_extended_store.submit_assessment(
+        _user_id(request), course_id, payload.answers
+    )
+
 
 @router.post("/trust/reviews", status_code=201)
 def request_trust_review(payload: TrustReviewCreate, request: Request):
