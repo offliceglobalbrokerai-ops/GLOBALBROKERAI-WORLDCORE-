@@ -145,6 +145,15 @@ class KernelStore:
                        FROM kernel_executions_legacy"""
                 )
                 connection.execute("DROP TABLE kernel_executions_legacy")
+            execution_columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(kernel_executions)"
+                ).fetchall()
+            }
+            if "priority" not in execution_columns:
+                connection.execute(
+                    "ALTER TABLE kernel_executions ADD COLUMN priority INTEGER NOT NULL DEFAULT 0"
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_execution_retries (
                     parent_execution_id TEXT PRIMARY KEY,
@@ -482,6 +491,28 @@ class KernelStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def set_execution_priority(self, execution_id: str, priority: int) -> bool:
+        """Set queued work priority; higher integers dispatch first."""
+        if isinstance(priority, bool) or not isinstance(priority, int) or not -100 <= priority <= 100:
+            raise ValueError("priority must be an integer between -100 and 100")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status,priority FROM kernel_executions WHERE execution_id=?",
+                (execution_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("execution does not exist")
+            if row["status"] != "queued":
+                raise ValueError("priority can only be changed while execution is queued")
+            if row["priority"] == priority:
+                return False
+            connection.execute(
+                "UPDATE kernel_executions SET priority=? WHERE execution_id=? AND status='queued'",
+                (priority, execution_id),
+            )
+            return True
+
     def list_ready_executions(self, limit: int = 100) -> list[dict[str, object]]:
         """List queued executions whose complete dependency set succeeded."""
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
@@ -489,7 +520,7 @@ class KernelStore:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 """SELECT e.execution_id,e.tenant_id,e.module_id,e.request_hash,
-                          e.created_at,e.updated_at
+                          e.created_at,e.updated_at,e.priority
                    FROM kernel_executions e
                    WHERE e.status='queued'
                      AND NOT EXISTS (
@@ -497,7 +528,7 @@ class KernelStore:
                        JOIN kernel_executions p ON p.execution_id=d.depends_on_execution_id
                        WHERE d.execution_id=e.execution_id AND p.status <> 'succeeded'
                      )
-                   ORDER BY e.created_at,e.execution_id LIMIT ?""",
+                   ORDER BY e.priority DESC,e.created_at,e.execution_id LIMIT ?""",
                 (limit,),
             ).fetchall()
         return [dict(row) for row in rows]
