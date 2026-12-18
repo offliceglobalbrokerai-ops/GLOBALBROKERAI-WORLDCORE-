@@ -222,7 +222,7 @@ def test_market_signal_analysis_prefers_explicit_publisher_identity(tmp_path):
         "signal_type": "market_change",
         "summary": "A reported market change.",
         "subject": "Industrial robotics demand",
-        "source_publisher_id": "publisher-group-42",
+        "source_publisher_id": " Publisher-Group-42 ",
     }
     one = client.post("/intelligence/signals", json={
         **common, "source_name": "Publisher site",

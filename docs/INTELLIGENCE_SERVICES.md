@@ -82,3 +82,9 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Market signal intake accepts optional `source_publisher_id` (1–200 characters). It is stored with the signal and included in its SHA-256 snapshot fingerprint.
 - During triage, a supplied publisher ID is used as the source identity; otherwise the exact parsed HTTP(S) hostname is used. This avoids counting multiple hosts as separate publishers when the submitter provides the same publisher identifier.
 - Publisher IDs are caller-supplied and are not independently validated against a publisher registry. They must not be interpreted as verified legal entities or proof of independent sourcing. A trusted publisher registry and evidence-backed ownership resolution remain future work.
+
+
+## Publisher Identity Canonicalization and Tenant Parity
+- Global and tenant signal intake now normalize explicit publisher IDs by trimming surrounding whitespace and case-folding before storage. Blank or whitespace-only values become `null`.
+- Tenant signal records preserve the same publisher identity metadata as global records, so tenant analysis can group known publisher IDs consistently.
+- Canonicalization is string normalization only. It does not validate publisher ownership, establish legal identity, or verify independence.

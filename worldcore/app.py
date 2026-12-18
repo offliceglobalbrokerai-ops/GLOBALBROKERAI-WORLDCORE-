@@ -1186,6 +1186,11 @@ def create_app(
                 "signal_type": payload.signal_type,
                 "summary": payload.summary,
                 "source_name": payload.source_name,
+                "source_publisher_id": (
+                    payload.source_publisher_id.strip().casefold()
+                    if payload.source_publisher_id and payload.source_publisher_id.strip()
+                    else None
+                ),
                 "source_reference": payload.source_reference,
                 "observed_at": payload.observed_at,
                 "geography": payload.geography,
@@ -1417,7 +1422,11 @@ def create_app(
             "signal_type": payload.signal_type,
             "summary": payload.summary,
             "source_name": payload.source_name,
-            "source_publisher_id": payload.source_publisher_id,
+            "source_publisher_id": (
+                payload.source_publisher_id.strip().casefold()
+                if payload.source_publisher_id and payload.source_publisher_id.strip()
+                else None
+            ),
             "source_reference": payload.source_reference,
             "observed_at": payload.observed_at,
             "geography": payload.geography,
