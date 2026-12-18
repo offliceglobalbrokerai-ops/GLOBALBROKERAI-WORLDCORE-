@@ -8,6 +8,32 @@ import json
 import os
 
 
+def _sandbox_execution_readiness(raw_launcher: str, *, platform: str = os.name) -> dict[str, object]:
+    """Describe verifiable readiness without equating argv config with isolation."""
+    try:
+        launcher = json.loads(raw_launcher) if raw_launcher else []
+        valid = (
+            isinstance(launcher, list)
+            and bool(launcher)
+            and all(isinstance(item, str) and item.strip() for item in launcher)
+        )
+    except (ValueError, TypeError):
+        launcher = []
+        valid = False
+    configured = bool(launcher)
+    return {
+        "ok": False,
+        "mode": "external_launcher_unverified" if valid else "disabled",
+        "sandbox_launcher_configured": configured,
+        "sandbox_launcher_config_valid": valid,
+        "os_isolation_verified": False,
+        "cpu_memory_enforcement_verified": False,
+        "process_tree_containment": "posix_process_group_only" if platform == "posix" else "not_provided",
+        "reason": "os_isolation_not_attested" if valid else "launcher_missing_or_invalid",
+        "note": "Launcher configuration alone cannot verify OS isolation or CPU, memory, filesystem, network and process controls.",
+    }
+
+
 class KernelHealthMonitor:
     def __init__(self, kernel: Any) -> None:
         self.kernel = kernel
@@ -50,22 +76,7 @@ class KernelHealthMonitor:
             "enforced_by_os": resource_snapshot["enforced_by_os"],
             "active_reservations": resource_snapshot["active_reservations"],
         }
-        try:
-            raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
-            launcher = json.loads(raw_launcher) if raw_launcher else []
-            sandbox_configured = bool(launcher)
-            sandbox_config_valid = isinstance(launcher, list) and bool(launcher) and all(isinstance(item, str) and item for item in launcher)
-        except (ValueError, TypeError):
-            sandbox_configured = False
-            sandbox_config_valid = False
-        checks["execution"] = {
-            "ok": sandbox_config_valid,
-            "mode": "external_launcher" if sandbox_configured and sandbox_config_valid else "disabled",
-            "sandbox_launcher_configured": sandbox_configured,
-            "note": "A configured launcher is not proof of OS isolation; the kernel process does not execute plugin code directly.",
-        }
-        try:
-            audit = self.kernel.audit_integrity()
+        checks["execution"] = _sandbox_execution_readiness(\n            os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()\n        )\n        try:\n            audit = self.kernel.audit_integrity()
             checks["audit_chain"] = audit
         except Exception as exc:
             checks["audit_chain"] = {"ok": False, "error": type(exc).__name__}
