@@ -1039,34 +1039,88 @@ def decide_plugin_review(submission_id: str, payload: ReviewDecision, request: R
     reviewer_id = _require_reviewer(request)
     store = request.app.state.earning_extended_store
     with store.connect() as db:
-        row = db.execute(
-            "SELECT submission_id,seller_user_id FROM hub_plugin_submissions "
-            "WHERE submission_id=? AND status='pending_review'", (submission_id,)
+        found = db.execute(
+            "SELECT submission_id,seller_user_id,name,version,description,manifest_json,organization_id "
+            "FROM hub_plugin_submissions WHERE submission_id=? AND status='pending_review'",
+            (submission_id,),
         ).fetchone()
-        if row is None:
-            raise HTTPException(status_code=404, detail="Pending plugin review not found")
-        if reviewer_id == row["seller_user_id"]:
-            raise HTTPException(status_code=403, detail="Reviewers cannot review their own plugin")
-        status = "approved_for_package_review" if payload.decision == "approved" else "rejected"
-        cur = db.execute(
-            "UPDATE hub_plugin_submissions SET status=? WHERE submission_id=? AND status='pending_review'",
-            (status, submission_id),
-        )
-        if cur.rowcount != 1:
-            raise HTTPException(status_code=409, detail="Plugin review was already completed")
-        db.execute(
-            """INSERT INTO hub_earning_review_audit
-               (audit_id,record_type,record_id,reviewer_user_id,decision,note)
-               VALUES (?,?,?,?,?,?)""",
-            (str(uuid4()), "plugin_submission", submission_id, reviewer_id,
-             payload.decision, payload.note.strip()),
-        )
+    if found is None:
+        raise HTTPException(status_code=404, detail="Pending plugin review not found")
+    row = dict(found)
+    if reviewer_id == row["seller_user_id"]:
+        raise HTTPException(status_code=403, detail="Reviewers cannot review their own plugin")
+
+    status = "approved_for_package_review" if payload.decision == "approved" else "rejected"
+    organization_plugin_registered = False
+    plugin_id = None
+    newly_registered = False
+    organization_id = row["organization_id"]
+    if status == "approved_for_package_review" and organization_id:
+        try:
+            ctx = request.app.state.tenant_access.resolve(
+                organization_id, row["seller_user_id"], "admin"
+            )
+        except PermissionError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="Seller must retain organization admin access before package review approval",
+            ) from exc
+        try:
+            manifest = json.loads(row["manifest_json"] or "{}")
+            plugin_id = manifest["plugin_id"]
+            existing = request.app.state.tenant_plugin_store.get(ctx.organization_id, plugin_id)
+            if existing is None:
+                request.app.state.tenant_plugin_store.register(
+                    ctx.organization_id, plugin_id, row["version"],
+                    row["description"][:500], manifest.get("permissions", []),
+                    row["seller_user_id"],
+                )
+                newly_registered = True
+                organization_plugin_registered = True
+            elif (existing["version"] == row["version"]
+                  and sorted(existing["permissions"]) == sorted(manifest.get("permissions", []))):
+                organization_plugin_registered = True
+            else:
+                raise ValueError("A different organization plugin declaration already uses this plugin ID")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=f"Could not register organization plugin declaration: {exc}") from exc
+
+    try:
+        with store.connect() as db:
+            cur = db.execute(
+                "UPDATE hub_plugin_submissions SET status=? "
+                "WHERE submission_id=? AND status='pending_review'",
+                (status, submission_id),
+            )
+            if cur.rowcount != 1:
+                raise HTTPException(status_code=409, detail="Plugin review was already completed")
+            db.execute(
+                """INSERT INTO hub_earning_review_audit
+                   (audit_id,record_type,record_id,reviewer_user_id,decision,note)
+                   VALUES (?,?,?,?,?,?)""",
+                (str(uuid4()), "plugin_submission", submission_id, reviewer_id,
+                 payload.decision, payload.note.strip()),
+            )
+    except Exception:
+        if newly_registered and organization_id and plugin_id:
+            try:
+                request.app.state.tenant_plugin_store.delete(organization_id, plugin_id, reviewer_id)
+            except (KeyError, ValueError):
+                pass
+        raise
+
     request.app.state.earning_store.create_notification(
         row["seller_user_id"], "plugin_review", "Plugin submission review completed",
-        "Your plugin was accepted for package review." if status == "approved_for_package_review" else "Your plugin submission was not approved.",
+        ("Your plugin was accepted for package review and its organization declaration was registered."
+         if organization_plugin_registered else
+         "Your plugin was accepted for package review; link an organization workspace before package upload.")
+        if status == "approved_for_package_review" else "Your plugin submission was not approved.",
         "plugin_submission", submission_id,
     )
     return {"submission_id": submission_id, "status": status,
+            "organization_id": organization_id,
+            "plugin_id": plugin_id,
+            "organization_plugin_registered": organization_plugin_registered,
             "published": False, "executable": False}
 
 @router.get("/growth/me")
