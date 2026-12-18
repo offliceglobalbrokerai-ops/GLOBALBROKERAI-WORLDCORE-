@@ -100,3 +100,33 @@ def test_opportunity_intelligence_recommendations_and_network_api(tmp_path):
 
     assert client.get("/intelligence/opportunities/missing/recommendations").status_code == 404
     assert client.get(f"/intelligence/opportunities/{opportunity_id}/recommendations?limit=0").status_code == 422
+
+
+def test_market_signal_api_preserves_provenance_and_unverified_status(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-signals.sqlite"))
+    response = client.post("/intelligence/signals", json={
+        "signal_type": "tender_opportunity",
+        "subject": "Regional robotics procurement",
+        "summary": "A public notice indicates planned procurement activity.",
+        "source_name": "Public procurement portal",
+        "source_reference": "https://example.test/tender/123",
+        "observed_at": "2026-12-18T10:00:00Z",
+        "geography": "EU",
+        "confidence": 0.72,
+        "entities": ["robotics", "manufacturing"],
+        "details": {"notice_id": "123"},
+    })
+    assert response.status_code == 201
+    saved = response.json()
+    assert saved["event_type"] == "market.signal"
+    assert saved["details"]["source_name"] == "Public procurement portal"
+    assert saved["details"]["source_reference"] == "https://example.test/tender/123"
+    assert saved["details"]["verification_status"] == "unverified"
+    listed = client.get("/intelligence/signals")
+    assert listed.status_code == 200
+    assert listed.json()["signals"][0]["event_id"] == saved["event_id"]
+
+    assert client.post("/intelligence/signals", json={
+        "signal_type": "invalid", "subject": "bad", "summary": "bad",
+        "source_name": "source", "source_reference": "ref", "confidence": 1.5,
+    }).status_code == 422

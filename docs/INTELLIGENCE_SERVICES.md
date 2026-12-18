@@ -50,3 +50,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - `GET /intelligence/opportunities/scores?limit=50` returns ranked heuristic opportunity scores.
 - Organization-scoped recommendations are available at `GET /organizations/{organization_id}/intelligence/opportunities/{record_id}/recommendations?limit=20`. This route resolves the signed-in account and requires viewer access; it reads only that organization's records and links.
 - Recommendation and network routes are read-only. They do not contact candidates, create offers or execute transactions.
+
+
+## Market Signal Intake
+- `POST /intelligence/signals` records a market signal with required source name and source reference, signal type, subject, summary, optional observation time and geography, confidence, entities and structured details.
+- `GET /intelligence/signals?limit=100` lists the most recent signal events.
+- Organization-scoped equivalents are `POST /organizations/{organization_id}/intelligence/signals` and `GET /organizations/{organization_id}/intelligence/signals?limit=100`. They enforce account membership and isolate each organization's event stream.
+- Every ingested signal is explicitly labelled `verification_status: unverified`. A source reference is provenance metadata, not proof that the source was fetched or independently validated. This API does not crawl external sources or claim live market coverage.

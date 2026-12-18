@@ -153,6 +153,19 @@ class IntelligenceEventCreate(BaseModel):
     details: dict[str, object] = Field(default_factory=dict)
 
 
+class MarketSignalCreate(BaseModel):
+    signal_type: str = Field(min_length=1, max_length=100)
+    subject: str = Field(min_length=1, max_length=300)
+    summary: str = Field(min_length=1, max_length=5000)
+    source_name: str = Field(min_length=1, max_length=200)
+    source_reference: str = Field(min_length=1, max_length=2000)
+    observed_at: str | None = Field(default=None, max_length=80)
+    geography: str | None = Field(default=None, max_length=120)
+    confidence: float = Field(default=0.5, ge=0, le=1)
+    entities: list[str] = Field(default_factory=list, max_length=100)
+    details: dict[str, object] = Field(default_factory=dict)
+
+
 class KernelModuleCreate(BaseModel):
     module_id: str = Field(min_length=1, max_length=100)
     version: str = Field(min_length=1, max_length=100)
@@ -1033,6 +1046,43 @@ def create_app(
         except KeyError as exc: raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc: raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.post("/organizations/{organization_id}/intelligence/signals", status_code=201, tags=["tenant-intelligence"])
+    def record_tenant_market_signal(organization_id: str, payload: MarketSignalCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            details = {
+                "signal_type": payload.signal_type,
+                "summary": payload.summary,
+                "source_name": payload.source_name,
+                "source_reference": payload.source_reference,
+                "observed_at": payload.observed_at,
+                "geography": payload.geography,
+                "confidence": payload.confidence,
+                "entities": payload.entities,
+                "details": payload.details,
+                "verification_status": "unverified",
+            }
+            return application.state.intelligence_store.record_tenant_event(
+                ctx.organization_id, "market.signal", payload.subject, details
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/intelligence/signals", tags=["tenant-intelligence"])
+    def list_tenant_market_signals(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            return {"signals": [event for event in events if event["event_type"] == "market.signal"]}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.post("/organizations/{organization_id}/intelligence/events", status_code=201, tags=["tenant-intelligence"])
     def record_tenant_intelligence_event(organization_id: str, payload: IntelligenceEventCreate, request: Request):
         user, _ = require_account(request)
@@ -1202,6 +1252,32 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/intelligence/signals", status_code=201, tags=["market-intelligence"])
+    def record_market_signal(payload: MarketSignalCreate) -> dict[str, object]:
+        details = {
+            "signal_type": payload.signal_type,
+            "summary": payload.summary,
+            "source_name": payload.source_name,
+            "source_reference": payload.source_reference,
+            "observed_at": payload.observed_at,
+            "geography": payload.geography,
+            "confidence": payload.confidence,
+            "entities": payload.entities,
+            "details": payload.details,
+            "verification_status": "unverified",
+        }
+        try:
+            return application.state.intelligence_store.record_event(
+                "market.signal", payload.subject, details
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/intelligence/signals", tags=["market-intelligence"])
+    def list_market_signals(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        return {"signals": [event for event in events if event["event_type"] == "market.signal"]}
 
     @application.post("/intelligence/events", status_code=201, tags=["monitoring"])
     def record_intelligence_event(payload: IntelligenceEventCreate) -> dict[str, object]:
