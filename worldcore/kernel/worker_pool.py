@@ -50,6 +50,12 @@ class KernelWorkerPool:
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
+        if (
+            not isinstance(execution_id, str)
+            or not execution_id.strip()
+            or len(execution_id) > 128
+        ):
+            raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         with self._lock:
             if self._closed:
                 raise WorkerPoolClosed("worker pool is shut down")
@@ -92,15 +98,22 @@ class KernelWorkerPool:
         self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
 
     def snapshot(self) -> dict[str, object]:
-        """Return bounded-dispatch configuration and lifecycle state."""
+        """Return a point-in-time view of bounded dispatch and task states."""
         with self._lock:
+            futures = tuple(self._futures.values())
             closed = self._closed
-        # Semaphore internals are intentionally not inspected; exact live counts
-        # are not exposed as they would race with submissions and completions.
+        # Future state is sampled without holding the submission lock; counts
+        # are intentionally documented as an approximate point-in-time view.
+        queued = sum(1 for future in futures if not future.running() and not future.done())
+        running = sum(1 for future in futures if future.running())
         return {
             "max_workers": self.max_workers,
             "max_pending": self.max_pending,
+            "pending": len(futures),
+            "queued": queued,
+            "running": running,
             "closed": closed,
             "bounded": True,
+            "counts_consistent": False,
             "cancellation_scope": "queued_or_active_external_process",
         }
