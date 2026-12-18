@@ -524,10 +524,16 @@ class EarningExtendedStore:
 
     def plugin_submissions(self, user_id: str):
         with self.connect() as db:
-            return [dict(r) for r in db.execute(
+            rows = [dict(r) for r in db.execute(
                 "SELECT * FROM hub_plugin_submissions WHERE seller_user_id=? ORDER BY created_at DESC",
                 (user_id,),
             ).fetchall()]
+        for row in rows:
+            try:
+                row["manifest"] = json.loads(row.pop("manifest_json") or "{}")
+            except (TypeError, ValueError):
+                row["manifest"] = {}
+        return rows
 
 def _user_id(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
