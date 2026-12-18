@@ -238,3 +238,49 @@ def test_market_signal_analysis_prefers_explicit_publisher_identity(tmp_path):
     group = next(item for item in analysis["groups"] if item["normalized_subject"] == "industrial robotics demand")
     assert group["distinct_source_count"] == 1
     assert group["triage"] == "single_source"
+
+
+def test_publisher_registry_resolves_only_explicitly_registered_hosts(tmp_path):
+    client = TestClient(create_app(tmp_path / "publisher-registry.sqlite"))
+    registered = client.post("/intelligence/publishers", json={
+        "publisher_id": "publisher-42",
+        "canonical_name": "Example Research Group",
+        "hosts": ["News.Example.test", "data.example.test"],
+        "evidence_note": "Manually reviewed publisher ownership evidence.",
+    })
+    assert registered.status_code == 201
+    assert registered.json()["hosts"] == ["data.example.test", "news.example.test"]
+
+    known = client.post("/intelligence/signals", json={
+        "signal_type": "market_change", "subject": "Robotics demand",
+        "summary": "Demand is increasing.", "source_name": "News site",
+        "source_reference": "https://news.example.test/article",
+    })
+    unknown = client.post("/intelligence/signals", json={
+        "signal_type": "market_change", "subject": "Robotics demand",
+        "summary": "A second report.", "source_name": "Unknown subdomain",
+        "source_reference": "https://other.example.test/article",
+    })
+    assert known.status_code == unknown.status_code == 201
+    assert known.json()["details"]["source_publisher_id"] == "publisher-42"
+    assert known.json()["details"]["source_identity_method"] == "registered_exact_host"
+    assert unknown.json()["details"]["source_publisher_id"] is None
+    assert unknown.json()["details"]["source_identity_method"] == "exact_host_fallback"
+
+    listed = client.get("/intelligence/publishers")
+    assert listed.status_code == 200
+    assert listed.json()["publishers"][0]["publisher_id"] == "publisher-42"
+
+
+def test_publisher_registry_rejects_duplicate_host_and_invalid_host(tmp_path):
+    client = TestClient(create_app(tmp_path / "publisher-registry-validation.sqlite"))
+    payload = {"publisher_id": "pub-a", "canonical_name": "Publisher A", "hosts": ["news.example.test"]}
+    assert client.post("/intelligence/publishers", json=payload).status_code == 201
+    duplicate = client.post("/intelligence/publishers", json={
+        "publisher_id": "pub-b", "canonical_name": "Publisher B", "hosts": ["news.example.test"]
+    })
+    invalid = client.post("/intelligence/publishers", json={
+        "publisher_id": "pub-c", "canonical_name": "Publisher C", "hosts": ["https://bad.example.test/path"]
+    })
+    assert duplicate.status_code == 409
+    assert invalid.status_code == 409

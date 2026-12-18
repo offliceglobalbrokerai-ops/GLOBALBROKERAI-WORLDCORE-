@@ -283,6 +283,13 @@ class IntelligenceEventCreate(BaseModel):
     details: dict[str, object] = Field(default_factory=dict)
 
 
+class PublisherRegistryCreate(BaseModel):
+    publisher_id: str = Field(min_length=1, max_length=200)
+    canonical_name: str = Field(min_length=1, max_length=200)
+    hosts: list[str] = Field(min_length=1, max_length=50)
+    evidence_note: str = Field(default="", max_length=2000)
+
+
 class MarketSignalCreate(BaseModel):
     signal_type: str = Field(min_length=1, max_length=100)
     subject: str = Field(min_length=1, max_length=300)
@@ -1200,6 +1207,13 @@ def create_app(
                 "verification_status": "unverified",
             }
             details["source_host"] = _market_signal_source_host(payload.source_reference)
+            registered_publisher = application.state.intelligence_store.resolve_publisher_host(details["source_host"])
+            if registered_publisher:
+                details["source_publisher_id"] = registered_publisher["publisher_id"]
+                details["source_publisher_name"] = registered_publisher["canonical_name"]
+                details["source_identity_method"] = "registered_exact_host"
+            else:
+                details["source_identity_method"] = "caller_supplied_id" if details["source_publisher_id"] else "exact_host_fallback"
             details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
             return application.state.intelligence_store.record_tenant_event(
                 ctx.organization_id, "market.signal", payload.subject, details
@@ -1416,6 +1430,19 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.post("/intelligence/publishers", status_code=201, tags=["market-intelligence"])
+    def register_market_publisher(payload: PublisherRegistryCreate) -> dict[str, object]:
+        try:
+            return application.state.intelligence_store.register_publisher(
+                payload.publisher_id, payload.canonical_name, payload.hosts, payload.evidence_note
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/intelligence/publishers", tags=["market-intelligence"])
+    def list_market_publishers(limit: int = Query(default=200, ge=1, le=500)) -> dict[str, object]:
+        return {"publishers": application.state.intelligence_store.list_publishers(limit)}
+
     @application.post("/intelligence/signals", status_code=201, tags=["market-intelligence"])
     def record_market_signal(payload: MarketSignalCreate) -> dict[str, object]:
         details = {
@@ -1436,6 +1463,13 @@ def create_app(
             "verification_status": "unverified",
         }
         details["source_host"] = _market_signal_source_host(payload.source_reference)
+        registered_publisher = application.state.intelligence_store.resolve_publisher_host(details["source_host"])
+        if registered_publisher:
+            details["source_publisher_id"] = registered_publisher["publisher_id"]
+            details["source_publisher_name"] = registered_publisher["canonical_name"]
+            details["source_identity_method"] = "registered_exact_host"
+        else:
+            details["source_identity_method"] = "caller_supplied_id" if details["source_publisher_id"] else "exact_host_fallback"
         details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
         try:
             return application.state.intelligence_store.record_event(

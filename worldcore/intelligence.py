@@ -48,6 +48,18 @@ class IntelligenceStore:
                     event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, subject TEXT NOT NULL,
                     details TEXT NOT NULL, occurred_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS intelligence_publishers (
+                    publisher_id TEXT PRIMARY KEY, canonical_name TEXT NOT NULL,
+                    evidence_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS intelligence_publisher_hosts (
+                    host TEXT PRIMARY KEY, publisher_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(publisher_id) REFERENCES intelligence_publishers(publisher_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_publisher_hosts_publisher
+                    ON intelligence_publisher_hosts(publisher_id);
             """)
             record_columns = {row["name"] for row in db.execute("PRAGMA table_info(intelligence_records)")}
             if "tenant_id" not in record_columns:
@@ -74,6 +86,72 @@ class IntelligenceStore:
     @staticmethod
     def _now() -> str:
         return datetime.now(UTC).isoformat()
+
+    @staticmethod
+    def _normalize_publisher_host(host: str) -> str:
+        value = host.strip().casefold().rstrip(".")
+        if not value or "://" in value or "/" in value or ":" in value or "@" in value or any(ch.isspace() for ch in value):
+            raise ValueError("hosts must be bare hostnames without scheme, path, port or credentials")
+        if len(value) > 253 or any(not label or len(label) > 63 for label in value.split(".")):
+            raise ValueError("invalid publisher hostname")
+        return value
+
+    def register_publisher(self, publisher_id: str, canonical_name: str,
+                           hosts: list[str], evidence_note: str = "") -> dict[str, Any]:
+        publisher_id = publisher_id.strip().casefold()
+        canonical_name = canonical_name.strip()
+        normalized_hosts = sorted({self._normalize_publisher_host(host) for host in hosts})
+        if not publisher_id or len(publisher_id) > 200 or not canonical_name or not normalized_hosts:
+            raise ValueError("publisher_id, canonical_name and at least one host are required")
+        now = self._now()
+        try:
+            with self._connect() as db:
+                db.execute(
+                    "INSERT INTO intelligence_publishers(publisher_id,canonical_name,evidence_note,status,created_at,updated_at) VALUES (?,?,?,'active',?,?)",
+                    (publisher_id, canonical_name, evidence_note.strip(), now, now),
+                )
+                db.executemany(
+                    "INSERT INTO intelligence_publisher_hosts(host,publisher_id,created_at) VALUES (?,?,?)",
+                    [(host, publisher_id, now) for host in normalized_hosts],
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("publisher ID or hostname is already registered") from exc
+        return self.get_publisher(publisher_id)  # type: ignore[return-value]
+
+    def get_publisher(self, publisher_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM intelligence_publishers WHERE publisher_id=?", (publisher_id.strip().casefold(),)).fetchone()
+            if row is None:
+                return None
+            hosts = [item["host"] for item in db.execute(
+                "SELECT host FROM intelligence_publisher_hosts WHERE publisher_id=? ORDER BY host",
+                (row["publisher_id"],),
+            ).fetchall()]
+        return {"publisher_id": row["publisher_id"], "canonical_name": row["canonical_name"],
+                "hosts": hosts, "evidence_note": row["evidence_note"], "status": row["status"],
+                "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+    def list_publishers(self, limit: int = 200) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            ids = [row["publisher_id"] for row in db.execute(
+                "SELECT publisher_id FROM intelligence_publishers ORDER BY canonical_name LIMIT ?", (limit,)
+            ).fetchall()]
+        return [publisher for publisher_id in ids if (publisher := self.get_publisher(publisher_id)) is not None]
+
+    def resolve_publisher_host(self, host: str | None) -> dict[str, Any] | None:
+        if not host:
+            return None
+        normalized = self._normalize_publisher_host(host)
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT p.publisher_id, p.canonical_name, p.status
+                   FROM intelligence_publisher_hosts h
+                   JOIN intelligence_publishers p ON p.publisher_id=h.publisher_id
+                   WHERE h.host=? AND p.status='active'""", (normalized,)
+            ).fetchone()
+        return dict(row) if row else None
 
     def create_record(self, *, kind: str, name: str, description: str = "",
                       attributes: dict[str, Any] | None = None, source: str = "manual") -> dict[str, Any]:

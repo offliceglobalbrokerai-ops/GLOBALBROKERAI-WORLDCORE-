@@ -88,3 +88,12 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Global and tenant signal intake now normalize explicit publisher IDs by trimming surrounding whitespace and case-folding before storage. Blank or whitespace-only values become `null`.
 - Tenant signal records preserve the same publisher identity metadata as global records, so tenant analysis can group known publisher IDs consistently.
 - Canonicalization is string normalization only. It does not validate publisher ownership, establish legal identity, or verify independence.
+
+
+## Managed Publisher Registry
+- A persistent SQLite publisher registry stores canonical publisher IDs, names, evidence notes, and explicitly registered hostnames.
+- Registry writes use the same global API write-token protection as other global write endpoints; reads are available through the configured read policy.
+- Signal intake resolves a hostname only by exact match against an active registry entry. No parent-domain, suffix, DNS, WHOIS, or inferred ownership matching is performed.
+- When a registered host matches, its registry publisher ID and canonical name override caller-supplied identity metadata. Otherwise the caller-supplied ID remains explicitly labelled as such, or the exact hostname is used as fallback.
+- Registry evidence notes are operator-provided and are not independently validated. Registry matching improves identity consistency; it does not prove the truth of a signal or independence of sources.
+- Endpoints: `POST /intelligence/publishers` and `GET /intelligence/publishers`.
