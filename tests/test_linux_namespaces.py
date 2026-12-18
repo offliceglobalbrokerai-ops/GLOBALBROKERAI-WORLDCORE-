@@ -50,3 +50,11 @@ def test_namespace_policy_rejects_invalid_child_command(command):
 def test_namespace_policy_rejects_invalid_unshare_executable(executable):
     with pytest.raises(ValueError, match="unshare_executable"):
         LinuxNamespacePolicy(executable)
+
+
+def test_namespace_policy_refuses_non_linux_platform(monkeypatch):
+    import worldcore.kernel.linux_namespaces as namespaces
+
+    monkeypatch.setattr(namespaces.sys, "platform", "win32")
+    with pytest.raises(namespaces.LinuxNamespaceUnavailableError, match="only on Linux"):
+        namespaces.LinuxNamespacePolicy()
