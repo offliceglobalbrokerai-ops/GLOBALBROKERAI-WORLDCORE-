@@ -83,6 +83,15 @@ class EarningStore:
                     ON hub_microbusiness_inquiries(owner_user_id,status,created_at);
                 CREATE INDEX IF NOT EXISTS idx_hub_business_inquiries_sender
                     ON hub_microbusiness_inquiries(sender_user_id,created_at);
+                CREATE TABLE IF NOT EXISTS hub_user_notifications (
+                    notification_id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+                    notification_type TEXT NOT NULL, title TEXT NOT NULL,
+                    message TEXT NOT NULL, entity_type TEXT NOT NULL DEFAULT '',
+                    entity_id TEXT NOT NULL DEFAULT '', read_at TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_hub_notifications_user
+                    ON hub_user_notifications(user_id,read_at,created_at);
             """)
 
     def connect(self):
@@ -90,6 +99,44 @@ class EarningStore:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         return db
+
+    def create_notification(self, user_id, notification_type, title, message, entity_type="", entity_id=""):
+        notification_id = str(uuid4())
+        with self.connect() as db:
+            db.execute(
+                """INSERT INTO hub_user_notifications
+                   (notification_id,user_id,notification_type,title,message,entity_type,entity_id)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (notification_id, user_id, notification_type, title, message, entity_type, entity_id),
+            )
+        return notification_id
+
+    def list_notifications(self, user_id, unread_only=False, limit=50):
+        sql = "SELECT * FROM hub_user_notifications WHERE user_id=?"
+        params = [user_id]
+        if unread_only:
+            sql += " AND read_at IS NULL"
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+        with self.connect() as db:
+            rows = db.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def mark_notification_read(self, user_id, notification_id):
+        with self.connect() as db:
+            cur = db.execute(
+                """UPDATE hub_user_notifications SET read_at=CURRENT_TIMESTAMP
+                   WHERE notification_id=? AND user_id=? AND read_at IS NULL""",
+                (notification_id, user_id),
+            )
+            if cur.rowcount != 1:
+                exists = db.execute(
+                    "SELECT 1 FROM hub_user_notifications WHERE notification_id=? AND user_id=?",
+                    (notification_id, user_id),
+                ).fetchone()
+                if exists is None:
+                    raise HTTPException(status_code=404, detail="Notification not found")
+        return {"notification_id": notification_id, "read": True}
 
     def create_opportunity(self, user_id, p):
         oid = str(uuid4())
@@ -300,6 +347,21 @@ def current_user(request: Request):
 @router.get("/health")
 def earning_health():
     return {"module": "WORLD EARNING ENGINE", "status": "available", "mode": "foundation"}
+
+@router.get("/notifications/me")
+def my_notifications(
+    request: Request,
+    unread_only: bool = False,
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    user = current_user(request)
+    items = request.app.state.earning_store.list_notifications(str(user["user_id"]), unread_only, limit)
+    return {"items": items, "unread_count": sum(1 for item in items if item["read_at"] is None)}
+
+@router.post("/notifications/{notification_id}/read")
+def mark_notification_read(notification_id: str, request: Request):
+    user = current_user(request)
+    return request.app.state.earning_store.mark_notification_read(str(user["user_id"]), notification_id)
 
 @router.post("/opportunities", status_code=201)
 def create_opportunity(payload: OpportunityCreate, request: Request):
