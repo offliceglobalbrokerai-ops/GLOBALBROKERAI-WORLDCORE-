@@ -73,7 +73,8 @@ class CommercePricingStore:
                 CREATE INDEX IF NOT EXISTS idx_commerce_price_lookup
                     ON commerce_price_books(offering_id,country_code,currency_code,status,version DESC);
                 CREATE TABLE IF NOT EXISTS commerce_price_audit (
-                    audit_id TEXT PRIMARY KEY,
+                    sequence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_id TEXT NOT NULL UNIQUE,
                     price_id TEXT NOT NULL,
                     actor_id TEXT NOT NULL,
                     action TEXT NOT NULL,
@@ -300,7 +301,7 @@ class CommercePricingStore:
         with self._lock, self._connect() as db:
             rows = db.execute(
                 """SELECT * FROM commerce_price_audit WHERE price_id=?
-                   ORDER BY created_at DESC,audit_id DESC LIMIT ?""",
+                   ORDER BY sequence_id DESC LIMIT ?""",
                 (price_id, limit),
             ).fetchall()
         return [dict(row) for row in rows]
