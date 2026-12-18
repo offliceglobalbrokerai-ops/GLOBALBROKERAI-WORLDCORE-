@@ -70,3 +70,9 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Inspect a global signal with `GET /intelligence/signals/{event_id}/integrity`; inspect a tenant signal with `GET /organizations/{organization_id}/intelligence/signals/{event_id}/integrity` (viewer permission required).
 - The inspection recalculates the digest from the stored snapshot and reports `intact`, `mismatch`, or `fingerprint_missing`. Tenant lookup is scoped in SQL by both tenant and event ID.
 - A matching digest only indicates that the stored snapshot matches its recorded fingerprint. It does not establish source authenticity, publisher independence, factual truth, or protection against an administrator who can rewrite both data and fingerprint. External retrieval and signed/immutable audit storage remain future work.
+
+
+## Source Host Identity for Signal Triage
+- New signals record `source_host` when `source_reference` is an absolute HTTP(S) URL with a valid hostname and no embedded credentials. This is parsed locally; ingestion does not fetch the URL or perform DNS/network checks.
+- Signal analysis counts distinct exact hostnames, not user-entered source labels. Signals without a parseable host are labelled `source_identity_unresolved` and do not increase the source count.
+- Hostname diversity is only a triage hint. Different subdomains or hostnames may share an owner, publisher, or upstream source; this is not proof of independent corroboration. Registrable-domain and publisher-ownership resolution is future work.

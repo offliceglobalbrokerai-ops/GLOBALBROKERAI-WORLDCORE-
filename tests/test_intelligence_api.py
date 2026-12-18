@@ -183,3 +183,34 @@ def test_market_signal_integrity_fingerprint_detects_tampering(tmp_path):
     assert intact.json()["algorithm"] == "sha256"
     assert intact.json()["verification_status"] == "unverified"
     assert "does not verify the source" in intact.json()["meaning"]
+
+
+def test_market_signal_analysis_uses_url_host_and_marks_unresolved_sources(tmp_path):
+    client = TestClient(create_app(tmp_path / "market-source-hosts.sqlite"))
+    common = {
+        "signal_type": "market_change",
+        "summary": "A reported change.",
+        "subject": "Industrial sensor demand",
+    }
+    one = client.post("/intelligence/signals", json={
+        **common, "source_name": "Same publisher",
+        "source_reference": "https://WWW.Example.com/reports/one",
+    })
+    two = client.post("/intelligence/signals", json={
+        **common, "source_name": "Different label",
+        "source_reference": "https://example.com:443/reports/two",
+    })
+    unresolved = client.post("/intelligence/signals", json={
+        **common, "subject": "Unresolved source item",
+        "source_name": "Manual reference", "source_reference": "not-a-url",
+    })
+    assert one.status_code == two.status_code == unresolved.status_code == 201
+    assert one.json()["details"]["source_host"] == "www.example.com"
+    assert two.json()["details"]["source_host"] == "example.com"
+
+    analysis = client.get("/intelligence/signals/analysis").json()
+    grouped = next(group for group in analysis["groups"] if group["normalized_subject"] == "industrial sensor demand")
+    assert grouped["distinct_source_count"] == 2
+    unresolved_group = next(group for group in analysis["groups"] if group["normalized_subject"] == "unresolved source item")
+    assert unresolved_group["triage"] == "source_identity_unresolved"
+    assert unresolved_group["verification_status"] == "unverified"

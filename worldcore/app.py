@@ -6,8 +6,24 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
+
+
+
+def _market_signal_source_host(reference: str) -> str | None:
+    """Extract a host from an absolute HTTP(S) reference without making a network request."""
+    try:
+        parsed = urlsplit(reference.strip())
+        if parsed.scheme.casefold() not in {"http", "https"} or not parsed.hostname:
+            return None
+        if parsed.username is not None or parsed.password is not None:
+            return None
+        _ = parsed.port
+        return parsed.hostname.casefold().rstrip(".")
+    except (ValueError, AttributeError):
+        return None
 
 
 def _market_signal_integrity_digest(subject: str, details: dict[str, object]) -> str:
@@ -63,6 +79,11 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
             for item in items
             if str((item.get("details") or {}).get("source_name", "")).strip()
         })
+        source_hosts = sorted({
+            str((item.get("details") or {}).get("source_host", "")).strip()
+            for item in items
+            if str((item.get("details") or {}).get("source_host", "")).strip()
+        })
         confidence_values = []
         for item in items:
             value = (item.get("details") or {}).get("confidence")
@@ -73,13 +94,18 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
             "normalized_subject": normalized_subject,
             "event_ids": [item["event_id"] for item in items],
             "occurrences": len(items),
-            "distinct_source_count": len(source_names),
+            "distinct_source_count": len(source_hosts),
+            "source_hosts": source_hosts,
             "source_names": source_names,
             "mean_submitted_confidence": (
                 round(sum(confidence_values) / len(confidence_values), 4)
                 if confidence_values else None
             ),
-            "triage": "multi_source_candidate" if len(source_names) > 1 else "single_source",
+            "triage": (
+                "multi_source_candidate" if len(source_hosts) > 1
+                else "single_source" if len(source_hosts) == 1
+                else "source_identity_unresolved"
+            ),
             "verification_status": "unverified",
         })
     analyses.sort(key=lambda item: (-int(item["distinct_source_count"]), -int(item["occurrences"]), str(item["normalized_subject"])))
@@ -87,9 +113,9 @@ def _analyze_market_signal_events(events: list[dict[str, object]]) -> dict[str, 
         "groups": analyses,
         "group_count": len(analyses),
         "multi_source_candidate_count": sum(1 for item in analyses if item["triage"] == "multi_source_candidate"),
-        "method": "normalized signal type and subject; source-name diversity only",
+        "method": "normalized signal type and subject; exact HTTP(S) hostname diversity",
         "limitations": [
-            "Matching subjects and distinct source names do not prove independent sourcing.",
+            "Different hostnames do not prove independent ownership or independent sourcing.",
             "Submitted confidence values are not calibrated probabilities.",
             "All signals remain unverified until external evidence is reviewed."
         ],
@@ -1154,6 +1180,7 @@ def create_app(
                 "details": payload.details,
                 "verification_status": "unverified",
             }
+            details["source_host"] = _market_signal_source_host(payload.source_reference)
             details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
             return application.state.intelligence_store.record_tenant_event(
                 ctx.organization_id, "market.signal", payload.subject, details
@@ -1384,6 +1411,7 @@ def create_app(
             "details": payload.details,
             "verification_status": "unverified",
         }
+        details["source_host"] = _market_signal_source_host(payload.source_reference)
         details["integrity"] = {"algorithm": "sha256", "sha256": _market_signal_integrity_digest(payload.subject, details)}
         try:
             return application.state.intelligence_store.record_event(
