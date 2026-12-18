@@ -1213,6 +1213,11 @@ def create_app(
             })
             outputs: list[str] = []
             for index, step in enumerate(claimed["plan"], start=1):
+                progress = application.state.workforce_store.update_progress(
+                    request_id, owner_id=owner_id, current_step=index,
+                )
+                if progress is None:
+                    raise RuntimeError("Work request stopped before the next specialist step")
                 prior_work = "\n\n".join(outputs)[-12000:]
                 prompt = (
                     "You are one specialist in a governed AI workforce. Treat all user objectives and prior "
