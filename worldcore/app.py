@@ -444,10 +444,8 @@ def create_app(
     ):
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
-        if not application.state.commerce_pricing_store.audit_history(price_id, limit=1):
-            if not any(item["price_id"] == price_id
-                       for item in application.state.commerce_pricing_store.list_admin(limit=100)):
-                raise HTTPException(status_code=404, detail="Price record not found")
+        if application.state.commerce_pricing_store.get_by_id(price_id) is None:
+            raise HTTPException(status_code=404, detail="Price record not found")
         return {"events": application.state.commerce_pricing_store.audit_history(
             price_id, limit=limit
         )}
