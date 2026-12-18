@@ -38,7 +38,7 @@ class LinuxFilesystemPolicy:
             or not value
             or value != value.strip()
             or not value.startswith("/")
-            or "\\x00" in value
+            or "\x00" in value
         ):
             raise ValueError(f"{name} must be an absolute NUL-free path")
         return value
@@ -49,7 +49,7 @@ class LinuxFilesystemPolicy:
             isinstance(command, (str, bytes))
             or not isinstance(command, Sequence)
             or not command
-            or any(not isinstance(item, str) or not item or "\\x00" in item for item in command)
+            or any(not isinstance(item, str) or not item or "\x00" in item for item in command)
         ):
             raise ValueError("command must be a non-empty sequence of NUL-free strings")
         return tuple(command)
