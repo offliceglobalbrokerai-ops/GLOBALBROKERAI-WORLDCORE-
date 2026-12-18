@@ -14,6 +14,8 @@ type Skill = { evidence_id: string; skill_name: string; verification_status: str
 type PluginSubmission = { submission_id: string; name: string; version: string; status: string };
 type AssessmentQuestion = { question_id: string; prompt: string; options: string[] };
 type AssessmentAttempt = { attempt_id: string; course_id: string; score_percent: number; passed: boolean; submitted_at: string };
+type LearningProject = { project_id: string; course_id: string; lesson_id: string; title: string; description: string; status: string };
+type LearningProjectDraft = { lesson_id: string; title: string; description: string; artifact_url: string };
 type LedgerEntry = { entry_id: string; order_id: string; entry_type: string; gross_minor: number; fee_minor: number; net_minor: number; currency: string };
 type Match = { opportunity: { opportunity_id: string; title: string; category: string; country_code: string }; match_score: number; matched_skills: string[] };
 type OpportunitySubmission = { opportunity_id: string; title: string; category: string; country_code: string; language: string; budget_amount: number | null; currency: string; status: string };
@@ -23,6 +25,7 @@ type ReviewQueue = {
   microbusinesses: Array<{ business_id: string; name: string; description: string; owner_user_id: string }>;
   plugin_submissions: Array<{ submission_id: string; name: string; version: string; description: string; seller_user_id: string }>;
   opportunities: Array<{ opportunity_id: string; title: string; description: string; category: string; country_code: string; owner_user_id: string }>;
+  learning_projects: Array<{ project_id: string; user_id: string; course_id: string; lesson_id: string; title: string; description: string; artifact_url: string | null }>;
   disputes: Array<{ dispute_id: string; order_id: string; reason: string; description: string; buyer_user_id: string; provider_user_id: string }>;
 };
 
@@ -61,6 +64,8 @@ export default function EarningPanel() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [learning, setLearning] = useState<Learning[]>([]);
   const [assessmentHistory, setAssessmentHistory] = useState<AssessmentAttempt[]>([]);
+  const [learningProjects, setLearningProjects] = useState<LearningProject[]>([]);
+  const [projectDrafts, setProjectDrafts] = useState<Record<string, LearningProjectDraft>>({});
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [publicBusinesses, setPublicBusinesses] = useState<Business[]>([]);
   const [businessInquiries, setBusinessInquiries] = useState<BusinessInquiry[]>([]);
@@ -104,10 +109,11 @@ export default function EarningPanel() {
   const refresh = useCallback(async (session: string) => {
     setError("");
     try {
-      const [courseResult, learningResult, assessmentHistoryResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
+      const [courseResult, learningResult, assessmentHistoryResult, projectResult, businessResult, publicBusinessResult, inquiryResult, sentInquiryResult, skillResult, matchResult, growthResult, pluginResult, ledgerResult, opportunityResult] = await Promise.all([
         call<{ items: Course[] }>("/hub/earning/learning/courses", session),
         call<{ items: Learning[] }>("/hub/earning/learning/me", session),
         call<{ items: AssessmentAttempt[] }>("/hub/earning/learning/assessment-attempts/me", session),
+        call<{ items: LearningProject[] }>("/hub/earning/learning/projects/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/me", session),
         call<{ items: Business[] }>("/hub/earning/microbusinesses/public", session),
         call<{ items: BusinessInquiry[] }>("/hub/earning/microbusinesses/inquiries/me", session),
@@ -122,6 +128,7 @@ export default function EarningPanel() {
       setCourses(courseResult.items);
       setLearning(learningResult.items);
       setAssessmentHistory(assessmentHistoryResult.items);
+      setLearningProjects(projectResult.items);
       setBusinesses(businessResult.items);
       setPublicBusinesses(publicBusinessResult.items);
       setBusinessInquiries(inquiryResult.items);
@@ -132,7 +139,7 @@ export default function EarningPanel() {
       setGrowth(growthResult);
       setPluginSubmissions(pluginResult.items);
       setLedger(ledgerResult.items);
-      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], disputes: [] };
+      let queue: ReviewQueue = { trust_reviews: [], microbusinesses: [], plugin_submissions: [], opportunities: [], learning_projects: [], disputes: [] };
       let reviewer = false;
       try {
         const earningQueue = await call<Omit<ReviewQueue, "disputes">>("/hub/earning/review/queue", session);
@@ -295,6 +302,29 @@ export default function EarningPanel() {
     } finally { setBusy(false); }
   }
 
+  async function submitLearningProject(courseId: string) {
+    const draft = projectDrafts[courseId];
+    if (!draft || draft.title.trim().length < 5 || draft.description.trim().length < 20) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call("/hub/earning/learning/projects", token, {
+        method: "POST",
+        body: JSON.stringify({
+          course_id: courseId,
+          lesson_id: draft.lesson_id,
+          title: draft.title,
+          description: draft.description,
+          artifact_url: draft.artifact_url.trim() || null
+        })
+      });
+      setProjectDrafts((current) => ({ ...current, [courseId]: { ...draft, title: "", description: "", artifact_url: "" } }));
+      setNotice("Practical project submitted for independent review.");
+      await refresh(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not submit learning project");
+    } finally { setBusy(false); }
+  }
+
   async function openAssessment(courseId: string) {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -437,13 +467,14 @@ export default function EarningPanel() {
     setNotice("Editing draft. Submit the form to save changes.");
   }
 
-  async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "dispute", id: string, decision: string) {
+  async function reviewItem(kind: "trust" | "business" | "plugin" | "opportunity" | "learning_project" | "dispute", id: string, decision: string) {
     setBusy(true); setError(""); setNotice("");
     const paths = {
       trust: `/hub/earning/review/trust/${encodeURIComponent(id)}/decision`,
       business: `/hub/earning/review/businesses/${encodeURIComponent(id)}/decision`,
       plugin: `/hub/earning/review/plugins/${encodeURIComponent(id)}/decision`,
       opportunity: `/hub/earning/review/opportunities/${encodeURIComponent(id)}/decision`,
+      learning_project: `/hub/earning/review/learning-projects/${encodeURIComponent(id)}/decision`,
       dispute: `/hub/disputes/${encodeURIComponent(id)}/decision`
     };
     try {
@@ -489,6 +520,10 @@ export default function EarningPanel() {
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "approved")}>Approve</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("business", item.business_id, "rejected")}>Reject</button></div>
         </article>)}
 
+        {reviewQueue.learning_projects.map((item) => <article className="earning-review-item" key={item.project_id}>
+          <div><strong>Learning project: {item.title}</strong><p>{item.course_id} · {item.lesson_id} · {item.description}</p>{item.artifact_url && <a href={item.artifact_url} target="_blank" rel="noreferrer">Open submitted artifact</a>}</div>
+          <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("learning_project", item.project_id, "approved")}>Approve skill evidence</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("learning_project", item.project_id, "rejected")}>Reject</button></div>
+        </article>)}
         {reviewQueue.opportunities.map((item) => <article className="earning-review-item" key={item.opportunity_id}>
           <div><strong>Opportunity: {item.title}</strong><p>{item.category} · {item.country_code} · {item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "approved")}>Publish to radar</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("opportunity", item.opportunity_id, "rejected")}>Reject</button></div>
@@ -501,7 +536,7 @@ export default function EarningPanel() {
           <div><strong>Order dispute: {item.reason}</strong><p>{item.description}</p></div>
           <div><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_buyer")}>Resolve for buyer</button><button className="text-button" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "resolved_provider")}>Resolve for provider</button><button className="text-button danger-text" disabled={busy} onClick={() => void reviewItem("dispute", item.dispute_id, "closed_no_action")}>Close</button></div>
         </article>)}
-        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.opportunities.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
+        {!reviewQueue.trust_reviews.length && !reviewQueue.microbusinesses.length && !reviewQueue.plugin_submissions.length && !reviewQueue.opportunities.length && !reviewQueue.learning_projects.length && !reviewQueue.disputes.length && <p className="muted">No pending reviews.</p>}
       </div>}
       <div className="earning-stats">
         <div><span>Skills recorded</span><strong>{skills.length}</strong></div>
@@ -530,6 +565,17 @@ export default function EarningPanel() {
               </div>}
               {progress && <button className="text-button" disabled={busy} onClick={() => void openAssessment(course.course_id)}>Knowledge check</button>}
               {assessmentHistory.filter((attempt) => attempt.course_id === course.course_id).slice(0, 3).map((attempt) => <small key={attempt.attempt_id}>Assessment: {attempt.score_percent}% · {attempt.passed ? "passed" : "not passed"}</small>)}
+              {progress && progress.completed_lessons > 0 && <form className="earning-assessment" onSubmit={(event) => { event.preventDefault(); void submitLearningProject(course.course_id); }}>
+                <strong>Submit practical project for independent review</strong>
+                <select aria-label="Completed lesson for project" value={projectDrafts[course.course_id]?.lesson_id ?? course.lessons[0].lesson_id} onChange={(event) => setProjectDrafts((current) => ({ ...current, [course.course_id]: { lesson_id: event.target.value, title: current[course.course_id]?.title ?? "", description: current[course.course_id]?.description ?? "", artifact_url: current[course.course_id]?.artifact_url ?? "" } }))}>
+                  {course.lessons.slice(0, progress.completed_lessons).map((lesson) => <option key={lesson.lesson_id} value={lesson.lesson_id}>{lesson.title}</option>)}
+                </select>
+                <input aria-label="Project title" minLength={5} maxLength={160} placeholder="Project title" value={projectDrafts[course.course_id]?.title ?? ""} onChange={(event) => setProjectDrafts((current) => ({ ...current, [course.course_id]: { lesson_id: current[course.course_id]?.lesson_id ?? course.lessons[0].lesson_id, title: event.target.value, description: current[course.course_id]?.description ?? "", artifact_url: current[course.course_id]?.artifact_url ?? "" } }))} required />
+                <textarea aria-label="Project description" minLength={20} maxLength={3000} rows={2} placeholder="Describe the practical work and result" value={projectDrafts[course.course_id]?.description ?? ""} onChange={(event) => setProjectDrafts((current) => ({ ...current, [course.course_id]: { lesson_id: current[course.course_id]?.lesson_id ?? course.lessons[0].lesson_id, title: current[course.course_id]?.title ?? "", description: event.target.value, artifact_url: current[course.course_id]?.artifact_url ?? "" } }))} required />
+                <input aria-label="Project artifact URL" type="url" maxLength={1000} placeholder="Optional portfolio or repository URL" value={projectDrafts[course.course_id]?.artifact_url ?? ""} onChange={(event) => setProjectDrafts((current) => ({ ...current, [course.course_id]: { lesson_id: current[course.course_id]?.lesson_id ?? course.lessons[0].lesson_id, title: current[course.course_id]?.title ?? "", description: current[course.course_id]?.description ?? "", artifact_url: event.target.value } }))} />
+                <button className="secondary" type="submit" disabled={busy || (projectDrafts[course.course_id]?.title ?? "").trim().length < 5 || (projectDrafts[course.course_id]?.description ?? "").trim().length < 20}>Submit project</button>
+              </form>}
+              {learningProjects.filter((project) => project.course_id === course.course_id).slice(0, 5).map((project) => <small key={project.project_id}>Project: {project.title} · {project.status}</small>)}
               {assessmentCourse === course.course_id && <form className="earning-assessment" onSubmit={submitAssessment}>
                 {assessmentQuestions.map((question) => <div key={question.question_id}>
                   <label htmlFor={`assessment-${question.question_id}`}>{question.prompt}</label>
