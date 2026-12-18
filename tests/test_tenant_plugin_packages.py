@@ -1,12 +1,16 @@
+import base64
 import hashlib
 import io
 import json
 import zipfile
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.tenant_store import TenantPluginStore
+from worldcore.plugins.publisher_trust import PublisherTrustRegistry
 
 
 def package(plugin_id, version, permissions):
@@ -74,3 +78,60 @@ def test_duplicate_package_install_does_not_leave_orphaned_directory(tmp_path):
         manager.install("org-a", "crm.connector", data, digest, "user-a")
     assert len(manager.list_versions("org-a", "crm.connector")) == 1
     assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+
+
+
+def test_signature_required_install_verifies_before_accepting_package(tmp_path):
+    db = tmp_path / "worldcore.sqlite"
+    metadata = TenantPluginStore(db)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    trust = PublisherTrustRegistry(tmp_path / "publisher-trust.sqlite")
+    trust.register_publisher("acme", "Acme Publisher", "platform-admin")
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    trust.register_key("acme", "release-1", base64.b64encode(public).decode(), "platform-admin")
+    trust.activate_key("acme", "release-1", "security-reviewer")
+    manager = TenantPluginPackageManager(db, metadata, trust_registry=trust, signature_required=True)
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    digest = hashlib.sha256(data).hexdigest()
+    signature = base64.b64encode(private.sign(data)).decode()
+
+    with pytest.raises(PermissionError):
+        manager.install("org-a", "crm.connector", data, digest, "user-a")
+
+    result = manager.install(
+        "org-a", "crm.connector", data, digest, "user-a",
+        publisher_id="acme", key_id="release-1", signature_b64=signature,
+    )
+    assert result["signature_verified"] is True
+    assert result["publisher_id"] == "acme"
+    assert result["publisher_key_id"] == "release-1"
+    assert result["executed"] is False
+
+
+def test_signature_required_install_rejects_tampered_package(tmp_path):
+    db = tmp_path / "worldcore.sqlite"
+    metadata = TenantPluginStore(db)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    trust = PublisherTrustRegistry(tmp_path / "publisher-trust.sqlite")
+    trust.register_publisher("acme", "Acme Publisher", "platform-admin")
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    trust.register_key("acme", "release-1", base64.b64encode(public).decode(), "platform-admin")
+    trust.activate_key("acme", "release-1", "security-reviewer")
+    manager = TenantPluginPackageManager(db, metadata, trust_registry=trust, signature_required=True)
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    signature = base64.b64encode(private.sign(data)).decode()
+    tampered = data + b"tampered"
+    with pytest.raises(PermissionError):
+        manager.install(
+            "org-a", "crm.connector", tampered, hashlib.sha256(tampered).hexdigest(), "user-a",
+            publisher_id="acme", key_id="release-1", signature_b64=signature,
+        )
+    assert manager.list_versions("org-a", "crm.connector") == []
