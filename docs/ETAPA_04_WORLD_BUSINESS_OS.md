@@ -1,6 +1,6 @@
 # Etapa 4 — WORLD BUSINESS OS
 
-Status: tenant-scoped backend foundation and authenticated generic frontend console implemented; specialized domain engines remain in progress; external acceptance not run.
+Status: tenant-scoped foundation, authenticated generic frontend console, CRM, finance invoice/journal primitives, project/task/calendar services, and typed products/quotes/orders services implemented; specialized UX and additional domain engines remain in progress; external acceptance not run.
 Target branch: `worldcore-development`.
 
 ## 20 functional workstreams
@@ -62,6 +62,8 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - Typed finance/ledger and invoice calculations with jurisdiction-aware tax review.
 - CRM relationship graph, deduplication and consent/retention controls.
 - Project assignment and due-date notifications.
+- Stock reservations/movements, procurement and supplier purchase-order lifecycle.
+- Quote/customer external acceptance portal and customer-facing order confirmation.
 - Document binary storage adapter, malware scanning and retention.
 - Contract signature-provider evidence and obligation tracking.
 - Workflow execution engine with explicit capability grants, approval gates and idempotency.
@@ -74,5 +76,7 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - The backend routes are connected to the existing account session and organization membership authorization.
 - The frontend now exposes registration/login, in-memory bearer session handling, organization selection/creation, and generic CRUD/search/archive for all 20 resource families. Session is intentionally not persisted in browser storage; users must sign in again after reload.
 - The current frontend is a generic resource console, not yet a set of dedicated role-aware screens for every business process.
-- The typed business rules listed above are still resource metadata contracts, not complete CRM, project management, accounting, procurement, contract signing or workflow execution engines.
-- The console has not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
+- CRM, finance, project/task/calendar and sales now have dedicated typed service modules and authenticated APIs. These are bounded foundations, not complete ERP-grade CRM, certified accounting, tax, inventory, procurement, contract signing or workflow execution engines.
+- Sales APIs cover tenant products, quote snapshots, quote lifecycle and order lifecycle. They do not collect payments, reserve stock, calculate statutory tax or automatically issue invoices.
+- The console and new sales APIs have not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
+- Calendar timestamps are normalized to UTC before storage and interval queries to avoid incorrect lexical comparisons across differing offsets.
