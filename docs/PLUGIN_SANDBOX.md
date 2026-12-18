@@ -237,3 +237,24 @@ creation may be disabled by the host kernel or distribution policy. The
 operator must test this policy on the actual deployment host before enabling
 plugin execution. Cgroup membership should be established before this command
 is executed so the namespace utility and its descendants inherit the limits.
+
+
+### Cgroup-first namespace launcher composition
+
+`LinuxNamespacePolicy.build_cgroup_launcher(python_executable)` creates the
+launcher prefix expected by `PluginProcessSupervisor` when cgroup enforcement
+is enabled. The supervisor substitutes `{cgroup_path}` and appends the
+package root and entrypoint. The resulting order is:
+
+1. `worldcore.kernel.cgroup_exec` joins the already-configured execution cgroup.
+2. The shim uses `exec` to replace itself with util-linux `unshare`.
+3. `unshare` creates the required namespaces or exits with failure.
+4. Only after successful namespace creation does the trusted runtime receive
+   the package root and entrypoint.
+
+This helper only composes argv. It does not prove that the configured Python,
+`unshare`, or downstream runtime binaries are trusted, nor that the host
+permits user namespaces. Operators must use absolute, trusted executable paths
+and a trusted runtime which validates the package and applies filesystem,
+capability and syscall restrictions. The launcher must never fall back to
+running the plugin outside namespaces.
