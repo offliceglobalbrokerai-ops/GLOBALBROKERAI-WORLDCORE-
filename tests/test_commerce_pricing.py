@@ -106,7 +106,7 @@ def test_region_readiness_requires_all_three_explicit_active_rules(tmp_path):
         rules.register(make_rule(kind))
     result = evaluate_commerce_region(rules, country_code="CZ")
     assert result["decision"] == "allow"
-    assert result["price_book_configured"] is False
+    assert result["price_book_configured"] is None
     assert result["legal_compliance_certified"] is False
 
 
