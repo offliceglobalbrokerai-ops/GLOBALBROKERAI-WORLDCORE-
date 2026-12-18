@@ -26,11 +26,18 @@ execution ID with different request content is rejected; repeating an
 identical completed request returns its stored result rather than running it
 again. A request already marked queued or running is not started twice.
 
-On process startup, queued/running records are marked `interrupted`. The
-system deliberately does not replay them automatically: a process may have
-performed an external side effect before it crashed. Operators must inspect
-the outcome and explicitly submit a new execution ID when retry is safe.
-This is conservative at-most-once dispatch, not exactly-once execution.
+Startup recovery is opt-in and requires an explicit `recovery_before`
+timestamp. Only queued/running records whose `updated_at` is older than that
+cutoff are marked `interrupted`; recent records are left untouched. This
+reduces the risk that a second process will mark a still-active worker as
+interrupted. The cutoff is an operator-supplied staleness heuristic, not a
+distributed ownership lease: deployments with multiple live supervisors must
+still coordinate recovery ownership externally.
+
+The system deliberately does not replay interrupted work automatically: a
+process may have performed an external side effect before it crashed. Operators
+must inspect the outcome and explicitly submit a new execution ID when retry
+is safe. This is conservative at-most-once dispatch, not exactly-once execution.
 
 The supervisor is synchronous and does not create background threads or
 process pools. The external launcher remains responsible for actual OS
