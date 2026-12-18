@@ -4,7 +4,7 @@ Updated: 2026-12-18
 Branch: `feature/world-plugin-hub-x-stage-2`
 Pull request: https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8
 
-## Overall implementation estimate: 73%
+## Overall implementation estimate: 74%
 
 This is an estimate of delivered engineering scope, not a test pass rate, security certification or production-readiness claim. Automated tests and GitHub Actions have deliberately not been run.
 
@@ -12,14 +12,14 @@ This is an estimate of delivered engineering scope, not a test pass rate, securi
 |---|---:|---|---|
 | 2.1 Earning Engine foundation | 82% | Authenticated API, SQLite storage, owner-scoped opportunity lifecycle, personal dashboard, server-controlled fee policy and currency-aware decimal fee quote | Organization tenancy, generalized event audit, migrations, production operations |
 | 2.2 Opportunity Radar | 65% | Opportunity intake with pending moderation, reviewer approval/rejection, owner status and withdrawal, country/language/category/budget filters, skill-description matching and evidence-weighted transparent scores | Licensed external demand feeds, advanced ranking, availability matching, reporting and anti-abuse operations |
-| 2.3 WORLD LEARN | 87% | Three practical paths with lesson content, exercises and deliverables, required learner reflections, interactive assessments, account-scoped attempt history and lesson-plus-score completion gate | Course authoring/admin, practical project review, accessible content, accredited partners |
-| 2.4 WORLD TRUST | 75% | User-owned skill evidence, review requests, allowlisted reviewer decisions, audit records, atomic duplicate-decision guards, self-review protection and frontend actions | Full case-management console, independent verification, identity provider, appeals, fraud controls |
+| 2.3 WORLD LEARN | 90% | Three practical paths with lesson content, exercises and deliverables, required reflections, interactive assessments/history, lesson project submissions and independent project review | Course authoring/admin, practical project review, accessible content, accredited partners |
+| 2.4 WORLD TRUST | 80% | User-owned skill evidence, review requests, independent learning-project review that can create verified project evidence, allowlisted decisions, audit records and self-review protection | Full case-management console, independent verification, identity provider, appeals, fraud controls |
 | 2.5 WORLD WORK | 78% | Existing marketplace plus role-checked order transitions, participant messaging, reviewer dispute queue, audited dispute resolution and self-resolution protection | Payment settlement, notifications, service-level tooling and production case management |
 | 2.6 WORLD MICROBUSINESS | 77% | Owner-scoped draft creation/editing, publication review, privacy-limited public directory, authenticated customer inquiries, owner reply inbox and sender reply history | Full storefront/checkout, CRM pipeline, invoicing, tax/local legal integrations, customer acquisition |
 | 2.7 WORLD PLUGIN | 65% | Seller submission metadata, version uniqueness, pricing model, review queue, reviewer decisions and frontend seller/reviewer actions | Package upload/scanning, permission review, sandbox compatibility, publishing, licensing and billing |
 | 2.8 WORLD GROWTH | 50% | Account-scoped counts and milestones for reviewed skills, approved opportunities/businesses/plugins, learning, completed provider orders and two-way business inquiries | Verified outcome data, income attribution, retention analytics, privacy controls, cohort and conversion reporting |
 | 2.9 WORLD REVENUE | 60% | Server-controlled fee policy, currency-exponent-aware estimates, signed sandbox webhook, idempotent capture/full-refund ledger and account ledger view | Real provider SDK/checkout, production keys, reconciliation, chargebacks, payout rails and finance controls |
-| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and 28 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
+| 2.10 Integration and release readiness | 90% | Routers mounted, React workspace with practical lesson reader/reflections, opportunity lifecycle, editable business drafts, public directory/inquiries, growth metrics and reviewer UI, marketplace lifecycle, signed sandbox ledger and 29 deferred tests authored | Execute tests/lint/build, frontend browser verification, tenant isolation, security review, legal review and manual release gates |
 
 The overall estimate is the simple average of the ten workstream estimates above (rounded to the nearest whole percent).
 
@@ -27,6 +27,7 @@ The overall estimate is the simple average of the ten workstream estimates above
 - Opportunity Radar now holds all user-created demand in `pending_review` until an independent allowlisted reviewer approves it. Authors cannot approve their own opportunities; approved demand alone enters the public radar.
 - Added owner-scoped opportunity status, withdrawal, independent moderation queue and audited decisions; the frontend now supports opportunity submission, moderation and withdrawal.
 - Added owner-only microbusiness draft editing, locked after submission for publication review, plus a privacy-limited public directory for approved records that omits owner account IDs. Authenticated customers can send inquiries, owners can reply from an account-scoped inbox, and senders can view replies; the React workspace supports both sides.
+- Added practical learning project submissions gated on completed lessons, an independent reviewer queue, self-review protection and reviewer-approved project evidence added to the learner's skill profile.
 - Expanded WORLD GROWTH with account-scoped counts and deterministic milestones for verified skills, approved opportunities/businesses/plugins and completed marketplace provider orders. Income attribution remains explicitly unavailable.
 - Radar matching now supports country, language, category and budget filters, with transparent text overlap and additional weighting for independently reviewed evidence.
 - Fee estimates now use zero-, two- and three-decimal currency minor units, aligned with the sandbox ledger.
