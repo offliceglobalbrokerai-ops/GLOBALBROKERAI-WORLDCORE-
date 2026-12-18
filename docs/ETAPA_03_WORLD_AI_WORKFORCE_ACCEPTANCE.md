@@ -82,3 +82,6 @@ The workforce UI and sequential three-pass specialist workflow have been added t
 
 - [ ] Current specialist step is persisted and exposed in request history; UI progress matches the stored step number.
 - [ ] Existing SQLite databases receive the current_step column through a safe startup migration.
+
+- [ ] While a workflow is running, the workspace refreshes step progress and keeps the stop control available.
+- [ ] Cancellation can be requested while the run request is still in progress from the same workspace session.
