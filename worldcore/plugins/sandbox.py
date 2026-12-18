@@ -16,6 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
 
 class SandboxUnavailableError(RuntimeError):
     """Raised when no trusted external sandbox launcher is configured."""
@@ -46,6 +48,8 @@ class PluginProcessSupervisor:
         timeout_seconds: float = 10.0,
         max_output_bytes: int = 65_536,
         max_input_bytes: int = 1_048_576,
+        cgroup_manager: CgroupV2Manager | None = None,
+        cgroup_limits: CgroupV2Limits | None = None,
     ) -> None:
         if (
             isinstance(timeout_seconds, bool)
@@ -68,6 +72,15 @@ class PluginProcessSupervisor:
                 or any(not isinstance(item, str) or not item.strip() for item in launcher)
             ):
                 raise ValueError("launcher must be a non-empty sequence of non-empty strings")
+        if (cgroup_manager is None) != (cgroup_limits is None):
+            raise ValueError("cgroup_manager and cgroup_limits must be configured together")
+        if cgroup_manager is not None:
+            if not isinstance(cgroup_manager, CgroupV2Manager) or not isinstance(cgroup_limits, CgroupV2Limits):
+                raise TypeError("invalid cgroup manager or limits")
+            if sum(item.count("{cgroup_path}") for item in (launcher or ())) != 1:
+                raise ValueError("cgroup-enabled launcher must contain exactly one {cgroup_path} placeholder")
+        self._cgroup_manager = cgroup_manager
+        self._cgroup_limits = cgroup_limits
         self._launcher = tuple(launcher or ())
         self._active_lock = threading.RLock()
         self._active_processes: dict[str, subprocess.Popen] = {}
@@ -175,20 +188,34 @@ class PluginProcessSupervisor:
             not isinstance(execution_id, str) or not execution_id.strip()
         ):
             raise ValueError("execution_id must be a non-empty string")
+        if self._cgroup_manager is not None and execution_id is None:
+            raise ValueError("execution_id is required when cgroup enforcement is enabled")
         if execution_id is not None:
             with self._active_lock:
                 if execution_id in self._active_processes or execution_id in self._starting_ids:
                     raise SandboxExecutionError("execution_id already has an active process")
                 self._starting_ids.add(execution_id)
+        cgroup_group: Path | None = None
         try:
+            if self._cgroup_manager is not None:
+                cgroup_group = self._cgroup_manager.create(execution_id, self._cgroup_limits)
+            launch_argv = [
+                item.replace("{cgroup_path}", str(cgroup_group)) if cgroup_group is not None else item
+                for item in self._launcher
+            ]
             process = subprocess.Popen(
-                [*self._launcher, "--", str(root), str(relative)],
+                [*launch_argv, "--", str(root), str(relative)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=False, shell=False, cwd=root,
                 env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
                 close_fds=True, start_new_session=(os.name == "posix"),
             )
         except BaseException:
+            if cgroup_group is not None:
+                try:
+                    self._cgroup_manager.remove(cgroup_group)
+                except Exception as cleanup_error:
+                    raise SandboxExecutionError("failed to clean up execution cgroup after launch failure") from cleanup_error
             if execution_id is not None:
                 with self._active_lock:
                     self._starting_ids.discard(execution_id)
@@ -228,6 +255,9 @@ class PluginProcessSupervisor:
                         self._active_processes.pop(execution_id, None)
                         self._starting_ids.discard(execution_id)
                         self._cancelled_ids.discard(execution_id)
+                    if cgroup_group is not None:
+                        self._cgroup_manager.remove(cgroup_group)
+                        cgroup_group = None
                 if termination_error is not None:
                     raise SandboxExecutionError(
                         "cancellation during startup could not terminate the full process boundary"
@@ -271,12 +301,23 @@ class PluginProcessSupervisor:
         for reader in readers:
             reader.start()
         writer.start()
+        def cleanup_cgroup() -> None:
+            nonlocal cgroup_group
+            if cgroup_group is not None:
+                group = cgroup_group
+                cgroup_group = None
+                try:
+                    self._cgroup_manager.remove(group)
+                except Exception as exc:
+                    raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
+
         def unregister_process() -> None:
             if execution_id is not None:
                 with self._active_lock:
                     self._active_processes.pop(execution_id, None)
                     self._starting_ids.discard(execution_id)
                     self._cancelled_ids.discard(execution_id)
+            cleanup_cgroup()
 
         def finish_process() -> bool:
             """Atomically close cancellation registration and consume its outcome."""
@@ -287,7 +328,8 @@ class PluginProcessSupervisor:
                 self._active_processes.pop(execution_id, None)
                 self._starting_ids.discard(execution_id)
                 self._cancelled_ids.discard(execution_id)
-                return was_cancelled
+            cleanup_cgroup()
+            return was_cancelled
 
         def bounded_cleanup() -> None:
             terminate_process()
