@@ -644,6 +644,12 @@ class MarketplaceStore:
             ).fetchone()
             if dispute is None:
                 raise KeyError("Open dispute not found")
+            order = db.execute(
+                "SELECT buyer_user_id,provider_user_id FROM hub_orders WHERE order_id=?",
+                (dispute["order_id"],),
+            ).fetchone()
+            if order is not None and reviewer_id in (order["buyer_user_id"], order["provider_user_id"]):
+                raise PermissionError("Order participants cannot resolve their own dispute")
             db.execute(
                 """UPDATE hub_order_disputes SET status='resolved',resolution=?,
                    reviewer_user_id=?,resolution_note=?,resolved_at=CURRENT_TIMESTAMP
@@ -929,6 +935,8 @@ def decide_order_dispute(dispute_id: str, payload: DisputeDecision, request: Req
         return request.app.state.hub_marketplace.resolve_dispute(
             dispute_id, user_id, payload.decision, payload.note
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
