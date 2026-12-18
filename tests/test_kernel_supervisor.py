@@ -89,3 +89,22 @@ def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
     recovered = ExecutionSupervisor(kernel, gateway)
     assert recovered.recovered_on_startup == 1
     assert recovered.get("exec-004")["status"] == "interrupted"
+
+
+def test_store_rejects_terminal_state_transition(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-terminal", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-01-01T00:00:00+00:00",
+    )
+    kernel.store.transition_execution(
+        "exec-terminal", "queued", "running", "2026-01-01T00:00:01+00:00"
+    )
+    kernel.store.transition_execution(
+        "exec-terminal", "running", "succeeded", "2026-01-01T00:00:02+00:00",
+        result={"ok": True},
+    )
+    with pytest.raises(ValueError, match="invalid execution state transition"):
+        kernel.store.transition_execution(
+            "exec-terminal", "succeeded", "running", "2026-01-01T00:00:03+00:00"
+        )
