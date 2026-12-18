@@ -17,7 +17,8 @@ Status: foundation branch. Items below are planned unless explicitly marked impl
 - [x] Initial personal-account buyer requests and provider service listings (pilot scope only)
 - [ ] Provider/business profiles and organization-level tenant authorization
 - [ ] Advanced matching by verified skills, location, language and availability (current pilot matches category only)
-- [ ] Order lifecycle, acceptance, cancellation and disputes
+- [x] Initial quote submission and buyer acceptance record (no payment settlement)
+- [ ] Full order lifecycle, cancellation, completion and disputes
 - [ ] Payment-provider sandbox integration and signed webhooks
 - [ ] Seller onboarding, verification and payout reconciliation
 - [ ] Admin moderation and abuse reporting
