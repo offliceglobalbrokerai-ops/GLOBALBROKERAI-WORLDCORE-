@@ -28,7 +28,7 @@ async function financeCall<T>(path: string, token: string, init?: RequestInit): 
 }
 
 function money(amount: number, currency: string): string {
-  return `${(amount / 100).toFixed(2)} ${currency}`;
+  return `${amount.toLocaleString()} minor units ${currency}`;
 }
 
 export default function BusinessFinancePanel({ token, organizationId }: { token: string; organizationId: string }) {
@@ -103,7 +103,7 @@ export default function BusinessFinancePanel({ token, organizationId }: { token:
     <section className="business-finance" aria-label="Finance a fakturace">
       <div className="business-finance-heading">
         <div><p className="business-os-kicker">WORLD BUSINESS OS · FINANCE CORE</p><h3>Faktury a účetní zápisy</h3>
-          <p>Částky se ukládají jako celočíselné minor units. Vystavení vytvoří vyvážený účetní zápis.</p></div>
+          <p>Částky se ukládají jako celočíselné minor units. Vystavení vytvoří vyvážený účetní zápis. Používají se pouze měny schválené v globálním registru.</p></div>
         <button type="button" onClick={() => void load()} disabled={busy}>Obnovit</button>
       </div>
       {error && <div className="business-os-alert" role="alert">{error}</div>}
@@ -113,11 +113,11 @@ export default function BusinessFinancePanel({ token, organizationId }: { token:
         <div className="business-finance-grid">
           <label>Číslo faktury<input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} maxLength={80} required /></label>
           <label>Odkaz na zákazníka<input value={customerRef} onChange={e => setCustomerRef(e.target.value)} maxLength={200} /></label>
-          <label>Měna (ISO 4217)<input value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} minLength={3} maxLength={3} required /></label>
+          <label>Měna (schválený ISO kód)<input value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} minLength={3} maxLength={3} required /></label>
           <label>Datum splatnosti<input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} required /></label>
           <label>Popis položky<input value={description} onChange={e => setDescription(e.target.value)} maxLength={300} required /></label>
-          <label>Čistá částka (minor units)<input type="number" min="1" step="1" value={netMinor} onChange={e => setNetMinor(e.target.value)} required /></label>
-          <label>Daň (minor units)<input type="number" min="0" step="1" value={taxMinor} onChange={e => setTaxMinor(e.target.value)} required /></label>
+          <label>Čistá částka (minor units, celé číslo)<input type="number" min="1" step="1" value={netMinor} onChange={e => setNetMinor(e.target.value)} required /></label>
+          <label>Daň (minor units, celé číslo)<input type="number" min="0" step="1" value={taxMinor} onChange={e => setTaxMinor(e.target.value)} required /></label>
         </div>
         <button className="business-os-primary" type="submit" disabled={busy}>{busy ? "Ukládám…" : "Uložit návrh faktury"}</button>
       </form>

@@ -2443,6 +2443,9 @@ def create_app(
         user, _ = require_account(request)
         try:
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            active_currency = application.state.currency_registry.get_active(payload.currency_code)
+            if active_currency is None:
+                raise HTTPException(status_code=409, detail="Currency metadata must be independently approved before invoicing")
             return application.state.business_finance_store.create_invoice(
                 tenant_id=context.organization_id, actor_id=str(user["user_id"]),
                 invoice_number=payload.invoice_number, customer_ref=payload.customer_ref,

@@ -83,3 +83,6 @@ This is a finance foundation, not a certified accounting or tax product: line ta
 
 
 The invoices section in the Business OS console now uses the specialized finance API for draft creation, invoice listing and administrator-controlled issuance. It collects integer minor-unit values and a tax-review reference; it does not calculate tax or claim legal validation.
+
+
+Finance invoice creation is gated by the existing global currency registry: only currency codes with independently approved active metadata can be used. The UI displays raw integer minor units and does not assume that every currency has two decimal places.

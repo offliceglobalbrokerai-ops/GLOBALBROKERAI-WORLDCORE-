@@ -62,3 +62,7 @@ No build, test, browser test, security test or GitHub Actions workflow was run f
 - [ ] A member/viewer receives the correct authorization response when attempting issuance; an authorized organization administrator can issue.
 - [ ] Refresh reloads the invoice list from the authenticated API.
 - [ ] Mobile layout and keyboard/accessibility behavior are verified.
+
+
+- Invoice creation is rejected unless the selected currency has active, independently approved metadata in the global currency registry.
+- The UI displays integer minor units without assuming a fixed two-decimal currency exponent.
