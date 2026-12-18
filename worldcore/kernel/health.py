@@ -43,6 +43,13 @@ class KernelHealthMonitor:
             "subscribers": self.kernel.events.subscriber_count(),
             "mode": "in_process_synchronous",
         }
+        resource_snapshot = self.kernel.resources.snapshot()
+        checks["resource_accounting"] = {
+            "ok": True,
+            "accounting_only": resource_snapshot["accounting_only"],
+            "enforced_by_os": resource_snapshot["enforced_by_os"],
+            "active_reservations": resource_snapshot["active_reservations"],
+        }
         try:
             raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
             launcher = json.loads(raw_launcher) if raw_launcher else []
