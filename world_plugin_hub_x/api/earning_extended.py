@@ -361,6 +361,18 @@ class EarningExtendedStore:
                            "total_lessons": total, "progress_percent": round(done / total * 100)})
         return result
 
+    def assessment_history(self, user_id: str):
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT attempt_id,course_id,score_percent,passed,submitted_at
+                   FROM hub_learning_assessment_attempts
+                   WHERE user_id=? ORDER BY submitted_at DESC LIMIT 100""",
+                (user_id,),
+            ).fetchall()
+        return [
+            {**dict(row), "passed": bool(row["passed"])} for row in rows
+        ]
+
     def request_trust_review(self, user_id: str, evidence_id: str, context: str):
         # The evidence ownership check prevents one account submitting another account's evidence.
         with self.connect() as db:
@@ -442,6 +454,10 @@ def complete_lesson(payload: LessonComplete, request: Request):
     return request.app.state.earning_extended_store.complete_lesson(
         _user_id(request), payload.lesson_id, payload.reflection
     )
+
+@router.get("/learning/assessment-attempts/me")
+def my_learning_assessment_history(request: Request):
+    return {"items": request.app.state.earning_extended_store.assessment_history(_user_id(request))}
 
 @router.get("/learning/me")
 def my_learning(request: Request):
