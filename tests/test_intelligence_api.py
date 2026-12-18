@@ -403,3 +403,42 @@ def test_market_signal_timeline_reports_missing_or_invalid_times(tmp_path):
     assert result.status_code == 200
     assert result.json()["invalid_or_missing_timestamp_count"] == 0
     assert result.json()["timeline_count"] == 1
+
+
+def test_market_signal_verification_assessment_scores_evidence_completeness_only(tmp_path):
+    client = TestClient(create_app(tmp_path / "verification-assessment.sqlite"))
+    created = client.post("/intelligence/signals", json={
+        "signal_type": "market_change",
+        "subject": "Industrial battery demand",
+        "summary": "A detailed report describes a measurable change in demand across the regional industrial battery market.",
+        "source_name": "Industry bulletin",
+        "source_reference": "https://bulletin.example.test/reports/demand",
+        "observed_at": "2026-12-18T10:00:00Z",
+    })
+    assert created.status_code == 201
+    result = client.get("/intelligence/signals/verification-assessment")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["assessment_count"] == 1
+    assessment = body["assessments"][0]
+    assert assessment["event_id"] == created.json()["event_id"]
+    assert assessment["evidence_completeness_score"] == 85
+    assert assessment["verification_status"] == "unverified"
+    assert assessment["assessment_type"] == "evidence_completeness_only"
+    assert "factual truth" in assessment["explanation"]
+
+
+def test_market_signal_verification_assessment_handles_missing_evidence(tmp_path):
+    client = TestClient(create_app(tmp_path / "verification-assessment-minimal.sqlite"))
+    created = client.post("/intelligence/signals", json={
+        "signal_type": "market_change", "subject": "Copper demand",
+        "summary": "Short note.", "source_name": "Source",
+        "source_reference": "not-a-valid-url",
+    })
+    assert created.status_code == 201
+    result = client.get("/intelligence/signals/verification-assessment")
+    assert result.status_code == 200
+    assessment = result.json()["assessments"][0]
+    assert assessment["evidence_completeness_score"] == 0
+    assert "source_reference" in assessment["missing_evidence"]
+    assert assessment["verification_status"] == "unverified"

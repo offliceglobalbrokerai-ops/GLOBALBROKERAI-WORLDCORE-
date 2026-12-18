@@ -119,3 +119,10 @@ Discovery uses a bounded local candidate set and deterministic weighted ranking;
 - Organization-scoped histories are available at `GET /organizations/{organization_id}/intelligence/signals/timeline?limit=500`; the route resolves viewer membership and reads only tenant events.
 - The engine uses ISO-8601 `observed_at`, falling back to the event recording timestamp, and preserves event IDs, summaries and source identity metadata.
 - Chronological change is not automatically classified as contradiction or correction. Units, geography, population and reporting windows are not yet reconciled; claims remain unverified.
+
+
+## Evidence Verification Assessment (completeness only)
+- `GET /intelligence/signals/verification-assessment?limit=500` returns a transparent 0–100 evidence-completeness score for each global market signal.
+- Organization-scoped assessment is available at `GET /organizations/{organization_id}/intelligence/signals/verification-assessment?limit=500`; it requires viewer access and reads only that organization's signal events.
+- The weighted checks are: absolute HTTP(S) source reference (25), parsed hostname (15), exact match to an explicitly registered publisher (15), observation timestamp (15), summary detail of at least 80 characters (15), and intact stored SHA-256 snapshot (15).
+- Scores describe metadata completeness only. They are not confidence probabilities, source authentication, corroboration, or factual verification. Every claim remains `unverified`; a human evidence review process is still required.

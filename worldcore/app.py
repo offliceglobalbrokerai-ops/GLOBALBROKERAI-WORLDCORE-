@@ -316,6 +316,62 @@ def _analyze_market_signal_timeline(events: list[dict[str, object]]) -> dict[str
     }
 
 
+def _assess_market_signal_evidence(event: dict[str, object]) -> dict[str, object]:
+    """Score evidence completeness, never factual truth."""
+    from urllib.parse import urlsplit
+
+    details = event.get("details") or {}
+    if not isinstance(details, dict):
+        details = {}
+    reference = details.get("source_reference")
+    parsed = None
+    if isinstance(reference, str):
+        try:
+            candidate = urlsplit(reference.strip())
+            if candidate.scheme.casefold() in {"http", "https"} and candidate.hostname and candidate.username is None and candidate.password is None:
+                _ = candidate.port
+                parsed = candidate
+        except (ValueError, AttributeError):
+            parsed = None
+
+    checks = [
+        {"criterion": "source_reference", "weight": 25, "passed": parsed is not None, "meaning": "Absolute HTTP(S) source reference is present."},
+        {"criterion": "source_host", "weight": 15, "passed": bool(details.get("source_host")), "meaning": "A source hostname was parsed."},
+        {"criterion": "publisher_identity", "weight": 15, "passed": details.get("source_identity_method") == "registered_exact_host" and bool(details.get("source_publisher_id")), "meaning": "Hostname matched an explicitly registered publisher."},
+        {"criterion": "observation_time", "weight": 15, "passed": bool(details.get("observed_at")), "meaning": "An observation timestamp was supplied."},
+        {"criterion": "summary_detail", "weight": 15, "passed": len(str(details.get("summary", "")).strip()) >= 80, "meaning": "Summary contains at least 80 characters of detail."},
+        {"criterion": "snapshot_integrity", "weight": 15, "passed": _market_signal_integrity_result(event).get("integrity_status") == "intact", "meaning": "Stored snapshot matches its SHA-256 fingerprint."},
+    ]
+    score = sum(item["weight"] for item in checks if item["passed"])
+    missing = [item["criterion"] for item in checks if not item["passed"]]
+    return {
+        "event_id": event.get("event_id"),
+        "evidence_completeness_score": score,
+        "score_scale": "0-100",
+        "checks": checks,
+        "missing_evidence": missing,
+        "verification_status": "unverified",
+        "assessment_type": "evidence_completeness_only",
+        "explanation": "The score measures presence of selected evidence metadata and snapshot consistency. It is not a probability, source-authenticity check, or assessment of factual truth.",
+    }
+
+
+def _assess_market_signal_events(events: list[dict[str, object]]) -> dict[str, object]:
+    assessments = [_assess_market_signal_evidence(event) for event in events]
+    assessments.sort(key=lambda item: (-int(item["evidence_completeness_score"]), str(item["event_id"])))
+    return {
+        "assessments": assessments,
+        "assessment_count": len(assessments),
+        "mean_evidence_completeness_score": round(sum(int(item["evidence_completeness_score"]) for item in assessments) / len(assessments), 2) if assessments else None,
+        "method": "weighted presence checks: source reference 25, parsed host 15, registry publisher 15, observation time 15, detailed summary 15, intact snapshot fingerprint 15",
+        "limitations": [
+            "Completeness does not establish that a source is authentic, independent, authoritative, or truthful.",
+            "A registered publisher match is based on an operator-maintained exact-host registry.",
+            "A SHA-256 match detects snapshot changes only when the stored reference fingerprint is trusted.",
+        ],
+    }
+
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -1417,6 +1473,17 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/intelligence/signals/verification-assessment", tags=["tenant-intelligence"])
+    def assess_tenant_market_signal_evidence(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            events = application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)
+            signals = [event for event in events if event["event_type"] == "market.signal"]
+            return _assess_market_signal_events(signals)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.get("/organizations/{organization_id}/intelligence/signals/timeline", tags=["tenant-intelligence"])
     def analyze_tenant_market_signal_timeline(organization_id: str, request: Request, limit: int = Query(default=500, ge=1, le=500)):
         user, _ = require_account(request)
@@ -1698,6 +1765,12 @@ def create_app(
         events = application.state.intelligence_store.list_events(limit)
         signals = [event for event in events if event["event_type"] == "market.signal"]
         return _analyze_market_signal_events(signals)
+
+    @application.get("/intelligence/signals/verification-assessment", tags=["market-intelligence"])
+    def assess_market_signal_evidence(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
+        events = application.state.intelligence_store.list_events(limit)
+        signals = [event for event in events if event["event_type"] == "market.signal"]
+        return _assess_market_signal_events(signals)
 
     @application.get("/intelligence/signals/timeline", tags=["market-intelligence"])
     def analyze_market_signal_timeline(limit: int = Query(default=500, ge=1, le=500)) -> dict[str, object]:
