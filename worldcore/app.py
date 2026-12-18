@@ -30,6 +30,7 @@ from worldcore.plugins.publisher_trust import PublisherTrustRegistry
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
+from worldcore.business_os import BusinessOSStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
@@ -129,6 +130,23 @@ class CommerceAccountUpdate(BaseModel):
 
 class OrganizationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+
+
+class BusinessRecordCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    status: str | None = Field(default=None, min_length=1, max_length=40)
+    data: dict[str, object] = Field(default_factory=dict)
+
+
+class BusinessRecordUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    status: str | None = Field(default=None, min_length=1, max_length=40)
+    data: dict[str, object] | None = None
 
 class OrganizationInvite(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -299,6 +317,7 @@ def create_app(
         reviewers=os.environ.get("WORLDCORE_JURISDICTION_REVIEWERS", ""),
     )
     application.state.organization_store = OrganizationStore(database_path)
+    application.state.business_os_store = BusinessOSStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
@@ -1720,6 +1739,130 @@ def create_app(
             content=content, media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"},
         )
+
+
+    @application.get("/organizations/{organization_id}/business/resources", tags=["business-os"])
+    def list_business_resource_types(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"resource_types": application.state.business_os_store.resource_types()}
+
+    @application.post("/organizations/{organization_id}/business/{resource_type}", status_code=201, tags=["business-os"])
+    def create_business_record(organization_id: str, resource_type: str, payload: BusinessRecordCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_os_store.create(
+                tenant_id=context.organization_id, resource_type=resource_type,
+                actor_id=str(user["user_id"]), **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/business/{resource_type}", tags=["business-os"])
+    def list_business_records(
+        organization_id: str, resource_type: str, request: Request,
+        status: str | None = None, q: str = "",
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=100000),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"records": application.state.business_os_store.list(
+                tenant_id=context.organization_id, resource_type=resource_type,
+                status=status, query=q, limit=limit, offset=offset,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/business/{resource_type}/{resource_id}", tags=["business-os"])
+    def get_business_record(organization_id: str, resource_type: str, resource_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            record = application.state.business_os_store.get(
+                tenant_id=context.organization_id, resource_type=resource_type, resource_id=resource_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if record is None:
+            raise HTTPException(status_code=404, detail="Business record not found")
+        return record
+
+    @application.patch("/organizations/{organization_id}/business/{resource_type}/{resource_id}", tags=["business-os"])
+    def update_business_record(
+        organization_id: str, resource_type: str, resource_id: str,
+        payload: BusinessRecordUpdate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            values = payload.model_dump(exclude={"expected_version"}, exclude_unset=True)
+            record = application.state.business_os_store.update(
+                tenant_id=context.organization_id, resource_type=resource_type,
+                resource_id=resource_id, actor_id=str(user["user_id"]),
+                expected_version=payload.expected_version, **values,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if record is None:
+            raise HTTPException(status_code=409, detail="Business record not found or version conflict")
+        return record
+
+    @application.post("/organizations/{organization_id}/business/{resource_type}/{resource_id}/archive", tags=["business-os"])
+    def archive_business_record(
+        organization_id: str, resource_type: str, resource_id: str,
+        payload: BusinessRecordUpdate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            record = application.state.business_os_store.archive(
+                tenant_id=context.organization_id, resource_type=resource_type,
+                resource_id=resource_id, actor_id=str(user["user_id"]),
+                expected_version=payload.expected_version,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if record is None:
+            raise HTTPException(status_code=409, detail="Business record not found or version conflict")
+        return record
+
+    @application.get("/organizations/{organization_id}/business/{resource_type}/{resource_id}/audit", tags=["business-os"])
+    def list_business_record_audit(
+        organization_id: str, resource_type: str, resource_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            record = application.state.business_os_store.get(
+                tenant_id=context.organization_id, resource_type=resource_type, resource_id=resource_id,
+            )
+            if record is None:
+                raise HTTPException(status_code=404, detail="Business record not found")
+            return {"events": application.state.business_os_store.audit_history(
+                tenant_id=context.organization_id, resource_id=resource_id, limit=limit,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
 
     def require_account(request: Request) -> tuple[dict[str, object], str]:
         authorization = request.headers.get("authorization", "")
