@@ -47,6 +47,15 @@ be sold. Free Core remains permanently free and does not require billing, remote
 licence validation or a payment provider. Premium cancellation must never disable
 Free Core or lock local customer data.
 
+## Public product catalogue API
+
+/commerce/offerings is a read-only public endpoint backed directly by the provider-neutral
+catalogue in `worldcore/commerce_catalog.py`. It returns the offering records,
+the identifiers currently marked sellable, and an explicit `checkout_enabled: false`
+flag. Only Free Core is currently sellable. Planned offerings are visible for
+discovery but cannot be purchased. This endpoint does not create orders, accept
+payments, or grant premium entitlements.
+
 ## Authenticated API
 
 The API now supports personal account creation/read/update at `/commerce/account`
