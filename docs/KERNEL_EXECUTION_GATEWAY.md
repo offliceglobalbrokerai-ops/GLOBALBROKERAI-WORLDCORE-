@@ -488,10 +488,10 @@ Priority changes are accepted only while an execution is queued. Existing
 records migrate additively with priority 0, preserving their previous behavior.
 
 Priority is a dispatch hint, not a reservation or preemption guarantee.
-The current readiness query does not implement aging, starvation prevention,
-automatic scheduling or cross-worker fairness; a caller must still claim work
-through the lease-protected supervisor. A high-priority item cannot bypass
-unsatisfied dependencies or tenant isolation.
+The readiness query applies bounded priority aging to reduce starvation, but
+does not implement automatic scheduling or cross-worker fairness; a caller
+must still claim work through the lease-protected supervisor. A high-priority
+item cannot bypass unsatisfied dependencies or tenant isolation.
 
 
 ## Priority aging and starvation resistance
