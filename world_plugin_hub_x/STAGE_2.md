@@ -73,10 +73,12 @@ Provides account-scoped progress counts and deterministic milestones. It does no
 
 The existing React application now includes `frontend/src/EarningPanel.tsx`:
 - Sign-in using an existing WORLDCORE account; the bearer token is held in component memory only.
-- Learning catalogue and enrollment.
-- Skill evidence submission.
+- Learning catalogue, enrollment and lesson completion.
+- Skill evidence submission and review request.
 - Opportunity match display with heuristic disclaimer.
-- Microbusiness draft creation and progress milestones.
+- Microbusiness draft creation, editable country/currency and publication-review request.
+- Plugin seller submission and package-review request.
+- Sandbox ledger readout and progress milestones.
 - Explicit sign-out; no token is persisted to local storage.
 
 The panel is integrated into the existing application shell and conditionally exposes earning moderation and marketplace dispute queues only when the server authorizes the signed-in account. Frontend build and browser verification have not been run.
