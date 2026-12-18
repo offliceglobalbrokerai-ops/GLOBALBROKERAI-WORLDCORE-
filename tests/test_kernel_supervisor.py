@@ -86,7 +86,7 @@ def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
     )
     launcher = [sys.executable, "-c", "print('{}')"]
     gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
-    recovered = ExecutionSupervisor(kernel, gateway)
+    recovered = ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
     assert recovered.recovered_on_startup == 1
     assert recovered.get("exec-004")["status"] == "interrupted"
 
@@ -108,3 +108,34 @@ def test_store_rejects_terminal_state_transition(tmp_path):
         kernel.store.transition_execution(
             "exec-terminal", "succeeded", "running", "2026-01-01T00:00:03+00:00"
         )
+
+ 
+
+def test_supervisor_does_not_recover_shared_store_unless_explicit(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-live", "tenant.example", "plugin.sample", "c" * 64,
+        "2026-01-01T00:00:00+00:00",
+    )
+    kernel.store.transition_execution(
+        "exec-live", "queued", "running", "2026-01-01T00:00:01+00:00"
+    )
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    observer = ExecutionSupervisor(kernel, gateway)
+    assert observer.recovered_on_startup == 0
+    assert observer.get("exec-live")["status"] == "running"
+    recovery = ExecutionSupervisor(kernel, gateway, recover_on_startup=True)
+    assert recovery.recovered_on_startup == 1
+    assert recovery.get("exec-live")["status"] == "interrupted"
+
+
+def test_store_get_execution_returns_one_record(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-single", "tenant.example", "plugin.sample", "d" * 64,
+        "2026-01-01T00:00:00+00:00",
+    )
+    record = kernel.store.get_execution("exec-single")
+    assert record is not None
+    assert record["execution_id"] == "exec-single"
+    assert kernel.store.get_execution("missing") is None
