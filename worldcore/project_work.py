@@ -235,3 +235,93 @@ class ProjectWorkStore:
         for row in rows:
             item = dict(row); item["details"] = json.loads(item.pop("details_json")); result.append(item)
         return result
+
+    @staticmethod
+    def _timestamp(value: str, field: str) -> str:
+        from datetime import datetime
+        if not isinstance(value, str) or len(value) > 40:
+            raise ValueError(f"{field} must be an ISO-8601 timestamp")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"{field} must be an ISO-8601 timestamp with timezone") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"{field} must include a timezone offset")
+        return parsed.isoformat()
+
+    def create_calendar_event(self, *, tenant_id: str, actor_id: str, title: str,
+                              starts_at: str, ends_at: str, description: str = "",
+                              project_id: str | None = None, location: str = "") -> dict[str, Any] | None:
+        tenant = _text(tenant_id, "Tenant ID", 200)
+        actor = _text(actor_id, "Actor ID", 200)
+        event_title = _text(title, "Event title", 200)
+        start = self._timestamp(starts_at, "starts_at")
+        end = self._timestamp(ends_at, "ends_at")
+        from datetime import datetime
+        if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+            raise ValueError("ends_at must be later than starts_at")
+        desc = _text(description, "Description", 5000, optional=True)
+        place = _text(location, "Location", 300, optional=True)
+        project = _text(project_id, "Project ID", 100) if project_id else None
+        event_id = str(uuid4())
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if project and db.execute("SELECT 1 FROM work_projects WHERE tenant_id=? AND project_id=?", (tenant, project)).fetchone() is None:
+                return None
+            db.execute("""CREATE TABLE IF NOT EXISTS work_calendar_events (
+                event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT,
+                title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, location TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled')),
+                created_by TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                FOREIGN KEY(project_id) REFERENCES work_projects(project_id))""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_work_calendar_tenant_time ON work_calendar_events(tenant_id,starts_at,ends_at)")
+            db.execute("""INSERT INTO work_calendar_events
+                (event_id,tenant_id,project_id,title,description,starts_at,ends_at,location,status,created_by)
+                VALUES(?,?,?,?,?,?,?,?, 'scheduled',?)""",
+                (event_id,tenant,project,event_title,desc,start,end,place,actor))
+            self._event(db, tenant, "project", project or event_id, actor, "calendar_event_created", {"event_id":event_id,"starts_at":start,"ends_at":end})
+            row = db.execute("SELECT * FROM work_calendar_events WHERE tenant_id=? AND event_id=?", (tenant,event_id)).fetchone()
+        return self._record(row)
+
+    def list_calendar_events(self, *, tenant_id: str, from_at: str, to_at: str, limit: int = 100) -> list[dict[str, Any]]:
+        start, end = self._timestamp(from_at, "from_at"), self._timestamp(to_at, "to_at")
+        from datetime import datetime
+        if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+            raise ValueError("to_at must be later than from_at")
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200")
+        with self._lock, self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS work_calendar_events (
+                event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, project_id TEXT,
+                title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, location TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK(status IN ('scheduled','cancelled')),
+                created_by TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                FOREIGN KEY(project_id) REFERENCES work_projects(project_id))""")
+            rows = db.execute("""SELECT * FROM work_calendar_events
+                WHERE tenant_id=? AND starts_at < ? AND ends_at > ?
+                ORDER BY starts_at LIMIT ?""", (tenant,end,start,limit)).fetchall()
+        return [self._record(row) or {} for row in rows]
+
+    def update_calendar_event(self, *, tenant_id: str, actor_id: str, event_id: str,
+                              expected_version: int, status: str) -> dict[str, Any] | None:
+        if status not in {"scheduled","cancelled"}:
+            raise ValueError("Invalid calendar event status")
+        if isinstance(expected_version, bool) or expected_version < 1:
+            raise ValueError("expected_version must be positive")
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM work_calendar_events WHERE tenant_id=? AND event_id=?", (tenant_id,event_id)).fetchone()
+            if row is None:
+                return None
+            if row["version"] != expected_version:
+                raise ValueError("Calendar event version conflict; reload before updating")
+            db.execute("""UPDATE work_calendar_events SET status=?,version=version+1
+                WHERE tenant_id=? AND event_id=? AND version=?""", (status,tenant_id,event_id,expected_version))
+            self._event(db, tenant_id, "project", row["project_id"] or event_id, actor_id,
+                        "calendar_event_updated", {"event_id":event_id,"status":status})
+            updated = db.execute("SELECT * FROM work_calendar_events WHERE tenant_id=? AND event_id=?", (tenant_id,event_id)).fetchone()
+        return self._record(updated)
