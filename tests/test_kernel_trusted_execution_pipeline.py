@@ -6,7 +6,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from worldcore.kernel.cgroup_v2 import CgroupV2Limits
-from worldcore.kernel.execution_attestation import ExecutionAttestationSigner
+from worldcore.kernel.execution_attestation import (\n    ExecutionAttestationSigner, ExecutionAttestationVerifier,\n)
 from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
 from worldcore.kernel.trusted_execution_pipeline import (
     LaunchReceipt, TrustedExecutionPipeline, TrustedExecutionPipelineError,
@@ -71,6 +71,17 @@ def test_pipeline_binds_decision_runtime_and_signed_evidence():
     assert result["runtime_report"]["plugin_id"] == "plugin-a"
     assert result["runtime_report"]["decision_sha256"] == result["decision"]["decision_sha256"]
     assert result["attestation"]["key_id"] == "test-key"
+    consumed = set()
+    verifier = ExecutionAttestationVerifier(
+        trusted_keys={"test-key": key.public_key()},
+        consume_nonce=lambda key_id, nonce, expires_at: (
+            False if (key_id, nonce) in consumed else not consumed.add((key_id, nonce))
+        ),
+    )
+    verified = verifier.verify(result["attestation"])
+    assert verified["tenant_id"] == "tenant-a"
+    assert verified["plugin_id"] == "plugin-a"
+    assert verified["artifact_sha256"] == "a" * 64
     assert stopped == []
 
 
