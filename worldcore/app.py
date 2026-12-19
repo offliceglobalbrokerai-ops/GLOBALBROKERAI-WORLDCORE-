@@ -515,6 +515,7 @@ def create_app(
         application.state.tenant_plugin_store,
         application.state.tenant_plugin_packages,
         application.state.plugin_process_supervisor,
+        free_core_policy=application.state.free_core_policy,
     )
 
 
