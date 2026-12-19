@@ -91,16 +91,16 @@ export default function AssistantWorkspace() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function authenticate(event: FormEvent<HTMLFormElement>, action: "login" | "register") {
-    event.preventDefault();
+  async function authenticate(action: "login" | "register") {
     setBusy(true); setError(""); setNotice("");
     try {
       if (action === "register") {
-        await request("/auth/register", "", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+        const registration = await fetch(apiBase + "/auth/register", {
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, display_name: displayName, password })
         });
+        const registrationData = await registration.json();
+        if (!registration.ok) throw new Error(registrationData.detail ?? "Registration failed");
       }
       const response = await fetch(apiBase + "/auth/login", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -222,17 +222,14 @@ export default function AssistantWorkspace() {
       {notice && <div className="aw-notice" role="status">{notice}</div>}
 
       {!token ? (
-        <form className="aw-auth" onSubmit={(event) => void authenticate(event, "login")}>
+        <form className="aw-auth" onSubmit={(event) => { event.preventDefault(); void authenticate("login"); }}>
           <div><h3>Přihlášení k asistentovi</h3><p>Relace se uchovává pouze v paměti aplikace a po obnovení stránky se znovu přihlásíte.</p></div>
           <label>E-mail<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></label>
           <label>Heslo<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>
           <button className="aw-primary" disabled={busy}>Přihlásit</button>
           <details><summary>Vytvořit nový účet</summary>
             <label>Jméno<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required minLength={1} /></label>
-            <button type="button" className="aw-secondary" disabled={busy || !displayName.trim()} onClick={(event) => {
-              const form = event.currentTarget.closest("form");
-              if (form) void authenticate({ preventDefault: () => undefined } as FormEvent<HTMLFormElement>, "register");
-            }}>Registrovat účet</button>
+            <button type="button" className="aw-secondary" disabled={busy || !displayName.trim()} onClick={() => void authenticate("register")}>Registrovat účet</button>
           </details>
         </form>
       ) : (
