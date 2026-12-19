@@ -30,7 +30,11 @@ from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.publisher_trust import PublisherTrustRegistry
-from worldcore.plugins.sandbox import (\n    PluginProcessSupervisor,\n    SandboxExecutionError,\n    SandboxUnavailableError,\n)
+from worldcore.plugins.sandbox import (
+    PluginProcessSupervisor,
+    SandboxExecutionError,
+    SandboxUnavailableError,
+)
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
