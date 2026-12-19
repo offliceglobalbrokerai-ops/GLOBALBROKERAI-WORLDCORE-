@@ -1,5 +1,6 @@
 """Public WORLDCORE kernel interfaces."""
 
+from worldcore.kernel.adversarial_case_generator import AdversarialCaseGenerationError, AdversarialCaseGenerator
 from worldcore.kernel.autonomous_research_loop import AutonomousResearchLoop, ResearchLoopError, STAGES, STAGE_CONTROLS
 from worldcore.kernel.experimental_intelligence import (
     ExperimentCase, ExperimentalIntelligenceEngine, ExperimentalIntelligenceError,
@@ -41,6 +42,7 @@ from worldcore.kernel.release_assurance import (
 )
 
 __all__ = [
+    "AdversarialCaseGenerationError", "AdversarialCaseGenerator",
     "AutonomousResearchLoop", "ResearchLoopError", "STAGES", "STAGE_CONTROLS",
     "ExperimentCase", "ExperimentalIntelligenceEngine", "ExperimentalIntelligenceError",
     "AlgorithmEvolutionEngine", "AlgorithmLab", "AlgorithmLabError", "EvaluationCase",
