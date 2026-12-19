@@ -434,6 +434,8 @@ class WorkflowStore:
                 return None
             if step["run_status"] in {"succeeded","failed","cancelled"}:
                 raise ValueError("Workflow run is terminal")
+            if not self._has_capability(db,tenant_id,actor_id,step["required_capability"]):
+                raise PermissionError("Worker lacks the required tenant capability")
             if step["status"]=="running":
                 lease_expired = bool(step["lease_until"]) and datetime.fromisoformat(
                     step["lease_until"].replace("Z","+00:00")) < _now()
@@ -460,8 +462,6 @@ class WorkflowStore:
             if not exhausted:
                 if step["status"]!="queued":
                     raise ValueError("Step is not ready to be claimed")
-                if not self._has_capability(db,tenant_id,actor_id,step["required_capability"]):
-                    raise PermissionError("Worker lacks the required tenant capability")
                 if step["ordinal"]>0:
                     previous=db.execute("""SELECT status FROM workflow_run_steps
                         WHERE tenant_id=? AND run_id=? AND ordinal=?""",
