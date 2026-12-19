@@ -227,6 +227,7 @@ class SupplyReceiptLine(BaseModel):
 
 class SupplyReceiptCreate(BaseModel):
     model_config = {"extra": "forbid"}
+    receipt_reference: str = Field(min_length=1, max_length=120)
     lines: list[SupplyReceiptLine] = Field(min_length=1, max_length=100)
 
 
@@ -2931,7 +2932,7 @@ def create_app(
         user, _ = require_account(request)
         try:
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
-            if application.state.currency_registry.get_active(payload.currency_code) is None:
+            if application.state.currency_registry.get_active(payload.currency_code.upper()) is None:
                 raise HTTPException(status_code=409, detail="Currency metadata must be independently approved")
             return application.state.business_supply_store.create_purchase_order(
                 tenant_id=context.organization_id, actor_id=str(user["user_id"]),
@@ -2985,7 +2986,7 @@ def create_app(
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
             result = application.state.business_supply_store.receive_purchase_order(
                 tenant_id=context.organization_id, actor_id=str(user["user_id"]),
-                purchase_order_id=purchase_order_id,
+                purchase_order_id=purchase_order_id, receipt_reference=payload.receipt_reference,
                 receipts=[line.model_dump() for line in payload.lines])
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
