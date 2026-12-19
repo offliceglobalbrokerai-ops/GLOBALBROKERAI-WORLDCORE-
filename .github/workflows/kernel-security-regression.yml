@@ -1,0 +1,32 @@
+name: Kernel security regression
+
+on:
+  push:
+    branches:
+      - feature/kernel-release-assurance
+  pull_request:
+    branches:
+      - worldcore-development
+
+permissions:
+  contents: read
+
+jobs:
+  kernel-security-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install project and test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Run security gate regression tests
+        run: |
+          python -m pytest -q \
+            tests/test_kernel_execution_trust_gate.py \
+            tests/test_kernel_linux_runtime_verifier.py \
+            tests/test_kernel_release_assurance.py \
+            tests/test_plugin_sandbox.py
