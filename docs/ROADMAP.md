@@ -267,3 +267,24 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Run the test suite and independent security review before production claims.
 
 This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
+
+
+## Milestone 13 — AI PERSONAL X and AI BUSINESS X
+
+- [x] Add account-scoped SQLite event, task and preference persistence.
+- [x] Add authenticated personal overview, event CRUD, task CRUD and preference APIs.
+- [x] Add organization-membership-gated business overview, event and task APIs.
+- [x] Add responsive PERSONAL/BUSINESS workspace interface with account registration and login.
+- [x] Add installable web-app manifest and conservative offline shell cache.
+- [x] Add account isolation, timestamp validation and CRUD API regression tests.
+- [x] Document the implemented boundary and unimplemented integrations.
+- [ ] Execute backend and frontend verification in the separately controlled CI environment (GitHub Actions are not to be used).
+- [ ] Add organization-wide shared workspaces with role-based write authorization.
+- [ ] Add calendar synchronization and conflict detection.
+- [ ] Add live transport provider adapters, route validation and delay updates.
+- [ ] Add email connectors and approval-before-send workflow.
+- [ ] Add server-side morning briefing scheduler and push delivery.
+- [ ] Add native voice and device-control applications.
+- [ ] Add document editor, import/export and professional modules.
+
+This milestone is an initial implementation slice, not a production-complete assistant. Features marked as planned must remain unavailable or clearly labelled until implementation and verification are complete.
