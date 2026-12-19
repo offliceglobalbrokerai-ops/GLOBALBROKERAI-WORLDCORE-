@@ -1456,7 +1456,11 @@ def create_app(
 
     @application.post("/tasks", status_code=201, tags=["tasks"])
     def create_task(payload: TaskCreate) -> dict[str, object]:
-        """Persist a queued task; execution is a separate explicit operation."""
+        """Persist a queued task under the permanent Free Core task entitlement."""
+        try:
+            application.state.free_core_policy.require_access("tasks.core")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Core task functionality is not available") from exc
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model
         )
@@ -1471,6 +1475,7 @@ def create_app(
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
         try:
+            application.state.free_core_policy.require_access("tasks.core")
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
