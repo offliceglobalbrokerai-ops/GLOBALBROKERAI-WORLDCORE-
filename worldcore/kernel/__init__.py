@@ -9,6 +9,11 @@ from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
+from worldcore.kernel.execution_trust_gate import (
+    ExecutionContext,
+    ExecutionPolicyError,
+    ExecutionTrustGate,
+)
 from worldcore.kernel.linux_runtime_verifier import (
     LinuxRuntimeVerificationError,
     LinuxRuntimeVerifier,
@@ -24,6 +29,9 @@ __all__ = [
     "CapabilityPolicy",
     "Event",
     "EventBus",
+    "ExecutionContext",
+    "ExecutionPolicyError",
+    "ExecutionTrustGate",
     "Kernel",
     "KernelConfigManager",
     "KernelHealthMonitor",
