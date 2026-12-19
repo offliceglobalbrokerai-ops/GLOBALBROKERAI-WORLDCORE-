@@ -158,6 +158,7 @@ def test_retry_backoff_and_max_attempts_are_enforced():
     claimed = store.claim_step(
         tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="verify",
     )
+    action_key = claimed["steps"][0]["action_idempotency_key"]
     retried = store.complete_step(
         tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="verify",
         expected_version=claimed["steps"][0]["version"], success=False, error="temporary upstream failure",
@@ -174,6 +175,7 @@ def test_retry_backoff_and_max_attempts_are_enforced():
     reclaimed = store.claim_step(
         tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="verify",
     )
+    assert reclaimed["steps"][0]["action_idempotency_key"] == action_key
     failed = store.complete_step(
         tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="verify",
         expected_version=reclaimed["steps"][0]["version"], success=False, error="permanent failure",
@@ -286,3 +288,28 @@ def test_terminal_run_cannot_receive_late_approval():
             tenant_id="tenant-a", actor_id="approver", run_id=run["run_id"],
             step_key="release", approval_reference="late-approval", expected_version=1,
         )
+
+
+def test_expired_lease_after_maximum_attempts_fails_run():
+    store = WorkflowStore(":memory:")
+    definition = store.create_definition(
+        tenant_id="tenant-a", actor_id="admin-1", name="One attempt",
+        steps=[{"key": "dispatch", "title": "Dispatch task",
+                "required_capability": "task.dispatch", "max_attempts": 1}],
+    )
+    run = store.start_run(
+        tenant_id="tenant-a", actor_id="requester", workflow_id=definition["workflow_id"],
+        idempotency_key="lease-exhausted",
+    )
+    _grant(store, "worker", "task.dispatch")
+    store.claim_step(
+        tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="dispatch",
+    )
+    with store._connect() as db:
+        db.execute("UPDATE workflow_run_steps SET lease_until='2000-01-01T00:00:00Z' WHERE run_id=?",
+                   (run["run_id"],))
+    failed = store.claim_step(
+        tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="dispatch",
+    )
+    assert failed["status"] == "failed"
+    assert failed["steps"][0]["status"] == "failed"
