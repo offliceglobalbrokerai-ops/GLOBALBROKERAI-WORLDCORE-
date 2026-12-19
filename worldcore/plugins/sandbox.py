@@ -7,6 +7,7 @@ plugin execution is disabled.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -16,6 +17,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from worldcore.kernel.execution_trust_gate import (
+    ExecutionContext,
+    ExecutionTrustGate,
+)
 
 if TYPE_CHECKING:
     from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
@@ -52,6 +58,7 @@ class PluginProcessSupervisor:
         max_input_bytes: int = 1_048_576,
         cgroup_manager: CgroupV2Manager | None = None,
         cgroup_limits: CgroupV2Limits | None = None,
+        execution_trust_gate: ExecutionTrustGate | None = None,
     ) -> None:
         if (
             isinstance(timeout_seconds, bool)
@@ -83,6 +90,15 @@ class PluginProcessSupervisor:
                 raise TypeError("cgroup_manager must provide create() and remove()")
             if sum(item.count("{cgroup_path}") for item in (launcher or ())) != 1:
                 raise ValueError("cgroup-enabled launcher must contain exactly one {cgroup_path} placeholder")
+        if execution_trust_gate is not None:
+            if not isinstance(execution_trust_gate, ExecutionTrustGate):
+                raise TypeError("execution_trust_gate must be an ExecutionTrustGate")
+            for placeholder in ("{isolation_profile}", "{network_mode}"):
+                if sum(item.count(placeholder) for item in (launcher or ())) != 1:
+                    raise ValueError(
+                        f"trust-gated launcher must contain exactly one {placeholder} placeholder"
+                    )
+        self._execution_trust_gate = execution_trust_gate
         self._cgroup_manager = cgroup_manager
         self._cgroup_limits = cgroup_limits
         self._launcher = tuple(launcher or ())
@@ -146,6 +162,25 @@ class PluginProcessSupervisor:
         elif process.poll() is None:
             process.kill()
 
+    @staticmethod
+    def _package_sha256(root: Path) -> str:
+        \"\"\"Hash a package tree deterministically; reject links and special files.\"\"\"
+        digest = hashlib.sha256()
+        for path in sorted(root.rglob(\"*\"), key=lambda item: item.relative_to(root).as_posix()):
+            if path.is_symlink():
+                raise SandboxExecutionError(\"plugin package must not contain symbolic links\")
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise SandboxExecutionError(\"plugin package contains a non-regular file\")
+            relative = path.relative_to(root).as_posix().encode(\"utf-8\")
+            digest.update(len(relative).to_bytes(4, \"big\"))
+            digest.update(relative)
+            with path.open(\"rb\") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b\"\"):
+                    digest.update(chunk)
+        return digest.hexdigest()
+
     def execute(
         self,
         *,
@@ -155,6 +190,7 @@ class PluginProcessSupervisor:
         entrypoint: str,
         payload: dict[str, object],
         execution_id: str | None = None,
+        execution_context: ExecutionContext | None = None,
     ) -> SandboxResult:
         if not self.enabled:
             raise SandboxUnavailableError("plugin execution is disabled: no sandbox launcher configured")
@@ -186,6 +222,22 @@ class PluginProcessSupervisor:
         encoded_request = json.dumps(request, separators=(",", ":"), allow_nan=False)
         if len(encoded_request.encode("utf-8")) > self.max_input_bytes:
             raise SandboxExecutionError("plugin request exceeded configured input limit")
+
+        execution_decision: dict[str, object] | None = None
+        if self._execution_trust_gate is not None:
+            if execution_context is None:
+                raise SandboxExecutionError("trust-gated execution requires an ExecutionContext")
+            if execution_context.plugin_id != plugin_id:
+                raise SandboxExecutionError("execution context plugin_id does not match request")
+            actual_digest = self._package_sha256(root)
+            if execution_context.artifact_sha256 != actual_digest:
+                raise SandboxExecutionError("execution context artifact digest does not match package contents")
+            try:
+                execution_decision = self._execution_trust_gate.require_approved(execution_context)
+            except ValueError as exc:
+                raise SandboxExecutionError(str(exc)) from exc
+        elif execution_context is not None:
+            raise SandboxExecutionError("ExecutionContext supplied without an execution trust gate")
         import signal
 
         if execution_id is not None and (
@@ -203,15 +255,29 @@ class PluginProcessSupervisor:
         try:
             if self._cgroup_manager is not None:
                 cgroup_group = self._cgroup_manager.create(execution_id, self._cgroup_limits)
-            launch_argv = [
-                item.replace("{cgroup_path}", str(cgroup_group)) if cgroup_group is not None else item
-                for item in self._launcher
-            ]
+            launch_argv = []
+            for item in self._launcher:
+                value = item
+                if cgroup_group is not None:
+                    value = value.replace("{cgroup_path}", str(cgroup_group))
+                if execution_decision is not None:
+                    value = value.replace(
+                        "{isolation_profile}", str(execution_decision["required_isolation_profile"])
+                    ).replace("{network_mode}", str(execution_decision["network_mode"]))
+                launch_argv.append(value)
+            launch_env = {"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"}
+            if execution_decision is not None:
+                launch_env["WORLDCORE_EXECUTION_DECISION"] = json.dumps(
+                    execution_decision, sort_keys=True, separators=(",", ":")
+                )
+                launch_env["WORLDCORE_EXECUTION_DECISION_SHA256"] = str(
+                    execution_decision["decision_sha256"]
+                )
             process = subprocess.Popen(
                 [*launch_argv, "--", str(root), str(relative)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=False, shell=False, cwd=root,
-                env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
+                env=launch_env,
                 close_fds=True, start_new_session=(os.name == "posix"),
             )
         except BaseException:
