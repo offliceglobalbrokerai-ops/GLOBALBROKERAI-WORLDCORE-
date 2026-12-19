@@ -427,6 +427,42 @@ class BusinessSupplyStore:
         result=dict(updated); result["lines"]=lines
         return result
 
+    def adjust_stock(self, *, tenant_id: str, actor_id: str, item_id: str,
+                    expected_version: int, quantity_delta: int, reason: str) -> dict[str, Any] | None:
+        tenant=_text(tenant_id,"Tenant ID",200); actor=_text(actor_id,"Actor ID",200)
+        item_key=_text(item_id,"Inventory item ID",100); explanation=_text(reason,"Adjustment reason",500)
+        if isinstance(expected_version,bool) or not isinstance(expected_version,int) or expected_version<1:
+            raise ValueError("expected_version must be a positive integer")
+        if isinstance(quantity_delta,bool) or not isinstance(quantity_delta,int) or quantity_delta==0 or abs(quantity_delta)>_MAX:
+            raise ValueError("quantity_delta must be a non-zero integer within the supported range")
+        adjustment_id=str(uuid4())
+        with self._lock,self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            item=db.execute("SELECT * FROM supply_inventory_items WHERE tenant_id=? AND item_id=?",
+                            (tenant,item_key)).fetchone()
+            if item is None: return None
+            if item["version"]!=expected_version:
+                raise ValueError("Inventory version conflict; reload before adjusting stock")
+            new_on_hand=item["on_hand"]+quantity_delta
+            if new_on_hand<item["reserved"]:
+                raise ValueError("Adjustment cannot reduce stock below active reservations")
+            if new_on_hand<0 or new_on_hand>_MAX:
+                raise ValueError("Adjustment would exceed supported inventory quantity")
+            db.execute("""UPDATE supply_inventory_items SET on_hand=?,version=version+1
+                WHERE tenant_id=? AND item_id=? AND version=?""",
+                (new_on_hand,tenant,item_key,expected_version))
+            db.execute("""INSERT INTO supply_stock_movements
+                (tenant_id,item_id,movement_type,quantity_delta,source_type,source_id,actor_id,details_json)
+                VALUES(?,?,'manual_adjustment',?,'adjustment',?,?,?)""",
+                (tenant,item_key,quantity_delta,adjustment_id,actor,
+                 json.dumps({"reason":explanation},ensure_ascii=False,sort_keys=True,separators=(",",":"))))
+            self._audit(db,tenant,"inventory_item",item_key,actor,"stock_adjusted",
+                        {"quantity_delta":quantity_delta,"reason":explanation,"adjustment_id":adjustment_id})
+            updated=db.execute("""SELECT *,on_hand-reserved AS available,
+                CASE WHEN on_hand-reserved<=reorder_point THEN 1 ELSE 0 END AS below_reorder_point
+                FROM supply_inventory_items WHERE tenant_id=? AND item_id=?""",(tenant,item_key)).fetchone()
+        return dict(updated)
+
     def reserve_stock(self, *, tenant_id: str, actor_id: str, item_id: str,
                       reference: str, quantity: int) -> dict[str, Any]:
         tenant=_text(tenant_id,"Tenant ID",200); actor=_text(actor_id,"Actor ID",200)
