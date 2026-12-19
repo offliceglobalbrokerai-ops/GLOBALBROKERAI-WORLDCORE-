@@ -28,3 +28,7 @@ Run:
 ```bash
 python -m pytest -q tests/test_free_core_policy.py
 ```
+
+## Read-only API surface
+
+The API exposes `GET /free-core/status` as a public, read-only status endpoint. It reports the catalogue-backed Free Core feature allowlist and confirms that billing, remote licensing, and payment are not prerequisites. The route has no mutating HTTP method and is intentionally exempt from bearer-token middleware so users can inspect Free Core availability. This endpoint does not grant access to tenant data or bypass authentication on other routes.
