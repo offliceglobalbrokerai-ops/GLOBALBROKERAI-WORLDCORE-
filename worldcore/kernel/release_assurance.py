@@ -147,7 +147,7 @@ class KernelReleaseGate:
             if key.key_id in keys:
                 raise ValueError(f"duplicate trusted key_id: {key.key_id}")
             keys[key.key_id] = key
-        controls = dict(required_controls or REQUIRED_PRODUCTION_CONTROLS)
+        controls = dict(REQUIRED_PRODUCTION_CONTROLS if required_controls is None else required_controls)
         if not controls or any(
             not isinstance(name, str)
             or not _CONTROL_ID.fullmatch(name)
