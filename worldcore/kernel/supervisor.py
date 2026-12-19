@@ -33,6 +33,7 @@ class ExecutionSupervisor:
         self, kernel: Any, gateway: KernelExecutionGateway, *,
         recover_on_startup: bool = False, recovery_before: str | None = None,
         lease_seconds: float = 60.0, heartbeat_interval_seconds: float = 15.0,
+        tenant_access: Any | None = None,
     ) -> None:
         if recover_on_startup and (
             not isinstance(recovery_before, str) or not recovery_before.strip()
@@ -52,6 +53,7 @@ class ExecutionSupervisor:
             raise ValueError("heartbeat_interval_seconds must be shorter than lease_seconds")
         self.kernel = kernel
         self.gateway = gateway
+        self.tenant_access = tenant_access
         self.store = kernel.store
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
@@ -88,8 +90,23 @@ class ExecutionSupervisor:
     def get(self, execution_id: str) -> dict[str, object] | None:
         return self.store.get_execution(execution_id)
 
-    def cancel(self, execution_id: str) -> bool:
-        """Cancel an active external process; queued futures are handled by the pool."""
+    def cancel(self, execution_id: str, *, tenant_id: str, actor_id: str) -> bool:
+        """Authorize membership and tenant ownership before cancelling an execution."""
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for public cancellation")
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or len(execution_id) > 128
+        ):
+            raise ValueError("execution_id must be a non-empty string of at most 128 characters")
+        record = self.store.get_execution(execution_id)
+        if record is None or record.get("tenant_id") != tenant_id:
+            return False
+        self.tenant_access.resolve(tenant_id, actor_id, "member")
+        return self.gateway.cancel(execution_id)
+
+    def cancel_internal(self, execution_id: str) -> bool:
+        """Trusted in-process worker control; never expose this as an API endpoint."""
         return self.gateway.cancel(execution_id)
 
     def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
