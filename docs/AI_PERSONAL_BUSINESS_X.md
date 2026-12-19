@@ -80,3 +80,14 @@ The business endpoints verify organization membership. The current business writ
 ## PWA and native capability boundary
 
 The web application provides a common responsive interface, a PWA manifest and an offline shell service worker. Actual installation support must be verified on each target browser/device. Background execution, periodic refresh, notifications, microphone access and operating-system integration vary by browser and platform. Full device-wide voice control and reliable background scheduling require native platform services or a separately deployed backend scheduler; they must not be promised from a PWA alone.
+
+
+## Local verification
+
+After installing the repository's Python development dependencies and frontend npm dependencies, run:
+
+```bash
+bash scripts/verify_assistant_workspace.sh
+```
+
+This runs the focused assistant API tests, Ruff checks for the new backend/test files, and the frontend production build. It does not invoke GitHub Actions. A successful result has not yet been recorded for this branch.
