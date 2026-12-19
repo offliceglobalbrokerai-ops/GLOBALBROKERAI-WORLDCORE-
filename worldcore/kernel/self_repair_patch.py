@@ -63,6 +63,21 @@ class SelfRepairPatchBuilder:
             rationale=rationale.strip(),
         )
 
+    @staticmethod
+    def verify_base(proposal: PatchProposal, current_content: str) -> bool:
+        """Return true only when the current target content matches the proposal base hash."""
+        if not isinstance(current_content, str):
+            raise PatchProposalError("current_content must be a string")
+        current_hash = hashlib.sha256(current_content.encode("utf-8")).hexdigest()
+        return current_hash == proposal.base_sha256
+
+    @staticmethod
+    def verify_approval(proposal: PatchProposal, approved_patch_sha256: str) -> bool:
+        """Bind an external human approval to this exact immutable diff digest."""
+        if not isinstance(approved_patch_sha256, str):
+            raise PatchProposalError("approved_patch_sha256 must be a string")
+        return approved_patch_sha256 == proposal.patch_sha256
+
     @classmethod
     def _validate_path(cls, target_path: str) -> str:
         if not isinstance(target_path, str) or not target_path or "\\" in target_path or "\x00" in target_path:
