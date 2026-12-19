@@ -9,6 +9,12 @@ from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
+from worldcore.kernel.release_assurance import (
+    KernelReleaseGate,
+    ReleaseEvidence,
+    ReleaseEvidenceError,
+    TrustedEvidenceKey,
+)
 
 __all__ = [
     "CapabilityPolicy",
@@ -18,6 +24,7 @@ __all__ = [
     "KernelConfigManager",
     "KernelHealthMonitor",
     "KernelStore",
+    "KernelReleaseGate",
     "ModuleDescriptor",
     "ModuleRegistry",
     "ModuleState",
@@ -25,4 +32,7 @@ __all__ = [
     "ResourceLimits",
     "ResourceManager",
     "ResourceReservation",
+    "ReleaseEvidence",
+    "ReleaseEvidenceError",
+    "TrustedEvidenceKey",
 ]
