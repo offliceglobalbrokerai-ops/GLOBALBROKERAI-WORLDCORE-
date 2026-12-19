@@ -82,7 +82,10 @@ class CommerceBillingStore:
             db.execute("BEGIN IMMEDIATE")
             old=db.execute("SELECT * FROM commerce_billing_provider_events WHERE provider_event_id=?",(eid,)).fetchone()
             if old:
-                if old["subscription_id"]!=sid or old["event_type"]!=event_type: raise BillingError("Provider event ID payload conflict")
+                if (old["subscription_id"]!=sid or old["event_type"]!=event_type
+                    or old["amount_minor"]!=amount_minor or old["currency_code"]!=currency
+                    or old["provider_payment_id"]!=pid or old["occurred_at"]!=when.isoformat()):
+                    raise BillingError("Provider event ID payload conflict")
                 return self._decode(db.execute("SELECT * FROM commerce_subscriptions WHERE subscription_id=?",(sid,)).fetchone()) or {}
             row=db.execute("SELECT * FROM commerce_subscriptions WHERE subscription_id=?",(sid,)).fetchone()
             if row is None: raise KeyError("Unknown subscription")
