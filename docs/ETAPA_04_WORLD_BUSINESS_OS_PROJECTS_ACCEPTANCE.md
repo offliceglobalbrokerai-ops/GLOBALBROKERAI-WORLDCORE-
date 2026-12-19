@@ -19,3 +19,24 @@ The project/task implementation provides organization-scoped projects, project-l
 - [ ] Notification delivery, calendar synchronization and dependency scheduling are separately integrated before production claims.
 
 No test, build, browser, security scan or GitHub Actions workflow was run while preparing this acceptance package.
+
+
+## Task dependency and sequencing extension
+
+Implemented in the development branch:
+- Tenant-scoped task dependency records, restricted to tasks in the same project.
+- Recursive cycle detection rejects dependency graphs that would create a cycle.
+- Completing a task is rejected while any prerequisite is not completed.
+- Dependency add/remove operations are recorded in the append-only task activity stream.
+- Read, create and delete API routes use the existing organization viewer/member authorization levels.
+
+External acceptance — pending:
+- [ ] A task cannot depend on itself or a task in another project.
+- [ ] A dependency cannot reference another tenant's task.
+- [ ] Direct and indirect dependency cycles are rejected.
+- [ ] A dependent task cannot be completed until every prerequisite is completed.
+- [ ] Removing a dependency is tenant-scoped and audited.
+- [ ] Concurrent dependency changes and task completion are reviewed under database transaction isolation.
+- [ ] API authorization and frontend dependency visualization are externally verified.
+
+This extension does not yet provide critical-path scheduling, resource capacity planning, Gantt visualization or notifications.
