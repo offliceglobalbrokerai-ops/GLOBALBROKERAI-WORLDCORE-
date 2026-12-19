@@ -72,6 +72,7 @@ class SelfRepairPatchBuilder:
             raise PatchProposalError("absolute paths and traversal segments are forbidden")
         if path.parts[0] not in cls.ALLOWED_ROOTS or path.suffix not in (".py", ".md"):
             raise PatchProposalError("target must be a Python or Markdown file under worldcore/, tests/, or docs/")
-        if ".git" in path.parts:
-            raise PatchProposalError("Git metadata paths are forbidden")
+        lowered_parts = {part.lower() for part in path.parts}
+        if lowered_parts.intersection({".git", "secret", "secrets", "credentials", "private", "keys", "certs", "tokens"}):
+            raise PatchProposalError("sensitive or Git metadata paths are forbidden")
         return path.as_posix()
