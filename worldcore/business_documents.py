@@ -93,6 +93,7 @@ class BusinessDocumentStore:
                     category TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('draft','review','approved','archived')),
                     latest_version INTEGER NOT NULL CHECK(latest_version >= 1),
+                    version INTEGER NOT NULL DEFAULT 1 CHECK(version >= 1),
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -196,6 +197,10 @@ class BusinessDocumentStore:
                     BEFORE DELETE ON business_document_audit BEGIN
                     SELECT RAISE(ABORT,'document audit is immutable');
                 END;
+                CREATE TRIGGER IF NOT EXISTS contract_obligations_audit_no_update
+                    BEFORE UPDATE ON business_document_audit BEGIN
+                    SELECT RAISE(ABORT,'document and contract audit is immutable');
+                END;
             """)
 
     @staticmethod
@@ -273,7 +278,8 @@ class BusinessDocumentStore:
                  size_bytes,sha256,storage_key,change_note,created_by)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                 (version_id,tenant,doc_id,next_version,*meta,note,actor))
-            db.execute("""UPDATE business_documents SET latest_version=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            db.execute("""UPDATE business_documents SET latest_version=?,version=version+1,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                 WHERE tenant_id=? AND document_id=? AND latest_version=?""",
                 (next_version,tenant,doc_id,expected_version))
             self._audit(db,tenant,"document",doc_id,actor,"version_added",
@@ -327,15 +333,17 @@ class BusinessDocumentStore:
             row=db.execute("SELECT * FROM business_documents WHERE tenant_id=? AND document_id=?",
                            (tenant_id,document_id)).fetchone()
             if row is None:return None
-            if row["latest_version"] != expected_version:
-                raise ValueError("Document version conflict; reload before transition")
+            if row["version"] != expected_version:
+                raise ValueError("Document state version conflict; reload before transition")
             # Document workflow version is the immutable file version; state changes do not increment it.
             if status not in allowed[row["status"]]:
                 raise ValueError("Invalid document status transition")
-            db.execute("""UPDATE business_documents SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                WHERE tenant_id=? AND document_id=?""",(status,tenant_id,document_id))
+            db.execute("""UPDATE business_documents SET status=?,version=version+1,
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE tenant_id=? AND document_id=? AND version=?""",
+                (status,tenant_id,document_id,expected_version))
             self._audit(db,tenant_id,"document",document_id,actor_id,"status_changed",
-                        {"from":row["status"],"to":status,"file_version":expected_version})
+                        {"from":row["status"],"to":status,"state_version":expected_version})
             result=dict(db.execute("SELECT * FROM business_documents WHERE tenant_id=? AND document_id=?",
                                    (tenant_id,document_id)).fetchone())
         return result
