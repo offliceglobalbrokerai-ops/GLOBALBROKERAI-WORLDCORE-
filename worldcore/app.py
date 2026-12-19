@@ -21,6 +21,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.free_core_policy import FreeCoreAccessPolicy
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -412,10 +413,11 @@ def create_app(
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
     application.state.api_auth_enabled = bool(admin_token or read_token)
+    application.state.free_core_policy = FreeCoreAccessPolicy()
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/free-core/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -561,6 +563,11 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"proposal": result}
+
+    @application.get("/free-core/status", tags=["free-core"])
+    def get_free_core_status() -> dict[str, object]:
+        """Expose the current permanently-free feature set; this route performs no actions."""
+        return application.state.free_core_policy.snapshot()
 
     @application.get("/commerce/offerings", tags=["commerce"])
     def get_commerce_offerings() -> dict[str, object]:
