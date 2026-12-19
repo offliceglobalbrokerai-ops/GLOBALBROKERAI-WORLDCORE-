@@ -43,7 +43,9 @@ class KernelExecutionGateway:
         """Internal process-control operation; caller must authorize tenant ownership."""
         return self.supervisor.cancel(execution_id)
 
-    def execute(self, request: ExecutionRequest, *, execution_id: str | None = None) -> SandboxResult:
+    def execute(
+        self, request: ExecutionRequest, *, execution_id: str | None = None
+    ) -> SandboxResult:
         if execution_id is not None and (
             not isinstance(execution_id, str)
             or not execution_id.strip()
@@ -55,10 +57,14 @@ class KernelExecutionGateway:
             or request.tenant_id != request.tenant_id.strip() or len(request.tenant_id) > 128
         ):
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
-        for field_name in ("module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"):
+        for field_name in (
+            "module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"
+        ):
             value = getattr(request, field_name)
             if not isinstance(value, str) or not value.strip() or len(value) > 1024:
-                raise ValueError(f"{field_name} must be a non-empty string of at most 1024 characters")
+                raise ValueError(
+                    f"{field_name} must be a non-empty string of at most 1024 characters"
+                )
         for field_name in ("cpu_units", "memory_mb"):
             value = getattr(request, field_name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
