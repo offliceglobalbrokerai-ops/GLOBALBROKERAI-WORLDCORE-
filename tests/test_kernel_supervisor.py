@@ -32,7 +32,9 @@ def _kernel(tmp_path):
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
     kernel.grant_capability("plugin.sample", "plugin.execute")
-    kernel.resources.set_module_limits("plugin.sample", tenant_id="tenant.example", cpu_units=10, memory_mb=128)
+    kernel.resources.set_module_limits(
+        "plugin.sample", tenant_id="tenant.example", cpu_units=10, memory_mb=128
+    )
     return kernel
 
 
@@ -214,7 +216,9 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
     deadline = time.monotonic() + 2
     cancelled = False
     while time.monotonic() < deadline and worker.is_alive():
-        cancelled = supervisor.cancel("exec-cancelled", tenant_id="tenant.example", actor_id="user.example")
+        cancelled = supervisor.cancel(
+            "exec-cancelled", tenant_id="tenant.example", actor_id="user.example"
+        )
         if cancelled:
             break
         time.sleep(0.01)
