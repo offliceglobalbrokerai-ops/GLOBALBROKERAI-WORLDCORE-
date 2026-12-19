@@ -222,3 +222,7 @@ Tenant-scoped supplier, inventory, purchase-order, partial-receipt and stock-res
 
 Tenant-scoped document metadata, immutable version history, contract lifecycle and obligation tracking are described in [the Stage 4 document and contract acceptance package](docs/ETAPA_04_WORLD_BUSINESS_OS_DOCUMENTS_CONTRACTS_ACCEPTANCE.md). Binary storage, malware scanning and verified e-signatures require external adapters.
 
+## WORLD WORKFLOW & AUTOMATION ENGINE
+
+Tenant-scoped workflow definitions, capability grants, approval gates, durable run/step state, leases, retries and audit are documented in [the Stage 4 workflow engine acceptance package](docs/ETAPA_04_WORLD_BUSINESS_OS_WORKFLOW_ENGINE_ACCEPTANCE.md). External worker adapters and provider-side idempotency remain required for real-world actions.
+
