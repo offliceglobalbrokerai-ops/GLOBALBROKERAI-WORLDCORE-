@@ -8,7 +8,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from worldcore.kernel.cgroup_v2 import CgroupV2Limits
 from worldcore.kernel.execution_attestation import ExecutionAttestationSigner
 from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
-from worldcore.kernel.linux_runtime_verifier import LinuxRuntimeVerifier
 from worldcore.kernel.trusted_execution_pipeline import (
     LaunchReceipt, TrustedExecutionPipeline, TrustedExecutionPipelineError,
 )
