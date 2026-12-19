@@ -48,12 +48,15 @@ class AIWorkflowExecutor:
         self, *, tenant_id: str, run_id: str, step_key: str,
         worker_ref: str, provider: str, model: str,
     ) -> dict[str, Any] | None:
-        if not isinstance(worker_ref, str) or not worker_ref.strip() or worker_ref != worker_ref.strip():
-            raise ValueError("worker_ref must be a non-empty canonical identifier")
-        if not isinstance(provider, str) or not provider.strip() or len(provider) > 100:
-            raise ValueError("provider must be a non-empty identifier")
-        if not isinstance(model, str) or not model.strip() or len(model) > 200:
-            raise ValueError("model must be a non-empty identifier")
+        if (not isinstance(worker_ref, str) or not worker_ref.strip()
+                or worker_ref != worker_ref.strip() or len(worker_ref) > 128):
+            raise ValueError("worker_ref must be a canonical identifier of at most 128 characters")
+        if (not isinstance(provider, str) or not provider.strip()
+                or provider != provider.strip() or len(provider) > 100):
+            raise ValueError("provider must be a canonical identifier of at most 100 characters")
+        if (not isinstance(model, str) or not model.strip()
+                or model != model.strip() or len(model) > 200):
+            raise ValueError("model must be a canonical identifier of at most 200 characters")
 
         current = self.store.get_run(tenant_id=tenant_id, run_id=run_id)
         if current is None:
@@ -87,6 +90,13 @@ class AIWorkflowExecutor:
                 tenant_id=tenant_id, actor_id=worker_ref, run_id=run_id,
                 step_key=step_key, expected_version=step["version"],
                 success=False, error=type(exc).__name__,
+            )
+
+        if not isinstance(generated.text, str) or len(generated.text.encode("utf-8")) > 48 * 1024:
+            return self.store.complete_step(
+                tenant_id=tenant_id, actor_id=worker_ref, run_id=run_id,
+                step_key=step_key, expected_version=step["version"],
+                success=False, error="AIResultTooLarge",
             )
 
         return self.store.complete_step(
