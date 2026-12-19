@@ -25,7 +25,6 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Run security gate regression tests
         id: security_tests
-        continue-on-error: true
         run: |
           set -o pipefail
           python -m pytest -q \
@@ -64,13 +63,4 @@ jobs:
           else
             echo "## WORLDCORE SELF-REPAIR ENGINE X" >> "$GITHUB_STEP_SUMMARY"
             echo "No test log was produced; inspect earlier workflow setup failures." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Preserve security test failure status
-        if: always()
-        env:
-          TEST_OUTCOME: ${{ steps.security_tests.outcome }}
-        run: |
-          if [ "$TEST_OUTCOME" = "failure" ]; then
-            echo "Security regression tests failed; see the diagnostic summary above."
-            exit 1
           fi
