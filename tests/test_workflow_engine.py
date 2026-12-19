@@ -235,6 +235,11 @@ def test_revoked_capability_blocks_claim_and_cancel_clears_running_leases():
     claimed = store.claim_step(
         tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="verify",
     )
+    with pytest.raises(PermissionError):
+        store.cancel_run(
+            tenant_id="tenant-a", actor_id="another-member", run_id=run["run_id"],
+            expected_version=claimed["version"],
+        )
     cancelled = store.cancel_run(
         tenant_id="tenant-a", actor_id="requester", run_id=run["run_id"],
         expected_version=claimed["version"],
