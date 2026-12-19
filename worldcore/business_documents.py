@@ -140,6 +140,7 @@ class BusinessDocumentStore:
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     UNIQUE(tenant_id,contract_number),
+                    UNIQUE(tenant_id,contract_id),
                     FOREIGN KEY(tenant_id,document_id)
                         REFERENCES business_documents(tenant_id,document_id),
                     CHECK((currency_code IS NULL AND value_minor IS NULL) OR
