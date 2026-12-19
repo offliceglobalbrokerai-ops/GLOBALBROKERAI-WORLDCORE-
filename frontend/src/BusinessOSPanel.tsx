@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import "./BusinessOSPanel.css";
 import BusinessFinancePanel from "./BusinessFinancePanel";
 import BusinessCRMPanel from "./BusinessCRMPanel";
+import ProjectCalendarPanel from "./ProjectCalendarPanel";
 
 type Organization = { organization_id: string; name: string; created_at?: string };
 type BusinessRecord = {
@@ -225,6 +226,12 @@ export default function BusinessOSPanel() {
               <div className="business-os-content">
                 {resourceType === "invoices" ? (
                   <BusinessFinancePanel token={token} organizationId={organizationId} />
+                ) : ["projects", "tasks", "calendar_events"].includes(resourceType) ? (
+                  <ProjectCalendarPanel
+                    token={token}
+                    organizationId={organizationId}
+                    initialSection={resourceType === "tasks" ? "tasks" : resourceType === "calendar_events" ? "calendar" : "projects"}
+                  />
                 ) : ["customers", "contacts", "leads"].includes(resourceType) ? (
                   <BusinessCRMPanel
                     token={token}
