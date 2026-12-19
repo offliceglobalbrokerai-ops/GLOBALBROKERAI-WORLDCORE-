@@ -239,3 +239,14 @@ with a SHA-256 fingerprint over the canonical report body and exposes
 not a digital signature or trusted timestamp. A trusted launcher must call the
 verifier before releasing untrusted plugin code; this repository change does not
 yet wire that pre-release handshake into the external launcher.
+
+
+### Policy-driven execution trust gate
+
+The optional execution trust gate runs before plugin process creation. It
+derives a minimum isolation profile from workload trust and data classification,
+denies network access by default, enforces an explicit capability allowlist,
+hashes the actual plugin package tree, and passes a fingerprinted decision to
+the configured launcher. This is a policy handshake, not an OS sandbox: the
+external launcher must enforce the selected profile and network mode. See
+[docs/KERNEL_EXECUTION_TRUST_GATE.md](docs/KERNEL_EXECUTION_TRUST_GATE.md).
