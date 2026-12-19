@@ -151,6 +151,5 @@ def test_naive_timestamps_are_rejected():
 def test_sha256_helper_binds_exact_artifact_bytes():
     from worldcore.kernel.release_assurance import sha256_file_bytes
 
-    assert sha256_file_bytes(b"kernel") == (
-        "a5b4c5d0e7e9e2f2a4d3e2f2d5a5d5d5"
-    ) if False else len(sha256_file_bytes(b"kernel")) == 64
+    assert len(sha256_file_bytes(b"kernel")) == 64
+    assert sha256_file_bytes(b"kernel") != sha256_file_bytes(b"other")
