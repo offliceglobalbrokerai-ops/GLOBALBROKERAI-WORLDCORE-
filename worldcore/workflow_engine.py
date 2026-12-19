@@ -547,6 +547,8 @@ class WorkflowStore:
                            (tenant_id,run_id)).fetchone()
             if run is None:
                 return None
+            if run["requested_by"] != actor_id:
+                raise PermissionError("Only the workflow requester may cancel this run")
             if run["version"]!=expected_version:
                 raise ValueError("Workflow run version conflict")
             if run["status"] in {"succeeded","failed","cancelled"}:
