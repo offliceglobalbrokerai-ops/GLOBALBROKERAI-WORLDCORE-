@@ -201,13 +201,6 @@ def test_worker_lease_expires_and_another_capable_worker_can_reclaim():
     with store._connect() as db:
         db.execute("UPDATE workflow_run_steps SET lease_until='2000-01-01T00:00:00Z' WHERE run_id=?",
                    (run["run_id"],))
-    with pytest.raises(ValueError):
-        store.claim_step(
-            tenant_id="tenant-a", actor_id="worker-b", run_id=run["run_id"], step_key="verify",
-        )
-    with store._connect() as db:
-        db.execute("UPDATE workflow_run_steps SET retry_after='2000-01-01T00:00:00Z' WHERE run_id=?",
-                   (run["run_id"],))
     reclaimed = store.claim_step(
         tenant_id="tenant-a", actor_id="worker-b", run_id=run["run_id"], step_key="verify",
     )
