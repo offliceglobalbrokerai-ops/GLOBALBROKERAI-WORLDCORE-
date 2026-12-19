@@ -209,6 +209,31 @@ class TenantPluginPackageManager:
             result.update({"publisher_id": row["publisher_id"], "key_id": row["publisher_key_id"]})
         return result
 
+    def runtime_descriptor(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, str]:
+        """Resolve execution paths only from a verified tenant-owned package record."""
+        import json
+        from pathlib import PurePosixPath
+
+        self.verify_for_runtime(tenant_id, plugin_id, version)
+        row = self._record(tenant_id, plugin_id, version)
+        manifest = PackageManifest.from_dict(json.loads(row["manifest"]))
+        if not manifest.entrypoint:
+            raise PermissionError("runtime denied: installed package has no declared entrypoint")
+        relative = PurePosixPath(manifest.entrypoint)
+        if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+            raise PermissionError("runtime denied: package entrypoint is not a safe relative path")
+        if "\\\\" in manifest.entrypoint:
+            raise PermissionError("runtime denied: package entrypoint contains an invalid path separator")
+
+        package_root = Path(row["install_path"]).resolve()
+        entrypoint_path = (package_root / Path(*relative.parts)).resolve()
+        if package_root not in entrypoint_path.parents or not entrypoint_path.is_file():
+            raise PermissionError("runtime denied: declared entrypoint is missing or outside package storage")
+        return {
+            "package_root": str(package_root),
+            "entrypoint": relative.as_posix(),
+        }
+
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
         row = self._record(tenant_id, plugin_id, version)
         result = check_plugin_directory(row["install_path"], plugin_id)
