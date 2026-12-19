@@ -61,14 +61,24 @@ def test_purchase_order_receipt_updates_stock_and_tracks_partial_receipts():
     partial = store.receive_purchase_order(
         tenant_id="tenant-a", actor_id="member-1",
         purchase_order_id=po["purchase_order_id"],
+        receipt_reference="test-receipt-1",
         receipts=[{"line_id": line_id, "quantity": 4}],
     )
+    replay = store.receive_purchase_order(
+        tenant_id="tenant-a", actor_id="member-1",
+        purchase_order_id=po["purchase_order_id"],
+        receipt_reference="test-receipt-1",
+        receipts=[{"line_id": line_id, "quantity": 4}],
+    )
+    assert replay["receipt_replayed"] is True
+    assert store.list_inventory(tenant_id="tenant-a")[0]["on_hand"] == 4
     assert partial["status"] == "partially_received"
     stock = store.list_inventory(tenant_id="tenant-a")[0]
     assert (stock["on_hand"], stock["reserved"], stock["available"]) == (4, 0, 4)
     completed = store.receive_purchase_order(
         tenant_id="tenant-a", actor_id="member-1",
         purchase_order_id=po["purchase_order_id"],
+        receipt_reference="test-receipt-2",
         receipts=[{"line_id": line_id, "quantity": 6}],
     )
     assert completed["status"] == "received"
@@ -96,6 +106,7 @@ def test_purchase_order_rejects_over_receipt_and_cross_tenant_vendor_or_item():
         store.receive_purchase_order(
             tenant_id="tenant-a", actor_id="member-1",
             purchase_order_id=po["purchase_order_id"],
+            receipt_reference="test-receipt-3",
             receipts=[{"line_id": submitted["lines"][0]["line_id"], "quantity": 11}],
         )
     assert store.list_inventory(tenant_id="tenant-a")[0]["on_hand"] == 0
@@ -112,6 +123,7 @@ def test_stock_reservations_enforce_available_quantity_and_fulfill_atomically():
     store.receive_purchase_order(
         tenant_id="tenant-a", actor_id="member-1",
         purchase_order_id=po["purchase_order_id"],
+        receipt_reference="test-receipt-4",
         receipts=[{"line_id": submitted["lines"][0]["line_id"], "quantity": 10}],
     )
     reservation = store.reserve_stock(
@@ -149,6 +161,7 @@ def test_stock_reservation_release_does_not_consume_physical_stock():
     store.receive_purchase_order(
         tenant_id="tenant-a", actor_id="member-1",
         purchase_order_id=po["purchase_order_id"],
+        receipt_reference="test-receipt-5",
         receipts=[{"line_id": submitted["lines"][0]["line_id"], "quantity": 5}],
     )
     reservation = store.reserve_stock(
