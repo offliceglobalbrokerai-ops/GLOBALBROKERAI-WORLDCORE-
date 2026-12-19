@@ -1,7 +1,8 @@
 """Fail-closed execution gateway joining kernel authorization, quotas and sandbox.
 
-This gateway never executes plugin code in-process. It delegates only to the
-operator-configured external sandbox process supervisor.
+This gateway never executes plugin code in-process. Tenant quotas are isolated
+by tenant and module; authentication and membership must be checked by the
+calling API before invoking this internal gateway.
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ class KernelExecutionGateway:
         self.supervisor = supervisor
 
     def cancel(self, execution_id: str) -> bool:
-        """Request termination of an active external plugin process."""
+        """Internal process-control operation; caller must authorize tenant ownership."""
         return self.supervisor.cancel(execution_id)
 
     def execute(self, request: ExecutionRequest, *, execution_id: str | None = None) -> SandboxResult:
@@ -49,7 +50,10 @@ class KernelExecutionGateway:
             or len(execution_id) > 128
         ):
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
-        if not isinstance(request.tenant_id, str) or not request.tenant_id.strip() or len(request.tenant_id) > 128:
+        if (
+            not isinstance(request.tenant_id, str) or not request.tenant_id.strip()
+            or request.tenant_id != request.tenant_id.strip() or len(request.tenant_id) > 128
+        ):
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         for field_name in ("module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"):
             value = getattr(request, field_name)
@@ -62,7 +66,6 @@ class KernelExecutionGateway:
         if not isinstance(request.payload, dict):
             raise ValueError("execution payload must be a JSON object")
         try:
-            # Reject NaN/Infinity and non-JSON values before crossing process boundary.
             json.dumps(request.payload, allow_nan=False)
         except (TypeError, ValueError) as exc:
             raise ValueError("execution payload must contain finite JSON values only") from exc
@@ -71,11 +74,10 @@ class KernelExecutionGateway:
                 "execution denied: no independently reviewed external sandbox is configured"
             )
 
-        # Capability policy is deny-by-default and requires an enabled module.
         self.kernel.require_capability(request.module_id, request.permission)
-        # A module must have explicit quotas before it can request execution.
         reservation = self.kernel.resources.reserve(
             request.module_id,
+            tenant_id=request.tenant_id,
             cpu_units=request.cpu_units,
             memory_mb=request.memory_mb,
         )
@@ -94,5 +96,4 @@ class KernelExecutionGateway:
                 execution_id=execution_id,
             )
         finally:
-            # Release accounting even if the launcher fails or times out.
             self.kernel.resources.release(reservation.reservation_id)
