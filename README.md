@@ -141,3 +141,10 @@ Versioned jurisdiction rules use evidence and review metadata with fail-safe dec
 ## ISO country catalogue
 
 The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
+
+
+## AI PERSONAL X and AI BUSINESS X
+
+The authenticated personal and business planning workspace is being implemented as part of WORLD CORE X, not as a separate orchestrator. It currently provides account-scoped events, tasks, personal preferences, a responsive workspace UI and a conservative PWA offline shell. See [docs/AI_PERSONAL_BUSINESS_X.md](docs/AI_PERSONAL_BUSINESS_X.md) for implemented scope, API routes, security boundaries and the delivery plan.
+
+Live transport, email connectors, background briefing delivery, native device-wide voice control and professional workflows are not yet implemented. Do not present them as available until their adapters, permissions, tests and operational evidence are complete.
