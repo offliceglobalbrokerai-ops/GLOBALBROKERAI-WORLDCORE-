@@ -1,6 +1,8 @@
 from worldcore.personal.catalog import PROVIDERS, get_provider
 from worldcore.personal.command_router import CommandIntent, parse_command
-from worldcore.personal.oauth import create_oauth_attempt, validate_oauth_state, validate_redirect_uri
+from worldcore.personal.oauth import (
+    create_oauth_attempt, validate_oauth_state, validate_redirect_uri,
+)
 from worldcore.personal.policy import ActionRisk, PermissionContext, authorize_action
 from worldcore.personal.dispatcher import plan_action
 from worldcore.personal.vision import ScreenCapture, VisionEngine
@@ -17,20 +19,31 @@ def test_czech_command_normalization_and_open_app():
     assert command.target == "google_calendar"
 
 
+def test_full_provider_name_is_recognized():
+    command = parse_command("Otevři Google Calendar")
+    assert command.intent == CommandIntent.OPEN_APP
+    assert command.target == "google_calendar"
+
+
 def test_explicit_work_prefix_is_detected():
     command = parse_command("Prosím tě, naplánuj cestu")
     assert command.explicit_execute is True
-    assert command.requires_confirmation is True
+    assert command.requires_confirmation is False
 
 
-def test_sensitive_action_requires_confirmation():
-    decision = authorize_action(
-        ActionRisk.SENSITIVE,
-        PermissionContext(user_id="user-1", granted_scopes=frozenset({"message.send"})),
-        frozenset({"message.send"}),
-    )
-    assert not decision.allowed
+def test_sensitive_action_requires_separate_confirmation():
+    command = parse_command("Prosím tě, pošli zprávu")
+    scopes = frozenset({"telegram.bot.send"})
+    permissions = PermissionContext(user_id="user-1", granted_scopes=scopes)
+    plan, decision = plan_action(command, permissions)
+    assert plan.status == "blocked"
     assert decision.requires_confirmation
+
+    approved_plan, approved = plan_action(
+        command, permissions, user_confirmed=True
+    )
+    assert approved_plan.status == "ready"
+    assert approved.allowed
 
 
 def test_oauth_attempt_uses_s256_and_random_state():
@@ -40,8 +53,12 @@ def test_oauth_attempt_uses_s256_and_random_state():
     assert attempt.code_verifier
     assert validate_oauth_state(attempt.state, attempt.state)
     assert not validate_oauth_state(attempt.state, "wrong")
-    assert validate_redirect_uri("https://example.test/callback", "https://example.test/callback")
-    assert not validate_redirect_uri("https://example.test/callback", "https://example.test/callback/extra")
+    assert validate_redirect_uri(
+        "https://example.test/callback", "https://example.test/callback"
+    )
+    assert not validate_redirect_uri(
+        "https://example.test/callback", "https://example.test/callback/extra"
+    )
 
 
 def test_dispatcher_blocks_missing_permission():
