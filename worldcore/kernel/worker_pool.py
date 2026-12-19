@@ -44,7 +44,9 @@ class KernelWorkerPool:
                 or not isinstance(max_pending_per_tenant, int)
                 or max_pending_per_tenant <= 0
                 or max_pending_per_tenant > max_pending):
-            raise ValueError("max_pending_per_tenant must be a positive integer no greater than max_pending")
+            raise ValueError(
+                "max_pending_per_tenant must be a positive integer no greater than max_pending"
+            )
         self.supervisor = supervisor
         self.max_workers = max_workers
         self.max_pending = max_pending
@@ -80,7 +82,9 @@ class KernelWorkerPool:
                 or tenant_id != tenant_id.strip()
                 or len(tenant_id) > 128
             ):
-                raise ValueError("request tenant_id must be a non-empty string of at most 128 characters")
+                raise ValueError(
+                    "request tenant_id must be a non-empty string of at most 128 characters"
+                )
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
                 raise WorkerPoolFull("tenant worker-pool capacity reached")
