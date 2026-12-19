@@ -22,6 +22,8 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.kernel.execution import KernelExecutionGateway
+from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -716,6 +718,11 @@ def create_app(
     )
     application.state.plugin_signature_required = signature_required
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
+    application.state.kernel_execution_supervisor = ExecutionSupervisor(
+        kernel,
+        KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
+        tenant_access=application.state.tenant_access,
+    )
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
         application.state.tenant_plugin_store,
         application.state.tenant_plugin_packages,
