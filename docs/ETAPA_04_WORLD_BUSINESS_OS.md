@@ -78,6 +78,6 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - The current frontend is a generic resource console, not yet a set of dedicated role-aware screens for every business process.
 - CRM, finance, project/task/calendar and sales now have dedicated typed service modules and authenticated APIs. These are bounded foundations, not complete ERP-grade CRM, certified accounting, tax, inventory, procurement, contract signing or workflow execution engines.
 - Sales APIs cover tenant products, quote snapshots, quote lifecycle and order lifecycle. They do not collect payments, calculate statutory tax or automatically issue invoices.
-- Supply APIs cover tenant suppliers, inventory balances, purchase orders, partial receipts, append-only stock movements, idempotent partial receipts and stock reservations. They do not perform stock valuation, supplier payments, shipping or external ERP synchronization.
+- Supply APIs cover tenant suppliers, inventory balances, purchase orders, partial receipts, append-only stock movements, idempotent partial receipts, versioned stock adjustments and stock reservations. They do not perform stock valuation, supplier payments, shipping or external ERP synchronization.
 - The console and new sales APIs have not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
 - Calendar timestamps are normalized to UTC before storage and interval queries to avoid incorrect lexical comparisons across differing offsets.
