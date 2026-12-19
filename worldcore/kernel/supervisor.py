@@ -47,7 +47,10 @@ class ExecutionSupervisor:
             ("lease_seconds", lease_seconds),
             ("heartbeat_interval_seconds", heartbeat_interval_seconds),
         ):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0
+            ):
                 raise ValueError(f"{name} must be a finite positive number")
         if heartbeat_interval_seconds >= lease_seconds:
             raise ValueError("heartbeat_interval_seconds must be shorter than lease_seconds")
@@ -206,7 +209,9 @@ class ExecutionSupervisor:
                 event_id=f"execution:{execution_id}:succeeded",
             )
         except Exception as exc:
-            terminal_status = "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
+            terminal_status = (
+                "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
+            )
             if isinstance(exc, ExecutionLeaseLost):
                 terminal_status = "interrupted"
             transitioned = False
