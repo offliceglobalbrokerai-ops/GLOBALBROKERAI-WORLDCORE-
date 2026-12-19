@@ -153,7 +153,36 @@ class ExecutionSupervisor:
         thread.start()
         return stop, lease_lost, thread
 
+    def run_for_actor(
+        self, execution_id: str, request: ExecutionRequest, *, actor_id: str,
+    ) -> dict[str, object]:
+        """Authorize an authenticated actor before creating or executing tenant work.
+
+        The caller must derive actor_id from a validated account session, never
+        from request JSON. Tenant membership is re-resolved for every submission.
+        """
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for public execution")
+        if (
+            not isinstance(actor_id, str) or not actor_id.strip()
+            or actor_id != actor_id.strip() or len(actor_id) > 128
+        ):
+            raise PermissionError("an authenticated actor is required for execution")
+        if not isinstance(request, ExecutionRequest):
+            raise TypeError("request must be an ExecutionRequest")
+        if (
+            not isinstance(request.tenant_id, str) or not request.tenant_id.strip()
+            or request.tenant_id != request.tenant_id.strip()
+            or len(request.tenant_id) > 128
+        ):
+            raise ValueError("request tenant_id must be a non-empty tenant identifier")
+        # This is the authorization boundary: resolve membership before any
+        # durable execution record, lease, audit event, quota reservation or process.
+        self.tenant_access.resolve(request.tenant_id, actor_id, "member")
+        return self.run(execution_id, request)
+
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
+        """Run an already-authorized internal task; never expose this as an API."""
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         request_hash = self._request_hash(request)
