@@ -68,7 +68,7 @@ class SelfRepairPatchBuilder:
         if not isinstance(target_path, str) or not target_path or "\\" in target_path or "\x00" in target_path:
             raise PatchProposalError("target_path must be a safe repository-relative POSIX path")
         path = PurePosixPath(target_path)
-        if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        if not path.parts or path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
             raise PatchProposalError("absolute paths and traversal segments are forbidden")
         if path.parts[0] not in cls.ALLOWED_ROOTS or path.suffix not in (".py", ".md"):
             raise PatchProposalError("target must be a Python or Markdown file under worldcore/, tests/, or docs/")
