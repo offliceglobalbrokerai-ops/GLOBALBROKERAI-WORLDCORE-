@@ -21,7 +21,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.free_core_policy import FreeCoreAccessPolicy
+from worldcore.free_core_policy import FreeCoreAccessPolicy, FreeCorePolicyError
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -1459,7 +1459,7 @@ def create_app(
         """Persist a queued task under the permanent Free Core task entitlement."""
         try:
             application.state.free_core_policy.require_access("tasks.core")
-        except PermissionError as exc:
+        except FreeCorePolicyError as exc:
             raise HTTPException(status_code=403, detail="Core task functionality is not available") from exc
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model
@@ -1477,7 +1477,7 @@ def create_app(
         try:
             application.state.free_core_policy.require_access("tasks.core")
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
-        except PermissionError as exc:
+        except (FreeCorePolicyError, PermissionError) as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
         worker = TaskWorker(store, application.state.ai_orchestrator)
