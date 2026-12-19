@@ -548,3 +548,107 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
             package_root=tmp_path, entrypoint="main.py", payload={},
             execution_id="cgroup-cleanup-failure",
         )
+
+
+def test_trust_gate_selects_profile_and_passes_decision_to_launcher(tmp_path):
+    import json
+    from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
+
+    (tmp_path / "main.py").write_text("# package entrypoint\n")
+    digest = PluginProcessSupervisor._package_sha256(tmp_path)
+    launcher = [
+        sys.executable, "-c",
+        (
+            "import json,os,sys; d=json.loads(os.environ['WORLDCORE_EXECUTION_DECISION']); "
+            "print(json.dumps({'profile':sys.argv[0],'network':sys.argv[1],"
+            "'decision':d['decision_sha256'],"
+            "'env_digest':os.environ['WORLDCORE_EXECUTION_DECISION_SHA256']}))"
+        ),
+        "{isolation_profile}", "{network_mode}",
+    ]
+    supervisor = PluginProcessSupervisor(
+        launcher, execution_trust_gate=ExecutionTrustGate()
+    )
+    context = ExecutionContext(
+        plugin_id="sample.plugin",
+        tenant_id="tenant-42",
+        artifact_sha256=digest,
+        trust_level="untrusted",
+        data_classification="public",
+    )
+    result = supervisor.execute(
+        plugin_id="sample.plugin",
+        version="1.0.0",
+        package_root=tmp_path,
+        entrypoint="main.py",
+        payload={},
+        execution_context=context,
+    )
+
+    assert result.output["profile"] == "microvm"
+    assert result.output["network"] == "deny"
+    assert result.output["decision"] == result.output["env_digest"]
+
+
+def test_trust_gate_blocks_before_process_launch_when_capability_is_not_allowed(tmp_path):
+    from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
+
+    (tmp_path / "main.py").write_text("# package entrypoint\n")
+    digest = PluginProcessSupervisor._package_sha256(tmp_path)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "raise SystemExit(0)", "{isolation_profile}", "{network_mode}"],
+        execution_trust_gate=ExecutionTrustGate(),
+    )
+    context = ExecutionContext(
+        plugin_id="sample.plugin",
+        tenant_id="tenant-42",
+        artifact_sha256=digest,
+        trust_level="trusted",
+        data_classification="public",
+        requested_capabilities=("secrets.read",),
+    )
+    with pytest.raises(SandboxExecutionError, match="capability_not_allowed"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+            execution_context=context,
+        )
+
+
+def test_trust_gate_requires_context_and_matching_package_digest(tmp_path):
+    from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
+
+    (tmp_path / "main.py").write_text("# package entrypoint\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')", "{isolation_profile}", "{network_mode}"],
+        execution_trust_gate=ExecutionTrustGate(),
+    )
+    with pytest.raises(SandboxExecutionError, match="requires an ExecutionContext"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={},
+        )
+    context = ExecutionContext(
+        plugin_id="sample.plugin", tenant_id="tenant-42",
+        artifact_sha256="a" * 64, trust_level="trusted",
+        data_classification="public",
+    )
+    with pytest.raises(SandboxExecutionError, match="digest does not match"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={},
+            execution_context=context,
+        )
+
+
+def test_trust_gate_requires_launcher_profile_and_network_placeholders():
+    from worldcore.kernel.execution_trust_gate import ExecutionTrustGate
+
+    with pytest.raises(ValueError, match="isolation_profile"):
+        PluginProcessSupervisor(
+            [sys.executable, "-c", "print('{}')", "{network_mode}"],
+            execution_trust_gate=ExecutionTrustGate(),
+        )
