@@ -145,6 +145,6 @@ The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an
 
 ## AI PERSONAL X and AI BUSINESS X
 
-The authenticated personal and business planning workspace is being implemented as part of WORLD CORE X, not as a separate orchestrator. It currently provides account-scoped events, tasks, personal preferences, a responsive workspace UI and a conservative PWA offline shell. See [docs/AI_PERSONAL_BUSINESS_X.md](docs/AI_PERSONAL_BUSINESS_X.md) for implemented scope, API routes, security boundaries and the delivery plan.
+The authenticated personal and business planning workspace is being implemented as part of WORLD CORE X, not as a separate orchestrator. It currently provides account-scoped events, tasks, personal preferences, a responsive workspace UI, a PWA manifest and a conservative offline shell service worker. See [docs/AI_PERSONAL_BUSINESS_X.md](docs/AI_PERSONAL_BUSINESS_X.md) for implemented scope, API routes, security boundaries and the delivery plan.
 
 Live transport, email connectors, background briefing delivery, native device-wide voice control and professional workflows are not yet implemented. Do not present them as available until their adapters, permissions, tests and operational evidence are complete.
