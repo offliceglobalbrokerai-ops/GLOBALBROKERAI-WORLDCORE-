@@ -1,12 +1,11 @@
 """Tenant-scoped document metadata, immutable versions and contract obligations.
 
 Binary bytes are stored by an external storage adapter. This module records only
-opaque storage references and verified metadata; it never accepts filesystem paths
+opaque storage references and caller-supplied metadata; it never accepts filesystem paths
 or pretends to provide malware scanning, e-signatures or legal validation.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sqlite3
@@ -231,6 +230,9 @@ class BusinessDocumentStore:
         document_id, version_id = str(uuid4()), str(uuid4())
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM business_document_versions WHERE tenant_id=? AND storage_key=?",
+                          (tenant,meta[4])).fetchone():
+                raise ValueError("Storage key is already registered in this organization")
             db.execute("""INSERT INTO business_documents
                 (document_id,tenant_id,title,description,category,status,latest_version,created_by)
                 VALUES(?,?,?,?,?,'draft',1,?)""",
@@ -271,6 +273,9 @@ class BusinessDocumentStore:
             if doc["latest_version"] != expected_version:
                 raise ValueError("Document version conflict; reload before adding a version")
             next_version=expected_version+1
+            if db.execute("SELECT 1 FROM business_document_versions WHERE tenant_id=? AND storage_key=?",
+                          (tenant,meta[4])).fetchone():
+                raise ValueError("Storage key is already registered in this organization")
             db.execute("""INSERT INTO business_document_versions
                 (version_id,tenant_id,document_id,version_number,file_name,media_type,
                  size_bytes,sha256,storage_key,change_note,created_by)
@@ -376,6 +381,9 @@ class BusinessDocumentStore:
             if doc_id and db.execute("SELECT 1 FROM business_documents WHERE tenant_id=? AND document_id=?",
                                      (tenant,doc_id)).fetchone() is None:
                 raise ValueError("Linked document does not exist in this organization")
+            if db.execute("SELECT 1 FROM business_contracts WHERE tenant_id=? AND contract_number=?",
+                          (tenant,number)).fetchone():
+                raise ValueError("Contract number already exists in this organization")
             db.execute("""INSERT INTO business_contracts
                 (contract_id,tenant_id,contract_number,title,counterparty_ref,document_id,
                  currency_code,value_minor,starts_on,ends_on,status,created_by)
@@ -404,7 +412,7 @@ class BusinessDocumentStore:
         transitions={"draft":{"review","archived"},"review":{"draft","approved","archived"},
                      "approved":{"active","archived"},"active":{"expired","terminated"},
                      "expired":{"archived"},"terminated":{"archived"},"archived":set()}
-        if status not in set().union(*transitions.values(),set(transitions)):
+        if status not in transitions:
             raise ValueError("Invalid contract status")
         approval=_text(approval_reference,"Approval reference",1000) if approval_reference else None
         signature=_text(signature_evidence_reference,"Signature evidence reference",1000) if signature_evidence_reference else None
@@ -472,7 +480,7 @@ class BusinessDocumentStore:
         transitions={"open":{"in_progress","fulfilled","waived"},
                      "in_progress":{"fulfilled","waived","open"},
                      "fulfilled":set(),"waived":set()}
-        if status not in set().union(*transitions.values(),set(transitions)):
+        if status not in transitions:
             raise ValueError("Invalid obligation status")
         evidence=_text(evidence_reference,"Evidence reference",1000) if evidence_reference else None
         with self._lock,self._connect() as db:
