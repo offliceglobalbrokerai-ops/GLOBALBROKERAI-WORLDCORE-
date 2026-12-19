@@ -45,6 +45,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
 Organization-scoped products, typed quote snapshots and order lifecycle APIs are documented in [the Stage 4 sales acceptance plan](docs/ETAPA_04_WORLD_BUSINESS_OS_SALES_ACCEPTANCE.md). These APIs do not process payments or calculate statutory taxes.
 
+## AI PERSONAL X
+
+The provider-neutral integration catalogue, OAuth PKCE primitives, command router, fail-closed action policy, and consent-gated voice/screen adapter contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Provider API approval, live OAuth callbacks, native Android/Windows capture and control adapters, and live account connections remain deployment work; catalogue entries do not imply live connectivity.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
