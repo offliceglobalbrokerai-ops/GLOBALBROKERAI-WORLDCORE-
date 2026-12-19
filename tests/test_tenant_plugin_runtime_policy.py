@@ -34,6 +34,11 @@ def declaration(grants=("reports.read",)):
     }
 
 
+class AllowFreeCoreFeature:
+    def require_access(self, feature_id):
+        assert feature_id == "execution.hosted_runtime"
+
+
 def policy(grants=("reports.read",), enabled=True):
     supervisor = Mock()
     supervisor.enabled = enabled
@@ -42,6 +47,7 @@ def policy(grants=("reports.read",), enabled=True):
         Metadata(declaration(grants)),
         Packages(),
         supervisor,
+        free_core_policy=AllowFreeCoreFeature(),
     ), supervisor
 
 
@@ -117,6 +123,20 @@ def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_pa
     app = create_app(tmp_path / "runtime-gate-api.sqlite3")
     assert isinstance(app.state.tenant_plugin_runtime_policy, TenantPluginRuntimePolicy)
     assert app.state.tenant_plugin_runtime_policy.supervisor is app.state.plugin_process_supervisor
+    assert app.state.tenant_plugin_runtime_policy.free_core_policy is app.state.free_core_policy
+
+
+def test_free_core_denies_tenant_plugin_runtime_before_metadata_or_process_execution():
+    supervisor = Mock()
+    supervisor.enabled = True
+    gate = TenantPluginRuntimePolicy(Metadata(declaration()), Packages(), supervisor)
+    with pytest.raises(PermissionError, match="not included in Free Core"):
+        gate.execute(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read", package_root="/tmp/plugin",
+            entrypoint="main.py", payload={},
+        )
+    supervisor.execute.assert_not_called()
 
 
 class PackagesWithoutRuntimeVerification(Packages):
