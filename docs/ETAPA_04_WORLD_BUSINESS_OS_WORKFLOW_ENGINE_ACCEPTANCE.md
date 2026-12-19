@@ -27,7 +27,7 @@ Target branch: `worldcore-development`.
 - Sequential dependency: a step cannot be claimed until its preceding step succeeds.
 - Bounded retries (1–10 attempts) and retry backoff (1–3600 seconds).
 - Stable `action_idempotency_key` is exposed for each run/step so an external side-effect adapter can pass the same key to its provider on every attempt.
-- Run cancellation marks unfinished steps skipped and clears active worker leases.
+- Run cancellation is restricted to the original requester; it marks unfinished steps skipped and clears active worker leases.
 
 ### Audit and input safety
 - Append-only audit history protected against update/delete.
@@ -75,7 +75,7 @@ Target branch: `worldcore-development`.
 - [ ] Expired leases are recoverable without exceeding configured attempts.
 - [ ] Retry backoff and maximum-attempt limits are enforced.
 - [ ] Stable downstream idempotency keys remain identical across attempts.
-- [ ] Cancellation clears active leases and prevents further claims.
+- [ ] Only the original requester can cancel a run; cancellation clears active leases and prevents further claims.
 - [ ] Audit history cannot be updated/deleted.
 - [ ] Concurrent claim, crash recovery, backup/restore and migration behavior are externally verified.
 - [ ] Worker adapters, provider idempotency, authorization, observability and security are independently reviewed.
