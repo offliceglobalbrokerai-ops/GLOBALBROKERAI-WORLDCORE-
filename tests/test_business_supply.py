@@ -199,3 +199,35 @@ def test_stock_movements_and_audit_are_immutable():
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("DELETE FROM supply_audit_events WHERE event_id=?",
                        (events[0]["event_id"],))
+
+
+def test_stock_adjustments_are_versioned_and_cannot_break_reservations():
+    store = BusinessSupplyStore(":memory:")
+    _, item = _setup(store)
+    stocked = store.adjust_stock(
+        tenant_id="tenant-a", actor_id="member-1", item_id=item["item_id"],
+        expected_version=1, quantity_delta=10, reason="Opening count",
+    )
+    assert (stocked["on_hand"], stocked["version"]) == (10, 2)
+    with pytest.raises(ValueError):
+        store.adjust_stock(
+            tenant_id="tenant-a", actor_id="member-1", item_id=item["item_id"],
+            expected_version=1, quantity_delta=1, reason="Stale count",
+        )
+    reservation = store.reserve_stock(
+        tenant_id="tenant-a", actor_id="member-1", item_id=item["item_id"],
+        reference="reserved-1", quantity=8,
+    )
+    with pytest.raises(ValueError):
+        store.adjust_stock(
+            tenant_id="tenant-a", actor_id="member-1", item_id=item["item_id"],
+            expected_version=3, quantity_delta=-3, reason="Incorrect count",
+        )
+    corrected = store.adjust_stock(
+        tenant_id="tenant-a", actor_id="member-1", item_id=item["item_id"],
+        expected_version=3, quantity_delta=-2, reason="Verified count correction",
+    )
+    assert (corrected["on_hand"], corrected["reserved"], corrected["available"]) == (8, 8, 0)
+    assert store.stock_movements(
+        tenant_id="tenant-a", item_id=item["item_id"],
+    )
