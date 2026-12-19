@@ -22,7 +22,7 @@ def make_fixture(tmp_path: Path):
         (target_ns / name).write_text("target")
 
     (target / "stat").write_text("4242 (plugin process) S " + " ".join(
-        ["0"] * 19 + ["12345"]
+        ["0"] * 18 + ["12345"]
     ) + "\n")
     (target / "status").write_text(
         "Name:\tplugin\nNoNewPrivs:\t1\nSeccomp:\t2\n"
