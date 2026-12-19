@@ -12,6 +12,7 @@ Target branch: `worldcore-development`.
 - Partial receipts are supported and increase inventory only by the quantity actually received.
 - Each receipt requires a tenant/purchase-order-scoped idempotency reference; replaying the same reference and payload does not receive stock twice, while reusing the reference with a different payload is rejected.
 - Every receipt creates an append-only stock movement.
+- Versioned manual stock adjustments require a reason and cannot reduce on-hand stock below active reservations.
 - Stock reservations check available quantity and prevent over-reservation.
 - Reservations can be released without consuming stock or fulfilled, which decreases physical and reserved stock atomically.
 - Organization membership and role authorization are applied by the API; tenant IDs come only from the authenticated access context.
@@ -27,6 +28,7 @@ Target branch: `worldcore-development`.
 - `GET /organizations/{organization_id}/supply/purchase-orders`
 - `PATCH /organizations/{organization_id}/supply/purchase-orders/{purchase_order_id}/status`
 - `POST /organizations/{organization_id}/supply/purchase-orders/{purchase_order_id}/receipts`
+- `POST /organizations/{organization_id}/supply/inventory/{item_id}/adjustments`
 - `POST /organizations/{organization_id}/supply/reservations`
 - `PATCH /organizations/{organization_id}/supply/reservations/{reservation_id}`
 - `GET /organizations/{organization_id}/supply/inventory/{item_id}/movements`
@@ -51,6 +53,7 @@ Target branch: `worldcore-development`.
 - [ ] Replaying the same receipt reference and payload returns the existing result without double-counting; a changed payload with the same reference is rejected.
 - [ ] Over-receipt and oversized quantities are rejected without partial writes.
 - [ ] Purchase orders transition to partially_received and received only according to actual quantities.
+- [ ] Versioned stock adjustments reject stale versions, overflow and any count below active reservations.
 - [ ] Available stock equals on_hand minus reserved.
 - [ ] Reservations cannot exceed available stock.
 - [ ] Releasing a reservation restores availability without changing on-hand stock.
