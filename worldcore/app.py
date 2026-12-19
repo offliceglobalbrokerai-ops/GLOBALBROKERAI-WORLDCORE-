@@ -234,7 +234,7 @@ class SupplyReceiptCreate(BaseModel):
 class SupplyStockAdjustment(BaseModel):
     model_config = {"extra": "forbid"}
     expected_version: int = Field(ge=1, strict=True)
-    quantity_delta: int = Field(ne=0, ge=-9_000_000_000_000_000, le=9_000_000_000_000_000, strict=True)
+    quantity_delta: int = Field(ge=-9_000_000_000_000_000, le=9_000_000_000_000_000, strict=True)
     reason: str = Field(min_length=1, max_length=500)
 
 
