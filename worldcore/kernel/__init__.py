@@ -1,5 +1,10 @@
 """Public WORLDCORE kernel interfaces."""
 
+from worldcore.kernel.algorithm_lab import AlgorithmLab, AlgorithmLabError, EvaluationCase
+from worldcore.kernel.algorithm_evolution import (
+    AlgorithmEvolutionEngine, EvolutionProposalError, ParameterMutation,
+)
+
 from worldcore.kernel.autonomous_core import (
     AutonomousAuthorizationError, AutonomousCore, AutonomousPlanError, WorkItem, WorkPlan,
 )
@@ -29,6 +34,8 @@ from worldcore.kernel.release_assurance import (
 )
 
 __all__ = [
+    "AlgorithmEvolutionEngine", "AlgorithmLab", "AlgorithmLabError", "EvaluationCase",
+    "EvolutionProposalError", "ParameterMutation",
     "LaunchReceipt", "TrustedExecutionPipeline", "TrustedExecutionPipelineError",
     "AutonomousAuthorizationError", "AutonomousCore", "AutonomousPlanError", "WorkItem", "WorkPlan",
     "CapabilityPolicy", "Event", "EventBus",
