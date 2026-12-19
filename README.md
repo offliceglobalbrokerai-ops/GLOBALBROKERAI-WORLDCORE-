@@ -217,3 +217,14 @@ These are architecture and delivery-control documents. Proposed entities and end
 - [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
 - [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
 - [Implementační balík a aktuální omezení](docs/ETAPA_04_WORLD_BUSINESS_OS_IMPLEMENTATION.md)
+
+
+## Linux runtime verification
+
+The Kernel includes a read-only Linux runtime verifier for inspecting live process
+state: seccomp filter mode, no-new-privileges, namespace separation, cgroup v2
+membership and limits, and read-only root mount status. Its result is a
+point-in-time observation, not a continuous guarantee or independent security
+certification. Synthetic tests validate the verifier logic; real-host integration
+and adversarial testing remain required. See
+[docs/KERNEL_LINUX_RUNTIME_VERIFICATION.md](docs/KERNEL_LINUX_RUNTIME_VERIFICATION.md).
