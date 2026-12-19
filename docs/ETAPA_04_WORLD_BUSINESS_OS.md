@@ -1,6 +1,6 @@
 # Etapa 4 — WORLD BUSINESS OS
 
-Status: tenant-scoped foundation, authenticated generic frontend console, CRM, finance invoice/journal primitives, project/task/calendar services, and typed products/quotes/orders and procurement/inventory services implemented; specialized UX and additional domain engines remain in progress; external acceptance not run.
+Status: tenant-scoped foundation, authenticated generic frontend console, CRM, finance invoice/journal primitives, project/task/calendar services, and typed products/quotes/orders, procurement/inventory, and document/contract metadata services implemented; specialized UX and additional domain engines remain in progress; external acceptance not run.
 Target branch: `worldcore-development`.
 
 ## 20 functional workstreams
@@ -64,8 +64,8 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - Project assignment and due-date notifications.
 - Warehouse/bin/lot/serial tracking, multi-warehouse transfers, supplier invoice reconciliation and replenishment automation.
 - Quote/customer external acceptance portal and customer-facing order confirmation.
-- Document binary storage adapter, malware scanning and retention.
-- Contract signature-provider evidence and obligation tracking.
+- Production binary storage adapter, malware scanning and retention.
+- External contract signature-provider integration and cryptographic evidence verification.
 - Workflow execution engine with explicit capability grants, approval gates and idempotency.
 - Specialized Business OS panels and role-aware UX beyond the generic CRUD console.
 - Export, deletion, retention and audit review.
@@ -79,5 +79,6 @@ This foundation does not claim to be a complete accounting ledger, tax engine, p
 - CRM, finance, project/task/calendar and sales now have dedicated typed service modules and authenticated APIs. These are bounded foundations, not complete ERP-grade CRM, certified accounting, tax, inventory, procurement, contract signing or workflow execution engines.
 - Sales APIs cover tenant products, quote snapshots, quote lifecycle and order lifecycle. They do not collect payments, calculate statutory tax or automatically issue invoices.
 - Supply APIs cover tenant suppliers, inventory balances, purchase orders, partial receipts, append-only stock movements, idempotent partial receipts, versioned stock adjustments and stock reservations. They do not perform stock valuation, supplier payments, shipping or external ERP synchronization.
-- The console and new sales APIs have not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
+- Document & Contract Center APIs cover tenant-scoped document metadata, immutable file-version metadata, review/approval states, contract lifecycle, evidence references and contract obligations. Binary object storage, malware scanning, retention automation and verified e-signatures remain external integration work.
+- The console and new domain APIs have not been built or tested; API behavior, accessibility, responsive behavior and browser security remain pending external acceptance.
 - Calendar timestamps are normalized to UTC before storage and interval queries to avoid incorrect lexical comparisons across differing offsets.
