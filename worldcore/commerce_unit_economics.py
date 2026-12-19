@@ -65,7 +65,7 @@ def evaluate_unit_economics(
     minimum_price = (numerator + denominator - 1) // denominator
     passes = contribution >= 0 and actual_margin_bps >= margin_bps
     break_even_customers = (
-        ceil(overhead / contribution) if overhead and contribution > 0
+        (overhead + contribution - 1) // contribution if overhead and contribution > 0
         else (0 if overhead == 0 else None)
     )
     return {
