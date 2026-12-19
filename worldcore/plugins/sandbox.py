@@ -164,20 +164,20 @@ class PluginProcessSupervisor:
 
     @staticmethod
     def _package_sha256(root: Path) -> str:
-        \"\"\"Hash a package tree deterministically; reject links and special files.\"\"\"
+        """Hash a package tree deterministically; reject links and special files."""
         digest = hashlib.sha256()
-        for path in sorted(root.rglob(\"*\"), key=lambda item: item.relative_to(root).as_posix()):
+        for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()):
             if path.is_symlink():
-                raise SandboxExecutionError(\"plugin package must not contain symbolic links\")
+                raise SandboxExecutionError("plugin package must not contain symbolic links")
             if path.is_dir():
                 continue
             if not path.is_file():
-                raise SandboxExecutionError(\"plugin package contains a non-regular file\")
-            relative = path.relative_to(root).as_posix().encode(\"utf-8\")
-            digest.update(len(relative).to_bytes(4, \"big\"))
+                raise SandboxExecutionError("plugin package contains a non-regular file")
+            relative = path.relative_to(root).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(4, "big"))
             digest.update(relative)
-            with path.open(\"rb\") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b\"\"):
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
         return digest.hexdigest()
 
