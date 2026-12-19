@@ -61,8 +61,8 @@ class TrustedExecutionPipeline:
     ) -> None:
         if not isinstance(trust_gate, ExecutionTrustGate):
             raise TypeError("trust_gate must be an ExecutionTrustGate")
-        if not isinstance(runtime_verifier, LinuxRuntimeVerifier):
-            raise TypeError("runtime_verifier must be a LinuxRuntimeVerifier")
+        if not callable(getattr(runtime_verifier, "verify_or_raise", None)):
+            raise TypeError("runtime_verifier must provide verify_or_raise()")
         if not isinstance(cgroup_limits, CgroupV2Limits):
             raise TypeError("cgroup_limits must be CgroupV2Limits")
         if not isinstance(attestation_signer, ExecutionAttestationSigner):
