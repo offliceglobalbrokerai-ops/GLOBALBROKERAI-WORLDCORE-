@@ -91,10 +91,6 @@ class ExecutionTrustGate:
         if not isinstance(context, ExecutionContext):
             raise TypeError("context must be an ExecutionContext")
 
-        risk = max(
-            _TRUST["untrusted"] - _TRUST[context.trust_level],
-            _DATA[context.data_classification],
-        )
         if context.trust_level == "untrusted" or context.data_classification in {
             "confidential", "regulated"
         }:
