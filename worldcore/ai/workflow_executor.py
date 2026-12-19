@@ -55,6 +55,15 @@ class AIWorkflowExecutor:
         if not isinstance(model, str) or not model.strip() or len(model) > 200:
             raise ValueError("model must be a non-empty identifier")
 
+        current = self.store.get_run(tenant_id=tenant_id, run_id=run_id)
+        if current is None:
+            return None
+        candidate = next((item for item in current["steps"] if item["step_key"] == step_key), None)
+        if candidate is None:
+            return None
+        if candidate["required_capability"] not in AI_WORKFLOW_CAPABILITIES:
+            raise ValueError("AIWorkflowExecutor supports only ai.generate, ai.analyze, and ai.summarize")
+
         claimed = self.store.claim_step(
             tenant_id=tenant_id, actor_id=worker_ref, run_id=run_id,
             step_key=step_key, lease_seconds=900,
@@ -64,13 +73,6 @@ class AIWorkflowExecutor:
         step = next((item for item in claimed["steps"] if item["step_key"] == step_key), None)
         if step is None:
             raise RuntimeError("Claimed workflow step is missing from its run")
-        if step["required_capability"] not in AI_WORKFLOW_CAPABILITIES:
-            self.store.complete_step(
-                tenant_id=tenant_id, actor_id=worker_ref, run_id=run_id,
-                step_key=step_key, expected_version=step["version"],
-                success=False, error="UnsupportedWorkflowAdapter",
-            )
-            raise ValueError("AIWorkflowExecutor supports only ai.generate, ai.analyze, and ai.summarize")
 
         try:
             generated = self.orchestrator.generate(
