@@ -252,3 +252,35 @@ def test_unsigned_runtime_still_rejects_modified_retained_archive(tmp_path):
     Path(row["archive_path"]).write_bytes(b"tampered unsigned archive")
     with pytest.raises(PermissionError, match="retained package archive was modified"):
         manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_runtime_descriptor_uses_only_verified_installed_manifest_entrypoint(tmp_path):
+    db = tmp_path / "descriptor.sqlite"
+    metadata = TenantPluginStore(db)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("plugin.json", json.dumps({
+            "plugin_id": "crm.connector", "version": "1.0.0",
+            "description": "runtime test", "permissions": ["crm.read"],
+            "entrypoint": "src/main.py",
+        }))
+        archive.writestr("src/main.py", "def run(payload): return payload")
+    data = stream.getvalue()
+    manager = TenantPluginPackageManager(db, metadata)
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+
+    descriptor = manager.runtime_descriptor("org-a", "crm.connector", "1.0.0")
+    assert descriptor["entrypoint"] == "src/main.py"
+    assert (Path(descriptor["package_root"]) / descriptor["entrypoint"]).is_file()
+    with pytest.raises(KeyError):
+        manager.runtime_descriptor("org-b", "crm.connector", "1.0.0")
+
+
+def test_runtime_descriptor_denies_package_without_declared_entrypoint(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    with pytest.raises(PermissionError, match="no declared entrypoint"):
+        manager.runtime_descriptor("org-a", "crm.connector", "1.0.0")
