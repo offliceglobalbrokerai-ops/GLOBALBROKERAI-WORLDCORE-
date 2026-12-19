@@ -197,10 +197,6 @@ class BusinessDocumentStore:
                     BEFORE DELETE ON business_document_audit BEGIN
                     SELECT RAISE(ABORT,'document audit is immutable');
                 END;
-                CREATE TRIGGER IF NOT EXISTS contract_obligations_audit_no_update
-                    BEFORE UPDATE ON business_document_audit BEGIN
-                    SELECT RAISE(ABORT,'document and contract audit is immutable');
-                END;
             """)
 
     @staticmethod
@@ -335,7 +331,7 @@ class BusinessDocumentStore:
             if row is None:return None
             if row["version"] != expected_version:
                 raise ValueError("Document state version conflict; reload before transition")
-            # Document workflow version is the immutable file version; state changes do not increment it.
+            # Workflow version is independent from the immutable file-version sequence.
             if status not in allowed[row["status"]]:
                 raise ValueError("Invalid document status transition")
             db.execute("""UPDATE business_documents SET status=?,version=version+1,
