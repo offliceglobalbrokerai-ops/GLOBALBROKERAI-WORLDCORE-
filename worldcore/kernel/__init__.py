@@ -10,43 +10,25 @@ from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 from worldcore.kernel.execution_trust_gate import (
-    ExecutionContext,
-    ExecutionPolicyError,
-    ExecutionTrustGate,
+    ExecutionContext, ExecutionPolicyError, ExecutionTrustGate,
+)
+from worldcore.kernel.execution_attestation import (
+    ExecutionAttestationError, ExecutionAttestationSigner, ExecutionAttestationVerifier,
 )
 from worldcore.kernel.linux_runtime_verifier import (
-    LinuxRuntimeVerificationError,
-    LinuxRuntimeVerifier,
+    LinuxRuntimeVerificationError, LinuxRuntimeVerifier,
 )
 from worldcore.kernel.release_assurance import (
-    KernelReleaseGate,
-    ReleaseEvidence,
-    ReleaseEvidenceError,
-    TrustedEvidenceKey,
+    KernelReleaseGate, ReleaseEvidence, ReleaseEvidenceError, TrustedEvidenceKey,
 )
 
 __all__ = [
-    "CapabilityPolicy",
-    "Event",
-    "EventBus",
-    "ExecutionContext",
-    "ExecutionPolicyError",
-    "ExecutionTrustGate",
-    "Kernel",
-    "KernelConfigManager",
-    "KernelHealthMonitor",
-    "KernelStore",
-    "KernelReleaseGate",
-    "LinuxRuntimeVerificationError",
-    "LinuxRuntimeVerifier",
-    "ModuleDescriptor",
-    "ModuleRegistry",
-    "ModuleState",
-    "RegisteredModule",
-    "ResourceLimits",
-    "ResourceManager",
-    "ResourceReservation",
-    "ReleaseEvidence",
-    "ReleaseEvidenceError",
-    "TrustedEvidenceKey",
+    "CapabilityPolicy", "Event", "EventBus",
+    "ExecutionAttestationError", "ExecutionAttestationSigner", "ExecutionAttestationVerifier",
+    "ExecutionContext", "ExecutionPolicyError", "ExecutionTrustGate",
+    "Kernel", "KernelConfigManager", "KernelHealthMonitor", "KernelStore",
+    "KernelReleaseGate", "LinuxRuntimeVerificationError", "LinuxRuntimeVerifier",
+    "ModuleDescriptor", "ModuleRegistry", "ModuleState", "RegisteredModule",
+    "ResourceLimits", "ResourceManager", "ResourceReservation",
+    "ReleaseEvidence", "ReleaseEvidenceError", "TrustedEvidenceKey",
 ]
