@@ -67,9 +67,6 @@ export default function AssistantWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const scope = mode === "personal"
-    ? "/personal"
-    : `/business?organization_id=${encodeURIComponent(organizationId)}`;
   const scopedPath = (resource: string) => mode === "personal"
     ? `/personal/${resource}`
     : `/business/${resource}?organization_id=${encodeURIComponent(organizationId)}`;
@@ -94,6 +91,7 @@ export default function AssistantWorkspace() {
   async function authenticate(action: "login" | "register") {
     setBusy(true); setError(""); setNotice("");
     try {
+      if (action === "register" && !displayName.trim()) throw new Error("Vyplňte jméno.");
       if (action === "register") {
         const registration = await fetch(apiBase + "/auth/register", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -228,7 +226,7 @@ export default function AssistantWorkspace() {
           <label>Heslo<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>
           <button className="aw-primary" disabled={busy}>Přihlásit</button>
           <details><summary>Vytvořit nový účet</summary>
-            <label>Jméno<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required minLength={1} /></label>
+            <label>Jméno<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
             <button type="button" className="aw-secondary" disabled={busy || !displayName.trim()} onClick={() => void authenticate("register")}>Registrovat účet</button>
           </details>
         </form>
