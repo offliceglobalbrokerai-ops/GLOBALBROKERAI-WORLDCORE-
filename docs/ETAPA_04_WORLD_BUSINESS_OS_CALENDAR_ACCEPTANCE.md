@@ -16,3 +16,20 @@ The calendar service stores organization-scoped events and optionally links them
 - [ ] Operational retention, export/deletion and audit policy are reviewed before production release.
 
 No tests, builds, browser checks, security scans or GitHub Actions were executed.
+
+
+## Specialized frontend workspace extension
+
+Implemented in `frontend/src/ProjectCalendarPanel.tsx`:
+- Calendar list for a rolling window around the current date.
+- Event creation with local date/time inputs converted to timezone-aware UTC timestamps.
+- Optional link to a project in the same organization.
+- Cancellation uses optimistic event version checks.
+- Calendar navigation opens the specialized workspace rather than the generic metadata editor.
+
+External acceptance — pending:
+- [ ] Create an event with a valid start/end range and verify UTC storage.
+- [ ] Reject end times earlier than or equal to start times.
+- [ ] Verify project links cannot cross organization boundaries.
+- [ ] Verify overlapping-window query and cancellation version conflict.
+- [ ] Verify timezone display, keyboard access, mobile layout and viewer/member role boundaries.
