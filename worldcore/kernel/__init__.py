@@ -1,6 +1,6 @@
 """Public WORLDCORE kernel interfaces."""
 
-from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.autonomous_core import (\n    AutonomousAuthorizationError, AutonomousCore, AutonomousPlanError, WorkItem, WorkPlan,\n)\nfrom worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
@@ -22,7 +22,7 @@ from worldcore.kernel.release_assurance import (
     KernelReleaseGate, ReleaseEvidence, ReleaseEvidenceError, TrustedEvidenceKey,
 )
 
-__all__ = [
+__all__ = [\n    "AutonomousAuthorizationError", "AutonomousCore", "AutonomousPlanError", "WorkItem", "WorkPlan",
     "CapabilityPolicy", "Event", "EventBus",
     "ExecutionAttestationError", "ExecutionAttestationSigner", "ExecutionAttestationVerifier",
     "ExecutionContext", "ExecutionPolicyError", "ExecutionTrustGate",
