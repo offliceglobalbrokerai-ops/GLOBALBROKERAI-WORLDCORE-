@@ -33,6 +33,7 @@ from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
 from worldcore.business_sales import BusinessSalesStore
+from worldcore.business_supply import BusinessSupplyStore
 from worldcore.crm import CustomerRelationshipStore
 from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
@@ -178,6 +179,67 @@ class BusinessOrderTransition(BaseModel):
     model_config = {"extra": "forbid"}
     expected_version: int = Field(ge=1, strict=True)
     status: str = Field(pattern="^(confirmed|fulfilled|cancelled)$")
+
+
+class SupplyVendorCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    vendor_code: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    email: str = Field(default="", max_length=254)
+    phone: str = Field(default="", max_length=60)
+
+
+class SupplyInventoryItemCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    unit: str = Field(min_length=1, max_length=24)
+    reorder_point: int = Field(default=0, ge=0, le=9_000_000_000_000_000, strict=True)
+
+
+class SupplyPurchaseOrderLine(BaseModel):
+    model_config = {"extra": "forbid"}
+    item_id: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(ge=1, le=9_000_000_000_000_000, strict=True)
+    unit_cost_minor: int = Field(gt=0, le=9_000_000_000_000_000, strict=True)
+
+
+class SupplyPurchaseOrderCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    order_number: str = Field(min_length=1, max_length=80)
+    vendor_id: str = Field(min_length=1, max_length=100)
+    currency_code: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    expected_at: str | None = Field(default=None, min_length=20, max_length=40)
+    lines: list[SupplyPurchaseOrderLine] = Field(min_length=1, max_length=100)
+
+
+class SupplyPurchaseOrderTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(submitted|cancelled)$")
+
+
+class SupplyReceiptLine(BaseModel):
+    model_config = {"extra": "forbid"}
+    line_id: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(ge=1, le=9_000_000_000_000_000, strict=True)
+
+
+class SupplyReceiptCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    lines: list[SupplyReceiptLine] = Field(min_length=1, max_length=100)
+
+
+class SupplyStockReservationCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    item_id: str = Field(min_length=1, max_length=100)
+    reference: str = Field(min_length=1, max_length=120)
+    quantity: int = Field(ge=1, le=9_000_000_000_000_000, strict=True)
+
+
+class SupplyReservationAction(BaseModel):
+    model_config = {"extra": "forbid"}
+    action: str = Field(pattern="^(release|fulfill)$")
 
 
 class CalendarEventCreate(BaseModel):
@@ -450,6 +512,7 @@ def create_app(
     application.state.business_os_store = BusinessOSStore(database_path)
     application.state.business_finance_store = BusinessFinanceStore(database_path)
     application.state.business_sales_store = BusinessSalesStore(database_path)
+    application.state.business_supply_store = BusinessSupplyStore(database_path)
     application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
@@ -2802,6 +2865,189 @@ def create_app(
         try:
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
             return {"events": application.state.business_sales_store.audit_history(
+                tenant_id=context.organization_id, entity_type=entity_type, entity_id=entity_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+    # WORLD BUSINESS OS procurement and inventory APIs.
+    @application.post("/organizations/{organization_id}/supply/vendors", status_code=201, tags=["business-os-supply"])
+    def create_supply_vendor(organization_id: str, payload: SupplyVendorCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_supply_store.create_vendor(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/supply/vendors", tags=["business-os-supply"])
+    def list_supply_vendors(organization_id: str, request: Request,
+                            status: str | None = None, limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"vendors": application.state.business_supply_store.list_vendors(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/supply/inventory", status_code=201, tags=["business-os-supply"])
+    def create_supply_inventory_item(organization_id: str, payload: SupplyInventoryItemCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_supply_store.create_inventory_item(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/supply/inventory", tags=["business-os-supply"])
+    def list_supply_inventory(organization_id: str, request: Request,
+                              status: str | None = None, low_stock_only: bool = False,
+                              limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"items": application.state.business_supply_store.list_inventory(
+                tenant_id=context.organization_id, status=status,
+                low_stock_only=low_stock_only, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/supply/purchase-orders",
+                      status_code=201, tags=["business-os-supply"])
+    def create_supply_purchase_order(organization_id: str, payload: SupplyPurchaseOrderCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            if application.state.currency_registry.get_active(payload.currency_code) is None:
+                raise HTTPException(status_code=409, detail="Currency metadata must be independently approved")
+            return application.state.business_supply_store.create_purchase_order(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                order_number=payload.order_number, vendor_id=payload.vendor_id,
+                currency_code=payload.currency_code, expected_at=payload.expected_at,
+                lines=[line.model_dump() for line in payload.lines])
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/supply/purchase-orders",
+                     tags=["business-os-supply"])
+    def list_supply_purchase_orders(organization_id: str, request: Request,
+                                    status: str | None = None,
+                                    limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"purchase_orders": application.state.business_supply_store.list_purchase_orders(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/supply/purchase-orders/{purchase_order_id}/status",
+                       tags=["business-os-supply"])
+    def transition_supply_purchase_order(organization_id: str, purchase_order_id: str,
+                                          payload: SupplyPurchaseOrderTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_supply_store.transition_purchase_order(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                purchase_order_id=purchase_order_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Purchase order not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/supply/purchase-orders/{purchase_order_id}/receipts",
+                      tags=["business-os-supply"])
+    def receive_supply_purchase_order(organization_id: str, purchase_order_id: str,
+                                       payload: SupplyReceiptCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_supply_store.receive_purchase_order(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                purchase_order_id=purchase_order_id,
+                receipts=[line.model_dump() for line in payload.lines])
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Purchase order not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/supply/reservations",
+                      status_code=201, tags=["business-os-supply"])
+    def create_supply_reservation(organization_id: str, payload: SupplyStockReservationCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_supply_store.reserve_stock(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/supply/reservations/{reservation_id}",
+                       tags=["business-os-supply"])
+    def act_on_supply_reservation(organization_id: str, reservation_id: str,
+                                  payload: SupplyReservationAction, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_supply_store.release_reservation(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                reservation_id=reservation_id, fulfill=payload.action == "fulfill")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Reservation not found")
+        return result
+
+    @application.get("/organizations/{organization_id}/supply/inventory/{item_id}/movements",
+                     tags=["business-os-supply"])
+    def list_supply_stock_movements(organization_id: str, item_id: str, request: Request,
+                                    limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"movements": application.state.business_supply_store.stock_movements(
+                tenant_id=context.organization_id, item_id=item_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/supply/{entity_type}/{entity_id}/audit",
+                     tags=["business-os-supply"])
+    def supply_audit_history(organization_id: str, entity_type: str, entity_id: str,
+                             request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.business_supply_store.audit_history(
                 tenant_id=context.organization_id, entity_type=entity_type, entity_id=entity_id, limit=limit)}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
