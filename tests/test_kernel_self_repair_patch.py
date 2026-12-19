@@ -22,7 +22,7 @@ def test_builds_hash_bound_review_only_unified_diff():
 
 
 @pytest.mark.parametrize("path", [
-    "../outside.py", "/tmp/outside.py", "worldcore/../../secret.py",
+    ".", "../outside.py", "/tmp/outside.py", "worldcore/../../secret.py",
     ".github/workflows/test.yml", "worldcore/secrets.md", "worldcore\\escape.py",
 ])
 def test_rejects_unsafe_paths(path):
