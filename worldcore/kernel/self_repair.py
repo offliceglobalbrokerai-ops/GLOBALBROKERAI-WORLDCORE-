@@ -64,7 +64,7 @@ _RULES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "network_or_external_service",
         "high",
-        (r"ConnectionError", r"Connection refused", r"HTTP 5\\d\\d", r"DNS", r"network is unreachable"),
+        (r"ConnectionError", r"Connection refused", r"HTTP 5\d\d", r"DNS", r"network is unreachable"),
     ),
     (
         "security_or_integrity",
