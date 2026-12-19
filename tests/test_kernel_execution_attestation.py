@@ -94,5 +94,10 @@ def test_signer_rejects_modified_embedded_digest():
 def test_unknown_signing_key_is_rejected():
     private_key = Ed25519PrivateKey.generate()
     envelope = make_envelope(private_key)
+    other_key = Ed25519PrivateKey.generate()
+    verifier = ExecutionAttestationVerifier(
+        trusted_keys={"different-key-id": other_key.public_key()},
+        consume_nonce=lambda key_id, nonce, expires_at: True,
+    )
     with pytest.raises(ExecutionAttestationError, match="not trusted"):
-        verifier_for(Ed25519PrivateKey.generate()).verify(envelope, now=1020)
+        verifier.verify(envelope, now=1020)
