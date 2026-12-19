@@ -125,7 +125,9 @@ class KernelWorkerPool:
         with self._lock:
             if self._futures.get(execution_id) is not future:
                 return False
-            cancel = getattr(self.supervisor, "cancel", None)
+            cancel = getattr(self.supervisor, "cancel_internal", None)
+            if cancel is None:
+                cancel = getattr(self.supervisor, "cancel", None)
             if cancel is None:
                 return False
             return bool(cancel(execution_id))
