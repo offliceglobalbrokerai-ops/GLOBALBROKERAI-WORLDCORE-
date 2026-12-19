@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "AI PERSONAL X",
+  "short_name": "PERSONAL X",
+  "description": "Personal and business assistant workspace powered by WORLD CORE X",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1219",
+  "theme_color": "#10151d",
+  "icons": [
+    {
+      "src": "/icons/assistant.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
