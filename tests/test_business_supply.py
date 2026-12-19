@@ -72,6 +72,13 @@ def test_purchase_order_receipt_updates_stock_and_tracks_partial_receipts():
     )
     assert replay["receipt_replayed"] is True
     assert store.list_inventory(tenant_id="tenant-a")[0]["on_hand"] == 4
+    with pytest.raises(ValueError):
+        store.receive_purchase_order(
+            tenant_id="tenant-a", actor_id="member-1",
+            purchase_order_id=po["purchase_order_id"],
+            receipt_reference="test-receipt-1",
+            receipts=[{"line_id": line_id, "quantity": 3}],
+        )
     assert partial["status"] == "partially_received"
     stock = store.list_inventory(tenant_id="tenant-a")[0]
     assert (stock["on_hand"], stock["reserved"], stock["available"]) == (4, 0, 4)
