@@ -87,6 +87,19 @@ class ProjectWorkStore:
                     created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
+                CREATE TABLE IF NOT EXISTS work_task_dependencies (
+                    dependency_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL REFERENCES work_tasks(task_id),
+                    depends_on_task_id TEXT NOT NULL REFERENCES work_tasks(task_id),
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(tenant_id,task_id,depends_on_task_id),
+                    CHECK(task_id != depends_on_task_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_work_task_dependencies_task
+                    ON work_task_dependencies(tenant_id,task_id);
+                CREATE INDEX IF NOT EXISTS idx_work_task_dependencies_prerequisite
+                    ON work_task_dependencies(tenant_id,depends_on_task_id);
                 CREATE INDEX IF NOT EXISTS idx_work_tasks_tenant_project
                     ON work_tasks(tenant_id,project_id,status,due_date);
                 CREATE TABLE IF NOT EXISTS work_events (
@@ -219,6 +232,17 @@ class ProjectWorkStore:
             if row["version"] != expected_version:
                 raise ValueError("Task version conflict; reload before updating")
             new_status = status if status is not None else row["status"]
+            if new_status == "completed" and row["status"] != "completed":
+                pending = db.execute(
+                    """SELECT COUNT(*) FROM work_task_dependencies d
+                       JOIN work_tasks prerequisite
+                         ON prerequisite.task_id=d.depends_on_task_id
+                        AND prerequisite.tenant_id=d.tenant_id
+                       WHERE d.tenant_id=? AND d.task_id=? AND prerequisite.status!='completed'""",
+                    (tenant_id, task_id),
+                ).fetchone()[0]
+                if pending:
+                    raise ValueError("Task cannot be completed while prerequisite tasks remain incomplete")
             new_assignee = assignee if assignee_ref is not None else row["assignee_ref"]
             new_due = due if due_date is not None else row["due_date"]
             db.execute(
@@ -233,6 +257,102 @@ class ProjectWorkStore:
                         {"status":new_status,"assignee_ref":new_assignee,"due_date":new_due})
             updated = db.execute("SELECT * FROM work_tasks WHERE tenant_id=? AND task_id=?", (tenant_id, task_id)).fetchone()
         return self._record(updated)
+
+    def add_task_dependency(self, *, tenant_id: str, actor_id: str,
+                            task_id: str, depends_on_task_id: str) -> dict[str, Any] | None:
+        tenant = _text(tenant_id, "Tenant ID", 200)
+        actor = _text(actor_id, "Actor ID", 200)
+        task = _text(task_id, "Task ID", 100)
+        prerequisite = _text(depends_on_task_id, "Prerequisite task ID", 100)
+        if task == prerequisite:
+            raise ValueError("A task cannot depend on itself")
+        dependency_id = str(uuid4())
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute(
+                "SELECT project_id FROM work_tasks WHERE tenant_id=? AND task_id=?",
+                (tenant, task),
+            ).fetchone()
+            required = db.execute(
+                "SELECT project_id FROM work_tasks WHERE tenant_id=? AND task_id=?",
+                (tenant, prerequisite),
+            ).fetchone()
+            if current is None or required is None:
+                return None
+            if current["project_id"] != required["project_id"]:
+                raise ValueError("Task dependencies must belong to the same project")
+            cycle = db.execute(
+                """WITH RECURSIVE reachable(task_id) AS (
+                       SELECT depends_on_task_id FROM work_task_dependencies
+                        WHERE tenant_id=? AND task_id=?
+                       UNION
+                       SELECT d.depends_on_task_id FROM work_task_dependencies d
+                         JOIN reachable r ON d.task_id=r.task_id
+                        WHERE d.tenant_id=?
+                   )
+                   SELECT 1 FROM reachable WHERE task_id=? LIMIT 1""",
+                (tenant, prerequisite, tenant, task),
+            ).fetchone()
+            if cycle is not None:
+                raise ValueError("Task dependency would create a cycle")
+            try:
+                db.execute(
+                    """INSERT INTO work_task_dependencies
+                       (dependency_id,tenant_id,task_id,depends_on_task_id,created_by)
+                       VALUES(?,?,?,?,?)""",
+                    (dependency_id, tenant, task, prerequisite, actor),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("Task dependency already exists") from exc
+            self._event(db, tenant, "task", task, actor, "task_dependency_added",
+                        {"depends_on_task_id": prerequisite})
+            row = db.execute(
+                """SELECT d.dependency_id,d.tenant_id,d.task_id,d.depends_on_task_id,
+                          d.created_by,d.created_at,p.title AS prerequisite_title,
+                          p.status AS prerequisite_status
+                   FROM work_task_dependencies d
+                   JOIN work_tasks p ON p.tenant_id=d.tenant_id
+                                     AND p.task_id=d.depends_on_task_id
+                   WHERE d.tenant_id=? AND d.dependency_id=?""",
+                (tenant, dependency_id),
+            ).fetchone()
+        return self._record(row)
+
+    def list_task_dependencies(self, *, tenant_id: str, task_id: str) -> list[dict[str, Any]]:
+        tenant = _text(tenant_id, "Tenant ID", 200)
+        task = _text(task_id, "Task ID", 100)
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                """SELECT d.dependency_id,d.task_id,d.depends_on_task_id,d.created_by,
+                          d.created_at,p.title AS prerequisite_title,
+                          p.status AS prerequisite_status
+                   FROM work_task_dependencies d
+                   JOIN work_tasks p ON p.tenant_id=d.tenant_id
+                                     AND p.task_id=d.depends_on_task_id
+                   WHERE d.tenant_id=? AND d.task_id=?
+                   ORDER BY d.created_at,d.dependency_id""",
+                (tenant, task),
+            ).fetchall()
+        return [self._record(row) or {} for row in rows]
+
+    def remove_task_dependency(self, *, tenant_id: str, actor_id: str,
+                               task_id: str, depends_on_task_id: str) -> bool:
+        tenant = _text(tenant_id, "Tenant ID", 200)
+        actor = _text(actor_id, "Actor ID", 200)
+        task = _text(task_id, "Task ID", 100)
+        prerequisite = _text(depends_on_task_id, "Prerequisite task ID", 100)
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            deleted = db.execute(
+                """DELETE FROM work_task_dependencies
+                   WHERE tenant_id=? AND task_id=? AND depends_on_task_id=?""",
+                (tenant, task, prerequisite),
+            )
+            if deleted.rowcount != 1:
+                return False
+            self._event(db, tenant, "task", task, actor, "task_dependency_removed",
+                        {"depends_on_task_id": prerequisite})
+        return True
 
     def audit_history(self, *, tenant_id: str, entity_type: str, entity_id: str, limit: int = 100) -> list[dict[str, Any]]:
         if entity_type not in {"project", "task"} or not 1 <= limit <= 500:
