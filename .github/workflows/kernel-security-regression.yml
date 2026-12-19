@@ -54,7 +54,7 @@ jobs:
             tests/test_kernel_self_repair.py \
             tests/test_kernel_self_repair_cli.py 2>&1 | tee "$RUNNER_TEMP/kernel-security-tests.log"
       - name: Analyze failed test output with Free Core self-repair
-        if: always()
+        if: always() && steps.security_tests.outcome == 'failure'
         run: |
           if [ -f "$RUNNER_TEMP/kernel-security-tests.log" ]; then
             python -m worldcore.kernel.self_repair_cli \
