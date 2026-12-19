@@ -35,6 +35,7 @@ from worldcore.business_finance import BusinessFinanceStore
 from worldcore.business_sales import BusinessSalesStore
 from worldcore.business_supply import BusinessSupplyStore
 from worldcore.business_documents import BusinessDocumentStore
+from worldcore.workflow_engine import WorkflowStore
 from worldcore.crm import CustomerRelationshipStore
 from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
@@ -318,6 +319,61 @@ class BusinessObligationUpdate(BaseModel):
     evidence_reference: str | None = Field(default=None, max_length=1000)
 
 
+
+class WorkflowStepSpec(BaseModel):
+    model_config = {"extra": "forbid"}
+    key: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    required_capability: str = Field(min_length=2, max_length=120, pattern="^[a-z][a-z0-9_.:-]+$")
+    approval_required: bool = False
+    max_attempts: int = Field(default=1, ge=1, le=10, strict=True)
+
+
+class WorkflowDefinitionCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=4000)
+    steps: list[WorkflowStepSpec] = Field(min_length=1, max_length=50)
+
+
+class WorkflowDefinitionStatus(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(active|disabled)$")
+
+
+class WorkflowCapabilityGrantCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    principal_ref: str = Field(min_length=1, max_length=200)
+    capability: str = Field(min_length=2, max_length=120, pattern="^[a-z][a-z0-9_.:-]+$")
+
+
+class WorkflowRunCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    idempotency_key: str = Field(min_length=1, max_length=100)
+    input_data: dict[str, object] = Field(default_factory=dict)
+
+
+class WorkflowApproval(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    approval_reference: str = Field(min_length=1, max_length=1000)
+
+
+class WorkflowStepOutcome(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    success: bool
+    result: dict[str, object] = Field(default_factory=dict)
+    error: str | None = Field(default=None, max_length=1000)
+    retry_delay_seconds: int = Field(default=30, ge=1, le=3600, strict=True)
+
+
+class WorkflowRunCancel(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+
+
 class CalendarEventCreate(BaseModel):
     model_config = {"extra": "forbid"}
     title: str = Field(min_length=1, max_length=200)
@@ -590,6 +646,7 @@ def create_app(
     application.state.business_sales_store = BusinessSalesStore(database_path)
     application.state.business_supply_store = BusinessSupplyStore(database_path)
     application.state.business_document_store = BusinessDocumentStore(database_path)
+    application.state.workflow_store = WorkflowStore(database_path)
     application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
@@ -3150,6 +3207,211 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+
+
+    # WORLD WORKFLOW & AUTOMATION ENGINE. Workers execute only through external, capability-gated adapters.
+    @application.post("/organizations/{organization_id}/workflows", status_code=201,
+                      tags=["business-os-workflows"])
+    def create_workflow_definition(organization_id: str, payload: WorkflowDefinitionCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.workflow_store.create_definition(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                name=payload.name, description=payload.description,
+                steps=[step.model_dump() for step in payload.steps])
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="Workflow name already exists") from exc
+
+    @application.get("/organizations/{organization_id}/workflows", tags=["business-os-workflows"])
+    def list_workflow_definitions(organization_id: str, request: Request,
+                                  status: str | None = None,
+                                  limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"workflows": application.state.workflow_store.list_definitions(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/workflows/{workflow_id}/status",
+                       tags=["business-os-workflows"])
+    def update_workflow_definition_status(organization_id: str, workflow_id: str,
+                                          payload: WorkflowDefinitionStatus, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            result = application.state.workflow_store.set_definition_status(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                workflow_id=workflow_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow definition not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-capability-grants",
+                      status_code=201, tags=["business-os-workflows"])
+    def grant_workflow_capability(organization_id: str, payload: WorkflowCapabilityGrantCreate,
+                                  request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.workflow_store.grant_capability(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/workflow-capability-grants/{grant_id}",
+                        tags=["business-os-workflows"])
+    def revoke_workflow_capability(organization_id: str, grant_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            result = application.state.workflow_store.revoke_capability(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), grant_id=grant_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Capability grant not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflows/{workflow_id}/runs",
+                      status_code=201, tags=["business-os-workflows"])
+    def start_workflow_run(organization_id: str, workflow_id: str,
+                           payload: WorkflowRunCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.workflow_store.start_run(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                workflow_id=workflow_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/workflow-runs", tags=["business-os-workflows"])
+    def list_workflow_runs(organization_id: str, request: Request, status: str | None = None,
+                           limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"runs": application.state.workflow_store.list_runs(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/workflow-runs/{run_id}",
+                     tags=["business-os-workflows"])
+    def get_workflow_run(organization_id: str, run_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            result = application.state.workflow_store.get_run(
+                tenant_id=context.organization_id, run_id=run_id)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/approve",
+                      tags=["business-os-workflows"])
+    def approve_workflow_step(organization_id: str, run_id: str, step_key: str,
+                              payload: WorkflowApproval, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            result = application.state.workflow_store.approve_step(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                run_id=run_id, step_key=step_key, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow step not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/claim",
+                      tags=["business-os-workflows"])
+    def claim_workflow_step(organization_id: str, run_id: str, step_key: str, request: Request,
+                            lease_seconds: int = Query(default=120, ge=15, le=900)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.workflow_store.claim_step(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                run_id=run_id, step_key=step_key, lease_seconds=lease_seconds)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow step not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/outcome",
+                      tags=["business-os-workflows"])
+    def complete_workflow_step(organization_id: str, run_id: str, step_key: str,
+                               payload: WorkflowStepOutcome, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.workflow_store.complete_step(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                run_id=run_id, step_key=step_key, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow step not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/cancel",
+                      tags=["business-os-workflows"])
+    def cancel_workflow_run(organization_id: str, run_id: str,
+                            payload: WorkflowRunCancel, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.workflow_store.cancel_run(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                run_id=run_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        return result
+
+    @application.get("/organizations/{organization_id}/workflow-audit/{entity_type}/{entity_id}",
+                     tags=["business-os-workflows"])
+    def workflow_audit_history(organization_id: str, entity_type: str, entity_id: str,
+                               request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.workflow_store.audit_history(
+                tenant_id=context.organization_id, entity_type=entity_type, entity_id=entity_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     # WORLD DOCUMENT & CONTRACT CENTER APIs. Binary objects remain in an external storage adapter.
     @application.post("/organizations/{organization_id}/documents", status_code=201, tags=["business-os-documents"])
