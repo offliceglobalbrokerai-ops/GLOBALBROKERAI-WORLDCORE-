@@ -46,3 +46,17 @@ def test_proposal_builder_does_not_apply_or_write_changes(tmp_path):
     before = target.read_bytes()
     SelfRepairPatchBuilder().build("tests/example.py", "VALUE = 1\n", "VALUE = 2\n", "review")
     assert target.read_bytes() == before
+
+
+def test_base_verification_rejects_stale_file_content():
+    builder = SelfRepairPatchBuilder()
+    proposal = builder.build("worldcore/kernel/example.py", "OLD = 1\n", "NEW = 1\n", "fix")
+    assert builder.verify_base(proposal, "OLD = 1\n") is True
+    assert builder.verify_base(proposal, "CHANGED = 1\n") is False
+
+
+def test_approval_is_bound_to_exact_patch_digest():
+    builder = SelfRepairPatchBuilder()
+    proposal = builder.build("worldcore/kernel/example.py", "OLD = 1\n", "NEW = 1\n", "fix")
+    assert builder.verify_approval(proposal, proposal.patch_sha256) is True
+    assert builder.verify_approval(proposal, "0" * 64) is False
