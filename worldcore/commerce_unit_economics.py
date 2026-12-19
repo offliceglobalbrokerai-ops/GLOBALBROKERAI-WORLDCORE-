@@ -6,7 +6,6 @@ be modelled by the caller when applicable; this module never charges customers.
 """
 from __future__ import annotations
 
-from math import ceil
 from typing import Any
 
 
@@ -57,12 +56,13 @@ def evaluate_unit_economics(
         raise UnitEconomicsError("processor fee plus target margin must be below 10000 basis points")
 
     total_cost = direct + infrastructure + support
-    processor_fee = ceil(price * fee_bps / 10000)
+    processor_fee = (price * fee_bps + 9999) // 10000
     total_variable_cost = total_cost + fixed_fee + processor_fee
     contribution = price - total_variable_cost
     actual_margin_bps = (contribution * 10000 // price)
     denominator = 10000 - fee_bps - margin_bps
-    minimum_price = ceil((total_cost + fixed_fee) * 10000 / denominator)
+    numerator = (total_cost + fixed_fee) * 10000
+    minimum_price = (numerator + denominator - 1) // denominator
     passes = contribution >= 0 and actual_margin_bps >= margin_bps
     break_even_customers = (
         ceil(overhead / contribution) if overhead and contribution > 0
