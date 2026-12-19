@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import AssistantWorkspace from "./AssistantWorkspace";
 
 type Snapshot = {
   healthy: boolean;
@@ -91,6 +92,8 @@ function App() {
         <div><p className="eyebrow">CONTROL ROOM / OVERVIEW</p><h1>Worldcore IDE</h1><p className="muted">Monitor your local intelligence runtime and explicitly execute AI tasks.</p></div>
         <div className="local-pill">LOCAL-FIRST <span>·</span> NO PAID FALLBACK</div>
       </section>
+
+      <AssistantWorkspace />
 
       {error && <div className="alert" role="alert">{error}</div>}
 
