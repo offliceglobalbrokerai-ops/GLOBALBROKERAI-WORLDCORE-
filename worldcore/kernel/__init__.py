@@ -1,6 +1,7 @@
 """Public WORLDCORE kernel interfaces."""
 
 from worldcore.kernel.self_repair import RepairPlan, SelfRepairEngine, SelfRepairError
+from worldcore.kernel.self_repair_patch import PatchProposal, PatchProposalError, SelfRepairPatchBuilder
 from worldcore.kernel.adversarial_case_generator import AdversarialCaseGenerationError, AdversarialCaseGenerator
 from worldcore.kernel.worker_node_registry import WorkerNodeError, WorkerNodeRegistry
 from worldcore.kernel.distributed_execution_queue import (
@@ -52,6 +53,7 @@ from worldcore.kernel.release_assurance import (
 __all__ = [
     "FreeCoreAccessPolicy", "FreeCoreDecision", "FreeCorePolicyError",
     "RepairPlan", "SelfRepairEngine", "SelfRepairError",
+    "PatchProposal", "PatchProposalError", "SelfRepairPatchBuilder",
     "AdversarialCaseGenerationError", "AdversarialCaseGenerator",
     "WorkerNodeError", "WorkerNodeRegistry",
     "DistributedExecutionQueue", "DistributedQueueError", "LeaseLostError",
