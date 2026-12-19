@@ -1,4 +1,4 @@
-"""Resource manager quota and accounting tests."""
+"""Resource manager tenant-scoped quota and accounting tests."""
 import pytest
 
 from worldcore.kernel.resources import ResourceManager
@@ -52,3 +52,23 @@ def test_resource_snapshot_discloses_accounting_boundary():
     snapshot = ResourceManager().snapshot()
     assert snapshot["accounting_only"] is True
     assert snapshot["enforced_by_os"] is False
+
+
+def test_resource_quotas_are_scoped_by_tenant_and_module():
+    manager = ResourceManager(cpu_units=100, memory_mb=100)
+    manager.set_module_limits("alpha", tenant_id="tenant-a", cpu_units=10, memory_mb=20)
+    manager.set_module_limits("alpha", tenant_id="tenant-b", cpu_units=10, memory_mb=20)
+    a = manager.reserve("alpha", tenant_id="tenant-a", cpu_units=10, memory_mb=20)
+    b = manager.reserve("alpha", tenant_id="tenant-b", cpu_units=10, memory_mb=20)
+    assert manager.usage("alpha", tenant_id="tenant-a") == type(manager.usage())(10, 20)
+    assert manager.usage("alpha", tenant_id="tenant-b") == type(manager.usage())(10, 20)
+    assert manager.usage("alpha").cpu_units == 20
+    manager.release(a.reservation_id)
+    manager.release(b.reservation_id)
+
+
+def test_one_tenant_cannot_use_another_tenants_module_quota():
+    manager = ResourceManager()
+    manager.set_module_limits("alpha", tenant_id="tenant-a", cpu_units=10, memory_mb=20)
+    with pytest.raises(PermissionError, match="tenant/module"):
+        manager.reserve("alpha", tenant_id="tenant-b", cpu_units=1, memory_mb=1)
