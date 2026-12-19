@@ -40,3 +40,22 @@ External acceptance — pending:
 - [ ] API authorization and frontend dependency visualization are externally verified.
 
 This extension does not yet provide critical-path scheduling, resource capacity planning, Gantt visualization or notifications.
+
+
+## Specialized frontend workspace extension
+
+Implemented in `frontend/src/ProjectCalendarPanel.tsx`:
+- Project list and project creation with ISO date fields.
+- Project-scoped task list and task creation.
+- Task status updates use optimistic version numbers.
+- Task prerequisites can be added and removed through the tenant-scoped dependency API.
+- The UI displays prerequisite status and relies on the server to reject completion while prerequisites remain incomplete.
+- Project navigation entries for projects and tasks open this specialized workspace.
+
+External acceptance — pending:
+- [ ] Create and list projects through an authenticated organization.
+- [ ] Create tasks and verify project isolation.
+- [ ] Update task status with current version; stale versions are rejected.
+- [ ] Add/remove prerequisites and verify the dependency list refreshes.
+- [ ] Attempt to complete a task with open prerequisites; UI displays server denial.
+- [ ] Verify keyboard navigation, screen-reader labels, mobile layout and role restrictions.
