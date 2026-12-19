@@ -231,6 +231,13 @@ class SupplyReceiptCreate(BaseModel):
     lines: list[SupplyReceiptLine] = Field(min_length=1, max_length=100)
 
 
+class SupplyStockAdjustment(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    quantity_delta: int = Field(ne=0, ge=-9_000_000_000_000_000, le=9_000_000_000_000_000, strict=True)
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class SupplyStockReservationCreate(BaseModel):
     model_config = {"extra": "forbid"}
     item_id: str = Field(min_length=1, max_length=100)
@@ -2994,6 +3001,24 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         if result is None:
             raise HTTPException(status_code=404, detail="Purchase order not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/supply/inventory/{item_id}/adjustments",
+                      tags=["business-os-supply"])
+    def adjust_supply_stock(organization_id: str, item_id: str,
+                            payload: SupplyStockAdjustment, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_supply_store.adjust_stock(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                item_id=item_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Inventory item not found")
         return result
 
     @application.post("/organizations/{organization_id}/supply/reservations",
