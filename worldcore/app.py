@@ -31,6 +31,7 @@ from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
+from worldcore.assistant_workspace import AssistantWorkspaceStore, create_assistant_router
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
@@ -213,7 +214,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/personal/", "/business/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -250,6 +251,7 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    application.state.assistant_workspace_store = AssistantWorkspaceStore(database_path)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
@@ -1581,6 +1583,7 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"events": application.state.organization_access.history(organization_id, limit)}
 
+    application.include_router(create_assistant_router())
     return application
 
 
