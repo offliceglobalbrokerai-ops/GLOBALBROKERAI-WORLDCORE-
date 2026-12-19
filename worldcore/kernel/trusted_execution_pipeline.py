@@ -16,7 +16,6 @@ from typing import Any
 from worldcore.kernel.cgroup_v2 import CgroupV2Limits
 from worldcore.kernel.execution_attestation import ExecutionAttestationSigner
 from worldcore.kernel.execution_trust_gate import ExecutionContext, ExecutionTrustGate
-from worldcore.kernel.linux_runtime_verifier import LinuxRuntimeVerifier
 
 
 class TrustedExecutionPipelineError(RuntimeError):
@@ -87,9 +86,10 @@ class TrustedExecutionPipeline:
 
         receipt: LaunchReceipt | None = None
         try:
-            receipt = self._launch(decision)
-            if not isinstance(receipt, LaunchReceipt):
+            launch_result = self._launch(decision)
+            if not isinstance(launch_result, LaunchReceipt):
                 raise TrustedExecutionPipelineError("launcher returned an invalid receipt")
+            receipt = launch_result
             if isinstance(receipt.pid, bool) or not isinstance(receipt.pid, int) or receipt.pid <= 0:
                 raise TrustedExecutionPipelineError("launcher returned an invalid process ID")
             if not isinstance(receipt.cgroup_relative_path, str) or not receipt.cgroup_relative_path:
