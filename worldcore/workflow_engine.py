@@ -443,7 +443,7 @@ class WorkflowStore:
                     self._refresh_run(db,tenant_id,run_id,actor_id)
                     self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_exhausted",
                                 {"step_key":step_key,"attempts":step["attempts"]})
-                    raise ValueError("Expired workflow step exhausted its attempts")
+                    return self.get_run(tenant_id=tenant_id,run_id=run_id)
                 db.execute("""UPDATE workflow_run_steps SET status='queued',worker_ref=NULL,
                     lease_until=NULL,retry_after=?,last_error='Worker lease expired',
                     version=version+1 WHERE tenant_id=? AND step_id=?""",
