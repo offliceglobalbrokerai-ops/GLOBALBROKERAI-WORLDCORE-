@@ -1,6 +1,7 @@
 """Public WORLDCORE kernel interfaces."""
 
 from worldcore.kernel.adversarial_case_generator import AdversarialCaseGenerationError, AdversarialCaseGenerator
+from worldcore.kernel.worker_node_registry import WorkerNodeError, WorkerNodeRegistry
 from worldcore.kernel.distributed_execution_queue import (
     DistributedExecutionQueue, DistributedQueueError, LeaseLostError,
 )
@@ -49,6 +50,7 @@ from worldcore.kernel.release_assurance import (
 
 __all__ = [
     "AdversarialCaseGenerationError", "AdversarialCaseGenerator",
+    "WorkerNodeError", "WorkerNodeRegistry",
     "DistributedExecutionQueue", "DistributedQueueError", "LeaseLostError",
     "AutonomousImprovementController", "ImprovementControllerError",
     "AutonomousResearchLoop", "ResearchLoopError", "STAGES", "STAGE_CONTROLS",
