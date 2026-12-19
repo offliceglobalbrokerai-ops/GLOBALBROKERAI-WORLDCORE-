@@ -62,6 +62,22 @@ class KernelWorkerPool:
         self._tenant_pending: dict[str, int] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
+        """Queue trusted internal work; API callers must use submit_for_actor."""
+        return self._submit(execution_id, request, self.supervisor.run)
+
+    def submit_for_actor(
+        self, execution_id: str, request: ExecutionRequest, *, actor_id: str,
+    ) -> Future:
+        """Queue work through the supervisor's authenticated tenant boundary."""
+        runner = getattr(self.supervisor, "run_for_actor", None)
+        if not callable(runner):
+            raise PermissionError("tenant-authorized execution is not available")
+        return self._submit(
+            execution_id, request,
+            lambda task_id, task: runner(task_id, task, actor_id=actor_id),
+        )
+
+    def _submit(self, execution_id: str, request: ExecutionRequest, runner: Any) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
         if (
             not isinstance(execution_id, str)
@@ -91,7 +107,7 @@ class KernelWorkerPool:
             if not self._slots.acquire(blocking=False):
                 raise WorkerPoolFull("worker pool capacity reached")
             try:
-                future = self._executor.submit(self.supervisor.run, execution_id, request)
+                future = self._executor.submit(runner, execution_id, request)
             except BaseException:
                 self._slots.release()
                 raise
