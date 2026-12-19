@@ -19,6 +19,10 @@ The kernel exposes a fail-closed library gateway that checks enabled-module capa
 
 Kernel execution requests now require an explicit tenant identity. The durable execution supervisor stores lifecycle state and request fingerprints in SQLite, prevents duplicate execution IDs, records outcomes in the audit chain, and marks in-flight jobs interrupted after restart without automatic replay. See [docs/KERNEL_EXECUTION_GATEWAY.md](docs/KERNEL_EXECUTION_GATEWAY.md).
 
+## Kernel release assurance
+
+The Kernel includes a cryptographically verified release-evidence gate. Production approval requires signed, current evidence for tests, sandbox and tenant isolation, SBOM, reproducible builds, recovery, load, licensing and independent security assessment. The gate verifies attestations; it does not run tests or certify the truth of issuer claims. See [docs/KERNEL_1M_EUR_PRODUCTIZATION.md](docs/KERNEL_1M_EUR_PRODUCTIZATION.md).
+
 ## Project status
 
 The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
