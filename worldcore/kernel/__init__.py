@@ -49,6 +49,7 @@ from worldcore.kernel.release_assurance import (
 )
 
 __all__ = [
+    "FreeCoreAccessPolicy", "FreeCoreDecision", "FreeCorePolicyError",
     "AdversarialCaseGenerationError", "AdversarialCaseGenerator",
     "WorkerNodeError", "WorkerNodeRegistry",
     "DistributedExecutionQueue", "DistributedQueueError", "LeaseLostError",
@@ -69,3 +70,5 @@ __all__ = [
     "ResourceLimits", "ResourceManager", "ResourceReservation",
     "ReleaseEvidence", "ReleaseEvidenceError", "TrustedEvidenceKey",
 ]
+
+from worldcore.free_core_policy import FreeCoreAccessPolicy, FreeCoreDecision, FreeCorePolicyError
