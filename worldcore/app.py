@@ -34,6 +34,7 @@ from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
 from worldcore.business_sales import BusinessSalesStore
 from worldcore.business_supply import BusinessSupplyStore
+from worldcore.business_documents import BusinessDocumentStore
 from worldcore.crm import CustomerRelationshipStore
 from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
@@ -248,6 +249,72 @@ class SupplyStockReservationCreate(BaseModel):
 class SupplyReservationAction(BaseModel):
     model_config = {"extra": "forbid"}
     action: str = Field(pattern="^(release|fulfill)$")
+
+
+
+class BusinessDocumentCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=240)
+    category: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=4000)
+    file_name: str = Field(min_length=1, max_length=240)
+    media_type: str = Field(min_length=3, max_length=120)
+    size_bytes: int = Field(ge=1, le=262144000, strict=True)
+    sha256: str = Field(pattern="^[0-9a-fA-F]{64}$")
+    storage_key: str = Field(min_length=1, max_length=200)
+    change_note: str = Field(default="", max_length=1000)
+
+
+class BusinessDocumentVersionCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    file_name: str = Field(min_length=1, max_length=240)
+    media_type: str = Field(min_length=3, max_length=120)
+    size_bytes: int = Field(ge=1, le=262144000, strict=True)
+    sha256: str = Field(pattern="^[0-9a-fA-F]{64}$")
+    storage_key: str = Field(min_length=1, max_length=200)
+    change_note: str = Field(default="", max_length=1000)
+
+
+class BusinessDocumentTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(draft|review|approved|archived)$")
+
+
+class BusinessContractCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    contract_number: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=240)
+    counterparty_ref: str = Field(min_length=1, max_length=200)
+    document_id: str | None = Field(default=None, max_length=100)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    value_minor: int | None = Field(default=None, ge=0, le=9_000_000_000_000_000, strict=True)
+    starts_on: str | None = Field(default=None, min_length=10, max_length=10)
+    ends_on: str | None = Field(default=None, min_length=10, max_length=10)
+
+
+class BusinessContractTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(review|approved|active|expired|terminated|archived|draft)$")
+    approval_reference: str | None = Field(default=None, max_length=1000)
+    signature_evidence_reference: str | None = Field(default=None, max_length=1000)
+
+
+class BusinessObligationCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=240)
+    description: str = Field(default="", max_length=4000)
+    responsible_ref: str | None = Field(default=None, max_length=200)
+    due_date: str | None = Field(default=None, min_length=10, max_length=10)
+
+
+class BusinessObligationUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(open|in_progress|fulfilled|waived)$")
+    evidence_reference: str | None = Field(default=None, max_length=1000)
 
 
 class CalendarEventCreate(BaseModel):
@@ -521,6 +588,7 @@ def create_app(
     application.state.business_finance_store = BusinessFinanceStore(database_path)
     application.state.business_sales_store = BusinessSalesStore(database_path)
     application.state.business_supply_store = BusinessSupplyStore(database_path)
+    application.state.business_document_store = BusinessDocumentStore(database_path)
     application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
@@ -3080,6 +3148,195 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+
+
+    # WORLD DOCUMENT & CONTRACT CENTER APIs. Binary objects remain in an external storage adapter.
+    @application.post("/organizations/{organization_id}/documents", status_code=201, tags=["business-os-documents"])
+    def create_business_document(organization_id: str, payload: BusinessDocumentCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.business_document_store.create_document(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/documents", tags=["business-os-documents"])
+    def list_business_documents(organization_id: str, request: Request,
+                                status: str | None = None, category: str | None = None,
+                                limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"documents": application.state.business_document_store.list_documents(
+                tenant_id=context.organization_id, status=status, category=category, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/documents/{document_id}/versions",
+                    tags=["business-os-documents"])
+    def list_business_document_versions(organization_id: str, document_id: str, request: Request,
+                                        limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"versions": application.state.business_document_store.list_document_versions(
+                tenant_id=context.organization_id, document_id=document_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/documents/{document_id}/versions",
+                      status_code=201, tags=["business-os-documents"])
+    def add_business_document_version(organization_id: str, document_id: str,
+                                      payload: BusinessDocumentVersionCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_document_store.add_document_version(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                document_id=document_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return result
+
+    @application.patch("/organizations/{organization_id}/documents/{document_id}/status",
+                       tags=["business-os-documents"])
+    def transition_business_document(organization_id: str, document_id: str,
+                                     payload: BusinessDocumentTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_document_store.transition_document(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                document_id=document_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/contracts", status_code=201,
+                      tags=["business-os-contracts"])
+    def create_business_contract(organization_id: str, payload: BusinessContractCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            if payload.currency_code and application.state.currency_registry.get_active(payload.currency_code.upper()) is None:
+                raise HTTPException(status_code=409, detail="Currency metadata must be independently approved")
+            return application.state.business_document_store.create_contract(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/contracts", tags=["business-os-contracts"])
+    def list_business_contracts(organization_id: str, request: Request, status: str | None = None,
+                                limit: int = Query(default=100, ge=1, le=200)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"contracts": application.state.business_document_store.list_contracts(
+                tenant_id=context.organization_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/contracts/{contract_id}/status",
+                       tags=["business-os-contracts"])
+    def transition_business_contract(organization_id: str, contract_id: str,
+                                     payload: BusinessContractTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_document_store.transition_contract(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                contract_id=contract_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Contract not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/contracts/{contract_id}/obligations",
+                      status_code=201, tags=["business-os-contracts"])
+    def create_business_obligation(organization_id: str, contract_id: str,
+                                   payload: BusinessObligationCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_document_store.create_obligation(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                contract_id=contract_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Contract not found")
+        return result
+
+    @application.get("/organizations/{organization_id}/contracts/{contract_id}/obligations",
+                     tags=["business-os-contracts"])
+    def list_business_obligations(organization_id: str, contract_id: str, request: Request,
+                                  status: str | None = None,
+                                  limit: int = Query(default=200, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"obligations": application.state.business_document_store.list_obligations(
+                tenant_id=context.organization_id, contract_id=contract_id, status=status, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/contracts/obligations/{obligation_id}",
+                       tags=["business-os-contracts"])
+    def update_business_obligation(organization_id: str, obligation_id: str,
+                                   payload: BusinessObligationUpdate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            result = application.state.business_document_store.update_obligation(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                obligation_id=obligation_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Obligation not found")
+        return result
+
+    @application.get("/organizations/{organization_id}/documents/audit/{entity_type}/{entity_id}",
+                     tags=["business-os-documents"])
+    def business_document_audit(organization_id: str, entity_type: str, entity_id: str,
+                                request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"events": application.state.business_document_store.audit_history(
+                tenant_id=context.organization_id, entity_type=entity_type, entity_id=entity_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/organizations/{organization_id}/crm/entities", status_code=201, tags=["business-os-crm"])
     def create_crm_entity(organization_id: str, payload: CRMEntityCreate, request: Request):
