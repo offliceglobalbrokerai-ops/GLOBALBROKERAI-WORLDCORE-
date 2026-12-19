@@ -88,7 +88,20 @@ class ExecutionSupervisor:
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
     def get(self, execution_id: str) -> dict[str, object] | None:
+        """Internal lookup; API handlers must use get_for_tenant instead."""
         return self.store.get_execution(execution_id)
+
+    def get_for_tenant(
+        self, execution_id: str, *, tenant_id: str, actor_id: str,
+    ) -> dict[str, object] | None:
+        """Return execution metadata only after membership and ownership checks."""
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for tenant execution reads")
+        record = self.store.get_execution(execution_id)
+        if record is None or record.get("tenant_id") != tenant_id:
+            return None
+        self.tenant_access.resolve(tenant_id, actor_id, "viewer")
+        return record
 
     def cancel(self, execution_id: str, *, tenant_id: str, actor_id: str) -> bool:
         """Authorize membership and tenant ownership before cancelling an execution."""
