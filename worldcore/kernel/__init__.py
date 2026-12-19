@@ -21,11 +21,11 @@ from worldcore.kernel.execution_attestation import (
 from worldcore.kernel.linux_runtime_verifier import (
     LinuxRuntimeVerificationError, LinuxRuntimeVerifier,
 )
-from worldcore.kernel.release_assurance import (
+from worldcore.kernel.trusted_execution_pipeline import (\n    LaunchReceipt, TrustedExecutionPipeline, TrustedExecutionPipelineError,\n)\nfrom worldcore.kernel.release_assurance import (
     KernelReleaseGate, ReleaseEvidence, ReleaseEvidenceError, TrustedEvidenceKey,
 )
 
-__all__ = [
+__all__ = [\n    "LaunchReceipt", "TrustedExecutionPipeline", "TrustedExecutionPipelineError",
     "AutonomousAuthorizationError", "AutonomousCore", "AutonomousPlanError", "WorkItem", "WorkPlan",
     "CapabilityPolicy", "Event", "EventBus",
     "ExecutionAttestationError", "ExecutionAttestationSigner", "ExecutionAttestationVerifier",
