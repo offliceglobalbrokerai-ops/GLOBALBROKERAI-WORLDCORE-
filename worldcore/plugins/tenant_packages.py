@@ -222,7 +222,7 @@ class TenantPluginPackageManager:
         relative = PurePosixPath(manifest.entrypoint)
         if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
             raise PermissionError("runtime denied: package entrypoint is not a safe relative path")
-        if "\\\\" in manifest.entrypoint:
+        if "\\" in manifest.entrypoint:
             raise PermissionError("runtime denied: package entrypoint contains an invalid path separator")
 
         package_root = Path(row["install_path"]).resolve()
