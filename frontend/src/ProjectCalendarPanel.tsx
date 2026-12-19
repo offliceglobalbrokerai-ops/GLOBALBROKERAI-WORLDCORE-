@@ -58,6 +58,8 @@ export default function ProjectCalendarPanel({ token, organizationId, initialSec
 
   const selectedProject = useMemo(() => projects.find(project => project.project_id === projectId) ?? null, [projects, projectId]);
 
+  useEffect(() => { setSection(initialSection); }, [initialSection]);
+
   const loadProjects = useCallback(async () => {
     const result = await projectCall<{ projects: Project[] }>(root + "/projects?limit=100", token);
     setProjects(result.projects);
