@@ -79,4 +79,4 @@ The business endpoints verify organization membership. The current business writ
 
 ## PWA and native capability boundary
 
-The web application can provide a common responsive interface and be installable as a PWA. Background execution, periodic refresh, notifications, microphone access and operating-system integration vary by browser and platform. Full device-wide voice control and reliable background scheduling require native platform services or a separately deployed backend scheduler; they must not be promised from a PWA alone.
+The web application provides a common responsive interface, a PWA manifest and an offline shell service worker. Actual installation support must be verified on each target browser/device. Background execution, periodic refresh, notifications, microphone access and operating-system integration vary by browser and platform. Full device-wide voice control and reliable background scheduling require native platform services or a separately deployed backend scheduler; they must not be promised from a PWA alone.
