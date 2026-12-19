@@ -12,6 +12,8 @@ Create a hash-bound unified diff from caller-supplied original and proposed text
 - Rejects absolute paths, traversal, backslash paths, and Git metadata paths.
 - Bounds source text and rationale sizes.
 - Records SHA-256 hashes for the base content, proposed content, and generated diff.
+- `verify_base()` rejects stale proposals when the current content no longer matches the recorded base hash.
+- `verify_approval()` confirms that an externally supplied approval digest matches the exact diff digest; it does not authenticate the approver or establish an authorization identity.
 - Every proposal requires human approval; `auto_applicable` is always false.
 
 ## Required application protocol (not implemented)
