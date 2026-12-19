@@ -39,6 +39,7 @@ jobs:
             tests/test_commerce_unit_economics.py \
             tests/test_commerce_revenue_analytics.py \
             tests/test_commerce_billing.py \
+            tests/test_free_core_policy.py \
             tests/test_kernel_trusted_execution_pipeline.py \
             tests/test_kernel_execution_trust_gate.py \
             tests/test_kernel_execution_attestation.py \
