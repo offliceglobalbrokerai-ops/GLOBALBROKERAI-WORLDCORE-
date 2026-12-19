@@ -24,6 +24,8 @@ jobs:
       - name: Install project and test dependencies
         run: python -m pip install -e ".[dev]"
       - name: Run security gate regression tests
+        id: security_tests
+        continue-on-error: true
         run: |
           python -m pytest -q \
             tests/test_kernel_autonomous_core.py \
@@ -48,4 +50,24 @@ jobs:
             tests/test_kernel_release_assurance.py \
             tests/test_plugin_sandbox.py \
             tests/test_tenant_plugin_runtime_policy.py \
-            tests/test_kernel_self_repair.py
+            tests/test_kernel_self_repair.py 2>&1 | tee "$RUNNER_TEMP/kernel-security-tests.log"
+      - name: Analyze failed test output with Free Core self-repair
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/kernel-security-tests.log" ]; then
+            python -m worldcore.kernel.self_repair_cli \
+              --input "$RUNNER_TEMP/kernel-security-tests.log" \
+              --output "$RUNNER_TEMP/kernel-self-repair-report.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## WORLDCORE SELF-REPAIR ENGINE X" >> "$GITHUB_STEP_SUMMARY"
+            echo "No test log was produced; inspect earlier workflow setup failures." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Preserve security test failure status
+        if: always()
+        env:
+          TEST_OUTCOME: ${{ steps.security_tests.outcome }}
+        run: |
+          if [ "$TEST_OUTCOME" = "failure" ]; then
+            echo "Security regression tests failed; see the diagnostic summary above."
+            exit 1
+          fi
