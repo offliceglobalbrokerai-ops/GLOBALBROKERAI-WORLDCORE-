@@ -404,6 +404,8 @@ class WorkflowStore:
                 (tenant_id,run_id,step_key)).fetchone()
             if step is None:
                 return None
+            if step["run_status"] in {"succeeded","failed","cancelled"}:
+                raise ValueError("Workflow run is terminal")
             if not step["approval_required"] or step["status"]!="awaiting_approval":
                 raise ValueError("Step is not awaiting approval")
             if step["requested_by"]==actor_id:
