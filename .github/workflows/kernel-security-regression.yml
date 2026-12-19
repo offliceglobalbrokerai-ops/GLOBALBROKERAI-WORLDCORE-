@@ -27,6 +27,7 @@ jobs:
         id: security_tests
         continue-on-error: true
         run: |
+          set -o pipefail
           python -m pytest -q \
             tests/test_kernel_autonomous_core.py \
             tests/test_kernel_algorithm_lab.py \
@@ -50,7 +51,8 @@ jobs:
             tests/test_kernel_release_assurance.py \
             tests/test_plugin_sandbox.py \
             tests/test_tenant_plugin_runtime_policy.py \
-            tests/test_kernel_self_repair.py 2>&1 | tee "$RUNNER_TEMP/kernel-security-tests.log"
+            tests/test_kernel_self_repair.py \
+            tests/test_kernel_self_repair_cli.py 2>&1 | tee "$RUNNER_TEMP/kernel-security-tests.log"
       - name: Analyze failed test output with Free Core self-repair
         if: always()
         run: |
