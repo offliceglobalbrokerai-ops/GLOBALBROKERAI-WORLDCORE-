@@ -104,3 +104,45 @@ def test_task_lease_rejects_invalid_parameters(tmp_path) -> None:
         store.claim_task(task["task_id"], worker_id=" bad ")
     with pytest.raises(ValueError):
         store.claim_task(task["task_id"], lease_seconds=1)
+
+
+def test_two_workers_cannot_claim_the_same_queued_task(tmp_path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = TaskStore(tmp_path / "concurrent-claims.db")
+    task = store.create_task(prompt="race", provider="ollama", model="qwen")
+
+    def claim(worker_id: str):
+        return store.claim_task(task["task_id"], worker_id=worker_id)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(claim, ("worker-a", "worker-b")))
+
+    winners = [result for result in results if result is not None]
+    assert len(winners) == 1
+    assert winners[0]["attempts"] == 1
+
+
+def test_pre_lease_running_task_is_migrated_and_reclaimable(tmp_path) -> None:
+    import sqlite3
+
+    path = tmp_path / "legacy-tasks.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, prompt TEXT NOT NULL, provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
+                result TEXT, error TEXT,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO tasks(task_id,prompt,provider,model,status) VALUES('legacy','p','ollama','qwen','running')"
+        )
+
+    store = TaskStore(path)
+    reclaimed = store.claim_task("legacy", worker_id="recovery-worker")
+    assert reclaimed["attempts"] == 2
+    assert reclaimed["lease_owner"] == "recovery-worker"
