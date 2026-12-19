@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from worldcore.free_core_policy import FreeCoreAccessPolicy, FreeCorePolicyError
 from worldcore.plugins.sandbox import (
     PluginProcessSupervisor,
     SandboxResult,
@@ -41,10 +42,12 @@ class TenantPluginRuntimePolicy:
         metadata_store: TenantMetadataStore,
         package_store: TenantPackageStore,
         supervisor: PluginProcessSupervisor,
+        free_core_policy: FreeCoreAccessPolicy | None = None,
     ) -> None:
         self.metadata_store = metadata_store
         self.package_store = package_store
         self.supervisor = supervisor
+        self.free_core_policy = free_core_policy or FreeCoreAccessPolicy()
 
     def authorize(
         self, *, tenant_id: str, plugin_id: str, version: str, permission: str
@@ -53,6 +56,11 @@ class TenantPluginRuntimePolicy:
             tenant_id, plugin_id, version, permission
         )):
             raise ValueError("tenant, plugin, version and permission are required")
+
+        try:
+            self.free_core_policy.require_access("execution.hosted_runtime")
+        except FreeCorePolicyError as exc:
+            raise PermissionError("tenant plugin runtime is not included in Free Core") from exc
 
         declaration = self.metadata_store.get(tenant_id, plugin_id)
         if declaration is None:
