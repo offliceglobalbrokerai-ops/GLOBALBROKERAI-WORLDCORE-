@@ -218,3 +218,7 @@ These are architecture and delivery-control documents. Proposed entities and end
 
 Tenant-scoped supplier, inventory, purchase-order, partial-receipt and stock-reservation APIs are documented in [the Stage 4 procurement and inventory acceptance plan](docs/ETAPA_04_WORLD_BUSINESS_OS_SUPPLY_ACCEPTANCE.md). Stock valuation, supplier payments and shipping integrations are not included.
 
+## WORLD DOCUMENT & CONTRACT CENTER
+
+Tenant-scoped document metadata, immutable version history, contract lifecycle and obligation tracking are described in [the Stage 4 document and contract acceptance package](docs/ETAPA_04_WORLD_BUSINESS_OS_DOCUMENTS_CONTRACTS_ACCEPTANCE.md). Binary storage, malware scanning and verified e-signatures require external adapters.
+
