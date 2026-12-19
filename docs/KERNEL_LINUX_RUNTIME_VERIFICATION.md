@@ -2,14 +2,14 @@
 
 ## Purpose
 
-The module \`worldcore.kernel.linux_runtime_verifier\` adds a read-only probe
+The module worldcore.kernel.linux_runtime_verifier adds a read-only probe
 for selected kernel-enforced properties of an already-running Linux workload.
 It complements the existing cgroup, Bubblewrap, namespace and seccomp command
 builders.
 
 ## What it checks
 
-- \`NoNewPrivs=1\` and \`Seccomp=2\` in the process status record;
+- NoNewPrivs=1 and Seccomp=2 in the process status record;
 - distinct user, mount, PID, network, IPC and UTS namespace inode identifiers
   compared with the host process;
 - exact cgroup v2 membership and process attachment;
