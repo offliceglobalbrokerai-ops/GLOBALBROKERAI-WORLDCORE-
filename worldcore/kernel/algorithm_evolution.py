@@ -65,6 +65,8 @@ def _set_path(config: dict[str, Any], path: str, value: int | float) -> None:
     leaf = parts[-1]
     if leaf not in node:
         raise EvolutionProposalError(f"mutation parameter does not exist: {path}")
+    if leaf not in node:
+        raise EvolutionProposalError(f"mutation parameter does not exist: {path}")
     old = node[leaf]
     if isinstance(old, bool) or not isinstance(old, (int, float)) or not math.isfinite(old):
         raise EvolutionProposalError(f"mutation parameter is not finite numeric data: {path}")
