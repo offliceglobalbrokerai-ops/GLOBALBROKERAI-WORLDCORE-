@@ -92,6 +92,8 @@ class BusinessDocumentStore:
                     description TEXT NOT NULL DEFAULT '',
                     category TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('draft','review','approved','archived')),
+                    approval_reference TEXT,
+                    approved_by TEXT,
                     latest_version INTEGER NOT NULL CHECK(latest_version >= 1),
                     version INTEGER NOT NULL DEFAULT 1 CHECK(version >= 1),
                     created_by TEXT NOT NULL,
@@ -319,9 +321,11 @@ class BusinessDocumentStore:
         return [dict(row) for row in rows]
 
     def transition_document(self, *, tenant_id: str, actor_id: str, document_id: str,
-                            expected_version: int, status: str) -> dict[str, Any] | None:
+                            expected_version: int, status: str,
+                            approval_reference: str | None = None) -> dict[str, Any] | None:
         allowed={"draft":{"review","archived"},"review":{"draft","approved","archived"},
                  "approved":{"archived"},"archived":set()}
+        approval=_text(approval_reference,"Approval reference",1000) if approval_reference else None
         if status not in {"draft","review","approved","archived"}:
             raise ValueError("Invalid document status")
         with self._lock,self._connect() as db:
@@ -334,12 +338,16 @@ class BusinessDocumentStore:
             # Workflow version is independent from the immutable file-version sequence.
             if status not in allowed[row["status"]]:
                 raise ValueError("Invalid document status transition")
-            db.execute("""UPDATE business_documents SET status=?,version=version+1,
-                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            if status=="approved" and not approval:
+                raise ValueError("Approval evidence reference is required")
+            db.execute("""UPDATE business_documents SET status=?,approval_reference=COALESCE(?,approval_reference),
+                approved_by=CASE WHEN ?='approved' THEN ? ELSE approved_by END,
+                version=version+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                 WHERE tenant_id=? AND document_id=? AND version=?""",
-                (status,tenant_id,document_id,expected_version))
+                (status,approval,status,actor_id,tenant_id,document_id,expected_version))
             self._audit(db,tenant_id,"document",document_id,actor_id,"status_changed",
-                        {"from":row["status"],"to":status,"state_version":expected_version})
+                        {"from":row["status"],"to":status,"state_version":expected_version,
+                         "approval_reference":approval})
             result=dict(db.execute("SELECT * FROM business_documents WHERE tenant_id=? AND document_id=?",
                                    (tenant_id,document_id)).fetchone())
         return result
