@@ -255,3 +255,34 @@ def test_workflow_audit_is_append_only():
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("DELETE FROM workflow_audit WHERE event_id=?",
                        (events[0]["event_id"],))
+
+
+def test_terminal_run_cannot_receive_late_approval():
+    store = WorkflowStore(":memory:")
+    definition = store.create_definition(
+        tenant_id="tenant-a", actor_id="admin-1", name="Fail then approve",
+        steps=[
+            {"key": "check", "title": "Check record", "required_capability": "record.check",
+             "approval_required": False, "max_attempts": 1},
+            {"key": "release", "title": "Release record", "required_capability": "record.release",
+             "approval_required": True, "max_attempts": 1},
+        ],
+    )
+    run = store.start_run(
+        tenant_id="tenant-a", actor_id="requester", workflow_id=definition["workflow_id"],
+        idempotency_key="terminal-approval",
+    )
+    _grant(store, "worker", "record.check")
+    claimed = store.claim_step(
+        tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="check",
+    )
+    failed = store.complete_step(
+        tenant_id="tenant-a", actor_id="worker", run_id=run["run_id"], step_key="check",
+        expected_version=claimed["steps"][0]["version"], success=False, error="validation failed",
+    )
+    assert failed["status"] == "failed"
+    with pytest.raises(ValueError):
+        store.approve_step(
+            tenant_id="tenant-a", actor_id="approver", run_id=run["run_id"],
+            step_key="release", approval_reference="late-approval", expected_version=1,
+        )
