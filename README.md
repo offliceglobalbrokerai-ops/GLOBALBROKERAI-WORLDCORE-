@@ -226,3 +226,9 @@ Tenant-scoped document metadata, immutable version history, contract lifecycle a
 
 Tenant-scoped workflow definitions, capability grants, approval gates, durable run/step state, leases, retries and audit are documented in [the Stage 4 workflow engine acceptance package](docs/ETAPA_04_WORLD_BUSINESS_OS_WORKFLOW_ENGINE_ACCEPTANCE.md). External worker adapters and provider-side idempotency remain required for real-world actions.
 
+## Capability-gated AI workflow execution
+
+The workflow engine can invoke the explicit AI-only adapter registered as
+`app.state.workflow_executor`. It accepts only `ai.generate`, `ai.analyze`
+and `ai.summarize` capabilities; it does not execute business side effects or
+start background dispatch automatically. See [docs/AI_WORKFLOW_EXECUTOR.md](docs/AI_WORKFLOW_EXECUTOR.md).
