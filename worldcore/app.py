@@ -30,7 +30,7 @@ from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.publisher_trust import PublisherTrustRegistry
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import (\n    PluginProcessSupervisor,\n    SandboxExecutionError,\n    SandboxUnavailableError,\n)
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
@@ -505,6 +505,12 @@ class PluginPermission(BaseModel):
 class TenantPluginPackageInstall(BaseModel):
     package_base64: str = Field(min_length=1, max_length=7_000_000)
     expected_sha256: str = Field(min_length=64, max_length=64)
+
+
+class TenantPluginExecute(BaseModel):
+    version: str = Field(min_length=1, max_length=100)
+    permission: str = Field(min_length=1, max_length=100)
+    payload: dict[str, object] = Field(default_factory=dict)
 
 
 class PicoAnalyzeRequest(BaseModel):
@@ -1268,6 +1274,49 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post(
+        "/organizations/{organization_id}/plugins/{plugin_id}/execute",
+        tags=["tenant-plugins"],
+    )
+    def execute_tenant_plugin(
+        organization_id: str,
+        plugin_id: str,
+        payload: TenantPluginExecute,
+        request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            descriptor = application.state.tenant_plugin_packages.runtime_descriptor(
+                ctx.organization_id, plugin_id, payload.version
+            )
+            result = application.state.tenant_plugin_runtime_policy.execute(
+                tenant_id=ctx.organization_id,
+                plugin_id=plugin_id,
+                version=payload.version,
+                permission=payload.permission,
+                package_root=descriptor["package_root"],
+                entrypoint=descriptor["entrypoint"],
+                payload=payload.payload,
+            )
+            return {
+                "plugin_id": result.plugin_id,
+                "return_code": result.return_code,
+                "output": result.output,
+            }
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Installed plugin package not found") from exc
+        except SandboxUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except SandboxExecutionError as exc:
+            raise HTTPException(status_code=502, detail="Plugin execution failed") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
