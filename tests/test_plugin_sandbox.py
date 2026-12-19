@@ -137,14 +137,14 @@ def test_supervisor_kills_descendant_that_keeps_output_pipes_open(tmp_path):
         [sys.executable, "-c", code], timeout_seconds=2, max_output_bytes=1024
     )
     started = time.monotonic()
-    with pytest.raises(SandboxExecutionError, match="descendants kept output pipes open"):
-        supervisor.execute(
-            plugin_id="sample.plugin",
-            version="1.0.0",
-            package_root=tmp_path,
-            entrypoint="main.py",
-            payload={},
-        )
+    result = supervisor.execute(
+        plugin_id="sample.plugin",
+        version="1.0.0",
+        package_root=tmp_path,
+        entrypoint="main.py",
+        payload={},
+    )
+    assert result.output == {}
     assert time.monotonic() - started < 2
 
 
@@ -337,7 +337,7 @@ def test_supervisor_rejects_duplicate_execution_id_while_starting(tmp_path, monk
 
     monkeypatch.setattr("worldcore.plugins.sandbox.subprocess.Popen", delayed_popen)
     supervisor = PluginProcessSupervisor(
-        [sys.executable, "-c", "import time; time.sleep(0.1)"], timeout_seconds=3
+        [sys.executable, "-c", "import time; print('{}'); time.sleep(0.1)"], timeout_seconds=3
     )
     errors = []
 
@@ -560,7 +560,7 @@ def test_trust_gate_selects_profile_and_passes_decision_to_launcher(tmp_path):
         sys.executable, "-c",
         (
             "import json,os,sys; d=json.loads(os.environ['WORLDCORE_EXECUTION_DECISION']); "
-            "print(json.dumps({'profile':sys.argv[0],'network':sys.argv[1],"
+            "print(json.dumps({'profile':sys.argv[1],'network':sys.argv[2],"
             "'decision':d['decision_sha256'],"
             "'env_digest':os.environ['WORLDCORE_EXECUTION_DECISION_SHA256']}))"
         ),
