@@ -58,6 +58,7 @@ Target branch: `worldcore-development`.
 - External workers, a durable queue/dispatcher and action-specific adapters still need implementation.
 - External adapters must enforce their own provider authorization, pass the stable action idempotency key to downstream systems, and reconcile uncertain outcomes before retrying. This database cannot guarantee exactly-once behavior across remote systems.
 - No scheduled triggers, cron engine, event bus, webhook delivery, dead-letter queue, distributed worker fleet, distributed locking or operational recovery console is included.
+- Cancellation changes coordinator state but cannot stop a remote side effect already in flight; adapters need provider-specific cancellation or reconciliation.
 - No workflow definition editing/branching, visual designer, nested subflows, compensation/saga engine or multi-approver quorum is included.
 - Capability grants currently reference a principal identifier; identity lifecycle synchronization and service-account provisioning remain integration work.
 - No specialized frontend screens, production PostgreSQL adapter, metrics, tracing or alerting are included.
