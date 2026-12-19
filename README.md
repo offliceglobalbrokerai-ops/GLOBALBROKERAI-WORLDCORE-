@@ -213,3 +213,8 @@ These are architecture and delivery-control documents. Proposed entities and end
 - [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
 - [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
 - [Implementační balík a aktuální omezení](docs/ETAPA_04_WORLD_BUSINESS_OS_IMPLEMENTATION.md)
+
+## WORLD BUSINESS OS — Procurement & Inventory
+
+Tenant-scoped supplier, inventory, purchase-order, partial-receipt and stock-reservation APIs are documented in [the Stage 4 procurement and inventory acceptance plan](docs/ETAPA_04_WORLD_BUSINESS_OS_SUPPLY_ACCEPTANCE.md). Stock valuation, supplier payments and shipping integrations are not included.
+
