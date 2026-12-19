@@ -1,4 +1,4 @@
-"""Read-only verification of Linux sandbox state for a live process.
+"""Read-only, fail-closed verification of Linux sandbox state for a live process.
 
 This verifier inspects kernel-exposed process, namespace, mount and cgroup
 state. It does not launch workloads, configure controls, or replace an
@@ -6,15 +6,19 @@ independent security assessment. A passing result is a point-in-time probe.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from worldcore.kernel.cgroup_v2 import CgroupV2Limits
 
 
 class LinuxRuntimeVerificationError(RuntimeError):
-    """Raised when runtime state cannot be inspected safely."""
+    """Raised when runtime state cannot be inspected or fails policy."""
 
 
 class LinuxRuntimeVerifier:
@@ -40,11 +44,23 @@ class LinuxRuntimeVerifier:
             raise ValueError("pid must be a positive integer")
         return pid
 
-    def _read_text(self, path: Path, label: str) -> str:
+    def _read_text(self, path: Path, label: str, *, encoding: str = "utf-8") -> str:
         try:
-            return path.read_text(encoding="utf-8")
+            return path.read_text(encoding=encoding)
         except (OSError, UnicodeError) as exc:
             raise LinuxRuntimeVerificationError(f"cannot inspect {label}") from exc
+
+    def _process_start_time(self, process: Path) -> str:
+        """Read Linux proc stat field 22 to detect PID reuse during inspection."""
+        raw = self._read_text(process / "stat", "process identity")
+        closing = raw.rfind(")")
+        if closing < 0:
+            raise LinuxRuntimeVerificationError("malformed process identity record")
+        fields = raw[closing + 1 :].split()
+        # The suffix starts at field 3 (state), so field 22 is index 19.
+        if len(fields) <= 19 or not fields[19].isdigit():
+            raise LinuxRuntimeVerificationError("malformed process start-time field")
+        return fields[19]
 
     def verify(
         self,
@@ -52,8 +68,8 @@ class LinuxRuntimeVerifier:
         *,
         expected_cgroup_relative_path: str,
         limits: CgroupV2Limits,
-    ) -> dict[str, object]:
-        """Return a fail-closed, point-in-time report for a live sandbox PID."""
+    ) -> dict[str, Any]:
+        """Return a fail-closed, timestamped report for a live sandbox PID."""
         pid = self._positive_pid(pid)
         if not isinstance(limits, CgroupV2Limits):
             raise TypeError("limits must be CgroupV2Limits")
@@ -66,6 +82,7 @@ class LinuxRuntimeVerifier:
             raise ValueError("expected_cgroup_relative_path must be a safe absolute cgroup path")
 
         process = self.proc_root / str(pid)
+        start_time_before = self._process_start_time(process)
         status_text = self._read_text(process / "status", "process status")
         status: dict[str, str] = {}
         for line in status_text.splitlines():
@@ -73,10 +90,10 @@ class LinuxRuntimeVerifier:
                 key, value = line.split(":", 1)
                 status[key] = value.strip()
 
-        blockers: list[str] = []
-        checks: dict[str, bool] = {}
-        checks["no_new_privileges"] = status.get("NoNewPrivs") == "1"
-        checks["seccomp_filter_mode"] = status.get("Seccomp") == "2"
+        checks: dict[str, bool] = {
+            "no_new_privileges": status.get("NoNewPrivs") == "1",
+            "seccomp_filter_mode": status.get("Seccomp") == "2",
+        }
 
         host_ns = self.proc_root / "self" / "ns"
         target_ns = process / "ns"
@@ -100,8 +117,13 @@ class LinuxRuntimeVerifier:
             len(memberships) == 1 and memberships[0] == expected_cgroup_relative_path
         )
 
-        group = (self.cgroup_root / expected_cgroup_relative_path.lstrip("/")).resolve(strict=True)
-        if group.parent != self.cgroup_root and self.cgroup_root not in group.parents:
+        try:
+            group = (
+                self.cgroup_root / expected_cgroup_relative_path.lstrip("/")
+            ).resolve(strict=True)
+        except (OSError, RuntimeError) as exc:
+            raise LinuxRuntimeVerificationError("expected cgroup does not exist") from exc
+        if group == self.cgroup_root or self.cgroup_root not in group.parents:
             raise LinuxRuntimeVerificationError("resolved cgroup is outside the delegated root")
 
         try:
@@ -116,7 +138,9 @@ class LinuxRuntimeVerifier:
                 actual = (group / filename).read_text(encoding="ascii").strip()
                 checks[f"cgroup_{filename.replace('.', '_')}_matches"] = actual == expected
         except (OSError, UnicodeError) as exc:
-            raise LinuxRuntimeVerificationError("cannot inspect cgroup enforcement state") from exc
+            raise LinuxRuntimeVerificationError(
+                "cannot inspect cgroup enforcement state"
+            ) from exc
 
         mountinfo = self._read_text(process / "mountinfo", "process mount table")
         root_mounts = []
@@ -128,16 +152,43 @@ class LinuxRuntimeVerifier:
             "ro" in options for options in root_mounts
         )
 
-        blockers.extend(name for name, passed in checks.items() if not passed)
-        return {
+        start_time_after = self._process_start_time(process)
+        checks["stable_process_identity"] = start_time_before == start_time_after
+        blockers = sorted(name for name, passed in checks.items() if not passed)
+
+        body: dict[str, Any] = {
             "status": "verified" if not blockers else "blocked",
             "verified": not blockers,
             "pid": pid,
+            "process_start_time_ticks": start_time_before,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
             "checks": dict(sorted(checks.items())),
-            "blockers": sorted(blockers),
+            "blockers": blockers,
             "limitations": [
                 "This is a point-in-time observation of one process, not a continuous monitor.",
                 "It does not prove application-level tenant isolation or prevent later reconfiguration.",
                 "It does not replace independent penetration testing or a complete threat assessment.",
             ],
         }
+        canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        body["report_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return body
+
+    def verify_or_raise(
+        self,
+        pid: int,
+        *,
+        expected_cgroup_relative_path: str,
+        limits: CgroupV2Limits,
+    ) -> dict[str, Any]:
+        """Return the report only when every required runtime check passes."""
+        report = self.verify(
+            pid,
+            expected_cgroup_relative_path=expected_cgroup_relative_path,
+            limits=limits,
+        )
+        if not report["verified"]:
+            raise LinuxRuntimeVerificationError(
+                "runtime verification blocked: " + ", ".join(report["blockers"])
+            )
+        return report
