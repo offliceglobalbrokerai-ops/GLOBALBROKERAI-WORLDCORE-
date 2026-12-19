@@ -109,6 +109,14 @@ class BusinessSupplyStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_supply_po_lines
                     ON supply_purchase_order_lines(tenant_id,purchase_order_id);
+                CREATE TABLE IF NOT EXISTS supply_receipts (
+                    receipt_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
+                    purchase_order_id TEXT NOT NULL, receipt_reference TEXT NOT NULL,
+                    details_json TEXT NOT NULL,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    UNIQUE(tenant_id,purchase_order_id,receipt_reference)
+                );
                 CREATE TABLE IF NOT EXISTS supply_stock_reservations (
                     reservation_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
                     item_id TEXT NOT NULL REFERENCES supply_inventory_items(item_id),
@@ -336,8 +344,10 @@ class BusinessSupplyStore:
         return result
 
     def receive_purchase_order(self, *, tenant_id: str, actor_id: str,
-                               purchase_order_id: str, receipts: list[dict[str, Any]]) -> dict[str, Any] | None:
+                               purchase_order_id: str, receipt_reference: str,
+                               receipts: list[dict[str, Any]]) -> dict[str, Any] | None:
         actor=_text(actor_id,"Actor ID",200)
+        reference=_text(receipt_reference,"Receipt reference",120)
         if not isinstance(receipts,list) or not 1<=len(receipts)<=100:
             raise ValueError("A receipt must contain 1 to 100 line quantities")
         with self._lock,self._connect() as db:
@@ -345,6 +355,17 @@ class BusinessSupplyStore:
             po=db.execute("SELECT * FROM supply_purchase_orders WHERE tenant_id=? AND purchase_order_id=?",
                           (tenant_id,purchase_order_id)).fetchone()
             if po is None: return None
+            prior=db.execute("""SELECT receipt_id FROM supply_receipts
+                WHERE tenant_id=? AND purchase_order_id=? AND receipt_reference=?""",
+                (tenant_id,purchase_order_id,reference)).fetchone()
+            if prior is not None:
+                current=db.execute("SELECT * FROM supply_purchase_orders WHERE tenant_id=? AND purchase_order_id=?",
+                                   (tenant_id,purchase_order_id)).fetchone()
+                current_lines=[dict(x) for x in db.execute(
+                    "SELECT * FROM supply_purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?",
+                    (tenant_id,purchase_order_id)).fetchall()]
+                result=dict(current); result["lines"]=current_lines; result["receipt_replayed"]=True
+                return result
             if po["status"] not in {"submitted","partially_received"}:
                 raise ValueError("Only submitted purchase orders can receive stock")
             seen=set()
@@ -374,6 +395,11 @@ class BusinessSupplyStore:
                     VALUES(?,?,'purchase_receipt',?,'purchase_order',?,?,?)""",
                     (tenant_id,line["item_id"],quantity,purchase_order_id,actor,
                      json.dumps({"purchase_order_line_id":line_id},separators=(",",":"))))
+            db.execute("""INSERT INTO supply_receipts
+                (receipt_id,tenant_id,purchase_order_id,receipt_reference,details_json,created_by)
+                VALUES(?,?,?,?,?,?)""",
+                (str(uuid4()),tenant_id,purchase_order_id,reference,
+                 json.dumps(receipts,sort_keys=True,separators=(",",":")),actor))
             counts=db.execute("""SELECT SUM(ordered_quantity) AS ordered,SUM(received_quantity) AS received
                 FROM supply_purchase_order_lines WHERE tenant_id=? AND purchase_order_id=?""",
                 (tenant_id,purchase_order_id)).fetchone()
