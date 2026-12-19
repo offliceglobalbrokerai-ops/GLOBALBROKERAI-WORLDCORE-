@@ -8,6 +8,7 @@ multi-region distributed database.
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import json
 import re
 import sqlite3
@@ -61,7 +62,7 @@ class DistributedExecutionQueue:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS distributed_tasks (
                     task_id TEXT PRIMARY KEY,
@@ -106,7 +107,7 @@ class DistributedExecutionQueue:
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         now = float(self.clock())
         ready = now if available_at is None else float(available_at)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute("SELECT * FROM distributed_tasks WHERE task_id=?", (task_id,)).fetchone()
             if existing is not None:
@@ -117,9 +118,8 @@ class DistributedExecutionQueue:
             db.execute("""
                 INSERT INTO distributed_tasks
                 (task_id,tenant_id,task_type,payload,payload_sha256,status,max_attempts,created_at,updated_at,available_at)
-                VALUES (?,?,?,?,?,'queued',?,?,?,?,?)
-            """.replace("VALUES (?,?,?,?,?,'queued',?,?,?,?,?)",
-                       "VALUES (?,?,?,?,?,'queued',?,?,?,?)"),
+                VALUES (?,?,?,?,?,'queued',?,?,?,?)
+            """,
                 (task_id, tenant_id, task_type, encoded, digest, max_attempts, now, now, ready))
             db.commit()
         return self.get(task_id)
@@ -129,7 +129,7 @@ class DistributedExecutionQueue:
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, (int, float)) or lease_seconds <= 0:
             raise DistributedQueueError("lease_seconds must be positive")
         now = float(self.clock())
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             # Expired work is requeued unless its retry budget is exhausted.
             db.execute("""
@@ -170,7 +170,7 @@ class DistributedExecutionQueue:
             raise DistributedQueueError("lease_seconds must be positive")
         now = float(self.clock())
         expires = now + float(lease_seconds)
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             cursor = db.execute("""
                 UPDATE distributed_tasks SET lease_expires_at=?, updated_at=?
                 WHERE task_id=? AND status='running' AND worker_id=? AND lease_token=? AND lease_expires_at > ?
@@ -188,8 +188,10 @@ class DistributedExecutionQueue:
         self._validate_id(error_code, "error_code")
         if isinstance(retry_delay, bool) or not isinstance(retry_delay, (int, float)) or retry_delay < 0:
             raise DistributedQueueError("retry_delay must be non-negative")
+        self._validate_id(task_id, "task_id")
+        self._validate_id(worker_id, "worker_id")
         now = float(self.clock())
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM distributed_tasks WHERE task_id=?", (task_id,)).fetchone()
             self._assert_owner(row, worker_id, lease_token, now)
@@ -213,7 +215,7 @@ class DistributedExecutionQueue:
         if len(encoded.encode("utf-8")) > self.max_payload_bytes:
             raise DistributedQueueError("result exceeds configured byte limit")
         now = float(self.clock())
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM distributed_tasks WHERE task_id=?", (task_id,)).fetchone()
             self._assert_owner(row, worker_id, lease_token, now)
@@ -234,14 +236,14 @@ class DistributedExecutionQueue:
 
     def get(self, task_id: str) -> dict[str, Any]:
         self._validate_id(task_id, "task_id")
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("SELECT * FROM distributed_tasks WHERE task_id=?", (task_id,)).fetchone()
         if row is None:
             raise DistributedQueueError("unknown task_id")
         return self._public(row)
 
     def snapshot(self) -> dict[str, int]:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             rows = db.execute("SELECT status, COUNT(*) AS count FROM distributed_tasks GROUP BY status").fetchall()
         counts = {row["status"]: int(row["count"]) for row in rows}
         return {key: counts.get(key, 0) for key in ("queued", "running", "succeeded", "failed")}
