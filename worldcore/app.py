@@ -16,6 +16,7 @@ from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
+from worldcore.ai.workflow_executor import AIWorkflowExecutor
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
@@ -647,6 +648,9 @@ def create_app(
     application.state.business_supply_store = BusinessSupplyStore(database_path)
     application.state.business_document_store = BusinessDocumentStore(database_path)
     application.state.workflow_store = WorkflowStore(database_path)
+    application.state.workflow_executor = AIWorkflowExecutor(
+        application.state.workflow_store, orchestrator
+    )
     application.state.crm_store = CustomerRelationshipStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
