@@ -63,9 +63,14 @@ def test_document_workflow_requires_review_and_uses_separate_state_version():
         expected_version=1, status="review",
     )
     assert (review["status"], review["version"], review["latest_version"]) == ("review", 2, 1)
+    with pytest.raises(ValueError):
+        store.transition_document(
+            tenant_id="tenant-a", actor_id="member-1", document_id=doc["document_id"],
+            expected_version=2, status="approved",
+        )
     approved = store.transition_document(
         tenant_id="tenant-a", actor_id="member-1", document_id=doc["document_id"],
-        expected_version=2, status="approved",
+        expected_version=2, status="approved", approval_reference="review-approval-1",
     )
     assert (approved["status"], approved["version"]) == ("approved", 3)
     with pytest.raises(ValueError):
