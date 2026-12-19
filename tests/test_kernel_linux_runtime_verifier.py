@@ -4,7 +4,10 @@ from pathlib import Path
 import pytest
 
 from worldcore.kernel.cgroup_v2 import CgroupV2Limits
-from worldcore.kernel.linux_runtime_verifier import LinuxRuntimeVerifier
+from worldcore.kernel.linux_runtime_verifier import (
+    LinuxRuntimeVerificationError,
+    LinuxRuntimeVerifier,
+)
 
 
 def make_fixture(tmp_path: Path):
@@ -18,6 +21,9 @@ def make_fixture(tmp_path: Path):
         (host_ns / name).write_text("host")
         (target_ns / name).write_text("target")
 
+    (target / "stat").write_text("4242 (plugin process) S " + " ".join(
+        ["0"] * 19 + ["12345"]
+    ) + "\n")
     (target / "status").write_text(
         "Name:\tplugin\nNoNewPrivs:\t1\nSeccomp:\t2\n"
     )
@@ -40,11 +46,11 @@ def make_fixture(tmp_path: Path):
     (group / "memory.max").write_text("134217728")
     (group / "pids.max").write_text("32")
     verifier = LinuxRuntimeVerifier(proc_root=proc, cgroup_root=cgroup_root)
-    return verifier, limits
+    return verifier, limits, target
 
 
-def test_verifies_kernel_exposed_runtime_controls(tmp_path):
-    verifier, limits = make_fixture(tmp_path)
+def test_verifies_kernel_exposed_runtime_controls_and_fingerprints_report(tmp_path):
+    verifier, limits, _ = make_fixture(tmp_path)
     report = verifier.verify(
         4242, expected_cgroup_relative_path="/worldcore-test", limits=limits
     )
@@ -52,12 +58,14 @@ def test_verifies_kernel_exposed_runtime_controls(tmp_path):
     assert report["verified"] is True
     assert report["status"] == "verified"
     assert report["blockers"] == []
+    assert len(report["report_sha256"]) == 64
+    assert report["process_start_time_ticks"] == "12345"
+    assert report["generated_at"]
 
 
 def test_blocks_when_seccomp_is_not_in_filter_mode(tmp_path):
-    verifier, limits = make_fixture(tmp_path)
-    status = tmp_path / "proc" / "4242" / "status"
-    status.write_text("Name:\tplugin\nNoNewPrivs:\t1\nSeccomp:\t0\n")
+    verifier, limits, target = make_fixture(tmp_path)
+    (target / "status").write_text("Name:\tplugin\nNoNewPrivs:\t1\nSeccomp:\t0\n")
 
     report = verifier.verify(
         4242, expected_cgroup_relative_path="/worldcore-test", limits=limits
@@ -68,7 +76,7 @@ def test_blocks_when_seccomp_is_not_in_filter_mode(tmp_path):
 
 
 def test_blocks_when_cgroup_limit_differs(tmp_path):
-    verifier, limits = make_fixture(tmp_path)
+    verifier, limits, _ = make_fixture(tmp_path)
     (tmp_path / "cgroup" / "worldcore-test" / "memory.max").write_text("999999")
 
     report = verifier.verify(
@@ -80,8 +88,8 @@ def test_blocks_when_cgroup_limit_differs(tmp_path):
 
 
 def test_blocks_when_root_mount_is_writable(tmp_path):
-    verifier, limits = make_fixture(tmp_path)
-    (tmp_path / "proc" / "4242" / "mountinfo").write_text(
+    verifier, limits, target = make_fixture(tmp_path)
+    (target / "mountinfo").write_text(
         "1 0 0:1 / / rw,relatime - ext4 /dev/root rw\n"
     )
 
@@ -93,9 +101,19 @@ def test_blocks_when_root_mount_is_writable(tmp_path):
     assert "root_filesystem_read_only" in report["blockers"]
 
 
+def test_verify_or_raise_fails_closed(tmp_path):
+    verifier, limits, target = make_fixture(tmp_path)
+    (target / "status").write_text("Name:\tplugin\nNoNewPrivs:\t0\nSeccomp:\t0\n")
+
+    with pytest.raises(LinuxRuntimeVerificationError, match="runtime verification blocked"):
+        verifier.verify_or_raise(
+            4242, expected_cgroup_relative_path="/worldcore-test", limits=limits
+        )
+
+
 @pytest.mark.parametrize("pid", [0, -1, True, "4242"])
 def test_rejects_invalid_pid(tmp_path, pid):
-    verifier, limits = make_fixture(tmp_path)
+    verifier, limits, _ = make_fixture(tmp_path)
     with pytest.raises(ValueError, match="pid"):
         verifier.verify(
             pid, expected_cgroup_relative_path="/worldcore-test", limits=limits
@@ -103,8 +121,17 @@ def test_rejects_invalid_pid(tmp_path, pid):
 
 
 def test_rejects_cgroup_path_traversal(tmp_path):
-    verifier, limits = make_fixture(tmp_path)
+    verifier, limits, _ = make_fixture(tmp_path)
     with pytest.raises(ValueError, match="safe absolute"):
         verifier.verify(
             4242, expected_cgroup_relative_path="/../outside", limits=limits
+        )
+
+
+def test_rejects_missing_process_identity(tmp_path):
+    verifier, limits, target = make_fixture(tmp_path)
+    (target / "stat").unlink()
+    with pytest.raises(LinuxRuntimeVerificationError, match="process identity"):
+        verifier.verify(
+            4242, expected_cgroup_relative_path="/worldcore-test", limits=limits
         )
