@@ -275,7 +275,7 @@ class BusinessSupplyStore:
                 db.execute("""INSERT INTO supply_purchase_orders
                     (purchase_order_id,tenant_id,order_number,vendor_id,currency_code,status,total_minor,
                      expected_at,created_by,updated_by)
-                    VALUES(?,?,?,?,?,'draft',?,?,?,?,?)""",
+                    VALUES(?,?,?,?,?,'draft',?,?,?,?)""",
                     (po_id,tenant,number,vendor,currency,total,expected_at,actor,actor))
             except sqlite3.IntegrityError as exc: raise ValueError("Purchase order number already exists") from exc
             for line in normalized:
