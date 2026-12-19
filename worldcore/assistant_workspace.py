@@ -328,13 +328,14 @@ def _require_account(request: Request) -> dict[str, Any]:
     return user
 
 
-def _workspace(request: Request, user_id: str, organization_id: str | None) -> str:
+def _workspace(request: Request, user_id: str, organization_id: str | None,
+               minimum_role: str = "viewer") -> str:
     if organization_id is None:
         return "personal"
     try:
-        request.app.state.organization_access.require(organization_id, user_id, "viewer")
+        request.app.state.organization_access.require(organization_id, user_id, minimum_role)
     except PermissionError as exc:
-        raise HTTPException(status_code=403, detail="Organization membership required") from exc
+        raise HTTPException(status_code=403, detail="Insufficient organization permissions") from exc
     return organization_id
 
 
@@ -451,7 +452,7 @@ def create_assistant_router() -> APIRouter:
     @router.post("/business/events", status_code=201)
     def create_business_event(payload: EventCreate, request: Request, organization_id: str):
         user = _require_account(request)
-        workspace_id = _workspace(request, str(user["user_id"]), organization_id)
+        workspace_id = _workspace(request, str(user["user_id"]), organization_id, "member")
         try:
             return request.app.state.assistant_workspace_store.create_event(
                 str(user["user_id"]), workspace_id, payload)
@@ -469,7 +470,7 @@ def create_assistant_router() -> APIRouter:
     @router.post("/business/tasks", status_code=201)
     def create_business_task(payload: TaskCreate, request: Request, organization_id: str):
         user = _require_account(request)
-        workspace_id = _workspace(request, str(user["user_id"]), organization_id)
+        workspace_id = _workspace(request, str(user["user_id"]), organization_id, "member")
         return request.app.state.assistant_workspace_store.create_task(
             str(user["user_id"]), workspace_id, payload)
 
