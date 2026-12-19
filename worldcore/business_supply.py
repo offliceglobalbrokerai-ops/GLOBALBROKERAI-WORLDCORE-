@@ -363,6 +363,8 @@ class BusinessSupplyStore:
                 item=db.execute("SELECT * FROM supply_inventory_items WHERE tenant_id=? AND item_id=?",
                                 (tenant_id,line["item_id"])).fetchone()
                 if item is None: raise ValueError("Inventory item is missing")
+                if item["on_hand"] > _MAX - quantity:
+                    raise ValueError("Received stock exceeds the supported inventory quantity")
                 db.execute("""UPDATE supply_purchase_order_lines SET received_quantity=received_quantity+?
                     WHERE line_id=? AND tenant_id=?""",(quantity,line_id,tenant_id))
                 db.execute("""UPDATE supply_inventory_items SET on_hand=on_hand+?,version=version+1
