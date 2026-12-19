@@ -424,6 +424,7 @@ class WorkflowStore:
                    lease_seconds: int = 120) -> dict[str, Any] | None:
         if isinstance(lease_seconds,bool) or not isinstance(lease_seconds,int) or not 15<=lease_seconds<=900:
             raise ValueError("lease_seconds must be between 15 and 900")
+        exhausted = False
         with self._lock, self._connect() as db:
             step=db.execute("""SELECT s.*,r.status AS run_status FROM workflow_run_steps s
                 JOIN workflow_runs r ON r.tenant_id=s.tenant_id AND r.run_id=s.run_id
@@ -446,38 +447,40 @@ class WorkflowStore:
                     self._refresh_run(db,tenant_id,run_id,actor_id)
                     self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_exhausted",
                                 {"step_key":step_key,"attempts":step["attempts"]})
-                    return self.get_run(tenant_id=tenant_id,run_id=run_id)
-                db.execute("""UPDATE workflow_run_steps SET status='queued',worker_ref=NULL,
-                    lease_until=NULL,retry_after=NULL,last_error='Worker lease expired',
-                    version=version+1 WHERE tenant_id=? AND step_id=?""",
-                    (tenant_id,step["step_id"]))
-                self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_expired",
-                            {"step_key":step_key,"attempts":step["attempts"]})
-                step=db.execute("SELECT * FROM workflow_run_steps WHERE tenant_id=? AND step_id=?",
-                                (tenant_id,step["step_id"])).fetchone()
-            if step["status"]!="queued":
-                raise ValueError("Step is not ready to be claimed")
-            if not self._has_capability(db,tenant_id,actor_id,step["required_capability"]):
-                raise PermissionError("Worker lacks the required tenant capability")
-            if step["ordinal"]>0:
-                previous=db.execute("""SELECT status FROM workflow_run_steps
-                    WHERE tenant_id=? AND run_id=? AND ordinal=?""",
-                    (tenant_id,run_id,step["ordinal"]-1)).fetchone()
-                if previous is None or previous["status"]!="succeeded":
-                    raise ValueError("Previous workflow step has not succeeded")
-            now=_now()
-            if step["retry_after"] and datetime.fromisoformat(step["retry_after"].replace("Z","+00:00"))>now:
-                raise ValueError("Workflow step retry backoff has not elapsed")
-            lease_until=_iso(now+timedelta(seconds=lease_seconds))
-            db.execute("""UPDATE workflow_run_steps SET status='running',attempts=attempts+1,
-                worker_ref=?,lease_until=?,version=version+1
-                WHERE tenant_id=? AND step_id=? AND version=?""",
-                (actor_id,lease_until,tenant_id,step["step_id"],step["version"]))
-            db.execute("""UPDATE workflow_runs SET status='running',version=version+1,
-                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id=? AND run_id=?""",
-                (tenant_id,run_id))
-            self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_claimed",
-                        {"step_key":step_key,"attempt":step["attempts"]+1,"lease_until":lease_until})
+                    exhausted = True
+                else:
+                    db.execute("""UPDATE workflow_run_steps SET status='queued',worker_ref=NULL,
+                        lease_until=NULL,retry_after=NULL,last_error='Worker lease expired',
+                        version=version+1 WHERE tenant_id=? AND step_id=?""",
+                        (tenant_id,step["step_id"]))
+                    self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_expired",
+                                {"step_key":step_key,"attempts":step["attempts"]})
+                    step=db.execute("SELECT * FROM workflow_run_steps WHERE tenant_id=? AND step_id=?",
+                                    (tenant_id,step["step_id"])).fetchone()
+            if not exhausted:
+                if step["status"]!="queued":
+                    raise ValueError("Step is not ready to be claimed")
+                if not self._has_capability(db,tenant_id,actor_id,step["required_capability"]):
+                    raise PermissionError("Worker lacks the required tenant capability")
+                if step["ordinal"]>0:
+                    previous=db.execute("""SELECT status FROM workflow_run_steps
+                        WHERE tenant_id=? AND run_id=? AND ordinal=?""",
+                        (tenant_id,run_id,step["ordinal"]-1)).fetchone()
+                    if previous is None or previous["status"]!="succeeded":
+                        raise ValueError("Previous workflow step has not succeeded")
+                now=_now()
+                if step["retry_after"] and datetime.fromisoformat(step["retry_after"].replace("Z","+00:00"))>now:
+                    raise ValueError("Workflow step retry backoff has not elapsed")
+                lease_until=_iso(now+timedelta(seconds=lease_seconds))
+                db.execute("""UPDATE workflow_run_steps SET status='running',attempts=attempts+1,
+                    worker_ref=?,lease_until=?,version=version+1
+                    WHERE tenant_id=? AND step_id=? AND version=?""",
+                    (actor_id,lease_until,tenant_id,step["step_id"],step["version"]))
+                db.execute("""UPDATE workflow_runs SET status='running',version=version+1,
+                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id=? AND run_id=?""",
+                    (tenant_id,run_id))
+                self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_claimed",
+                            {"step_key":step_key,"attempt":step["attempts"]+1,"lease_until":lease_until})
         return self.get_run(tenant_id=tenant_id,run_id=run_id)
 
     def complete_step(self, *, tenant_id: str, actor_id: str, run_id: str, step_key: str,
