@@ -776,3 +776,35 @@ def test_execution_priority_aging_validates_clock_and_interval(tmp_path):
         kernel.store.list_ready_executions(aging_interval_seconds=True)
     with pytest.raises(ValueError, match="as_of"):
         kernel.store.list_ready_executions(as_of="2026-12-18T10:00:00")
+
+
+def test_public_cancellation_requires_membership_and_matching_tenant(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "tenant-cancel-check", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    class TenantAccess:
+        def __init__(self):
+            self.calls = []
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            self.calls.append((tenant_id, actor_id, minimum_role))
+            if tenant_id != "tenant.example" or actor_id != "member.example":
+                raise PermissionError("Insufficient organization permissions")
+            return object()
+
+    access = TenantAccess()
+    supervisor = ExecutionSupervisor(kernel, gateway, tenant_access=access)
+    assert supervisor.cancel(
+        "tenant-cancel-check", tenant_id="tenant.other", actor_id="attacker"
+    ) is False
+    with pytest.raises(PermissionError, match="Insufficient organization"):
+        supervisor.cancel(
+            "tenant-cancel-check", tenant_id="tenant.example", actor_id="attacker"
+        )
+    assert access.calls == [("tenant.example", "attacker", "member")]
+    with pytest.raises(PermissionError, match="tenant access service"):
+        ExecutionSupervisor(kernel, gateway).cancel(
+            "tenant-cancel-check", tenant_id="tenant.example", actor_id="member.example"
+        )
