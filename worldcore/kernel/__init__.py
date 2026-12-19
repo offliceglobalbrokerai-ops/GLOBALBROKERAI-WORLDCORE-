@@ -9,7 +9,11 @@ from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
-from worldcore.kernel.linux_runtime_verifier import (\n    LinuxRuntimeVerificationError,\n    LinuxRuntimeVerifier,\n)\nfrom worldcore.kernel.release_assurance import (
+from worldcore.kernel.linux_runtime_verifier import (
+    LinuxRuntimeVerificationError,
+    LinuxRuntimeVerifier,
+)
+from worldcore.kernel.release_assurance import (
     KernelReleaseGate,
     ReleaseEvidence,
     ReleaseEvidenceError,
@@ -24,7 +28,9 @@ __all__ = [
     "KernelConfigManager",
     "KernelHealthMonitor",
     "KernelStore",
-    "KernelReleaseGate",\n    "LinuxRuntimeVerificationError",\n    "LinuxRuntimeVerifier",
+    "KernelReleaseGate",
+    "LinuxRuntimeVerificationError",
+    "LinuxRuntimeVerifier",
     "ModuleDescriptor",
     "ModuleRegistry",
     "ModuleState",
