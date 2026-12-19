@@ -111,7 +111,9 @@ class AlgorithmEvolutionEngine:
                 if not isinstance(child, Mapping):
                     raise EvolutionProposalError(f"mutation path is not an object path: {mutation.path}")
                 node = child
-            old = node.get(path_parts[-1])
+            if path_parts[-1] not in node:
+                raise EvolutionProposalError(f"mutation parameter does not exist: {mutation.path}")
+            old = node[path_parts[-1]]
             if isinstance(old, bool) or not isinstance(old, (int, float)) or not math.isfinite(old):
                 raise EvolutionProposalError(f"mutation parameter is not finite numeric data: {mutation.path}")
             value = old + mutation.delta
