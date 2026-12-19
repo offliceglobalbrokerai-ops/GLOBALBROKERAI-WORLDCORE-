@@ -117,6 +117,14 @@ class BusinessSupplyStore:
                     created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     UNIQUE(tenant_id,purchase_order_id,receipt_reference)
                 );
+                CREATE TRIGGER IF NOT EXISTS supply_receipts_no_update
+                    BEFORE UPDATE ON supply_receipts BEGIN
+                    SELECT RAISE(ABORT,'receipt idempotency records are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS supply_receipts_no_delete
+                    BEFORE DELETE ON supply_receipts BEGIN
+                    SELECT RAISE(ABORT,'receipt idempotency records are immutable');
+                END;
                 CREATE TABLE IF NOT EXISTS supply_stock_reservations (
                     reservation_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL,
                     item_id TEXT NOT NULL REFERENCES supply_inventory_items(item_id),
@@ -355,10 +363,13 @@ class BusinessSupplyStore:
             po=db.execute("SELECT * FROM supply_purchase_orders WHERE tenant_id=? AND purchase_order_id=?",
                           (tenant_id,purchase_order_id)).fetchone()
             if po is None: return None
-            prior=db.execute("""SELECT receipt_id FROM supply_receipts
+            prior=db.execute("""SELECT receipt_id,details_json FROM supply_receipts
                 WHERE tenant_id=? AND purchase_order_id=? AND receipt_reference=?""",
                 (tenant_id,purchase_order_id,reference)).fetchone()
             if prior is not None:
+                submitted_payload=json.dumps(receipts,sort_keys=True,separators=(",",":"))
+                if prior["details_json"] != submitted_payload:
+                    raise ValueError("Receipt reference was already used with a different payload")
                 current=db.execute("SELECT * FROM supply_purchase_orders WHERE tenant_id=? AND purchase_order_id=?",
                                    (tenant_id,purchase_order_id)).fetchone()
                 current_lines=[dict(x) for x in db.execute(
