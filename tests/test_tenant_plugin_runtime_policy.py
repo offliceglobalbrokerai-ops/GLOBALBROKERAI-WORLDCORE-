@@ -146,7 +146,12 @@ class PackagesWithoutRuntimeVerification(Packages):
 def test_tenant_runtime_fails_closed_when_integrity_verifier_is_missing():
     supervisor = Mock()
     supervisor.enabled = True
-    gate = TenantPluginRuntimePolicy(Metadata(declaration()), PackagesWithoutRuntimeVerification(), supervisor)
+    gate = TenantPluginRuntimePolicy(
+        Metadata(declaration()),
+        PackagesWithoutRuntimeVerification(),
+        supervisor,
+        free_core_policy=AllowFreeCoreFeature(),
+    )
     with pytest.raises(PermissionError, match="does not support integrity verification"):
         gate.authorize(
             tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
@@ -162,7 +167,12 @@ def test_tenant_runtime_denies_failed_integrity_verification():
 
     supervisor = Mock()
     supervisor.enabled = True
-    gate = TenantPluginRuntimePolicy(Metadata(declaration()), TamperedPackages(), supervisor)
+    gate = TenantPluginRuntimePolicy(
+        Metadata(declaration()),
+        TamperedPackages(),
+        supervisor,
+        free_core_policy=AllowFreeCoreFeature(),
+    )
     with pytest.raises(PermissionError, match="integrity verification did not succeed"):
         gate.authorize(
             tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
