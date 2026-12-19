@@ -36,6 +36,7 @@ jobs:
             tests/test_kernel_autonomous_improvement_controller.py \
             tests/test_kernel_distributed_execution_queue.py \
             tests/test_kernel_worker_node_registry.py \
+            tests/test_commerce_unit_economics.py \
             tests/test_kernel_trusted_execution_pipeline.py \
             tests/test_kernel_execution_trust_gate.py \
             tests/test_kernel_execution_attestation.py \
