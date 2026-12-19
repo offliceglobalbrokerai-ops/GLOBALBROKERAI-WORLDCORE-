@@ -91,7 +91,7 @@ def test_failed_runtime_verification_requests_workload_termination():
     verifier = FakeVerifier(RuntimeError("verification blocked"))
     stopped = []
     pipeline, _ = make_pipeline(verifier, stopped=stopped)
-    with pytest.raises(TrustedExecutionPipelineError, match="process identity mismatch"):
+    with pytest.raises(TrustedExecutionPipelineError, match="not attested"):
         pipeline.execute(context())
     assert stopped == [4321]
 
@@ -118,7 +118,7 @@ def test_runtime_pid_mismatch_terminates_process():
     report = valid_report(pid=9999)
     stopped = []
     pipeline, _ = make_pipeline(FakeVerifier(report), stopped=stopped)
-    with pytest.raises(TrustedExecutionPipelineError, match="not attested"):
+    with pytest.raises(TrustedExecutionPipelineError, match="process identity mismatch"):
         pipeline.execute(context())
     assert stopped == [4321]
 
