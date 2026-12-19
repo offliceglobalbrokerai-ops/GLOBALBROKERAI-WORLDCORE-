@@ -10,6 +10,7 @@ Target branch: `worldcore-development`.
 - Purchase orders with supplier, ISO currency code, expected delivery timestamp, line quantities and integer minor-unit unit costs.
 - Purchase-order lifecycle: draft → submitted → partially_received → received; cancellation is available before completion.
 - Partial receipts are supported and increase inventory only by the quantity actually received.
+- Each receipt requires a tenant/purchase-order-scoped idempotency reference; replaying the same reference and payload does not receive stock twice, while reusing the reference with a different payload is rejected.
 - Every receipt creates an append-only stock movement.
 - Stock reservations check available quantity and prevent over-reservation.
 - Reservations can be released without consuming stock or fulfilled, which decreases physical and reserved stock atomically.
@@ -47,6 +48,7 @@ Target branch: `worldcore-development`.
 - [ ] Purchase orders cannot reference another tenant's supplier or inventory item.
 - [ ] Only submitted purchase orders accept receipts.
 - [ ] Partial receipt updates the received quantity and on-hand stock exactly once.
+- [ ] Replaying the same receipt reference and payload returns the existing result without double-counting; a changed payload with the same reference is rejected.
 - [ ] Over-receipt and oversized quantities are rejected without partial writes.
 - [ ] Purchase orders transition to partially_received and received only according to actual quantities.
 - [ ] Available stock equals on_hand minus reserved.
