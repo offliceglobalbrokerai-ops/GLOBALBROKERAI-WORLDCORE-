@@ -29,6 +29,7 @@ jobs:
             tests/test_kernel_autonomous_core.py \
             tests/test_kernel_algorithm_lab.py \
             tests/test_kernel_algorithm_evolution.py \
+            tests/test_kernel_knowledge_discovery.py \
             tests/test_kernel_trusted_execution_pipeline.py \
             tests/test_kernel_execution_trust_gate.py \
             tests/test_kernel_execution_attestation.py \
