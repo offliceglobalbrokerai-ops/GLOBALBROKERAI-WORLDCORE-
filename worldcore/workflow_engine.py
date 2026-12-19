@@ -445,9 +445,9 @@ class WorkflowStore:
                                 {"step_key":step_key,"attempts":step["attempts"]})
                     return self.get_run(tenant_id=tenant_id,run_id=run_id)
                 db.execute("""UPDATE workflow_run_steps SET status='queued',worker_ref=NULL,
-                    lease_until=NULL,retry_after=?,last_error='Worker lease expired',
+                    lease_until=NULL,retry_after=NULL,last_error='Worker lease expired',
                     version=version+1 WHERE tenant_id=? AND step_id=?""",
-                    (_iso(_now()+timedelta(seconds=5)),tenant_id,step["step_id"]))
+                    (tenant_id,step["step_id"]))
                 self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_expired",
                             {"step_key":step_key,"attempts":step["attempts"]})
                 step=db.execute("SELECT * FROM workflow_run_steps WHERE tenant_id=? AND step_id=?",
