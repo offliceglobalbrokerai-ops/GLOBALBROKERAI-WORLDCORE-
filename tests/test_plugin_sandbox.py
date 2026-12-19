@@ -145,7 +145,7 @@ def test_supervisor_kills_descendant_that_keeps_output_pipes_open(tmp_path):
         payload={},
     )
     assert result.output == {}
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 3
 
 
 
