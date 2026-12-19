@@ -193,7 +193,14 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
             timeout_seconds=4,
         ),
     )
-    supervisor = ExecutionSupervisor(kernel, gateway)
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            assert tenant_id == "tenant.example"
+            assert actor_id == "user.example"
+            assert minimum_role == "member"
+            return object()
+
+    supervisor = ExecutionSupervisor(kernel, gateway, tenant_access=TenantAccess())
     errors = []
 
     def run():
@@ -207,7 +214,7 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
     deadline = time.monotonic() + 2
     cancelled = False
     while time.monotonic() < deadline and worker.is_alive():
-        cancelled = supervisor.cancel("exec-cancelled")
+        cancelled = supervisor.cancel("exec-cancelled", tenant_id="tenant.example", actor_id="user.example")
         if cancelled:
             break
         time.sleep(0.01)
