@@ -122,3 +122,33 @@ def test_plugin_execution_api_rejects_missing_session_and_invalid_payload(tmp_pa
             "entrypoint": "evil.py",
         },
     ).status_code == 422
+
+
+def test_plugin_execution_api_rejects_viewer_role(tmp_path):
+    client = TestClient(create_app(tmp_path / "plugin-viewer.sqlite3"))
+    owner = account(client, "owner@example.com", "Owner")
+    viewer = account(client, "viewer@example.com", "Viewer")
+    organization = client.post(
+        "/organizations", headers=owner, json={"name": "Acme"},
+    )
+    organization_id = organization.json()["organization_id"]
+    invite = client.post(
+        f"/organizations/{organization_id}/invitations",
+        headers=owner,
+        json={"email": "viewer@example.com", "role": "viewer"},
+    )
+    assert invite.status_code == 201
+    accepted = client.post(
+        "/organizations/invitations/accept",
+        headers=viewer,
+        json={"token": invite.json()["invitation_token"]},
+    )
+    assert accepted.status_code == 200
+    install_ready_plugin(client, owner, organization_id)
+
+    response = client.post(
+        f"/organizations/{organization_id}/plugins/crm.connector/execute",
+        headers=viewer,
+        json={"version": "1.0.0", "permission": "crm.read", "payload": {}},
+    )
+    assert response.status_code == 403
