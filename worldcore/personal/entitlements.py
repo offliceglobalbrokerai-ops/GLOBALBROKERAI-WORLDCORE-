@@ -20,7 +20,7 @@ class PlanTier(StrEnum):
 @dataclass(frozen=True)
 class PlanDefinition:
     tier: PlanTier
-    price_minor: int
+    price_minor: int | None
     currency: str
     permanent: bool
     features: frozenset[str]
@@ -74,7 +74,7 @@ PLANS: dict[PlanTier, PlanDefinition] = {
     ),
     PlanTier.PRO: PlanDefinition(
         tier=PlanTier.PRO,
-        price_minor=0,  # Not a commercial price; pricing is not configured.
+        price_minor=None,  # Commercial price is not configured.
         currency="EUR",
         permanent=False,
         features=frozenset({
