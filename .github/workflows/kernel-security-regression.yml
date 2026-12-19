@@ -47,4 +47,5 @@ jobs:
             tests/test_kernel_linux_runtime_verifier.py \
             tests/test_kernel_release_assurance.py \
             tests/test_plugin_sandbox.py \
-            tests/test_tenant_plugin_runtime_policy.py
+            tests/test_tenant_plugin_runtime_policy.py \
+            tests/test_kernel_self_repair.py
