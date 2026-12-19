@@ -280,6 +280,7 @@ class BusinessDocumentTransition(BaseModel):
     model_config = {"extra": "forbid"}
     expected_version: int = Field(ge=1, strict=True)
     status: str = Field(pattern="^(draft|review|approved|archived)$")
+    approval_reference: str | None = Field(default=None, max_length=1000)
 
 
 class BusinessContractCreate(BaseModel):
