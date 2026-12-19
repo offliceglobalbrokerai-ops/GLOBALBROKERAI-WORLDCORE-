@@ -808,3 +808,28 @@ def test_public_cancellation_requires_membership_and_matching_tenant(tmp_path):
         ExecutionSupervisor(kernel, gateway).cancel(
             "tenant-cancel-check", tenant_id="tenant.example", actor_id="member.example"
         )
+
+
+def test_tenant_execution_read_checks_membership_and_ownership(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "tenant-read-check", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            assert tenant_id == "tenant.example"
+            assert actor_id == "reader.example"
+            assert minimum_role == "viewer"
+            return object()
+
+    supervisor = ExecutionSupervisor(
+        kernel, KernelExecutionGateway(kernel, PluginProcessSupervisor()),
+        tenant_access=TenantAccess(),
+    )
+    assert supervisor.get_for_tenant(
+        "tenant-read-check", tenant_id="tenant.other", actor_id="reader.example"
+    ) is None
+    assert supervisor.get_for_tenant(
+        "tenant-read-check", tenant_id="tenant.example", actor_id="reader.example"
+    )["tenant_id"] == "tenant.example"
