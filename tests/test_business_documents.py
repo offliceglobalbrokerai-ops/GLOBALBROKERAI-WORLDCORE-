@@ -95,7 +95,7 @@ def test_document_metadata_rejects_paths_invalid_hashes_and_duplicate_storage_ke
             size_bytes=20, sha256="invalid", storage_key="object-2",
         )
     _document(store)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(ValueError):
         store.create_document(
             tenant_id="tenant-a", actor_id="member-1", title="Duplicate key",
             category="legal", file_name="copy.pdf", media_type="application/pdf",
