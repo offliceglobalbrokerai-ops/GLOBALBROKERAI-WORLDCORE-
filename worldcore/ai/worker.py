@@ -41,10 +41,14 @@ class TaskWorker:
         def maintain_lease() -> None:
             interval = max(10, self.lease_seconds // 3)
             while not stop_heartbeat.wait(interval):
-                renewed = self.store.renew_task_lease(
-                    task_id, worker_id=self.worker_id,
-                    lease_seconds=self.lease_seconds,
-                )
+                try:
+                    renewed = self.store.renew_task_lease(
+                        task_id, worker_id=self.worker_id,
+                        lease_seconds=self.lease_seconds,
+                    )
+                except Exception:
+                    lease_lost.set()
+                    return
                 if renewed is None:
                     lease_lost.set()
                     return
