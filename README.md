@@ -228,3 +228,14 @@ point-in-time observation, not a continuous guarantee or independent security
 certification. Synthetic tests validate the verifier logic; real-host integration
 and adversarial testing remain required. See
 [docs/KERNEL_LINUX_RUNTIME_VERIFICATION.md](docs/KERNEL_LINUX_RUNTIME_VERIFICATION.md).
+
+
+### Runtime verification hardening
+
+The Linux runtime verifier now checks process start-time identity before and after
+inspection to detect PID reuse during a probe. It returns a timestamped report
+with a SHA-256 fingerprint over the canonical report body and exposes
+`verify_or_raise()` for fail-closed launcher integrations. The fingerprint is
+not a digital signature or trusted timestamp. A trusted launcher must call the
+verifier before releasing untrusted plugin code; this repository change does not
+yet wire that pre-release handshake into the external launcher.
