@@ -376,6 +376,7 @@ class WorkflowStore:
         result["input"]=_decode(result.pop("input_json"))
         result["steps"]=[dict(s) for s in steps]
         for step in result["steps"]:
+            step["action_idempotency_key"] = f"worldcore:{tenant_id}:{run_id}:{step['step_key']}"
             if step["result_json"] is not None:
                 step["result"]=_decode(step.pop("result_json"))
             else:
