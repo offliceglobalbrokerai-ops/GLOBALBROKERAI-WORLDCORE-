@@ -415,6 +415,12 @@ class ProjectTaskUpdate(BaseModel):
     due_date: str | None = Field(default=None, max_length=10)
 
 
+
+class ProjectTaskDependencyCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    depends_on_task_id: str = Field(min_length=1, max_length=100)
+
+
 class OrganizationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 
@@ -3783,6 +3789,66 @@ def create_app(
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return task
+
+    @application.post("/organizations/{organization_id}/tasks/{task_id}/dependencies",
+                       status_code=201, tags=["business-os-projects"])
+    def create_business_task_dependency(
+        organization_id: str, task_id: str, payload: ProjectTaskDependencyCreate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            dependency = application.state.project_work_store.add_task_dependency(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                task_id=task_id, depends_on_task_id=payload.depends_on_task_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if dependency is None:
+            raise HTTPException(status_code=404, detail="Task or prerequisite task not found")
+        return dependency
+
+    @application.get("/organizations/{organization_id}/tasks/{task_id}/dependencies",
+                     tags=["business-os-projects"])
+    def list_business_task_dependencies(organization_id: str, task_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            return {"dependencies": application.state.project_work_store.list_task_dependencies(
+                tenant_id=context.organization_id, task_id=task_id,
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/tasks/{task_id}/dependencies/{depends_on_task_id}",
+                        tags=["business-os-projects"])
+    def delete_business_task_dependency(
+        organization_id: str, task_id: str, depends_on_task_id: str, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            removed = application.state.project_work_store.remove_task_dependency(
+                tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+                task_id=task_id, depends_on_task_id=depends_on_task_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not removed:
+            raise HTTPException(status_code=404, detail="Task dependency not found")
+        return {"removed": True}
 
     @application.get("/organizations/{organization_id}/projects/{project_id}/audit", tags=["business-os-projects"])
     def business_project_audit(
