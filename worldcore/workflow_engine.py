@@ -32,6 +32,18 @@ def _text(value: str, field: str, maximum: int) -> str:
 def _json_object(value: dict[str, Any], field: str = "payload") -> str:
     if not isinstance(value, dict):
         raise ValueError(f"{field} must be a JSON object")
+    forbidden = {"password", "passwd", "secret", "token", "access_token", "refresh_token",
+                 "api_key", "private_key", "authorization", "cookie", "credential"}
+    def inspect(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, child in node.items():
+                if str(key).strip().lower() in forbidden:
+                    raise ValueError(f"{field} must not contain credentials or secrets")
+                inspect(child)
+        elif isinstance(node, list):
+            for child in node:
+                inspect(child)
+    inspect(value)
     try:
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError) as exc:
@@ -418,6 +430,28 @@ class WorkflowStore:
                 return None
             if step["run_status"] in {"succeeded","failed","cancelled"}:
                 raise ValueError("Workflow run is terminal")
+            if step["status"]=="running":
+                lease_expired = bool(step["lease_until"]) and datetime.fromisoformat(
+                    step["lease_until"].replace("Z","+00:00")) < _now()
+                if not lease_expired:
+                    raise ValueError("Step is already leased by a worker")
+                if step["attempts"] >= step["max_attempts"]:
+                    db.execute("""UPDATE workflow_run_steps SET status='failed',worker_ref=NULL,
+                        lease_until=NULL,last_error='Worker lease expired after maximum attempts',
+                        version=version+1 WHERE tenant_id=? AND step_id=?""",
+                        (tenant_id,step["step_id"]))
+                    self._refresh_run(db,tenant_id,run_id,actor_id)
+                    self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_exhausted",
+                                {"step_key":step_key,"attempts":step["attempts"]})
+                    raise ValueError("Expired workflow step exhausted its attempts")
+                db.execute("""UPDATE workflow_run_steps SET status='queued',worker_ref=NULL,
+                    lease_until=NULL,retry_after=?,last_error='Worker lease expired',
+                    version=version+1 WHERE tenant_id=? AND step_id=?""",
+                    (_iso(_now()+timedelta(seconds=5)),tenant_id,step["step_id"]))
+                self._audit(db,tenant_id,"workflow_run",run_id,actor_id,"step_lease_expired",
+                            {"step_key":step_key,"attempts":step["attempts"]})
+                step=db.execute("SELECT * FROM workflow_run_steps WHERE tenant_id=? AND step_id=?",
+                                (tenant_id,step["step_id"])).fetchone()
             if step["status"]!="queued":
                 raise ValueError("Step is not ready to be claimed")
             if not self._has_capability(db,tenant_id,actor_id,step["required_capability"]):
@@ -513,7 +547,7 @@ class WorkflowStore:
                 raise ValueError("Workflow run is already terminal")
             db.execute("""UPDATE workflow_run_steps SET status='skipped',version=version+1,
                 lease_until=NULL,worker_ref=NULL WHERE tenant_id=? AND run_id=?
-                AND status IN ('queued','awaiting_approval')""",(tenant_id,run_id))
+                AND status IN ('queued','awaiting_approval','running')""",(tenant_id,run_id))
             db.execute("""UPDATE workflow_runs SET status='cancelled',version=version+1,
                 updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE tenant_id=? AND run_id=?""",
                 (tenant_id,run_id))
