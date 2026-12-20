@@ -183,10 +183,11 @@ def evaluate_pdf_daily_decision_detail(
     type, byte count and raw-body SHA-256 match the supplied response. Parser
     failures become quarantine assessments; they never authorize promotion.
     """
-    from worldcore.justice_pdf_parser import (
-        JusticePDFParserError,
-        parse_justice_pdf_document,
+    from worldcore.justice_pdf_isolated import (
+        JusticePDFIsolationError,
+        parse_justice_pdf_isolated,
     )
+    from worldcore.justice_pdf_parser import JusticePDFParserError
 
     body = getattr(detail_response, "raw_body", None)
     if not isinstance(body, bytes) or not body:
@@ -198,13 +199,15 @@ def evaluate_pdf_daily_decision_detail(
     parser_result: dict[str, Any] | None = None
     parser_failure: str | None = None
     try:
-        parser_result = parse_justice_pdf_document(
+        parser_result = parse_justice_pdf_isolated(
             body,
             getattr(detail_response, "content_type", ""),
-            max_bytes=max_bytes,
-            max_pages=max_pages,
-            max_page_chars=max_page_chars,
-            max_total_chars=max_total_chars,
+            policy={
+                "max_bytes": max_bytes,
+                "max_pages": max_pages,
+                "max_page_chars": max_page_chars,
+                "max_total_chars": max_total_chars,
+            },
         )
         expected = {
             "parser_schema": "justice_pdf_text_extraction_v1",
@@ -232,7 +235,7 @@ def evaluate_pdf_daily_decision_detail(
         text_hash = hashlib.sha256(parser_text_value.encode("utf-8")).hexdigest()
         if parser_result.get("extracted_text_sha256") != text_hash:
             raise JusticePDFParserError("PDF parser extracted-text digest mismatch")
-    except JusticePDFParserError as exc:
+    except (JusticePDFParserError, JusticePDFIsolationError) as exc:
         parser_failure = str(exc)[:500]
         parser_text_value = "PDF_PARSER_FAILURE: " + parser_failure
         parser_id_value = "pypdf"
