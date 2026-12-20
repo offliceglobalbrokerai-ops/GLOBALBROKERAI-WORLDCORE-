@@ -32,7 +32,7 @@ host only, sends GET with the runtime API key, and never persists credentials.
 - Stages records with stable stale-URL-derived IDs and payload hashes.
 - Detects repeated pages and conflicting payloads for a stable URL.
 - Replays unchanged pages idempotently.
-- Persists run cursor and completion state.
+- Persists the run cursor after every successfully staged page, so a process restart can resume from the last saved offset; run IDs are bound to one registry type.
 - Creates an atomic hash-chained checkpoint after each 1,000 unique staged
   records, separately for each registry type.
 - Verifies checkpoint hashes, predecessor links, and checkpoint counts.
