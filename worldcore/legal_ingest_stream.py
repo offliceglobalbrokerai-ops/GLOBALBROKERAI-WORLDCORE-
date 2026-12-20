@@ -88,88 +88,69 @@ def _open_text(path: Path) -> TextIO:
 
 
 def ingest_stream(
-    connection: sqlite3.Connection,
-    path: Path,
-    source_name: str,
-    source_uri: str | None = None,
-    batch_size: int = 500,
+    connection: sqlite3.Connection, path: Path, source_name: str,
+    source_uri: str | None = None, batch_size: int = 500,
 ) -> dict[str, int | str]:
     if batch_size < 1:
-        raise ValueError("batch_size must be at least 1")
-
+        raise ValueError('batch_size must be at least 1')
     file_hash = hashlib.sha256()
-    # Hash compressed/raw source bytes without loading the file into memory.
-    with path.open("rb") as binary:
-        for chunk in iter(lambda: binary.read(1024 * 1024), b""):
+    with path.open('rb') as binary:
+        for chunk in iter(lambda: binary.read(1024 * 1024), b''):
             file_hash.update(chunk)
     digest = file_hash.hexdigest()
     retrieved_at = datetime.now(timezone.utc).isoformat()
-    connection.execute(
-        """INSERT OR IGNORE INTO source_snapshot
-        (source_name, source_uri, local_path, retrieved_at, sha256, byte_length)
-        VALUES (?, ?, ?, ?, ?, ?)""",
-        (source_name, source_uri, str(path), retrieved_at, digest, path.stat().st_size),
-    )
+    # Bounded batches are written under one savepoint. A truncated file or
+    # malformed record rolls back every row and the snapshot marker.
+    connection.execute('SAVEPOINT legal_stream_import')
+    try:
+        connection.execute('''INSERT OR IGNORE INTO source_snapshot
+            (source_name, source_uri, local_path, retrieved_at, sha256, byte_length)
+            VALUES (?, ?, ?, ?, ?, ?)''',
+            (source_name, source_uri, str(path), retrieved_at, digest, path.stat().st_size))
+        inserted = updated = unchanged = seen = 0
+        batch: list[tuple[Any, ...]] = []
 
-    inserted = updated = unchanged = seen = 0
-    batch: list[tuple[Any, ...]] = []
+        def flush() -> None:
+            nonlocal inserted, updated, unchanged
+            for identifier, kind, payload_json, payload_hash in batch:
+                old = connection.execute(
+                    'SELECT payload_sha256 FROM source_record WHERE source_name=? AND source_record_id=?',
+                    (source_name, identifier),
+                ).fetchone()
+                if old is None:
+                    connection.execute('''INSERT INTO source_record
+                        (source_name, source_record_id, record_type, payload_json, payload_sha256, first_seen_at, last_seen_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                        (source_name, identifier, kind, payload_json, payload_hash, retrieved_at, retrieved_at))
+                    inserted += 1
+                elif old[0] != payload_hash:
+                    connection.execute('''UPDATE source_record SET record_type=?, payload_json=?, payload_sha256=?, last_seen_at=?
+                        WHERE source_name=? AND source_record_id=?''',
+                        (kind, payload_json, payload_hash, retrieved_at, source_name, identifier))
+                    updated += 1
+                else:
+                    unchanged += 1
+            batch.clear()
 
-    def flush() -> None:
-        nonlocal inserted, updated, unchanged
-        for record in batch:
-            identifier, kind, payload_json, payload_hash = record
-            old = connection.execute(
-                "SELECT payload_sha256 FROM source_record WHERE source_name=? AND source_record_id=?",
-                (source_name, identifier),
-            ).fetchone()
-            if old is None:
-                connection.execute(
-                    """INSERT INTO source_record
-                    (source_name, source_record_id, record_type, payload_json,
-                     payload_sha256, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (source_name, identifier, kind, payload_json, payload_hash,
-                     retrieved_at, retrieved_at),
-                )
-                inserted += 1
-            elif old[0] != payload_hash:
-                connection.execute(
-                    """UPDATE source_record SET record_type=?, payload_json=?,
-                    payload_sha256=?, last_seen_at=?
-                    WHERE source_name=? AND source_record_id=?""",
-                    (kind, payload_json, payload_hash, retrieved_at, source_name, identifier),
-                )
-                updated += 1
-            else:
-                unchanged += 1
-        connection.commit()
-        batch.clear()
-
-    with _open_text(path) as stream:
-        for item in iter_jsonld_records(stream):
-            identifier = record_identifier(item)
-            payload_json = json.dumps(item, ensure_ascii=False, sort_keys=True)
-            batch.append((
-                identifier,
-                record_type(item),
-                payload_json,
-                sha256(payload_json.encode("utf-8")),
-            ))
-            seen += 1
-            if len(batch) >= batch_size:
-                flush()
+        with _open_text(path) as stream:
+            for item in iter_jsonld_records(stream):
+                identifier = record_identifier(item)
+                payload_json = json.dumps(item, ensure_ascii=False, sort_keys=True)
+                batch.append((identifier, record_type(item), payload_json, sha256(payload_json.encode('utf-8'))))
+                seen += 1
+                if len(batch) >= batch_size:
+                    flush()
         if batch:
             flush()
-
-    return {
-        "source_name": source_name,
-        "snapshot_sha256": digest,
-        "records_seen": seen,
-        "records_inserted": inserted,
-        "records_updated": updated,
-        "records_unchanged": unchanged,
-    }
-
+        connection.execute('RELEASE SAVEPOINT legal_stream_import')
+        connection.commit()
+    except BaseException:
+        connection.execute('ROLLBACK TO SAVEPOINT legal_stream_import')
+        connection.execute('RELEASE SAVEPOINT legal_stream_import')
+        connection.rollback()
+        raise
+    return {'source_name': source_name, 'snapshot_sha256': digest, 'records_seen': seen,
+            'records_inserted': inserted, 'records_updated': updated, 'records_unchanged': unchanged}
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stream large e-Sbírka JSON-LD files into SQLite")
