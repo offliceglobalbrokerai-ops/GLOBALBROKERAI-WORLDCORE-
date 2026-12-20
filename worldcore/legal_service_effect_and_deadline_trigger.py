@@ -107,7 +107,12 @@ class LegalServiceEffectAndDeadlineTriggerEngine:
 
     STATUSES = {"effective", "not_effective", "undetermined"}
 
-    def __init__(self, database: str | Path = ":memory:") -> None:
+    def __init__(
+        self, service_evidence_engine: Any, database: str | Path = ":memory:"
+    ) -> None:
+        if service_evidence_engine is None:
+            raise ServiceEffectError("A service evidence engine is required")
+        self.service_evidence_engine = service_evidence_engine
         self.database = str(database)
         self._memory_connection = None
         if self.database == ":memory:":
@@ -272,18 +277,35 @@ class LegalServiceEffectAndDeadlineTriggerEngine:
             service_id, event_id, item.assessment_status, effective, trigger,
             rationale, exception, *evidence,
         )
+        timeline = self.service_evidence_engine.get_timeline(service_id)
+        if timeline is None:
+            raise ServiceEffectError("Unknown service evidence record")
+        service = timeline["service"]
+        event = next(
+            (entry for entry in timeline["events"] if entry["event_id"] == event_id),
+            None,
+        )
+        if event is None:
+            raise ServiceEffectError("Unknown delivery event for service record")
         with self._connect() as db:
             rule = db.execute(
                 "SELECT * FROM service_effect_rules WHERE rule_id = ?", (rule_id,)
             ).fetchone()
             if rule is None:
                 raise ServiceEffectError("Unknown service-effect rule")
-            if rule["valid_until"] and rule["valid_until"] <= (
-                effective[:10] if effective else "9999-12-31"
+            if service["jurisdiction_id"] != rule["jurisdiction_id"]:
+                raise ServiceEffectError("Service and rule jurisdictions do not match")
+            if service["delivery_channel"] != rule["delivery_channel"]:
+                raise ServiceEffectError("Service channel does not match rule")
+            if event["event_type"] not in json.loads(rule["qualifying_event_types"]):
+                raise ServiceEffectError("Delivery event is not a qualifying event")
+            event_day = event["occurred_at"][:10]
+            if event_day < rule["valid_from"] or (
+                rule["valid_until"] and event_day >= rule["valid_until"]
             ):
-                raise ServiceEffectError("Rule is not valid at assessed service date")
+                raise ServiceEffectError("Rule is not valid on delivery event date")
             if effective and effective[:10] < rule["valid_from"]:
-                raise ServiceEffectError("Rule is not yet valid at assessed service date")
+                raise ServiceEffectError("Effective date precedes rule validity")
             duplicate = db.execute(
                 "SELECT * FROM service_effect_assessments WHERE assessment_id = ?",
                 (item.assessment_id,),
