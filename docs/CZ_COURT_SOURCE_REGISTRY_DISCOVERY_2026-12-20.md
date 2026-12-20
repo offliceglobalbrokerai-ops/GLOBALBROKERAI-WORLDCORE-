@@ -222,3 +222,21 @@ Sources:
 - Official court contact page: https://msp.gov.cz/en/web/okresni-soud-v-novem-jicine/kontakty/-/clanek/kontaktni-osoby
 
 The dataset status remains pending record-level review. The added test is committed but has not been executed.
+
+
+## Municipality-level territorial scope: Bruntál district court
+
+The catalogue now records the statutory scope of Okresní soud v Bruntále:
+- Act No. 6/2002 Coll., Annex 3, item 5: 71 municipalities.
+- The statutory list is transcribed from the consolidated e-Sbírka text displayed as effective 1 November 2026.
+- The Ministry's current court page provides a separate operational allocation to the Krnov branch: 23 municipalities; the remaining 48 municipalities are allocated to the Bruntál workplace for the ordinary agendas described on that page.
+- The page expressly excludes criminal, probate, detention, ROD, enforcement and EXE agendas from that allocation; those matters are handled by the Bruntál workplace.
+- The Ministry page records that Čaková, Sosnová and Zátor moved from the Krnov branch to the Bruntál workplace on 1 January 2012. This was retained as a historical operational note, not treated as a change to the statutory court district.
+- The branch allocation is recorded under the existing branch registry entry, not forced into the catalogue's Karviná-specific branch_havirov field.
+
+Sources:
+- e-Sbírka Act No. 6/2002 Coll., Annex 3 item 5: https://e-sbirka.gov.cz/sb/2002/6?odkazId=31396863
+- Ministry of Justice, court scope and operational allocation: https://msp.gov.cz/en/web/okresni-soud-v-bruntale/zakladni-informace-podrobnosti/-/clanek/duvod-a-zpusob-zalozeni-obvod-pusobnos-2
+- Ministry of Justice, contacts and Krnov branch: https://msp.gov.cz/en/web/okresni-soud-v-bruntale
+
+The dataset status remains pending record-level review. The added test is committed but has not been executed.
