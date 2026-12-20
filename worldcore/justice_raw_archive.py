@@ -152,7 +152,6 @@ def persist_raw_response(
         "raw_response_file": body_path.name,
         "source_verified": False,
         "legal_reuse_approved": False,
-        **source_binding,
     }
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
@@ -274,6 +273,7 @@ def persist_raw_detail_response(
         "decision_record_promoted": False,
         "source_verified": False,
         "legal_reuse_approved": False,
+        **source_binding,
     }
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
