@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction_id": "CZ",
+  "registry_status": "source_discovery_not_complete_court_catalogue",
+  "last_reviewed": "2026-12-20",
+  "rules": {
+    "source_isolation": true,
+    "preserve_raw_identifiers": true,
+    "counts_are_not_unique_decisions": true,
+    "no_identifier_inference": true,
+    "rights_default": "unknown",
+    "bulk_harvesting_allowed": false,
+    "reason": "Live list/detail payloads, parser fixtures and rights review are incomplete."
+  },
+  "sources": [
+    {
+      "source_id": "CZ-MSP-JUSTICE",
+      "authority": "Ministerstvo spravedlnosti České republiky",
+      "scope": [
+        "district_courts",
+        "regional_courts",
+        "high_courts"
+      ],
+      "official_entrypoint": "https://rozhodnuti.justice.cz/opendata/",
+      "discovery_status": "api_hierarchy_documented",
+      "list_capture_status": "not_captured",
+      "detail_capture_status": "not_captured",
+      "pagination": {
+        "page_parameter": "page",
+        "first_page": 0,
+        "page_size": 100
+      },
+      "hierarchy": [
+        "years",
+        "months",
+        "days",
+        "decisions"
+      ],
+      "identifier_fields": [
+        {
+          "source_field": "jednaciCislo",
+          "declared_label": "Spisová značka",
+          "classification_status": "unverified"
+        }
+      ],
+      "rights_status": "pending_review",
+      "bulk_harvesting_allowed": false
+    },
+    {
+      "source_id": "CZ-NS",
+      "authority": "Nejvyšší soud České republiky",
+      "scope": [
+        "supreme_court"
+      ],
+      "official_entrypoint": "https://www.nsoud.cz/Judikatura/ns_web.nsf/?lng=&opendatabase=",
+      "discovery_status": "official_entrypoint_linked_from_ministry",
+      "list_capture_status": "not_captured",
+      "detail_capture_status": "not_captured",
+      "identifier_fields": [],
+      "rights_status": "pending_review",
+      "bulk_harvesting_allowed": false
+    },
+    {
+      "source_id": "CZ-NSS",
+      "authority": "Nejvyšší správní soud",
+      "scope": [
+        "supreme_administrative_court"
+      ],
+      "official_entrypoint": "https://sbirka.nssoud.cz/",
+      "discovery_status": "search_fields_observed",
+      "list_capture_status": "not_captured",
+      "detail_capture_status": "not_captured",
+      "identifier_fields": [
+        {
+          "source_field": "spisová značka",
+          "declared_label": "spisová značka",
+          "classification_status": "source_field_observed"
+        },
+        {
+          "source_field": "sbírkové číslo",
+          "declared_label": "sbírkové číslo",
+          "classification_status": "source_field_observed"
+        }
+      ],
+      "rights_status": "pending_review",
+      "bulk_harvesting_allowed": false
+    },
+    {
+      "source_id": "CZ-US-NALUS",
+      "authority": "Ústavní soud České republiky",
+      "scope": [
+        "constitutional_court"
+      ],
+      "official_entrypoint": "https://nalus.usoud.cz/Search/Search.aspx",
+      "discovery_status": "search_fields_and_notice_observed",
+      "list_capture_status": "not_captured",
+      "detail_capture_status": "not_captured",
+      "identifier_fields": [
+        {
+          "source_field": "ECLI",
+          "declared_label": "ECLI",
+          "classification_status": "source_field_observed"
+        },
+        {
+          "source_field": "citation",
+          "declared_label": "citace / spisová značka",
+          "classification_status": "source_field_observed"
+        }
+      ],
+      "rights_status": "conditional_notice_requires_review",
+      "bulk_harvesting_allowed": false,
+      "notice": "Elektronické verze jsou informativní; autentické jsou podepsané originály nebo kopie. Při dalším použití je nutné zachovat uvedení zdroje a prověřit podmínky."
+    }
+  ],
+  "metrics": {
+    "justice_year_catalogue_entries": 7,
+    "justice_source_declared_annual_total": 622514,
+    "list_and_detail_payloads_captured": 0,
+    "records_imported": 0,
+    "exact_file_numbers_extracted": 0,
+    "rights_cleared_records": 0
+  },
+  "next_gate": [
+    "capture real list response",
+    "capture real detail response",
+    "archive raw bytes and response headers",
+    "confirm identifier semantics",
+    "review reuse terms",
+    "create versioned parser and fixtures"
+  ]
+}
