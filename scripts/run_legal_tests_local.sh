@@ -25,6 +25,7 @@ LEGAL_TESTS=(
   tests/test_legal_esbirka_mapper.py
   tests/test_legal_graph_ingest.py
   tests/test_esbirka_dataset_catalog.py
+  tests/test_legal_dataset_registry.py
 )
 
 echo "Running local legal tests; no GitHub Actions or network is used."
