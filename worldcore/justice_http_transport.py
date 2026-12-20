@@ -5,9 +5,9 @@ import json
 import random
 import time
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 from urllib.request import (
     HTTPRedirectHandler,
     Request,
