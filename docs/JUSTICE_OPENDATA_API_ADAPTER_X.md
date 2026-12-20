@@ -595,3 +595,28 @@ Synthetic tests cover a complete evidence path, incomplete extraction,
 daily/detail URI mismatch, non-200 response, exact-body duplicate and distinct
 body bytes with the same case identifier. Tests and Ruff have not been
 executed; no live source record has been fetched or imported.
+
+
+## Strict JSON detail parser — 20 December 2026
+
+Added `worldcore.justice_json_parser.parse_justice_json_document()` and
+synthetic tests. The parser accepts only `application/json` and
+`application/*+json`, strict UTF-8, bounded bytes, bounded nesting and node
+counts, duplicate-key rejection, and rejection of non-standard numeric
+constants and malformed/trailing JSON.
+
+It requires an explicit caller-supplied JSON Pointer map for each requested
+candidate field. It does not recursively search unknown response objects or
+assume an undocumented finaldoc response shape. Only non-empty text values
+are accepted. Decision types are limited to an explicit allowlist. Output
+contains labelled candidate text, exact JSON Pointer evidence, and SHA-256
+of the original raw bytes. It does not alter or replace the raw archive.
+
+This parser is not connected to a live detail endpoint. No official JSON
+detail contract or field map has been verified, so no production field map
+is supplied. Its output must still pass the existing candidate extractor and
+identity verifier; matching evidence only reaches human review. Canonical
+promotion and legal reuse remain false.
+
+Synthetic tests were authored but not executed in this GitHub-only operation.
+No live decision details were fetched or imported. No GitHub Actions were used.
