@@ -6,6 +6,7 @@ Justice Open Data and do not import canonical court decisions.
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -190,3 +191,31 @@ def test_pipeline_revalidates_raw_archive_before_accepting_completed_resume(tmp_
     with pytest.raises(JusticeBulkExecutionError, match="stopped"):
         run(plan, retry, tmp_path)
     assert retry.calls == []
+
+
+
+def test_planner_builds_deterministic_500k_declared_record_workload():
+    first_day = date(2020, 1, 1)
+    source_days = [
+        source_day((first_day + timedelta(days=index)).isoformat(), 500)
+        for index in range(1_000)
+    ]
+
+    plan = plan_bulk_batches(source_days, target_records_per_batch=5_000)
+    repeated = plan_bulk_batches(
+        list(reversed(source_days)), target_records_per_batch=5_000
+    )
+
+    assert plan["calendar_days"] == 1_000
+    assert plan["source_declared_records_total"] == 500_000
+    assert plan["batch_count"] == 100
+    assert all(batch["source_declared_records"] == 5_000 for batch in plan["batches"])
+    assert all(batch["day_count"] == 10 for batch in plan["batches"])
+    assert [
+        (batch["batch_id"], batch["plan_sha256"]) for batch in plan["batches"]
+    ] == [
+        (batch["batch_id"], batch["plan_sha256"]) for batch in repeated["batches"]
+    ]
+    assert plan["imported_records"] == 0
+    assert plan["verified_records"] == 0
+    assert plan["execution_status"] == "plan_only"
