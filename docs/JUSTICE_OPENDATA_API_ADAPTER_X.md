@@ -785,3 +785,37 @@ Two synthetic tests cover archive read-back followed by parser quarantine for
 malformed fixture bytes, and tampering between archive write and read-back.
 Tests and Ruff have not been executed. No live court document was fetched.
 No GitHub Actions were used.
+
+
+## Supervised PDF worker boundary — 20 December 2026
+
+Added `worldcore.justice_pdf_worker` and
+`worldcore.justice_pdf_isolated.parse_justice_pdf_isolated()`. The parent
+launcher sends a bounded request to a separate Python process, applies a
+wall-clock timeout, starts a new POSIX process session and terminates the
+process group on timeout. The worker applies POSIX CPU-time, address-space,
+open-file and core-dump limits before importing and invoking the optional
+pypdf parser. The request carries the exact captured PDF bytes and the parser
+continues to bind its result to their SHA-256 digest.
+
+The PDF identity pipeline now calls this supervised launcher instead of
+parsing the document in the main application process. Worker errors, invalid
+JSON output, missing parser results and timeout failures enter the existing
+quarantine path. Synthetic launcher tests cover request bounds, policy
+validation, worker failures, invalid output and oversized output.
+
+This is defense in depth, not a complete sandbox. POSIX resource limits are
+not equivalent to a container or syscall policy. This implementation does
+not disable network access, restrict filesystem reads, provide a dedicated
+unprivileged identity, or guarantee memory limits on non-POSIX platforms.
+The result explicitly reports resource-limit, network-isolation and
+filesystem-isolation status separately. Production deployment still requires
+an OS/container supervisor with network disabled, read-only/minimal
+filesystem access, an unprivileged account, CPU/memory/PID limits and
+temporary-directory isolation.
+
+The worker is not a malware scanner or PDF sanitizer; active PDF content
+remains unclassified. No live court PDF was fetched or parsed. The new tests
+and Ruff have not been executed in this GitHub-only operation. No GitHub
+Actions were created or used. Canonical promotion and legal reuse remain
+false.
