@@ -26,6 +26,10 @@ _REQUIRED_DETAIL_FIELDS = (
     "decision_date",
     "decision_type",
     "source_identifier_classification",
+    "extraction_status",
+    "extractor_id",
+    "extractor_version",
+    "extraction_source_body_sha256",
 )
 
 
@@ -99,6 +103,9 @@ def verify_detail_identity(
         "decision_date_identity": "pending",
         "decision_type": "pending",
         "source_identifier_classification": "pending",
+        "detail_extraction_status": "pending",
+        "detail_extractor_identity": "pending",
+        "extraction_body_binding": "pending",
     }
 
     metadata = extracted_detail_metadata
@@ -131,11 +138,27 @@ def verify_detail_identity(
                     "matched" if value in {"spisova_znacka", "cislo_jednaci"}
                     else "unsupported"
                 )
+            elif field == "extraction_status":
+                checks["detail_extraction_status"] = (
+                    "matched" if value == "complete" else "incomplete"
+                )
+            elif field in {"extractor_id", "extractor_version"}:
+                checks["detail_extractor_identity"] = (
+                    "matched" if all(
+                        isinstance(metadata.get(name), str) and metadata.get(name).strip()
+                        for name in ("extractor_id", "extractor_version")
+                    ) else "missing"
+                )
+            elif field == "extraction_source_body_sha256":
+                checks["extraction_body_binding"] = (
+                    "matched" if value == detail_response.raw_response_sha256 else "mismatch"
+                )
 
     required = (
         "detail_uri_uuid", "detail_uri_binding", "detail_http_status",
         "detail_body_sha256", "court_identity", "source_identifier_identity",
         "decision_date_identity", "decision_type", "source_identifier_classification",
+        "detail_extraction_status", "detail_extractor_identity", "extraction_body_binding",
     )
     promoted = all(checks.get(key) in {"matched", "http_200"} for key in required)
     return {
