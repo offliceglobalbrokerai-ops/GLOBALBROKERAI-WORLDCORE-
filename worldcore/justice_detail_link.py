@@ -32,7 +32,10 @@ def validate_public_decision_page_uri(uri: str) -> str:
         or parsed.fragment
     ):
         raise JusticeDetailLinkError("detail URI is outside the observed official page route")
-    query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
+    try:
+        query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError as exc:
+        raise JusticeDetailLinkError("detail URI query string is malformed") from exc
     if set(query) != {"id"} or len(query["id"]) != 1:
         raise JusticeDetailLinkError("detail URI must contain exactly one id parameter")
     try:
