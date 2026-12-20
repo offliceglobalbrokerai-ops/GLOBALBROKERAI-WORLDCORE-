@@ -84,7 +84,8 @@
             "enum": [
               "not_yet_transcribed",
               "transcribed_pending_review",
-              "verified"
+              "verified",
+              "transcribed_pending_review"
             ]
           },
           "identity_status": {
@@ -92,6 +93,93 @@
               "statute_listed_pending_record_level_review",
               "verified"
             ]
+          },
+          "territorial_scope": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "legal_statutory_municipalities",
+              "legal_source",
+              "operational_allocation",
+              "scope_model_note"
+            ],
+            "properties": {
+              "legal_statutory_municipalities": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "legal_source": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "uri",
+                  "locator",
+                  "status"
+                ],
+                "properties": {
+                  "uri": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "locator": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                }
+              },
+              "operational_allocation": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "main_court",
+                  "branch_havirov",
+                  "source",
+                  "status"
+                ],
+                "properties": {
+                  "main_court": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "branch_havirov": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "uri",
+                      "status"
+                    ],
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                }
+              },
+              "scope_model_note": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -173,6 +261,35 @@
           },
           "legal_basis": {
             "$ref": "#/$defs/legal_basis"
+          },
+          "territorial_scope": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "municipalities",
+              "source_uri",
+              "status",
+              "note"
+            ],
+            "properties": {
+              "municipalities": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "source_uri": {
+                "type": "string",
+                "format": "uri"
+              },
+              "status": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
           }
         }
       }
