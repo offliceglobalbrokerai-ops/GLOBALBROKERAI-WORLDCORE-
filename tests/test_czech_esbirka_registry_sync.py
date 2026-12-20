@@ -72,6 +72,9 @@ def test_paginates_all_configured_pages_and_stages_items(tmp_path):
     assert result["complete"] is True
     assert [call[0] for call in calls] == [0, 2]
     assert engine.status()["staged_unique_registry_items"] == 3
+    saved_run = engine.get_run("run-1")
+    assert saved_run["next_start"] == 3
+    assert saved_run["completed"] is True
 
 
 def test_replay_is_idempotent(tmp_path):
@@ -206,3 +209,17 @@ def test_ten_thousand_registry_metadata_records_create_ten_checkpoints(tmp_path)
     assert status["checkpoint_count"] == 10
     assert verification["finding_count"] == 0
     assert verification["checkpoint_integrity_verified"] is True
+
+
+
+def test_run_id_cannot_be_reused_for_another_registry(tmp_path):
+    engine, _ = make_engine(tmp_path, {0: []})
+    engine.sync_registry(
+        "UCINNE_PRAVNI_AKTY",
+        registry_endpoint_path="/configured/registry",
+        api_key="key",
+        run_id="stable-run",
+        page_size=10,
+    )
+    with pytest.raises(CzechESbirkaRegistrySyncError, match="different registry"):
+        engine._save_run("stable-run", "ZRUSENE_PRAVNI_AKTY", 0, False)
