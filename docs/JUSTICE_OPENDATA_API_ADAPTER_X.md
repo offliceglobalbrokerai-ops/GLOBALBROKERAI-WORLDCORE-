@@ -692,3 +692,47 @@ candidate extractor.
 
 Synthetic preflight tests were added but not executed. No real PDF decision
 was fetched or parsed. No GitHub Actions were used.
+
+
+## Bounded PDF text extraction adapter — 20 December 2026
+
+Added `worldcore.justice_pdf_parser.parse_justice_pdf_document()` and
+`tests/test_justice_pdf_parser.py`. The adapter uses the optional
+`pypdf>=7.4.2,<8` dependency, declared under the `justice-pdf` extra so the
+base WORLDCORE installation does not acquire a mandatory PDF dependency.
+Install with `pip install -e ".[justice-pdf]"`.
+
+The dependency review selected pypdf because its project metadata declares
+BSD-3-Clause, Python >=3.10, and a pure-Python implementation. The reviewed
+current release was 7.4.2 (19 December 2026). Published 2026 advisories
+identified denial-of-service issues in older pypdf releases and list fixes
+through 6.21.4; the declared minimum is newer than those patched versions.
+This is a point-in-time review, not a guarantee against future advisories.
+Dependency upgrades require a fresh advisory and licence review.
+
+The adapter requires the PDF media type and shallow preflight markers, limits
+raw bytes, page count, per-page text and total extracted text, and uses strict
+PDF parsing. Encrypted PDFs are rejected without password attempts. It records
+the exact raw-body SHA-256, parser ID/version, extracted-text SHA-256, page
+numbers and page-text character offsets. OCR is disabled. The original bytes
+are not modified or replaced.
+
+Important limits:
+- Page character offsets refer to the extracted text representation, not
+  offsets in the original PDF bytes.
+- Active-content status remains unknown; text extraction is not malware
+  scanning or PDF sanitization.
+- Byte/page/text caps are not an OS-level CPU or memory sandbox. Production
+  ingestion must run the parser in a separately supervised, resource-limited
+  process/container before processing untrusted documents.
+- A parser result is only candidate text. It does not prove document
+  authenticity, source-route correctness, faithful semantic extraction,
+  identity, identifier classification, procedural links, or legal reuse.
+- Parser output must still pass the existing candidate extractor and identity
+  verification pipeline. Canonical promotion and legal reuse remain false.
+
+Synthetic tests cover extraction from a minimal PDF fixture, exact raw-body
+hash binding, page evidence, malformed input, media type, limits and encrypted
+PDF rejection. Tests and Ruff have not been executed in this GitHub-only
+operation. No live court PDF was fetched or parsed. No GitHub Actions were
+used.
