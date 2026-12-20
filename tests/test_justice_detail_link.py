@@ -30,3 +30,38 @@ def test_rejects_malformed_query():
         validate_public_decision_page_uri(
             "https://rozhodnuti.justice.cz/rozhodnuti/?id"
         )
+
+
+
+def test_classifies_valid_public_page_shape_without_claiming_record_binding():
+    from worldcore.justice_detail_link import classify_daily_detail_link
+
+    uri = "https://rozhodnuti.justice.cz/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
+    result = classify_daily_detail_link(uri)
+    assert result["detail_link_raw"] == uri
+    assert result["detail_link_validated_uri"] == uri
+    assert result["source_detail_page_id"] == "48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
+    assert result["detail_link_classification_status"] == (
+        "route_shape_validated_source_binding_unverified"
+    )
+    assert result["detail_link_validation_error"] is None
+
+
+def test_preserves_rejected_raw_link_exactly():
+    from worldcore.justice_detail_link import classify_daily_detail_link
+
+    raw = " https://evil.example/decision "
+    result = classify_daily_detail_link(raw)
+    assert result["detail_link_raw"] == raw
+    assert result["detail_link_validated_uri"] is None
+    assert result["detail_link_classification_status"] == "rejected"
+    assert result["detail_link_validation_error"]
+
+
+def test_missing_and_non_text_links_are_distinguished():
+    from worldcore.justice_detail_link import classify_daily_detail_link
+
+    assert classify_daily_detail_link(None)["detail_link_classification_status"] == "missing"
+    invalid = classify_daily_detail_link({"url": "not-a-string"})
+    assert invalid["detail_link_classification_status"] == "rejected"
+    assert invalid["detail_link_validated_uri"] is None
