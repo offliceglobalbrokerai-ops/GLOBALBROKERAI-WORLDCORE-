@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://globalbrokerai.example/schemas/pico-cz-legal-monthly-coverage.schema.json",
   "title": "PICO Czech legal monthly source coverage ledger",
   "type": "object",
   "additionalProperties": false,
