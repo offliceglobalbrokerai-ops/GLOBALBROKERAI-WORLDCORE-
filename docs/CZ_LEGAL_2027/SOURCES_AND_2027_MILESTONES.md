@@ -29,7 +29,7 @@
 ## Important limitations
 
 - The Czech Government's 2027 legislative work plan is a plan of proposed legislative tasks, not enacted law. Track bills separately from enacted statutes.
-- The e-Sbírka rollout and its data availability constraints must be considered when building the connector.
+- The Ministry of the Interior warns that e-Sbírka open-data and REST API structures/identifiers may change during rollout and recommends production integrations after 15 January 2027. Build a replaceable adapter and postpone production API coupling until then.
 - For each item, store the exact act number, article/section, consolidated wording, publication date, effective date, transitional provision and official source record.
 - Third-party legal databases may help discovery but must not replace the authoritative legal text.
 - The 2027 AI Act milestones must be checked against the consolidated regulation and the latest Commission timeline at the time of each legal answer.
