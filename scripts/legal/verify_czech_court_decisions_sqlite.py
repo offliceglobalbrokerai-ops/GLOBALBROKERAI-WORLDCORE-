@@ -8,10 +8,19 @@ claim semantic correctness of legal metadata or license clearance.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 import sys
 from pathlib import Path
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 
 TABLES = {
     "justice": "decisions_justice",
@@ -67,6 +76,8 @@ def main() -> int:
 
         imported = conn.execute(
             f"""SELECT source_file, COUNT(*) AS rows,
+                       MIN(source_sha256) AS min_sha256,
+                       MAX(source_sha256) AS max_sha256,
                        COUNT(DISTINCT source_row) AS distinct_source_rows,
                        MIN(source_row) AS min_source_row,
                        MAX(source_row) AS max_source_row,
@@ -96,6 +107,10 @@ def main() -> int:
                     "expected_distinct_source_rows": expected,
                     "actual_distinct_source_rows": actual["distinct_source_rows"],
                 })
+            else:
+                current_hash = sha256_file(root / source_file)
+                if actual["min_sha256"] != current_hash or actual["max_sha256"] != current_hash:
+                    errors.append(f"{partition}: source SHA-256 mismatch for {source_file}")
         extra_files = sorted(set(imported_by_file) - set(expected_by_file))
         if extra_files:
             errors.append(f"{partition}: database contains source files absent from Parquet tree: {extra_files}")
