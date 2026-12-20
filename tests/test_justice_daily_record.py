@@ -92,3 +92,23 @@ def test_daily_mapper_preserves_and_classifies_valid_public_page_candidate():
     assert mapped["detail_link_classification_status"] == (
         "public_html_route_shape_validated_source_binding_unverified"
     )
+
+def test_daily_mapper_preserves_valid_finaldoc_candidate_without_promoting_it():
+    uri = (
+        "https://rozhodnuti.justice.cz/api/finaldoc/"
+        "1d6380c9-0364-498a-b494-d162a90121cb"
+    )
+    mapped = map_daily_record({
+        "soud": "Okresní soud v Mostě",
+        "jednaciCislo": "14 C 263/2020-19",
+        "odkaz": uri,
+    })
+    assert mapped["detail_link_raw"] == uri
+    assert mapped["detail_link_kind"] == "api_detail_candidate"
+    assert mapped["detail_endpoint_candidate"] == uri
+    assert mapped["source_detail_page_id"] == "1d6380c9-0364-498a-b494-d162a90121cb"
+    assert mapped["detail_link_classification_status"] == (
+        "community_openapi_example_route_shape_unverified"
+    )
+    assert mapped["detail_link_validated_uri"] is None
+    assert mapped["detail_fetched"] is False
