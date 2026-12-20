@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:globalbrokerai:schema:cz-court-inventory-scope:1.0.0",
+  "title": "Czech court system inventory scope baseline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "jurisdiction_id",
+    "inventory_type",
+    "as_of_date",
+    "status",
+    "court_levels",
+    "derived_counts",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "jurisdiction_id": {
+      "const": "CZ"
+    },
+    "inventory_type": {
+      "const": "court_system_scope_baseline"
+    },
+    "as_of_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "status": {
+      "const": "source_supported_scope_not_individual_court_inventory"
+    },
+    "court_levels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "level_id",
+          "scope_count",
+          "scope_unit",
+          "includes_special_city_units",
+          "evidence"
+        ],
+        "properties": {
+          "level_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scope_unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "includes_special_city_units": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source_uri",
+              "source_title",
+              "statement",
+              "verification_status"
+            ],
+            "properties": {
+              "source_uri": {
+                "type": "string",
+                "format": "uri"
+              },
+              "source_title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verification_status": {
+                "enum": [
+                  "source_discovered",
+                  "reviewed",
+                  "verified"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "derived_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_instance_units_including_prague_and_brno",
+        "regional_level_including_municipal_court_prague",
+        "higher_and_supreme_units_excluding_constitutional_court",
+        "constitutional_courts"
+      ],
+      "properties": {
+        "first_instance_units_including_prague_and_brno": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "regional_level_including_municipal_court_prague": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "higher_and_supreme_units_excluding_constitutional_court": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "constitutional_courts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}
