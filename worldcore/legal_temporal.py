@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any
 
 
-ISO_DATE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
