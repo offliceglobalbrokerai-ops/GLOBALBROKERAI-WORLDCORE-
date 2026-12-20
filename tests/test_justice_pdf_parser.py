@@ -7,6 +7,7 @@ from worldcore.justice_pdf_parser import (
     JusticePDFParserError,
     parse_justice_pdf_document,
 )
+from worldcore.justice_identity_candidate_extractor import extract_identity_candidates
 
 
 def make_pdf(text="Court decision text"):
@@ -45,6 +46,8 @@ def test_pdf_text_extraction_binds_pages_to_exact_raw_body():
     result = parse_justice_pdf_document(body, "application/pdf")
     assert result["status"] == "pdf_text_extracted_candidate"
     assert result["raw_body_sha256"] == hashlib.sha256(body).hexdigest()
+    assert result["container_preflight_status"] == "pdf_container_candidate_pending_parser"
+    assert result["pdf_version_marker"] == "1.4"
     assert result["page_count"] == 1
     assert "Court decision text" in result["extracted_text"]
     assert result["pages"][0]["page_number"] == 1
@@ -90,3 +93,29 @@ def test_encrypted_pdf_is_quarantined_without_password_attempts():
     # Writer output contains the standard header and EOF markers.
     with pytest.raises(JusticePDFParserError, match="encrypted PDFs are quarantined"):
         parse_justice_pdf_document(body, "application/pdf")
+
+
+
+def test_pdf_parser_output_binds_to_identity_candidate_extractor():
+    pytest.importorskip("pypdf")
+    body = make_pdf()
+    parsed = parse_justice_pdf_document(body, "application/pdf")
+    candidate = extract_identity_candidates(
+        raw_body=body,
+        content_type="application/pdf",
+        extracted_text=parsed["extracted_text"],
+        extractor_id=parsed["parser_id"],
+        extractor_version=parsed["parser_version"],
+    )
+    assert parsed["raw_body_sha256"] == candidate["raw_body_sha256"]
+    assert candidate["extraction_status"] == "quarantined"
+    assert candidate["canonical_record_promotion_allowed"] is False
+
+
+def test_pdf_parser_enforces_extracted_text_limits():
+    pytest.importorskip("pypdf")
+    body = make_pdf()
+    with pytest.raises(JusticePDFParserError, match="page exceeds extracted-text limit"):
+        parse_justice_pdf_document(body, "application/pdf", max_page_chars=5)
+    with pytest.raises(JusticePDFParserError, match="total extracted-text limit"):
+        parse_justice_pdf_document(body, "application/pdf", max_total_chars=5)
