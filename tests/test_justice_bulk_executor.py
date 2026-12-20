@@ -30,7 +30,7 @@ class Fetcher:
     def __call__(self, uri):
         self.calls.append(uri)
         page = int(uri.split("page=")[1])
-        payload = self.pages[uri.rsplit("/", 1)[0]][page]
+        payload = self.pages[uri.split("?", 1)[0]][page]
         raw = json.dumps(payload, separators=(",", ":")).encode()
         return JusticeHttpResponse(
             requested_uri=uri, final_uri=uri, status_code=200,
