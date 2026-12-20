@@ -29,3 +29,6 @@ The runner does not persist decision texts or raw HTTP bodies. The default limit
 
 ## Calendar catalogue provenance
 The local audit runner also emits receipts for the year, month, and day catalogue responses, not only decision pages. Each catalogue receipt records its hierarchy level and parent year/month. The run summary adds the sum of source-declared counts for the selected days. These values remain source-declared/retrieved record counts and raw JSON fingerprints; they are not certified counts of unique court decisions.
+
+
+The JSONL receipt stream is ordered with calendar catalogue receipts first (years, then each traversed month's days catalogue), followed by decision-page receipts for processed dates. The summary's `receipts_written` includes both catalogue and decision-page receipts.
