@@ -113,3 +113,32 @@ def test_run_audit_writes_year_month_day_and_page_receipts(tmp_path):
     assert summary["expected_records_from_selected_day_catalogues"] == 1
     assert summary["retrieved_records"] == 1
     assert summary["raw_fingerprints_are_verified_unique_decisions"] is False
+
+
+def test_audit_day_rejects_repeated_nonempty_page_payload():
+    import pytest
+    from worldcore.justice_audit_runner import JusticeAuditRunnerError
+
+    repeated = {"items": [{"id": "same-page"}]}
+    fetcher = FakeFetcher({0: repeated, 1: repeated, 2: {"items": []}})
+    with pytest.raises(JusticeAuditRunnerError, match="repeated page payload"):
+        audit_day(
+            {"year": 2026, "month": 12, "day": "2026-12-20", "declared_count": 2},
+            fetch_response=fetcher,
+            batch_id="repeat-page-test",
+            max_pages=5,
+        )
+
+
+def test_audit_day_rejects_invalid_page_cap():
+    import pytest
+    from worldcore.justice_audit_runner import JusticeAuditRunnerError
+
+    fetcher = FakeFetcher({0: {"items": []}})
+    with pytest.raises(JusticeAuditRunnerError, match="max_pages"):
+        audit_day(
+            {"year": 2026, "month": 12, "day": "2026-12-20", "declared_count": 0},
+            fetch_response=fetcher,
+            batch_id="invalid-cap-test",
+            max_pages=0,
+        )
