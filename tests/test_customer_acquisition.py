@@ -150,3 +150,21 @@ def test_followup_queue_filters_by_status_and_assignee(tmp_path):
     assert len(store.list_followups(tenant_id="org-a", status="open")) == 1
     assert len(store.list_followups(tenant_id="org-a", assigned_to="user-a")) == 1
     assert store.list_followups(tenant_id="org-b") == []
+
+
+
+def test_followup_terminal_state_cannot_be_reopened(tmp_path):
+    _, store, lead = _stores(tmp_path / "worldcore.db")
+    task = store.create_followup(
+        tenant_id="org-a", actor_id="user-a", lead_entity_id=lead["entity_id"],
+        assigned_to="user-a", due_at="2026-12-22T09:00:00Z", task_text="Close the loop",
+    )
+    store.update_followup(
+        tenant_id="org-a", actor_id="user-a", followup_id=task["followup_id"],
+        expected_version=1, status="done",
+    )
+    with pytest.raises(ValueError, match="Invalid follow-up state transition"):
+        store.update_followup(
+            tenant_id="org-a", actor_id="user-a", followup_id=task["followup_id"],
+            expected_version=2, status="open",
+        )
