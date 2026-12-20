@@ -219,7 +219,7 @@ class LegalCourtStructureEngine:
         end = _iso_day(relation.valid_until, "valid_until") if relation.valid_until else None
         self._validate_source(relation.source_ref, relation.source_sha256,
                               relation.reviewed_by, relation.reviewed_at)
-        allowed = {"appeal_from", "administrative_supervision", "organizational_parent"}
+        allowed = {\n            "appeal_from", "administrative_supervision", "organizational_parent",\n            "predecessor_of", "merged_into", "split_into", "renamed_as",\n            "reorganized_as",\n        }
         if relation.relation_type not in allowed:
             raise CourtStructureError("Unsupported court relation type")
         if relation.parent_court_id == relation.child_court_id:
@@ -291,6 +291,48 @@ class LegalCourtStructureEngine:
                 (court_id, court_id, day, day),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def trace_historical_lineage(self, court_id: str) -> list[dict[str, Any]]:
+        """Return the connected, source-backed succession/reorganization links.
+
+        Relations are returned as recorded; this method does not infer that two
+        institutions are legally identical or that jurisdiction transferred.
+        """
+        lineage_types = (
+            "predecessor_of", "merged_into", "split_into",
+            "renamed_as", "reorganized_as",
+        )
+        placeholders = ",".join("?" for _ in lineage_types)
+        with self._connect() as db:
+            exists = db.execute(
+                "SELECT 1 FROM courts WHERE court_id = ?", (court_id,)
+            ).fetchone()
+            if exists is None:
+                raise CourtStructureError("Unknown court")
+            rows = db.execute(
+                f"""SELECT * FROM court_relations
+                WHERE relation_type IN ({placeholders})
+                ORDER BY valid_from, relation_id""",
+                lineage_types,
+            ).fetchall()
+        # Traverse both directions so the caller can start at an old or new court.
+        connected = {court_id}
+        selected: dict[str, dict[str, Any]] = {}
+        changed = True
+        while changed:
+            changed = False
+            for row in rows:
+                source = row["parent_court_id"]
+                target = row["child_court_id"]
+                if source in connected or target in connected:
+                    selected[row["relation_id"]] = dict(row)
+                    before = len(connected)
+                    connected.add(source)
+                    connected.add(target)
+                    changed = changed or len(connected) != before
+        return [selected[key] for key in sorted(
+            selected, key=lambda key: (selected[key]["valid_from"], key)
+        )]
 
     def coverage_status(self) -> dict[str, bool]:
         with self._connect() as db:
