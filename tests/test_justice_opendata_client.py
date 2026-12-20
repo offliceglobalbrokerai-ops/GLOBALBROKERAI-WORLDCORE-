@@ -48,3 +48,42 @@ def test_max_pages_guard_prevents_silent_truncation():
 def test_detail_uri_is_returned_as_untrusted_data():
     assert record_detail_uri({"detailUrl": "https://example.test/x"}) == "https://example.test/x"
     assert record_detail_uri({"detailUrl": " "}) is None
+
+
+
+def test_live_api_year_catalogue_shape_is_supported():
+    payload = [
+        {"rok": 2020, "pocet": 797,
+         "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2020"},
+        {"rok": 2021, "pocet": 150939,
+         "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2021"},
+    ]
+    entries = extract_catalog_entries(payload, id_key="rok",
+                                      count_key="pocet", link_key="odkaz")
+    assert declared_count(entries, count_key="pocet") == 151736
+
+
+def test_catalogue_rejects_bad_counts_and_non_list_payloads():
+    with pytest.raises(JusticeOpenDataError):
+        extract_catalog_entries({"rok": 2026}, id_key="rok",
+                                count_key="pocet", link_key="odkaz")
+    with pytest.raises(JusticeOpenDataError):
+        extract_catalog_entries([{"rok": 2026, "pocet": -1, "odkaz": "x"}],
+                                id_key="rok", count_key="pocet", link_key="odkaz")
+
+
+def test_api_uri_validation_blocks_external_and_non_https_links():
+    from worldcore.justice_opendata_client import validate_api_uri
+    assert validate_api_uri("https://rozhodnuti.justice.cz/api/opendata/2026")
+    for uri in ("http://rozhodnuti.justice.cz/api/opendata/2026",
+                "https://evil.example/api/opendata/2026",
+                "https://rozhodnuti.justice.cz.evil.example/api/opendata/2026",
+                "https://rozhodnuti.justice.cz/other"):
+        with pytest.raises(JusticeOpenDataError):
+            validate_api_uri(uri)
+
+
+def test_declared_count_is_not_claimed_as_unique_count():
+    from worldcore.justice_opendata_client import declared_count
+    assert declared_count([{"pocet": 10}, {"pocet": 20}],
+                          count_key="pocet") == 30
