@@ -59,3 +59,17 @@ def test_stream_import_is_idempotent_after_success(tmp_path):
     assert second['records_unchanged']==1
     assert db.execute('SELECT COUNT(*) FROM source_record').fetchone()[0]==1
     db.close()
+
+@pytest.mark.parametrize('payload', [
+    '{"položky":[{"iri":"urn:a"}{"iri":"urn:b"}]}',
+    '{"položky":[{"iri":"urn:a"},]}',
+    '{"položky":[{"iri":"urn:a"}]} trailing-garbage',
+    '{"položky":[{"iri":"urn:a"}]} {}',
+] )
+def test_stream_parser_rejects_malformed_array_and_trailing_data(payload):
+    with pytest.raises(ValueError):
+        list(iter_jsonld_records(__import__('io').StringIO(payload), chunk_size=5))
+
+def test_stream_parser_accepts_empty_graph_and_whitespace_suffix():
+    parsed=list(iter_jsonld_records(__import__('io').StringIO('{"položky": [ ] }  \n'),chunk_size=3))
+    assert parsed==[]
