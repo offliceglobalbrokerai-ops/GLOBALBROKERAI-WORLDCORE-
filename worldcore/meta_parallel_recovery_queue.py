@@ -223,6 +223,25 @@ class MetaParallelRecoveryQueue:
             db.commit()
         return status
 
+
+    def reject(self, job_id: str, worker_id: str, reason: str, *,
+               now: datetime | None = None) -> bool:
+        """Move a permanently invalid job directly to dead-letter storage."""
+        job_id = _required(job_id, "job_id")
+        worker_id = _required(worker_id, "worker_id")
+        stamp = _stamp(now or _utcnow())
+        message = str(reason)[:2000]
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute(
+                """UPDATE meta_queue_jobs SET status='dead_letter',
+                   last_error=?, updated_at=?, lease_owner=NULL, lease_until=NULL
+                   WHERE job_id=? AND status='processing' AND lease_owner=?""",
+                (message, stamp, job_id, worker_id),
+            ).rowcount
+            db.commit()
+        return changed == 1
+
     def recover_expired(self, *, now: datetime | None = None) -> dict[str, int]:
         current = now or _utcnow()
         stamp = _stamp(current)
