@@ -139,3 +139,13 @@ def test_empty_predictions_yield_zero_accuracy():
         cases(), [], system_id="fixture-system", system_version="0.1"
     )
     assert report["overall_accuracy"] == 0.0
+
+
+def test_abstained_retrieval_without_predictions_is_scored_incorrect():
+    submitted = predictions()
+    submitted[0] = {"case_id": "retrieval-1", "abstained": True}
+    report = CzechLegalAIBenchmark().evaluate(
+        cases(), submitted, system_id="fixture-system", system_version="0.1"
+    )
+    assert report["by_task"]["provision_retrieval"]["accuracy"] == 0.0
+    assert report["by_task"]["provision_retrieval"]["abstention_rate"] == 1.0
