@@ -1,0 +1,362 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "CZ_LEGAL_2027",
+  "description": "Logický datový model právního pavouka. Implementace musí zachovat původ, časovou platnost, přesné znění a vazby.",
+  "entities": {
+    "legal_act": {
+      "required": [
+        "id",
+        "jurisdiction",
+        "act_type",
+        "official_identifier",
+        "title",
+        "source_uri",
+        "source_authority",
+        "publication_date",
+        "record_status",
+        "retrieved_at",
+        "content_hash"
+      ],
+      "fields": {
+        "id": "stabilní interní ID",
+        "jurisdiction": "CZ nebo EU či kód státu",
+        "act_type": "typ právního aktu",
+        "official_identifier": "číslo/rok nebo CELEX či identifikátor",
+        "title": "oficiální název",
+        "source_uri": "kanonická URL",
+        "source_authority": "vydávající orgán",
+        "publication_date": "datum vyhlášení",
+        "effective_from": "počátek účinnosti",
+        "effective_to": "konec účinnosti",
+        "valid_from": "počátek platnosti",
+        "valid_to": "konec platnosti",
+        "record_status": "stav předpisu",
+        "retrieved_at": "čas získání",
+        "content_hash": "hash přesného staženého obsahu",
+        "language": "jazyk",
+        "parent_act_id": "mateřský akt, pokud existuje"
+      }
+    },
+    "provision": {
+      "required": [
+        "id",
+        "legal_act_id",
+        "provision_type",
+        "official_label",
+        "text",
+        "content_hash"
+      ],
+      "fields": {
+        "id": "stabilní ID ustanovení",
+        "legal_act_id": "odkaz na předpis",
+        "parent_provision_id": "nadřazené ustanovení",
+        "provision_type": "část/hlava/díl/oddíl/paragraf/článek/odstavec/písmeno/bod/příloha",
+        "official_label": "oficiální označení",
+        "text": "přesné znění",
+        "effective_from": "účinnost verze",
+        "effective_to": "konec účinnosti verze",
+        "content_hash": "hash textu",
+        "sequence": "pořadí"
+      }
+    },
+    "amendment": {
+      "required": [
+        "id",
+        "amending_act_id",
+        "target_act_id",
+        "change_type",
+        "effective_from"
+      ],
+      "fields": {
+        "id": "ID změny",
+        "amending_act_id": "novelizující akt",
+        "target_act_id": "měněný akt",
+        "target_provision_id": "dotčené ustanovení",
+        "change_type": "insert/replace/delete/renumber/transition",
+        "effective_from": "účinnost změny",
+        "instruction_text": "novelizační příkaz"
+      }
+    },
+    "definition": {
+      "required": [
+        "id",
+        "term",
+        "source_provision_id"
+      ],
+      "fields": {
+        "id": "ID definice",
+        "term": "definovaný pojem",
+        "meaning": "význam",
+        "source_provision_id": "ustanovení zdroje",
+        "scope": "rozsah použití"
+      }
+    },
+    "legal_rule": {
+      "required": [
+        "id",
+        "source_provision_id",
+        "rule_type",
+        "rule_text"
+      ],
+      "fields": {
+        "id": "ID pravidla",
+        "source_provision_id": "zdrojové ustanovení",
+        "rule_type": "right/obligation/prohibition/permission/power/procedure",
+        "rule_text": "strukturovaný popis pravidla",
+        "subject_ids": "dotčené subjekty",
+        "conditions": "podmínky",
+        "exceptions": "výjimky",
+        "deadline_ids": "lhůty",
+        "sanction_ids": "sankce"
+      }
+    },
+    "actor": {
+      "required": [
+        "id",
+        "actor_type",
+        "label"
+      ],
+      "fields": {
+        "id": "ID subjektu",
+        "actor_type": "person/legal_person/public_authority/court/other",
+        "label": "název role",
+        "jurisdiction": "působnost"
+      }
+    },
+    "exception": {
+      "required": [
+        "id",
+        "source_provision_id",
+        "description"
+      ],
+      "fields": {
+        "id": "ID výjimky",
+        "source_provision_id": "zdroj",
+        "description": "popis",
+        "conditions": "podmínky",
+        "scope": "rozsah"
+      }
+    },
+    "deadline": {
+      "required": [
+        "id",
+        "source_provision_id",
+        "trigger",
+        "duration"
+      ],
+      "fields": {
+        "id": "ID lhůty",
+        "source_provision_id": "zdroj",
+        "trigger": "událost spouštějící lhůtu",
+        "duration": "délka",
+        "unit": "jednotka",
+        "calculation_rule": "pravidlo počítání",
+        "consequence": "následek zmeškání"
+      }
+    },
+    "sanction": {
+      "required": [
+        "id",
+        "source_provision_id",
+        "sanction_type",
+        "description"
+      ],
+      "fields": {
+        "id": "ID sankce",
+        "source_provision_id": "zdroj",
+        "sanction_type": "trest/pokuta/opatření/neplatnost/jiný následek",
+        "description": "popis",
+        "minimum": "minimum, pokud existuje",
+        "maximum": "maximum, pokud existuje",
+        "decision_authority_id": "příslušný orgán"
+      }
+    },
+    "authority": {
+      "required": [
+        "id",
+        "name",
+        "authority_type"
+      ],
+      "fields": {
+        "id": "ID orgánu",
+        "name": "název",
+        "authority_type": "court/regulator/ministry/municipality/other",
+        "competence": "působnost",
+        "source_uri": "oficiální zdroj"
+      }
+    },
+    "case_law": {
+      "required": [
+        "id",
+        "court",
+        "case_number",
+        "decision_date",
+        "source_uri"
+      ],
+      "fields": {
+        "id": "ID rozhodnutí",
+        "court": "soud",
+        "case_number": "spisová značka",
+        "decision_date": "datum",
+        "legal_force_date": "právní moc, pokud relevantní",
+        "source_uri": "oficiální zdroj",
+        "ecli": "ECLI, pokud existuje",
+        "summary": "stručné vlastní shrnutí",
+        "cited_provision_ids": "dotčená ustanovení"
+      }
+    },
+    "treaty": {
+      "required": [
+        "id",
+        "title",
+        "source_uri",
+        "status"
+      ],
+      "fields": {
+        "id": "ID smlouvy",
+        "title": "název",
+        "parties": "smluvní strany",
+        "signature_date": "podpis",
+        "ratification_date": "ratifikace",
+        "entry_into_force": "vstup v platnost",
+        "status": "stav",
+        "source_uri": "oficiální zdroj"
+      }
+    },
+    "source_snapshot": {
+      "required": [
+        "id",
+        "source_uri",
+        "retrieved_at",
+        "content_hash"
+      ],
+      "fields": {
+        "id": "ID snímku",
+        "source_uri": "zdroj",
+        "retrieved_at": "čas stažení",
+        "content_hash": "hash",
+        "media_type": "typ obsahu",
+        "parser_version": "verze parseru",
+        "raw_artifact_ref": "odkaz na archivovaný originál"
+      }
+    },
+    "platform_module": {
+      "required": [
+        "id",
+        "name"
+      ],
+      "fields": {
+        "id": "ID modulu",
+        "name": "název modulu",
+        "risk_class": "interní klasifikace rizika"
+      }
+    }
+  },
+  "relations": [
+    [
+      "amends",
+      "amendment",
+      "legal_act"
+    ],
+    [
+      "contains",
+      "legal_act",
+      "provision"
+    ],
+    [
+      "subprovision_of",
+      "provision",
+      "provision"
+    ],
+    [
+      "defines",
+      "provision",
+      "definition"
+    ],
+    [
+      "creates_rule",
+      "provision",
+      "legal_rule"
+    ],
+    [
+      "applies_to",
+      "legal_rule",
+      "actor"
+    ],
+    [
+      "has_exception",
+      "legal_rule",
+      "exception"
+    ],
+    [
+      "sets_deadline",
+      "legal_rule",
+      "deadline"
+    ],
+    [
+      "provides_sanction",
+      "legal_rule",
+      "sanction"
+    ],
+    [
+      "administered_by",
+      "legal_rule",
+      "authority"
+    ],
+    [
+      "interpreted_by",
+      "provision",
+      "case_law"
+    ],
+    [
+      "implements",
+      "legal_act",
+      "legal_act"
+    ],
+    [
+      "transposes",
+      "legal_act",
+      "legal_act"
+    ],
+    [
+      "related_to",
+      "legal_act",
+      "legal_act"
+    ],
+    [
+      "governs_module",
+      "legal_rule",
+      "platform_module"
+    ],
+    [
+      "derived_from",
+      "legal_act",
+      "source_snapshot"
+    ]
+  ],
+  "validation_rules": [
+    "Každý právní akt musí mít alespoň jeden ověřitelný oficiální zdroj.",
+    "Každé časové znění ustanovení musí mít vymezenou účinnost nebo výslovně neznámý interval.",
+    "Novelizace se nesmí aplikovat před datem své účinnosti.",
+    "Návrh nesmí být prezentován jako platné nebo účinné právo.",
+    "Zrušený předpis nesmí být vydáván za aktuální; historické znění však musí zůstat dostupné.",
+    "Každé tvrzení právní AI musí být dohledatelné ke konkrétnímu ustanovení a časové verzi.",
+    "Chybějící nebo rozporné údaje musí být označeny jako unresolved, nikoli doplněny odhadem.",
+    "Každý import musí uložit čas, zdroj, verzi parseru a hash obsahu.",
+    "Při změně zdroje se vytvoří nový snapshot a diff; původní data se nepřepisují beze stopy.",
+    "Judikatura se eviduje odděleně od právního předpisu a nesmí být automaticky zaměněna za text zákona."
+  ],
+  "answer_contract": {
+    "mandatory_fields": [
+      "jurisdiction",
+      "as_of_date",
+      "legal_status",
+      "legal_act_identifier",
+      "provision_reference",
+      "official_source",
+      "retrieved_or_verified_at"
+    ],
+    "if_incomplete": "Výslovně sdělit, které zdroje, ustanovení nebo časové verze chybí.",
+    "no_legal_advice_claim": "Systém nesmí tvrdit, že je soudem, advokátem nebo orgánem veřejné moci."
+  }
+}
