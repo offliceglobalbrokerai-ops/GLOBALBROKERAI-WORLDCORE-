@@ -18,13 +18,13 @@ def record(index):
     }
 
 
-def test_ingests_30000_synthetic_records_in_single_batch():
-    validator = CzechLegalAIContinuousValidator(batch_size=30000)
-    result = validator.ingest((record(i) for i in range(30000)), "fixture-30k")
-    assert result["received_count"] == 30000
-    assert result["validated_count"] == 30000
+def test_ingests_100000_synthetic_records_in_single_batch():
+    validator = CzechLegalAIContinuousValidator(batch_size=100000)
+    result = validator.ingest((record(i) for i in range(100000)), "fixture-100k")
+    assert result["received_count"] == 100000
+    assert result["validated_count"] == 100000
     assert result["quarantined_count"] == 0
-    assert validator.status() == {"validated": 30000, "quarantined": 0, "batches": 1}
+    assert validator.status() == {"validated": 100000, "quarantined": 0, "batches": 1}
 
 
 def test_quarantines_invalid_record_without_dropping_batch():
@@ -51,7 +51,7 @@ def test_rejects_reused_batch_id():
 
 def test_rejects_invalid_batch_size():
     with pytest.raises(CzechLegalAIContinuousValidationError):
-        CzechLegalAIContinuousValidator(batch_size=30001)
+        CzechLegalAIContinuousValidator(batch_size=100001)
 
 
 def test_batch_hash_is_deterministic_for_same_input():
