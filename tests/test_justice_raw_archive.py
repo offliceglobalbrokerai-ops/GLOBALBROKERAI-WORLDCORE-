@@ -99,7 +99,7 @@ def test_persist_raw_detail_response_archives_non_json_bytes(tmp_path):
     )
     assert (tmp_path / result["raw_response_file"]).read_bytes() == body
     manifest_bytes = (tmp_path / result["manifest_file"]).read_bytes()
-    assert manifest_bytes.endswith(b"\\n")
+    assert manifest_bytes.endswith(b"\n")
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     assert manifest["content_type"] == "application/pdf"
     assert manifest["detail_route_contract_verified"] is False
