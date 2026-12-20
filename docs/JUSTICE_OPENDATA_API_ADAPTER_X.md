@@ -667,3 +667,28 @@ text extraction does not override that identity gate.
 
 Both cases are synthetic tests, not evidence that the official detail route
 returns either JSON or HTML. They have been committed but not executed.
+
+
+## PDF container preflight — 20 December 2026
+
+Added `worldcore.justice_pdf_preflight.preflight_justice_pdf()` as a
+bounded, standard-library-only intake check. It verifies the declared
+`application/pdf` media type, a PDF version marker within a bounded prefix,
+an EOF marker near the end, a maximum byte size, and the SHA-256 of the exact
+raw body.
+
+This is explicitly not a PDF parser. It does not inspect the PDF object graph,
+decompress streams, establish encryption status, detect all active content,
+or extract text. Those properties remain unknown. A positive result is only
+`pdf_container_candidate_pending_parser`; it cannot enter identity
+verification or canonical promotion.
+
+No PDF parsing dependency has been added to `pyproject.toml`. A full parser
+must be selected only after its licence, maintenance/security posture,
+resource limits, malformed-file behavior, and offline installation impact
+have been reviewed. The parser must be isolated from the raw archive and
+covered by adversarial synthetic tests before it can feed the identity
+candidate extractor.
+
+Synthetic preflight tests were added but not executed. No real PDF decision
+was fetched or parsed. No GitHub Actions were used.
