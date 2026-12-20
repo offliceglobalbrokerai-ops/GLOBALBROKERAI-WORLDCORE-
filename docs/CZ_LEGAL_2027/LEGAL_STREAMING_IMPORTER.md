@@ -39,3 +39,14 @@ trailing garbage. The currently supported JSON-LD shape requires the graph array
 the final property of its containing object. Exports with additional properties after
 the graph array must be schema-reviewed before support is added; they are rejected,
 not partially imported. The whole import is rolled back on any such parse failure.
+
+
+## Snapshot identity validation
+
+Every record must have a non-empty stable `iri` or `@id`. A duplicate identifier
+within one input snapshot is rejected as a source-data conflict; it is not silently
+interpreted as a second version or an update. Duplicate detection uses a temporary
+SQLite table with a primary key, keeping the identifier check outside the Python
+record batch and allowing the surrounding savepoint to roll back all imported rows
+and the snapshot marker on failure. Repeated identifiers across separate successful
+snapshots remain valid and are reconciled as updates when their payload changes.
