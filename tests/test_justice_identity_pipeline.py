@@ -154,3 +154,100 @@ def test_html_parser_output_is_quarantined_by_current_html_media_gate():
     )
     assert result["pipeline_status"] == "quarantined"
     assert result["canonical_record_promotion_allowed"] is False
+
+
+
+def test_pdf_parser_adapter_binds_output_into_identity_review(monkeypatch):
+    import worldcore.justice_pdf_parser as pdf_parser
+
+    raw = b"%PDF-1.4 synthetic bytes"
+    parsed_text = parser_text()
+
+    def fake_parse(body, content_type, **kwargs):
+        return {
+            "parser_schema": "justice_pdf_text_extraction_v1",
+            "status": "pdf_text_extracted_candidate",
+            "content_type": "application/pdf",
+            "raw_body_bytes": len(body),
+            "raw_body_sha256": hashlib.sha256(body).hexdigest(),
+            "extracted_text": parsed_text,
+            "extracted_text_sha256": hashlib.sha256(parsed_text.encode("utf-8")).hexdigest(),
+            "parser_id": "pypdf",
+            "parser_version": "test-version",
+            "page_count": 1,
+            "ocr_performed": False,
+            "raw_source_modified": False,
+            "canonical_record_promotion_allowed": False,
+            "legal_reuse_approved": False,
+            "active_content_status": "unknown",
+            "process_isolation_enforced": False,
+        }
+
+    monkeypatch.setattr(pdf_parser, "parse_justice_pdf_document", fake_parse)
+    # Patch the lazily imported function at its defining module before call.
+    import worldcore.justice_identity_pipeline as pipeline
+    monkeypatch.setattr(pipeline, "parse_justice_pdf_document", fake_parse, raising=False)
+    result = pipeline.evaluate_pdf_daily_decision_detail(
+        DAILY,
+        response(body=raw),
+        observed_at_utc="2026-12-20T12:45:00Z",
+    )
+    assert result["pipeline_status"] == "identity_ready_for_human_review"
+    assert result["format_parser"]["parser_id"] == "pypdf"
+    assert result["format_parser"]["raw_body_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert result["canonical_record_promotion_allowed"] is False
+    assert result["legal_reuse_approved"] is False
+
+
+def test_pdf_parser_adapter_rejects_parser_raw_hash_mismatch(monkeypatch):
+    import worldcore.justice_pdf_parser as pdf_parser
+    import worldcore.justice_identity_pipeline as pipeline
+
+    raw = b"%PDF-1.4 synthetic bytes"
+    parsed_text = parser_text()
+
+    def fake_parse(body, content_type, **kwargs):
+        return {
+            "parser_schema": "justice_pdf_text_extraction_v1",
+            "status": "pdf_text_extracted_candidate",
+            "content_type": "application/pdf",
+            "raw_body_bytes": len(body),
+            "raw_body_sha256": "0" * 64,
+            "extracted_text": parsed_text,
+            "extracted_text_sha256": hashlib.sha256(parsed_text.encode("utf-8")).hexdigest(),
+            "parser_id": "pypdf",
+            "parser_version": "test-version",
+            "page_count": 1,
+            "ocr_performed": False,
+            "raw_source_modified": False,
+            "canonical_record_promotion_allowed": False,
+            "legal_reuse_approved": False,
+            "active_content_status": "unknown",
+            "process_isolation_enforced": False,
+        }
+
+    monkeypatch.setattr(pdf_parser, "parse_justice_pdf_document", fake_parse)
+    monkeypatch.setattr(pipeline, "parse_justice_pdf_document", fake_parse, raising=False)
+    result = pipeline.evaluate_pdf_daily_decision_detail(
+        DAILY,
+        response(body=raw),
+        observed_at_utc="2026-12-20T12:45:00Z",
+    )
+    assert result["pipeline_status"] == "quarantined"
+    assert "pdf_parser_failure" in result["quarantine_record"]["reasons"]
+    assert result["canonical_record_promotion_allowed"] is False
+
+
+def test_pdf_parser_adapter_quarantines_malformed_pdf():
+    from worldcore.justice_identity_pipeline import evaluate_pdf_daily_decision_detail
+
+    raw = b"%PDF-1.4\nnot a valid object graph\n%%EOF"
+    result = evaluate_pdf_daily_decision_detail(
+        DAILY,
+        response(body=raw),
+        observed_at_utc="2026-12-20T12:45:00Z",
+    )
+    assert result["pipeline_status"] == "quarantined"
+    assert result["format_parser"]["status"] == "parser_failed"
+    assert "pdf_parser_failure" in result["quarantine_record"]["reasons"]
+    assert result["canonical_record_promotion_allowed"] is False
