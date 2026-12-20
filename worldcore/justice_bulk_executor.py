@@ -82,8 +82,9 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
             raise JusticeBulkExecutionError("batch entry must be an object")
         batch_id = batch.get("batch_id")
         days = batch.get("days")
+        safe_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
         if (not isinstance(batch_id, str) or not batch_id
-                or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in batch_id)
+                or any(c not in safe_chars for c in batch_id)
                 or not isinstance(days, list) or not days):
             raise JusticeBulkExecutionError("batch identity or day list is invalid")
         if batch_id in batch_ids:
@@ -96,7 +97,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
             year, month, day_text, count = (
                 day.get("year"), day.get("month"), day.get("day"), day.get("declared_count")
             )
-            if type(year) is not int or type(month) is not int or type(count) is not int or count < 0:
+            if (type(year) is not int or type(month) is not int
+                    or type(count) is not int or count < 0):
                 raise JusticeBulkExecutionError("day coordinates or declared count are invalid")
             try:
                 parsed_day = date.fromisoformat(day_text)
@@ -106,7 +108,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
                 raise JusticeBulkExecutionError("day does not match year/month")
             expected_uri = day_page_url(year, month, parsed_day.day, 0)
             if day.get("source_uri") != expected_uri:
-                raise JusticeBulkExecutionError("day source URI does not match canonical page zero URI")
+                message = "day source URI does not match canonical page zero URI"
+                raise JusticeBulkExecutionError(message)
             if day_text in all_dates:
                 raise JusticeBulkExecutionError("duplicate day across bulk plan")
             all_dates.add(day_text)
