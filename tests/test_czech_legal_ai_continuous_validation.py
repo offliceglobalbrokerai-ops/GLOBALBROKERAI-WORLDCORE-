@@ -64,3 +64,34 @@ def test_persists_batch_metadata():
     validator = CzechLegalAIContinuousValidator()
     result = validator.ingest([record(7)], "persist")
     assert validator.get_batch("persist")["batch_sha256"] == result["batch_sha256"]
+
+
+
+def test_missing_payload_is_quarantined():
+    validator = CzechLegalAIContinuousValidator()
+    invalid = record(11)
+    del invalid["payload"]
+    result = validator.ingest([invalid], "missing-payload")
+    assert result["validated_count"] == 0
+    assert result["quarantined_count"] == 1
+
+
+def test_non_finite_payload_is_quarantined_without_aborting_batch():
+    validator = CzechLegalAIContinuousValidator(batch_size=2)
+    invalid = record(12)
+    invalid["payload"] = {"not_finite": float("nan")}
+    result = validator.ingest([invalid, record(13)], "non-finite")
+    assert result["received_count"] == 2
+    assert result["validated_count"] == 1
+    assert result["quarantined_count"] == 1
+
+
+def test_duplicate_is_detected_across_internal_chunks():
+    validator = CzechLegalAIContinuousValidator(batch_size=1001)
+    first = record(14)
+    second = record(14)
+    records = [first] + [record(i) for i in range(1000)] + [second]
+    result = validator.ingest(records, "cross-chunk")
+    assert result["received_count"] == 1002
+    assert result["quarantined_count"] == 1
+    assert result["validated_count"] == 1001
