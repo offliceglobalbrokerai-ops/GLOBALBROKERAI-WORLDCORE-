@@ -736,3 +736,29 @@ hash binding, page evidence, malformed input, media type, limits and encrypted
 PDF rejection. Tests and Ruff have not been executed in this GitHub-only
 operation. No live court PDF was fetched or parsed. No GitHub Actions were
 used.
+
+
+
+## PDF parser → identity pipeline integration — 20 December 2026
+
+Added `evaluate_pdf_daily_decision_detail()` to the identity pipeline. The
+adapter accepts one already captured detail response, invokes the bounded
+optional pypdf parser, and checks the parser schema/status, exact raw-body
+SHA-256, byte count, media type, extracted-text SHA-256, parser identity and
+non-promotion flags before passing extracted text to the candidate extractor
+and identity verifier.
+
+A parser failure or failed parser-output binding is converted into a
+quarantine assessment. A successful parser run can reach only
+`identity_ready_for_human_review`; the PDF adapter does not authorize
+canonical promotion, legal reuse, network access or persistence. The caller
+must preserve the exact response in the raw archive before invoking the
+adapter. The existing identity verifier still checks the daily/detail URI,
+HTTP status, source court, source identifier, date, decision type and media
+type. PDF active-content status remains unknown, and parser process isolation
+is not enforced by this adapter.
+
+Synthetic tests were added for a matching parser result flowing to human
+review, parser/raw-body hash mismatch, and malformed-PDF quarantine. They
+have not been executed. No live court PDF was fetched or parsed. No GitHub
+Actions were used.
