@@ -3,6 +3,11 @@ from datetime import date, datetime, timezone
 
 import pytest
 
+from worldcore.legal_service_delivery_evidence import (
+    LegalServiceDeliveryEvidenceEngine,
+    ServiceEvent,
+    ServiceRecord,
+)
 from worldcore.legal_service_effect_and_deadline_trigger import (
     LegalServiceEffectAndDeadlineTriggerEngine,
     ServiceEffectAssessment,
@@ -12,6 +17,21 @@ from worldcore.legal_service_effect_and_deadline_trigger import (
 
 NOW = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
 HASH = "f" * 64
+
+
+def make_engine():
+    evidence = LegalServiceDeliveryEvidenceEngine()
+    evidence.add_service(ServiceRecord(
+        "service-1", "CZ", "case-1", "decision-1", HASH, "recipient-1",
+        "data_box", "court-1", "service-proof", HASH, "service excerpt",
+        "reviewer", NOW,
+    ))
+    evidence.add_event(ServiceEvent(
+        "event-1", "service-1", "made_available", NOW, NOW,
+        "message-1", "event-proof", HASH, "availability excerpt",
+        "reviewer", NOW,
+    ))
+    return LegalServiceEffectAndDeadlineTriggerEngine(evidence)
 
 
 def rule(rule_id="cz-data-box-civil"):
@@ -38,7 +58,7 @@ def assessment(
 
 
 def test_add_rule_and_find_by_date():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     result = engine.find_rules("CZ", "data_box", "civil", "2026-06-01")
     assert len(result) == 1
