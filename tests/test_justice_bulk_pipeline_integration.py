@@ -15,6 +15,7 @@ import pytest
 from worldcore.justice_bulk_batch_planner import plan_bulk_batches
 from worldcore.justice_bulk_executor import (
     JusticeBulkExecutionError,
+    _validate_plan,
     execute_bulk_plan,
 )
 from worldcore.justice_http_transport import JusticeHttpResponse
@@ -219,3 +220,6 @@ def test_planner_builds_deterministic_500k_declared_record_workload():
     assert plan["imported_records"] == 0
     assert plan["verified_records"] == 0
     assert plan["execution_status"] == "plan_only"
+    plan_digest, executor_batches = _validate_plan(plan)
+    assert len(plan_digest) == 64
+    assert len(executor_batches) == 100
