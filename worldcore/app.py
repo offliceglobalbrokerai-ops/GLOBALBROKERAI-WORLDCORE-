@@ -415,18 +415,34 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
-            supplied = request.headers.get("authorization", "")
-            admin_match = bool(admin_token) and hmac.compare_digest(
-                supplied, f"Bearer {admin_token}"
-            )
-            read_match = bool(read_token) and hmac.compare_digest(
-                supplied, f"Bearer {read_token}"
-            )
-            if not admin_match and not read_match:
+        supplied = request.headers.get("authorization", "")
+        admin_match = bool(admin_token) and hmac.compare_digest(
+            supplied, f"Bearer {admin_token}"
+        )
+        read_match = bool(read_token) and hmac.compare_digest(
+            supplied, f"Bearer {read_token}"
+        )
+        account_user = None
+
+        # A user session is a valid identity credential; a deployment API token
+        # remains a separate service credential. Never confuse the two.
+        if supplied.lower().startswith("bearer "):
+            session_token = supplied.split(" ", 1)[1].strip()
+            if session_token and hasattr(application.state, "auth_service"):
+                account_user = application.state.auth_service.authenticate(session_token)
+
+        public_paths = {
+            "/health", "/auth/register", "/auth/login",
+            "/commerce/offerings",
+        }
+        is_public = request.url.path in public_paths or request.url.path.startswith(
+            ("/auth/verify-email", "/auth/password-reset")
+        )
+        if (admin_token or read_token) and not is_public:
+            if not admin_match and not read_match and account_user is None:
                 return JSONResponse(
                     status_code=401,
-                    content={"detail": "Valid bearer token required"},
+                    content={"detail": "Valid account session or API bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
             if read_match and request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -434,6 +450,31 @@ def create_app(
                     status_code=403,
                     content={"detail": "Read-only token cannot modify resources"},
                 )
+
+        # These APIs operate on global control-plane or shared datasets. A normal
+        # account session must not gain global access merely by knowing an ID.
+        # Deployment API credentials retain their explicit service-level scope.
+        global_admin_prefixes = ("/kernel", "/plugins", "/intelligence", "/tasks")
+        is_global_admin_api = request.url.path == global_admin_prefixes[0] or any(
+            request.url.path.startswith(prefix + "/") for prefix in global_admin_prefixes
+        )
+        if is_global_admin_api and not (admin_match or read_match):
+            if account_user is None:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Authenticated account session required"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            try:
+                application.state.jurisdiction_access.require(
+                    str(account_user["user_id"]), "global_admin"
+                )
+            except (PermissionError, ValueError):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Global administrator role required"},
+                )
+
         return await call_next(request)
     orchestrator = ai_orchestrator or AIOrchestrator()
     if ai_orchestrator is None:
