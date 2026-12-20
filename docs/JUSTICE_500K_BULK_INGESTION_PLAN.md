@@ -226,3 +226,6 @@ Execution-state loading now cross-checks each saved day result rather than valid
 ### Planner-to-executor aggregate integrity
 
 The executor now verifies planner metadata against the actual batch/day contents before acquiring the execution state: source and adapter identity, target size, batch count/order, day count, date range, per-batch declared total, per-batch deterministic digest and ID, oversized-day flag, calendar-day total, global declared total, and plan-only zero-import status. This prevents a modified summary or batch identity from being accepted as a valid plan. Parameterized regression tests cover altered global totals, per-batch totals, batch digests, and calendar-day counts. Tests have not been executed locally.
+
+
+The plan validator also rejects booleans masquerading as integer import counters or per-batch declared totals. Python treats bool as a subclass of int, so these fields now require exact integer types; regression tests cover false-valued import/verification counters.
