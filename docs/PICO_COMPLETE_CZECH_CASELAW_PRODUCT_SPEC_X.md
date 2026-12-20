@@ -357,3 +357,12 @@ The PICO Czech Case-Law Archive can only be described as complete within a state
 - automated tests, sampling and human review have been completed.
 
 Even then, the claim must state the exact courts, collections, periods and source releases covered. “Complete Czech case law” without this boundary is not an acceptable status label.
+
+
+## 14. Separate register of spisové značky and decision identifiers
+
+The dedicated implementation specification is `docs/PICO_CASE_NUMBERS_DECISION_IDENTIFIERS_AND_DOCKET_EVENTS_X.md`; its machine-readable record contract is `schemas/pico_case_identifier_record.schema.json`.
+
+PICO stores the proceeding, the individual decision, the case number, the document number (číslo jednací), ECLI, source-native IDs and archival signatures as separate linked records. This is necessary because one proceeding may produce multiple decisions and each decision may be represented by several source identifiers. The exact original spelling is immutable; normalized values are search-only.
+
+The register supports court-specific case-number formats, register codes, senate/sequence/year components, appellate relationships, source evidence and field-level verification. It explicitly avoids treating InfoSoud event information as a full-text judgment archive or assuming that public decision records expose every court file.
