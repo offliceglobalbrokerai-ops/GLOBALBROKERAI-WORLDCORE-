@@ -182,3 +182,21 @@ of verified unique decisions, and not proof that every row can be retrieved.
 The official documentation describes the database as anonymized decisions
 from district, regional and high courts; separate official links are provided
 for the Supreme Court, Supreme Administrative Court and Constitutional Court.
+
+
+## Public decision-page link validation — 20 December 2026
+
+Added `worldcore/justice_detail_link.py` to validate the observed public UI
+route `https://rozhodnuti.justice.cz/rozhodnuti/?id=<UUID>`. The validator
+requires HTTPS, the exact official host, the exact `/rozhodnuti/` path, and
+exactly one UUID-valued `id` query parameter. It rejects foreign hosts,
+lookalike hosts, credentials, fragments, malformed IDs and guessed API paths.
+
+This route is evidenced by official decision-page URLs exposed by the portal.
+It is a public HTML/UI route, not proof of an underlying detail JSON or PDF
+endpoint. The adapter does not yet fetch decision detail content. A live daily
+API record's `odkaz` must first be captured and compared with this route before
+the field is promoted from candidate to verified detail URI. The existing
+`/api/finaldoc/{id}` example remains unverified and is deliberately rejected.
+
+Test: `tests/test_justice_detail_link.py` (synthetic URI validation only).
