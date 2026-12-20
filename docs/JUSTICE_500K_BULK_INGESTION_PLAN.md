@@ -172,3 +172,7 @@ A follow-up review identified a fail-closed gap: a checkpoint could contain an a
 ### Empty-plan rejection
 
 The bulk executor now rejects a plan whose `batches` array is empty. This prevents a zero-work plan from being reported as a completed raw download. A regression test covers the rejection before any fetch or archive work. The executor and test were written and fetched back from GitHub; local execution remains pending.
+
+### Execution-state validation hardening
+
+The executor now validates persisted state more strictly before resuming: top-level execution status, batch status and structure, day-result shape, non-negative raw-row counts, terminal/count flags, and zero-import/zero-verification/legal-reuse invariants. It rejects malformed saved day results rather than allowing corrupted values to reach status aggregation. The overall execution status also remains `in_progress` if any batch is not in a completed raw-download state. A regression test alters a saved day result and expects resume to fail closed. Code and test were committed and fetched back; local test execution is still pending.
