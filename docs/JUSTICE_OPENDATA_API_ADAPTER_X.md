@@ -225,3 +225,34 @@ https://rozhodnuti.justice.cz/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d
 Tests are authored for route-shape classification, exact raw-value
 preservation, rejected/missing/non-text values, and daily-record integration.
 They have not been executed in this GitHub operation.
+
+
+## Correction: daily API detail link route evidence — 20 December 2026
+
+The community-maintained OpenAPI document in MSPotevrenadata shows a daily
+record example whose `odkaz` is
+`https://rozhodnuti.justice.cz/api/finaldoc/{UUID}`. This is stronger evidence
+than the earlier assumption that every daily `odkaz` uses the public HTML
+`/rozhodnuti/?id={UUID}` route. The OpenAPI document is not the Ministry's
+official API contract, so the path is recorded only as
+`community_openapi_example_route_shape_unverified`.
+
+The mapper now distinguishes:
+- `public_html_page`: observed HTML page route;
+- `api_detail_candidate`: route shape shown in the community OpenAPI example,
+  not yet verified by a live response;
+- `unknown` / `rejected`: missing, malformed, or unsupported values.
+
+The exact raw value remains in `detail_link_raw`. An API candidate is exposed
+as `detail_endpoint_candidate`; it is not copied into
+`detail_link_validated_uri`. The detail endpoint's response type, redirects,
+content type, and PDF/HTML/JSON semantics remain unknown because a live request
+could not be inspected in this research step. No detail fetcher is enabled.
+
+Evidence:
+- Official portal documents that each daily record has a detail-information
+  link: https://rozhodnuti.justice.cz/opendata/
+- Community OpenAPI example includes `/api/finaldoc/{UUID}`:
+  https://github.com/MSPotevrenadata/soudnirozhonduti_api/blob/main/YAML_rozhodnuti.yaml
+- A web retrieval attempt of the example endpoint did not return inspectable
+  response content; therefore no live detail payload is claimed.
