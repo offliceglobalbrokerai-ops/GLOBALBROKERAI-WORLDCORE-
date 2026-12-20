@@ -21,3 +21,15 @@ This is not yet a full e-Sbírka mapper. It does not automatically interpret eve
 JSON-LD vocabulary, reconstruct amendment instructions, determine repeal effects,
 calculate legal deadlines, or guarantee complete historical coverage. Those require
 source-specific mapping rules and reconciliation against official datasets.
+
+## Atomic writes
+
+The write operations `register_act`, `add_provision`, and `add_relation` use
+SQLite savepoints. A failed operation rolls back its own partial changes, including
+a newly inserted provision identity if its version insert fails. Savepoint release
+does not commit an already active transaction owned by the caller. The caller
+retains control over the outer transaction and its final commit or rollback.
+
+Local regression tests cover a simulated version-insert failure and preservation
+of an outer transaction. Run them with the repository's local legal test runner;
+no GitHub Actions or cloud execution is required.
