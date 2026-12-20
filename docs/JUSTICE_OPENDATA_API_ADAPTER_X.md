@@ -620,3 +620,31 @@ promotion and legal reuse remain false.
 
 Synthetic tests were authored but not executed in this GitHub-only operation.
 No live decision details were fetched or imported. No GitHub Actions were used.
+
+
+## Bounded HTML detail parser — 20 December 2026
+
+Added `worldcore.justice_html_parser.parse_justice_html_document()` using
+Python's standard-library `html.parser.HTMLParser`. It accepts only
+`text/html`, strict UTF-8, and bounded byte, nesting, node and extracted-text
+sizes. It discards script, style, template, iframe, SVG and other non-content
+elements, plus elements marked hidden, aria-hidden, or hidden by simple inline
+CSS. It executes no active content and fetches no external resources.
+
+The parser returns normalized visible text, SHA-256 of both the exact raw
+bytes and extracted text, and explicit non-execution flags. It does not infer
+court fields or legal meaning. The downstream candidate extractor remains
+responsible for recognizing explicitly labelled lines and binding them to the
+same raw body hash. HTML character offsets refer to normalized extracted text,
+not byte offsets in the original markup.
+
+Synthetic tests cover active/hidden content removal, HTML entities, malformed
+markup tolerance, invalid encodings, limits and integration with the existing
+candidate extractor. Tests and Ruff have not been executed in this GitHub-only
+operation.
+
+The official Justice Open Data portal still does not establish that the
+candidate finaldoc route returns HTML. This parser is a format adapter only;
+no live endpoint contract or production HTML field map is claimed. No live
+court decision was fetched or imported. Canonical promotion and legal reuse
+remain false. No GitHub Actions were used.
