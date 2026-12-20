@@ -1,11 +1,10 @@
 """Restricted child-process entry point for PDF text extraction.
 
-This worker applies POSIX resource limits where available. It is not a
-network, filesystem, syscall, or container sandbox.
+The small JSON header is read first so POSIX limits can be applied before
+reading the potentially large untrusted PDF body. This is not a full sandbox.
 """
 from __future__ import annotations
 
-import base64
 import json
 import sys
 from typing import Any
@@ -33,14 +32,19 @@ def _apply_posix_limits(policy: dict[str, Any]) -> bool:
 
 def main() -> int:
     try:
-        request = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        header_line = sys.stdin.buffer.readline(16_385)
+        if not header_line or len(header_line) > 16_384 or not header_line.endswith(b"\n"):
+            raise ValueError("worker header is missing or oversized")
+        request = json.loads(header_line[:-1].decode("utf-8"))
         if not isinstance(request, dict):
-            raise ValueError("worker request must be an object")
+            raise ValueError("worker request header must be an object")
         policy = request["policy"]
         if not isinstance(policy, dict):
             raise ValueError("worker policy must be an object")
         limits_applied = _apply_posix_limits(policy)
-        raw_body = base64.b64decode(request["raw_body_b64"], validate=True)
+        raw_body = sys.stdin.buffer.read(policy["max_bytes"] + 1)
+        if len(raw_body) > policy["max_bytes"]:
+            raise ValueError("PDF exceeds configured byte limit")
         from worldcore.justice_pdf_parser import parse_justice_pdf_document
 
         result = parse_justice_pdf_document(
