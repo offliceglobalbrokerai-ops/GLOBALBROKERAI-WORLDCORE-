@@ -179,3 +179,14 @@ def test_checkpoint_rejects_symlinked_checkpoint_directory(tmp_path):
             DAY, fetch_response=Fetcher({}), archive_root=tmp_path,
             batch_id="batch-symlink-dir", min_interval_seconds=0,
         )
+
+
+
+def test_checkpoint_creates_missing_archive_and_batch_directories(tmp_path):
+    archive_root = tmp_path / "new-archive-root"
+    result = download_day_pages(
+        {**DAY, "declared_count": 0}, fetch_response=Fetcher({0: {"items": []}}),
+        archive_root=archive_root, batch_id="batch-new", min_interval_seconds=0,
+    )
+    assert result["terminal_empty_page_seen"] is True
+    assert (archive_root / "batch-new" / "checkpoints" / "2026-12-20.json").is_file()
