@@ -73,6 +73,29 @@ Preserve each original row and add normalized metadata without overwriting sourc
 
 Missing values must remain null; do not infer a case number, court, date or legal provision from unverified text.
 
+## SQLite staging import
+
+After the Parquet audit and schema inventory, an optional local SQLite staging database can be created:
+
+```bash
+python scripts/legal/import_czech_court_decisions_sqlite.py
+```
+
+Pass a custom dataset directory as the first argument, or select an output database:
+
+```bash
+python scripts/legal/import_czech_court_decisions_sqlite.py "/storage/XXXX-XXXX/GLOBALBROKERAI/judikatura" --db "/storage/XXXX-XXXX/GLOBALBROKERAI/judikatura.sqlite3"
+```
+
+The importer:
+- keeps source partitions in separate SQLite tables (`decisions_justice`, `decisions_czcdc`, `decisions_unclassified`);
+- stores each original row as JSON without renaming columns or inferring legal meaning;
+- records a deterministic record ID, relative source path, source row number, source-file SHA-256 and declared license status;
+- skips files whose content hash was already imported and safely rebuilds changed or interrupted file imports;
+- does not modify or delete original Parquet files.
+
+This is a staging layer, not a verified legal search index. The `justice` commercial status is deliberately marked for legal review because the dataset's top-level license metadata conflicts with its partition-level declaration. Do not sell or sublicense the combined database on the basis of this import.
+
 ## Official Ministry of Justice open data
 
 The Ministry documents a REST API organized by publication year, month and day. Day results are paginated in pages of 100; detailed records are fetched through links returned by the API. This is a separate acquisition stream and should be stored separately from the Hugging Face snapshot until deduplication and license review are complete.
