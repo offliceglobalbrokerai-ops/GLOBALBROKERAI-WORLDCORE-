@@ -51,3 +51,10 @@ The root response is a live observation and must be snapshotted with retrieval t
 
 ## Remaining work
 The nested year/month/day response envelopes and detail URI shape must be fetched and inspected before an automated crawler is implemented. No guessed fields or unverified links are followed.
+
+
+## Follow-up validation hardening
+- Catalogue links are now validated before they are accepted: HTTPS, exact official hostname, and exact API path boundary.
+- Boolean values are rejected where an integer count is required.
+- The catalogue tests explicitly import the functions under test and include hostile-host/path cases.
+- These changes are committed, but the test suite has not been executed in this operation.
