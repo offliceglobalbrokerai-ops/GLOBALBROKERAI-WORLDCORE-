@@ -1,0 +1,520 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "PICO-CZ-LEGAL-DOMAINS-X",
+  "jurisdiction": "CZ",
+  "language": "cs",
+  "purpose": "Exhaustive topical classification for collecting Czech legal acts across all available years and months; categories are discovery/coverage dimensions, not a claim that data has been imported.",
+  "temporal_coverage": {
+    "granularity": [
+      "year",
+      "month",
+      "promulgation_date",
+      "effective_from",
+      "effective_to"
+    ],
+    "month_values": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "include_repealed": true,
+    "include_historical_versions": true,
+    "include_amendments": true,
+    "include_international_treaties": true,
+    "include_eu_law": true
+  },
+  "record_requirements": [
+    "stable_act_id",
+    "collection_code",
+    "collection_year",
+    "collection_issue",
+    "act_number",
+    "title",
+    "act_type",
+    "promulgation_date",
+    "valid_from",
+    "valid_to",
+    "effective_from",
+    "effective_to",
+    "original_text",
+    "version_id",
+    "amending_acts",
+    "amendment_points",
+    "repeal_status",
+    "legal_effect_status",
+    "jurisdiction",
+    "territorial_scope",
+    "source_uri",
+    "source_snapshot_date",
+    "source_sha256",
+    "rights_and_reuse",
+    "verification_status",
+    "related_acts",
+    "related_decisions"
+  ],
+  "ingestion_states": [
+    "catalogued",
+    "discovered",
+    "downloaded",
+    "hash_verified",
+    "parsed",
+    "normalized",
+    "deduplicated",
+    "validated",
+    "rights_reviewed",
+    "published"
+  ],
+  "source_policy": {
+    "primary": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/",
+    "official_portal": "https://e-sbirka.gov.cz/",
+    "api_docs": "https://opendata.eselpoint.cz/dokumentace/Prirucka_REST_API_e-Sbirka.pdf",
+    "notes": [
+      "Do not treat catalogue inventory as downloaded records.",
+      "Use current official OpenAPI and dataset documentation before production integration; source metadata/schema may change through 2027-01-15.",
+      "Keep payload datasets outside normal Git history; commit code, schemas, manifests, checksums and import receipts.",
+      "Respect source-specific terms, personal-data restrictions and third-party rights."
+    ]
+  },
+  "domains": [
+    {
+      "id": "constitutional",
+      "label": "Ústavní právo",
+      "subdomains": [
+        "ústava a ústavní pořádek",
+        "základní práva a svobody",
+        "ústavní soudnictví",
+        "volby a referendum",
+        "parlament a legislativní proces",
+        "prezident a vláda",
+        "územní samospráva"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "criminal",
+      "label": "Trestní právo",
+      "subdomains": [
+        "trestní zákoník",
+        "trestní řízení",
+        "trestní odpovědnost právnických osob",
+        "mládež a trestní justice",
+        "tresty a ochranná opatření",
+        "probace a mediace",
+        "mezinárodní justiční spolupráce"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "civil",
+      "label": "Občanské právo",
+      "subdomains": [
+        "osoby a právní osobnost",
+        "věcná práva a vlastnictví",
+        "závazky a smlouvy",
+        "náhrada újmy",
+        "dědické právo",
+        "rodinné právo",
+        "spotřebitelé",
+        "bytové a nájemní vztahy"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "commercial",
+      "label": "Obchodní a korporační právo",
+      "subdomains": [
+        "obchodní korporace",
+        "živnostenské podnikání",
+        "obchodní závazky",
+        "insolvence a restrukturalizace",
+        "fúze a přeměny",
+        "hospodářská soutěž",
+        "veřejné rejstříky",
+        "podnikatelská oprávnění"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "financial",
+      "label": "Finanční právo",
+      "subdomains": [
+        "státní rozpočet",
+        "územní rozpočty",
+        "bankovnictví",
+        "kapitálový trh",
+        "platební služby",
+        "pojišťovnictví",
+        "finanční trh a dohled",
+        "měnové a devizové právo"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "tax",
+      "label": "Daňové a celní právo",
+      "subdomains": [
+        "daň z příjmů",
+        "DPH",
+        "spotřební daně",
+        "daňový řád a správa daní",
+        "majetkové daně",
+        "místní poplatky",
+        "celní právo",
+        "mezinárodní zdanění"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "social",
+      "label": "Sociální zabezpečení",
+      "subdomains": [
+        "důchodové pojištění",
+        "nemocenské pojištění",
+        "státní sociální podpora",
+        "pomoc v hmotné nouzi",
+        "dávky a příspěvky",
+        "sociální služby",
+        "zaměstnanost a podpora",
+        "sociální pojištění OSVČ"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "labour",
+      "label": "Pracovní právo",
+      "subdomains": [
+        "pracovní poměr",
+        "dohody mimo pracovní poměr",
+        "mzda a plat",
+        "pracovní doba a odpočinek",
+        "bezpečnost a ochrana zdraví při práci",
+        "inspekce práce",
+        "kolektivní vyjednávání",
+        "zaměstnávání cizinců"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "judicial",
+      "label": "Soudnictví a procesní právo",
+      "subdomains": [
+        "organizace soudů",
+        "civilní soudní řízení",
+        "správní soudnictví",
+        "trestní proces",
+        "exekuce a výkon rozhodnutí",
+        "rozhodčí řízení",
+        "soudní poplatky",
+        "justiční profese a státní zastupitelství"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "prison",
+      "label": "Vězeňské právo",
+      "subdomains": [
+        "výkon trestu odnětí svobody",
+        "vazba",
+        "zabezpečovací detence",
+        "práva osob ve výkonu trestu",
+        "vězeňská služba",
+        "zacházení a kázeň",
+        "podmíněné propuštění a postpenitenciární péče"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "administrative",
+      "label": "Správní právo",
+      "subdomains": [
+        "správní řád",
+        "přestupky a správní trestání",
+        "správní dozor a kontrola",
+        "správní orgány",
+        "správní poplatky",
+        "povolovací a licenční řízení",
+        "odpovědnost veřejné správy"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "family",
+      "label": "Rodinné právo",
+      "subdomains": [
+        "manželství a partnerství",
+        "rozvod a zánik svazku",
+        "rodičovská odpovědnost",
+        "péče o dítě",
+        "výživné",
+        "osvojení a náhradní rodinná péče",
+        "opatrovnictví"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "health",
+      "label": "Zdravotnické právo",
+      "subdomains": [
+        "poskytování zdravotních služeb",
+        "práva pacientů",
+        "zdravotní pojištění",
+        "léčiva a zdravotnické prostředky",
+        "veřejné zdraví",
+        "odpovědnost poskytovatelů",
+        "duševní zdraví a nedobrovolná péče"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "education",
+      "label": "Školské a akademické právo",
+      "subdomains": [
+        "předškolní vzdělávání",
+        "základní a střední školství",
+        "vysoké školství",
+        "pedagogičtí pracovníci",
+        "žáci a studenti",
+        "výzkum a vývoj",
+        "uznávání vzdělání"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "transport",
+      "label": "Dopravní právo",
+      "subdomains": [
+        "silniční doprava",
+        "provoz na pozemních komunikacích",
+        "železniční doprava",
+        "letecké právo",
+        "vodní doprava",
+        "dráhy a infrastruktura",
+        "přeprava osob a zboží"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "construction",
+      "label": "Stavební a územní právo",
+      "subdomains": [
+        "stavební řád",
+        "územní plánování",
+        "povolování staveb",
+        "katastr nemovitostí",
+        "vyvlastnění",
+        "památková péče",
+        "bydlení a bytová politika"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "environment",
+      "label": "Životní prostředí",
+      "subdomains": [
+        "ochrana přírody a krajiny",
+        "ovzduší",
+        "voda a vodní hospodářství",
+        "odpady",
+        "ochrana půdy",
+        "posuzování vlivů EIA/SEA",
+        "chemické látky",
+        "klimatická a emisní regulace"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "agriculture",
+      "label": "Zemědělství a potraviny",
+      "subdomains": [
+        "zemědělská výroba",
+        "lesní právo",
+        "myslivost a rybářství",
+        "veterinární právo",
+        "bezpečnost potravin",
+        "rostlinolékařská péče",
+        "dotace a společná zemědělská politika"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "energy",
+      "label": "Energetika a suroviny",
+      "subdomains": [
+        "elektroenergetika",
+        "plynárenství",
+        "teplárenství",
+        "obnovitelné zdroje",
+        "jaderná energetika",
+        "hornictví a nerostné suroviny",
+        "energetická účinnost"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "telecom",
+      "label": "Telekomunikace a digitální právo",
+      "subdomains": [
+        "elektronické komunikace",
+        "digitální služby",
+        "kybernetická bezpečnost",
+        "ochrana osobních údajů",
+        "elektronická identifikace a podpis",
+        "umělá inteligence",
+        "informační systémy veřejné správy"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "intellectual",
+      "label": "Duševní vlastnictví",
+      "subdomains": [
+        "autorské právo",
+        "průmyslová práva",
+        "patenty a užitné vzory",
+        "ochranné známky",
+        "průmyslové vzory",
+        "databáze a software",
+        "licence a kolektivní správa"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "migration",
+      "label": "Cizinecké a azylové právo",
+      "subdomains": [
+        "pobyt cizinců",
+        "azyl a doplňková ochrana",
+        "státní občanství",
+        "víza a hraniční režim",
+        "integrace cizinců",
+        "vyhoštění a návraty"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "security",
+      "label": "Bezpečnost a obrana",
+      "subdomains": [
+        "policie a bezpečnostní sbory",
+        "obrana státu",
+        "krizové řízení",
+        "integrovaný záchranný systém",
+        "ochrana utajovaných informací",
+        "zbraně a bezpečnostní regulace",
+        "civilní ochrana"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "public_procurement",
+      "label": "Veřejné zakázky a koncese",
+      "subdomains": [
+        "zadávání veřejných zakázek",
+        "koncesní řízení",
+        "veřejná podpora",
+        "dotace a kontrola",
+        "nápravná opatření a dohled"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "international",
+      "label": "Mezinárodní právo",
+      "subdomains": [
+        "mezinárodní smlouvy",
+        "mezinárodní veřejné právo",
+        "mezinárodní právo soukromé",
+        "uznání a výkon cizích rozhodnutí",
+        "konzulární a diplomatické právo"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "eu",
+      "label": "Právo Evropské unie",
+      "subdomains": [
+        "nařízení EU",
+        "směrnice EU",
+        "rozhodnutí EU",
+        "doporučení a stanoviska",
+        "judikatura SDEU",
+        "transpozice a implementace EU"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "elections",
+      "label": "Volební a politické právo",
+      "subdomains": [
+        "volby do Parlamentu",
+        "prezidentské volby",
+        "volby do zastupitelstev",
+        "volby do Evropského parlamentu",
+        "politické strany a hnutí",
+        "financování kampaní"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "consumer",
+      "label": "Spotřebitelské právo",
+      "subdomains": [
+        "spotřebitelské smlouvy",
+        "reklamace a odpovědnost za vady",
+        "nekalé obchodní praktiky",
+        "mimosoudní řešení sporů",
+        "e-commerce a distanční prodej"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "culture",
+      "label": "Kultura, média a sport",
+      "subdomains": [
+        "mediální právo",
+        "rozhlasové a televizní vysílání",
+        "tisk a vydavatelství",
+        "sport a antidoping",
+        "kulturní dědictví a archivnictví"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "local",
+      "label": "Územní samospráva a místní předpisy",
+      "subdomains": [
+        "obecně závazné vyhlášky obcí",
+        "nařízení obcí",
+        "krajské předpisy",
+        "statutární města",
+        "místní referendum",
+        "regionální rozvoj"
+      ],
+      "coverage_status": "not_individually_verified"
+    },
+    {
+      "id": "historical",
+      "label": "Historické právní řády a sbírky",
+      "subdomains": [
+        "Rakouské a rakousko-uherské právo",
+        "předlitavské a zemské předpisy",
+        "první republika",
+        "Protektorát a válečné období",
+        "poválečné a československé právo",
+        "právní akty po roce 1993",
+        "historické zemské a městské právo"
+      ],
+      "coverage_status": "not_individually_verified"
+    }
+  ],
+  "completeness_rule": "A year is complete only when all 12 months have explicit terminal statuses (downloaded/imported or verified-empty) for every relevant collection; each month must reconcile source catalogue totals with imported unique act IDs and rejected/duplicate counts."
+}
