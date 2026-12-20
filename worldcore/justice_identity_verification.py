@@ -25,6 +25,7 @@ _REQUIRED_DETAIL_FIELDS = (
     "source_identifier_raw",
     "decision_date",
     "decision_type",
+    "source_identifier_classification",
 )
 
 
@@ -97,6 +98,7 @@ def verify_detail_identity(
         "source_identifier_identity": "pending",
         "decision_date_identity": "pending",
         "decision_type": "pending",
+        "source_identifier_classification": "pending",
     }
 
     metadata = extracted_detail_metadata
@@ -124,11 +126,16 @@ def verify_detail_identity(
                     "matched" if value in {"judgment", "resolution", "order", "other"}
                     else "unsupported"
                 )
+            elif field == "source_identifier_classification":
+                checks["source_identifier_classification"] = (
+                    "matched" if value in {"spisova_znacka", "cislo_jednaci"}
+                    else "unsupported"
+                )
 
     required = (
         "detail_uri_uuid", "detail_uri_binding", "detail_http_status",
         "detail_body_sha256", "court_identity", "source_identifier_identity",
-        "decision_date_identity", "decision_type",
+        "decision_date_identity", "decision_type", "source_identifier_classification",
     )
     promoted = all(checks.get(key) in {"matched", "http_200"} for key in required)
     return {
@@ -142,7 +149,8 @@ def verify_detail_identity(
         "source_detail_uuid": source_uuid,
         "detail_body_sha256": detail_response.raw_response_sha256,
         "checks": checks,
-        "canonical_record_promotion_allowed": promoted,
+        "canonical_mapping_gate_passed": promoted,
+        "canonical_record_promotion_allowed": False,
         "raw_document_interpreted": False,
         "legal_reuse_approved": False,
     }
