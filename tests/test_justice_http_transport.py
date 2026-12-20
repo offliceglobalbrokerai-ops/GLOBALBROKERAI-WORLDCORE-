@@ -27,6 +27,9 @@ class FakeResponse:
     def geturl(self):
         return self.url
 
+    def getcode(self):
+        return 200
+
     def read(self, size=-1):
         return self.body[:size]
 
@@ -46,6 +49,19 @@ def test_transport_decodes_json_and_sets_limits():
     transport = SafeJusticeJsonTransport(opener=opener, retries=0)
     assert transport.fetch_json("https://rozhodnuti.justice.cz/api/opendata") == {"ok": True}
     assert opener.calls == 1
+
+
+def test_fetch_response_retains_raw_bytes_and_headers():
+    raw = b'{"ok": true}'
+    response = FakeResponse(raw)
+    response.headers["ETag"] = '"v1"'
+    response.headers["Last-Modified"] = "Sat, 20 Dec 2026 10:00:00 GMT"
+    transport = SafeJusticeJsonTransport(opener=FakeOpener(response), retries=0)
+    result = transport.fetch_response("https://rozhodnuti.justice.cz/api/opendata")
+    assert result.raw_body == raw
+    assert result.payload == {"ok": True}
+    assert result.etag == '"v1"'
+    assert result.status_code == 200
 
 
 def test_transport_rejects_external_host_before_request():
