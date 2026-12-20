@@ -7,12 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import tempfile
 import time
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Callable, Mapping
 
 from worldcore.justice_http_transport import JusticeHttpResponse
 from worldcore.justice_opendata_client import day_page_url, extract_records
