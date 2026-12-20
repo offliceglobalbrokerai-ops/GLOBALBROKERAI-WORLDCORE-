@@ -97,7 +97,7 @@ def iter_jsonld_records(stream: TextIO, chunk_size: int = 65536) -> Iterator[dic
     # Current official export shape closes the containing JSON object after the
     # graph array. Do not silently ignore garbage, another object, or truncation.
     tail = buffer + stream.read()
-    if not re.fullmatch(r'\\s*}\\s*', tail):
+    if not re.fullmatch(r'\s*}\s*', tail):
         raise ValueError('Unexpected or invalid data after JSON-LD graph array')
 
 def _open_text(path: Path) -> TextIO:
