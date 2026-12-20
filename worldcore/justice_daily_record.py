@@ -77,6 +77,7 @@ def map_daily_record(payload: Mapping[str, Any]) -> dict[str, Any]:
             "legal_provisions": "zminenaUstanoveni",
             "detail_uri_candidate": "odkaz",
             "detail_link_raw": "odkaz",
+            "detail_endpoint_candidate": "odkaz",
         },
         "court_name_original": court,
         "source_identifier_raw": docket,
