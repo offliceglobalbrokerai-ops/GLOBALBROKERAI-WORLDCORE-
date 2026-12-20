@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import tempfile
+import stat
+from contextlib import contextmanager
 from pathlib import Path
 from datetime import date
 from typing import Any, Callable, Mapping
@@ -31,8 +33,61 @@ def _canonical_digest(value: Any) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _ensure_real_directory(path: Path) -> None:
+    path.mkdir(exist_ok=True)
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise JusticeBulkExecutionError("execution control path is not a real directory")
+
+
+@contextmanager
+def _exclusive_executor_lock(control_dir: Path, plan_digest: str):
+    """Single-writer lock; an existing lock is never removed automatically."""
+    _ensure_real_directory(control_dir.parent)
+    _ensure_real_directory(control_dir)
+    lock_path = control_dir / "executor.lock"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(lock_path, flags, 0o600)
+    except FileExistsError as exc:
+        raise JusticeBulkExecutionError(
+            "another executor may be active; inspect and resolve executor.lock manually"
+        ) from exc
+    identity = os.fstat(fd)
+    try:
+        payload = json.dumps({"pid": os.getpid(), "plan_sha256": plan_digest}, sort_keys=True).encode("utf-8")
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        dir_fd = os.open(control_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+        yield
+    finally:
+        try:
+            current = lock_path.lstat()
+            if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+                lock_path.unlink()
+                dir_fd = os.open(control_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+        except FileNotFoundError:
+            pass
+
+
 def _write_state(path: Path, state: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_real_directory(path.parent.parent)
+    _ensure_real_directory(path.parent)
+    if path.exists() or path.is_symlink():
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise JusticeBulkExecutionError("execution state target is not a regular file")
+        except FileNotFoundError as exc:
+            raise JusticeBulkExecutionError("execution state target disappeared") from exc
     data = (json.dumps(state, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     fd, temp_name = tempfile.mkstemp(prefix=".bulk-state-", dir=path.parent)
     temp = Path(temp_name)
@@ -42,12 +97,23 @@ def _write_state(path: Path, state: Mapping[str, Any]) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp, path)
+        dir_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     finally:
         temp.unlink(missing_ok=True)
 
 
 def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[str, Any]:
-    if not path.exists():
+    if path.exists() or path.is_symlink():
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise JusticeBulkExecutionError("execution state target is not a regular file")
+        except FileNotFoundError as exc:
+            raise JusticeBulkExecutionError("execution state target disappeared") from exc
+    else:
         return {
             "state_version": "1.0.0",
             "plan_sha256": plan_digest,
@@ -157,7 +223,7 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     return digest, normalized
 
 
-def execute_bulk_plan(
+def _execute_bulk_plan_unlocked(
     plan: Mapping[str, Any],
     *,
     fetch_response: Callable[[str], JusticeHttpResponse],
@@ -268,3 +334,24 @@ def execute_bulk_plan(
         "legal_reuse_approved": False,
         "execution_status": state["execution_status"],
     }
+
+
+
+def execute_bulk_plan(
+    plan: Mapping[str, Any],
+    *,
+    fetch_response: Callable[[str], JusticeHttpResponse],
+    archive_root: Path,
+    max_pages_per_day: int = 100_000,
+    min_interval_seconds: float = 0.25,
+    sleep: Callable[[float], None] | None = None,
+) -> dict[str, Any]:
+    """Run under an exclusive archive-wide lock to prevent concurrent writers."""
+    digest, _ = _validate_plan(plan)
+    control_dir = Path(archive_root) / "_control"
+    with _exclusive_executor_lock(control_dir, digest):
+        return _execute_bulk_plan_unlocked(
+            plan, fetch_response=fetch_response, archive_root=archive_root,
+            max_pages_per_day=max_pages_per_day,
+            min_interval_seconds=min_interval_seconds, sleep=sleep,
+        )
