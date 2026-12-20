@@ -301,3 +301,96 @@ def evaluate_pdf_daily_decision_detail(
     assessment["network_request_performed"] = False
     assessment["persistence_performed"] = False
     return assessment
+
+
+def archive_and_evaluate_pdf_daily_decision_detail(
+    daily_source_record: Mapping[str, Any],
+    detail_response: Any,
+    *,
+    archive_root: Any,
+    batch_id: str,
+    item_id: str,
+    observed_at_utc: str,
+    existing_quarantine_records: list[Mapping[str, Any]] | None = None,
+    max_bytes: int = 32 * 1024 * 1024,
+    max_pages: int = 500,
+    max_page_chars: int = 250_000,
+    max_total_chars: int = 2_000_000,
+) -> dict[str, Any]:
+    """Persist, read back and verify raw PDF evidence before parsing it."""
+    import json
+    from pathlib import Path
+    from worldcore.justice_raw_archive import persist_raw_detail_response
+
+    if not isinstance(daily_source_record, Mapping):
+        raise JusticeIdentityPipelineError("daily_source_record must be an object")
+    body = getattr(detail_response, "raw_body", None)
+    if not isinstance(body, bytes) or not body:
+        raise JusticeIdentityPipelineError("detail response must contain non-empty raw bytes")
+    actual_hash = hashlib.sha256(body).hexdigest()
+    if getattr(detail_response, "raw_response_sha256", None) != actual_hash:
+        raise JusticeIdentityPipelineError("detail response body digest mismatch")
+
+    receipt = persist_raw_detail_response(
+        detail_response, archive_root=Path(archive_root), batch_id=batch_id,
+        item_id=item_id, source_daily_record=dict(daily_source_record),
+    )
+    if receipt.get("persisted") is not True:
+        raise JusticeIdentityPipelineError("raw archive did not confirm persistence")
+    if receipt.get("raw_response_sha256") != actual_hash:
+        raise JusticeIdentityPipelineError("archive receipt digest mismatch")
+    if receipt.get("raw_response_bytes") != len(body):
+        raise JusticeIdentityPipelineError("archive receipt byte count mismatch")
+
+    body_path = Path(receipt["raw_response_file"])
+    manifest_path = Path(receipt["manifest_file"])
+    try:
+        archived_body = body_path.read_bytes()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise JusticeIdentityPipelineError("raw archive read-back failed") from exc
+    if not isinstance(manifest, dict):
+        raise JusticeIdentityPipelineError("raw archive manifest must be an object")
+
+    source_fingerprint = canonical_json_sha256(daily_source_record)
+    expected = {
+        "batch_id": batch_id, "item_id": item_id,
+        "record_kind": "decision_detail",
+        "requested_uri": getattr(detail_response, "requested_uri", None),
+        "final_uri": getattr(detail_response, "final_uri", None),
+        "http_status": getattr(detail_response, "status_code", None),
+        "content_type": getattr(detail_response, "content_type", None),
+        "raw_response_bytes": len(body), "raw_response_sha256": actual_hash,
+        "raw_response_file": body_path.name,
+        "source_daily_record_fingerprint_sha256": source_fingerprint,
+        "source_daily_record_binding_status": "uri_and_uuid_matched",
+        "source_daily_detail_uuid": item_id,
+        "detail_route_contract_verified": False,
+        "detail_response_importable": False, "decision_record_promoted": False,
+        "source_verified": False, "legal_reuse_approved": False,
+    }
+    for field, value in expected.items():
+        if manifest.get(field) != value:
+            raise JusticeIdentityPipelineError(f"raw archive manifest binding mismatch: {field}")
+    if archived_body != body:
+        raise JusticeIdentityPipelineError("archived raw bytes differ from captured response")
+    if hashlib.sha256(archived_body).hexdigest() != actual_hash:
+        raise JusticeIdentityPipelineError("archived raw body digest mismatch")
+
+    result = evaluate_pdf_daily_decision_detail(
+        daily_source_record, detail_response, observed_at_utc=observed_at_utc,
+        existing_quarantine_records=existing_quarantine_records,
+        max_bytes=max_bytes, max_pages=max_pages,
+        max_page_chars=max_page_chars, max_total_chars=max_total_chars,
+    )
+    result["archive_verification"] = {
+        "status": "persisted_and_read_back_verified",
+        "raw_body_sha256": actual_hash, "raw_body_bytes": len(archived_body),
+        "source_record_fingerprint_sha256": source_fingerprint,
+        "body_file": str(body_path), "manifest_file": str(manifest_path),
+        "resumed_existing": bool(receipt.get("resumed_existing")),
+    }
+    result["persistence_performed"] = True
+    result["canonical_record_promotion_allowed"] = False
+    result["legal_reuse_approved"] = False
+    return result
