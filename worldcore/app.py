@@ -3892,6 +3892,23 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/acquisition/followups", tags=["customer-acquisition"])
+    def list_acquisition_followups(organization_id: str, request: Request,
+                                   status: str | None = None, assigned_to: str | None = None,
+                                   limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            # Members can request only their own queue; admins can inspect the team queue.
+            if ctx.role not in {"owner", "admin"}:
+                assigned_to = str(user["user_id"])
+            return {"followups": application.state.customer_acquisition_store.list_followups(
+                tenant_id=ctx.organization_id, status=status, assigned_to=assigned_to, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.patch("/organizations/{organization_id}/acquisition/followups/{followup_id}", tags=["customer-acquisition"])
     def update_acquisition_followup(organization_id: str, followup_id: str,
                                     payload: AcquisitionFollowupUpdate, request: Request):
