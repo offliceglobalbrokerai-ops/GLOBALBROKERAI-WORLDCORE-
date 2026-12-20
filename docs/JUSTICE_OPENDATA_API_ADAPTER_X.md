@@ -137,3 +137,19 @@ This guard detects exact repeated JSON payloads; it does not prove that the
 source omitted no records, that distinct payloads contain distinct decisions,
 or that the declared daily count is correct. Raw response bodies are still not
 persisted by this runner. Receipts contain byte length and SHA-256 only.
+
+
+## Exact raw-response archive — 20 December 2026
+
+Added `worldcore/justice_raw_archive.py` for local persistence of exact
+HTTP response bytes. Each archived object receives a SHA-256-addressed body
+file and a JSON sidecar containing request/final URI, HTTP status, content
+type, ETag, Last-Modified, retrieval time, captured response headers, byte
+length and SHA-256. Files are created without overwriting existing archive
+objects; unsafe batch/item identifiers are rejected. The transport now
+retains the response headers needed by the sidecar.
+
+This is a local archival primitive only. It does not imply that any response
+has been fetched from the live service, that records are verified decisions,
+or that redistribution/training reuse is permitted. The audit runner has not
+yet been wired to this persistence layer.
