@@ -1,7 +1,10 @@
 import hashlib
+import json
 
 from worldcore.justice_detail_probe import JusticeRawDetailResponse
 from worldcore.justice_identity_pipeline import evaluate_daily_decision_detail
+from worldcore.justice_json_parser import parse_justice_json_document
+from worldcore.justice_html_parser import parse_justice_html_document
 
 
 URI = (
@@ -109,3 +112,45 @@ def test_different_document_with_same_case_number_is_not_duplicate():
     result = run(detail=response(body=changed_body))
     assert result["duplicate_assessment"]["duplicate_body"] is False
     assert result["duplicate_assessment"]["duplicate_source_record"] is False
+
+
+def test_json_parser_output_reaches_identity_human_review_gate():
+    raw = json.dumps({
+        "court": "Okresní soud v Mostě",
+        "identifier": "14 C 263/2020-19",
+        "date": "2020-09-22",
+        "kind": "judgment",
+    }, ensure_ascii=False).encode("utf-8")
+    parsed = parse_justice_json_document(
+        raw,
+        "application/json",
+        field_paths={
+            "court_name_original": "/court",
+            "docket_number": "/identifier",
+            "decision_date": "/date",
+            "decision_type": "/kind",
+        },
+    )
+    result = run(
+        text=parsed["extracted_text"],
+        detail=response(body=raw, content_type="application/json"),
+    )
+    assert result["pipeline_status"] == "identity_ready_for_human_review"
+    assert result["canonical_record_promotion_allowed"] is False
+    assert result["legal_reuse_approved"] is False
+
+
+def test_html_parser_output_is_quarantined_by_current_html_media_gate():
+    raw = (
+        "<p>Soud: Okresní soud v Mostě</p>"
+        "<p>Číslo jednací: 14 C 263/2020-19</p>"
+        "<p>Datum vydání: 2020-09-22</p>"
+        "<p>Rozsudek</p>"
+    ).encode("utf-8")
+    parsed = parse_justice_html_document(raw, "text/html")
+    result = run(
+        text=parsed["extracted_text"],
+        detail=response(body=raw, content_type="text/html"),
+    )
+    assert result["pipeline_status"] == "quarantined"
+    assert result["canonical_record_promotion_allowed"] is False
