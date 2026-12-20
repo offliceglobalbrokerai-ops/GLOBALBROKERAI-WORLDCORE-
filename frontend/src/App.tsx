@@ -3,6 +3,7 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import AssistantWorkspace from "./AssistantWorkspace";
+import AsisVoicePanel from "./AsisVoicePanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -94,6 +95,7 @@ function App() {
       </section>
 
       <AssistantWorkspace />
+      <AsisVoicePanel />
 
       {error && <div className="alert" role="alert">{error}</div>}
 
