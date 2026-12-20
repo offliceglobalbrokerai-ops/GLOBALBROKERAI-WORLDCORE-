@@ -122,3 +122,10 @@ and duplicate IDs. Tests have been committed but not run locally.
 `worldcore/court_registry_validator.py` adds Draft 2020-12 schema validation and cross-record checks for unique court IDs, ordered validity intervals and evidence-backed verified identity status. The v1 registry stores predecessor/successor references as bare IDs without evidence attached to each edge; the runtime validator therefore rejects non-empty relationship arrays until a versioned evidence-bearing relationship model is introduced. This is intentionally conservative.
 
 Synthetic tests are in `tests/test_court_registry_validator.py`. They cover the current partial inventory, duplicate IDs, verified identity without a verified source, unsupported relationship edges, reversed validity intervals and the raising API. They have been committed but not executed. Validation is not legal or historical verification and does not authorize assigning decisions to a court.
+
+
+## Evidence-bearing court relationships v2
+
+Added `schemas/cz_court_relationship_v2.schema.json`, `data/justice/cz_court_relationships_v2.json`, `worldcore/court_relationship_validator.py` and `tests/test_court_relationship_validator.py`. Each relationship requires predecessor and successor court IDs, relationship type, effective interval, legal act citation, official source URI, source SHA-256, and separate legal-basis and edge verification states. The initial production dataset is intentionally empty: no historical succession is asserted without evidence.
+
+The validator checks schema and formats, court ID references against the identity inventory, duplicate IDs, self-links, date ordering, consistency of legal effective date and verified evidence. Synthetic test edges use reserved example.org data and are not asserted as real legal history. Tests are committed but have not been executed. This model does not itself establish a legal succession; source documents must be independently reviewed.
