@@ -1,5 +1,4 @@
 import hashlib
-import io
 
 import pytest
 
@@ -55,7 +54,7 @@ def test_rejects_unsafe_candidate(uri):
 
 
 def test_captures_pdf_as_raw_bytes_without_decoding():
-    body = b"%PDF-1.7\\x00raw"
+    body = b"%PDF-1.7\x00raw"
     result = SafeJusticeDetailProbe(
         opener_factory=lambda *_: Opener(Response(body))
     ).fetch(URI)
