@@ -133,3 +133,20 @@ python scripts/validate_legal_staging_db.py \
 - REST API access requires registration and an issued key; no API call is performed by these scripts.
 - The parser stores raw source entities. Full normalized version/provision/amendment mapping, year-month reconciliation, court decisions and historical archive sources remain separate work.
 - Dataset licence and reuse metadata must be checked per distribution and per external source before redistribution or commercial use.
+
+
+## 9. Normalize legal act identities and temporal versions
+
+After the raw datasets `002PravniAkt.jsonld.gz` and `001PravniAktZneni.jsonld.gz` have been downloaded and imported into SQLite, run the two evidence-based adapters separately:
+
+```bash
+python scripts/normalize_esbirka_acts.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --output /storage/07AF-07ED/PICO/normalized/cz_esbirka_acts.jsonl
+
+python scripts/normalize_esbirka_versions.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --output /storage/07AF-07ED/PICO/normalized/cz_esbirka_versions.jsonl
+```
+
+Each command writes a JSONL output and a companion report. The identity adapter does not invent dates or repeal states. The version adapter preserves source version codes, effective dates, parent-act IRIs and fragment references; unknown version codes remain neutral until their official code-list meaning is verified. Neither adapter runs against the repository inventory alone: the relevant source distribution must exist in the local staging database first.
