@@ -204,6 +204,7 @@ def map_esbirka_record(record: dict[str, Any]) -> dict[str, Any]:
             "effective_from": record.get("vazba-konsolidační-účinnost-od"),
             "instruction_code": record.get("cis-esb-typ-novelizační-instrukce-položka"),
             "references": {
+                "instruction_type": _refs(record.get("cis-esb-typ-novelizační-instrukce")),
                 "amendment_fragment": _refs(record.get("znění-fragment-novela")),
                 "source_fragment": _refs(record.get("znění-fragment-zdroj")),
                 "target_fragment": _refs(record.get("znění-fragment-cíl")),
