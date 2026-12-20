@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import uuid
 from collections.abc import Callable, Mapping
@@ -131,7 +132,7 @@ def audit_day(
         "pages_including_terminal_empty_page": len(receipts),
         "day_complete": True,
         "pagination_integrity_status": "passed_no_repeated_page_payloads",
-        "raw_page_payloads_persisted": False,
+        "raw_page_payloads_persisted": raw_archive_dir is not None,
     }
     return receipts, summary, fingerprints
 
@@ -145,6 +146,7 @@ def run_audit(
     max_pages_per_day: int,
     transport: SafeJusticeJsonTransport,
     raw_archive_dir: Path | None = None,
+    batch_id: str | None = None,
 ) -> dict[str, Any]:
     """Traverse selected years and write local receipt/summary files only."""
     if type(start_year) is not int or type(end_year) is not int or start_year > end_year:
@@ -155,7 +157,12 @@ def run_audit(
         raise JusticeAuditRunnerError("max_pages_per_day must be positive")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    batch_id = f"justice-{start_year}-{end_year}-{uuid.uuid4().hex[:12]}"
+    if batch_id is None:
+        batch_id = f"justice-{start_year}-{end_year}-{uuid.uuid4().hex[:12]}"
+    if not isinstance(batch_id, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}", batch_id
+    ):
+        raise JusticeAuditRunnerError("batch_id contains unsafe characters")
     receipts_path = output_dir / f"{batch_id}.receipts.jsonl"
     summary_path = output_dir / f"{batch_id}.summary.json"
 
@@ -349,6 +356,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--raw-archive-dir", type=Path, default=None,
         help="Optional directory for exact raw HTTP bodies and sidecar manifests.",
     )
+    parser.add_argument(
+        "--batch-id", default=None,
+        help="Stable safe identifier to resume/verify an existing local raw archive.",
+    )
     return parser
 
 
@@ -367,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             max_pages_per_day=args.max_pages_per_day,
             transport=transport,
             raw_archive_dir=args.raw_archive_dir,
+            batch_id=args.batch_id,
         )
     except (JusticeAuditRunnerError, JusticeOpenDataError, JusticeTransportError, OSError, ValueError) as exc:
         print(f"justice audit failed: {exc}", file=sys.stderr)
