@@ -96,6 +96,24 @@ The importer:
 
 This is a staging layer, not a verified legal search index. The `justice` commercial status is deliberately marked for legal review because the dataset's top-level license metadata conflicts with its partition-level declaration. Do not sell or sublicense the combined database on the basis of this import.
 
+## Verify SQLite staging integrity
+
+After import, compare the SQLite staging database with the local Parquet tree:
+
+```bash
+python scripts/legal/verify_czech_court_decisions_sqlite.py
+```
+
+Or specify paths:
+
+```bash
+python scripts/legal/verify_czech_court_decisions_sqlite.py "/path/to/cz-court-decisions" --db "/path/to/judikatura-staging.sqlite3"
+```
+
+The verifier checks source/import row counts per Parquet file, source SHA-256 values stored with imported records, unique source-row identities, provenance fields and a configurable sample of JSON payloads. It writes `sqlite-verification-report.json` and returns a non-zero exit code on discrepancies.
+
+A PASS means only that the staging import matches the inspected local source files under these checks. It does not establish that the dataset is all Czech case law, that its legal metadata is semantically correct, or that commercial reuse is permitted.
+
 ## Local lexical search
 
 Once the SQLite staging import exists, search the preserved source JSON with:
