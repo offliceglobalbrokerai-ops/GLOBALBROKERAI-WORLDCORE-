@@ -34,3 +34,20 @@ python -m pytest tests/test_justice_opendata_client.py -q
 - Real decision records fetched/imported: 0.
 - Production API integration: incomplete.
 - GitHub Actions: not used.
+
+
+## Live API observation (20 December 2026)
+The root catalogue was queried directly at `https://rozhodnuti.justice.cz/api/opendata`.
+Its observed JSON rows use the Czech keys `rok`, `pocet`, and `odkaz`.
+The seven rows returned declared counts for 2020–2026 totalling 622,514.
+This is a sum of source-declared publication counts, not a verified count of unique decisions.
+The root response is a live observation and must be snapshotted with retrieval time and hash by a production collector.
+
+## Additional implemented safeguards
+- Strict catalogue row validation with configurable source field names.
+- Source-declared count aggregation clearly distinguished from unique record counts.
+- API URI validation restricted to HTTPS on the official host and API path.
+- Tests include the observed Czech catalogue field names and malicious URI rejection.
+
+## Remaining work
+The nested year/month/day response envelopes and detail URI shape must be fetched and inspected before an automated crawler is implemented. No guessed fields or unverified links are followed.
