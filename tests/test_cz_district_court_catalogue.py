@@ -99,3 +99,17 @@ def test_opava_statutory_scope_contains_80_unique_municipalities():
     assert "Velká Polom" in scope["legal_statutory_municipalities"]
     assert scope["legal_source"]["locator"] == "Annex 3, item 41"
     assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
+
+
+def test_novy_jicin_statutory_scope_contains_57_unique_municipalities():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-NOVY-JICIN")
+    assert court["official_name"] == "Okresní soud v Novém Jičíně"
+    scope = court["territorial_scope"]
+    assert len(scope["legal_statutory_municipalities"]) == 57
+    assert len(set(scope["legal_statutory_municipalities"])) == 57
+    assert "Nový Jičín" in scope["legal_statutory_municipalities"]
+    assert "Kopřivnice" in scope["legal_statutory_municipalities"]
+    assert "Odry" in scope["legal_statutory_municipalities"]
+    assert scope["legal_source"]["locator"].startswith("Annex 3, item 38")
+    assert scope["operational_allocation"]["status"] == "not_transcribed_pending_separate_review"
