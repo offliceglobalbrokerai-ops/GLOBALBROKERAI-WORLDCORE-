@@ -33,7 +33,12 @@ def test_normalize_version_maps_official_temporal_fields() -> None:
         "znění-ročník": 2024,
         "cis-esb-typ-znění-položka": "KONSOL",
         "cis-esb-stav-vyhlášení-aktu-položka": "PUBLIKOV",
-        "právní-akt-znění-fragment": [{"iri": "urn:fragment:1"}]
+        "právní-akt-znění-fragment": [{"iri": "urn:fragment:1"}],
+        "cis-esb-typ-znění": {"iri": "urn:type:KONSOL"},
+        "cis-esb-stav-vyhlášení-aktu": {"iri": "urn:status:PUBLIKOV"},
+        "znění-dokument-id": 60423,
+        "znění-base-id": 10,
+        "znění-vazba-akt": [{"vazba-akt-id": 5, "právní-akt-znění": {"iri": "urn:target:version"}, "cis-esb-typ-vazby-položka": "NOVELA_ZNENI"}]
     }
     record, warnings = VERSIONS.normalize_version(item, source_dataset())
     assert record is not None
@@ -42,7 +47,12 @@ def test_normalize_version_maps_official_temporal_fields() -> None:
     assert record["effective_to"] == "2024-12-31"
     assert record["version_type"] == "consolidated"
     assert record["publication_status_code"] == "PUBLIKOV"
-    assert record["fragment_iris"] == ["urn:fragment:1"]
+    assert record["version_fragment_iris"] == [{"iri": "urn:fragment:1"}]
+    assert record["source_version_type_iri"] == "urn:type:KONSOL"
+    assert record["publication_status_iri"] == "urn:status:PUBLIKOV"
+    assert record["document_id"] == 60423
+    assert record["act_relationships"][0]["target_version_iri"] == "urn:target:version"
+    assert record["act_relationships"][0]["relationship_type_code"] == "NOVELA_ZNENI"
     assert warnings == []
 
 
