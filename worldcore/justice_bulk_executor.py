@@ -106,7 +106,10 @@ def _write_state(path: Path, state: Mapping[str, Any]) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[str, Any]:
+def _load_state(
+    path: Path, *, plan_digest: str, batch_ids: list[str],
+    expected_days_by_batch: Mapping[str, Mapping[str, int]],
+) -> dict[str, Any]:
     if path.exists() or path.is_symlink():
         try:
             if not stat.S_ISREG(path.lstat().st_mode):
@@ -151,6 +154,9 @@ def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[s
                 or batch_state.get("status") not in allowed_batch_statuses
                 or not isinstance(batch_state.get("days"), dict)):
             raise JusticeBulkExecutionError("execution state contains a malformed batch")
+        expected_days = expected_days_by_batch.get(batch_id)
+        if expected_days is None or not set(batch_state["days"]).issubset(set(expected_days)):
+            raise JusticeBulkExecutionError("execution state contains an unknown planned day")
         for day_text, result in batch_state["days"].items():
             retrieved = result.get("retrieved_raw_rows") if isinstance(result, dict) else None
             declared = result.get("declared_count") if isinstance(result, dict) else None
@@ -163,6 +169,7 @@ def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[s
             if (not isinstance(day_text, str) or not isinstance(result, dict)
                     or not required_day_fields.issubset(result)
                     or result.get("date") != day_text
+                    or type(declared) is not int or declared != expected_days[day_text]
                     or type(retrieved) is not int or retrieved < 0
                     or type(declared) is not int or declared < 0
                     or type(pages_count) is not int or pages_count < 1
@@ -179,6 +186,41 @@ def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[s
                     or result.get("status") != "raw_pages_downloaded_not_canonical_import"
                     or result.get("execution_status") != expected_status):
                 raise JusticeBulkExecutionError("execution state contains a malformed day result")
+        stored_days = batch_state["days"]
+        all_days_present = set(stored_days) == set(expected_days)
+        all_days_terminal = all(
+            item.get("terminal_empty_page_seen") is True
+            for item in stored_days.values()
+        )
+        any_count_mismatch = any(
+            item.get("count_matches_declared") is False
+            for item in stored_days.values()
+        )
+        status = batch_state["status"]
+        if status == "downloaded_raw_only" and not (
+            all_days_present and all_days_terminal and not any_count_mismatch
+        ):
+            raise JusticeBulkExecutionError("execution state claims a completed clean batch incorrectly")
+        if status == "downloaded_with_reconciliation_mismatch" and not (
+            all_days_present and all_days_terminal and any_count_mismatch
+        ):
+            raise JusticeBulkExecutionError("execution state claims a reconciliation mismatch incorrectly")
+    completed_statuses = {
+        "downloaded_raw_only", "downloaded_with_reconciliation_mismatch",
+    }
+    if state["execution_status"] != "in_progress":
+        if set(state["batches"]) != set(batch_ids) or any(
+            state["batches"][key]["status"] not in completed_statuses for key in batch_ids
+        ):
+            raise JusticeBulkExecutionError("execution state claims completion with unfinished batches")
+        expected_top_status = (
+            "completed_raw_download_with_reconciliation_issues"
+            if any(state["batches"][key]["status"] == "downloaded_with_reconciliation_mismatch"
+                   for key in batch_ids)
+            else "completed_raw_download_only"
+        )
+        if state["execution_status"] != expected_top_status:
+            raise JusticeBulkExecutionError("execution state completion status is inconsistent")
     return state
 
 
@@ -299,7 +341,16 @@ def _execute_bulk_plan_unlocked(
     plan_digest, batches = _validate_plan(plan)
     batch_ids = [batch["batch_id"] for batch in batches]
     state_path = Path(archive_root) / "_control" / f"execution-{plan_digest}.json"
-    state = _load_state(state_path, plan_digest=plan_digest, batch_ids=batch_ids)
+    expected_days_by_batch = {
+        batch["batch_id"]: {
+            day["day"]: day["declared_count"] for day in batch["days"]
+        }
+        for batch in batches
+    }
+    state = _load_state(
+        state_path, plan_digest=plan_digest, batch_ids=batch_ids,
+        expected_days_by_batch=expected_days_by_batch,
+    )
     if not set(state["batches"]).issubset(set(batch_ids)):
         raise JusticeBulkExecutionError("execution state contains an unknown batch")
     
