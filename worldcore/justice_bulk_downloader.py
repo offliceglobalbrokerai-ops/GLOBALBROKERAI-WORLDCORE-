@@ -138,6 +138,7 @@ def download_day_pages(
         raise JusticeBulkDownloadError("day does not match year/month")
     safe_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
     if (not isinstance(batch_id, str) or not batch_id
+            or batch_id[0] not in safe_chars[:62]
             or any(c not in safe_chars for c in batch_id) or len(batch_id) > 101):
         raise JusticeBulkDownloadError("batch_id contains unsafe characters")
     if type(max_pages) is not int or max_pages < 1:
