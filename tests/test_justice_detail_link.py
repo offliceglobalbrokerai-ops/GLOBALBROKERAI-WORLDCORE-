@@ -42,7 +42,7 @@ def test_classifies_valid_public_page_shape_without_claiming_record_binding():
     assert result["detail_link_validated_uri"] == uri
     assert result["source_detail_page_id"] == "48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
     assert result["detail_link_classification_status"] == (
-        "route_shape_validated_source_binding_unverified"
+        "public_html_route_shape_validated_source_binding_unverified"
     )
     assert result["detail_link_validation_error"] is None
 
