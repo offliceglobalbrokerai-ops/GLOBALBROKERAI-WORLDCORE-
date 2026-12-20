@@ -29,3 +29,13 @@ distribution sizes; import all relevant datasets, not just the compact act catal
 This is still an ingestion layer, not a complete legal-text reconstruction engine.
 Source relationships, temporal validity, effective dates, amendments and the complete
 coverage reconciliation remain separate implementation and verification steps.
+
+
+## Strict document validation
+
+The parser now requires commas between records, rejects trailing commas and non-object
+array members, and validates the end of the document instead of silently ignoring
+trailing garbage. The currently supported JSON-LD shape requires the graph array to be
+the final property of its containing object. Exports with additional properties after
+the graph array must be schema-reviewed before support is added; they are rejected,
+not partially imported. The whole import is rolled back on any such parse failure.
