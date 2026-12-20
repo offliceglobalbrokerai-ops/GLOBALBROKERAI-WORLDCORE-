@@ -145,6 +145,26 @@ class LegalServiceDeliveryEvidenceEngine:
                 );
                 CREATE INDEX IF NOT EXISTS idx_service_events_timeline
                     ON legal_service_events(service_id, occurred_at, event_id);
+                CREATE TRIGGER IF NOT EXISTS trg_service_records_no_update
+                BEFORE UPDATE ON legal_service_records
+                BEGIN
+                    SELECT RAISE(ABORT, 'service records are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_service_records_no_delete
+                BEFORE DELETE ON legal_service_records
+                BEGIN
+                    SELECT RAISE(ABORT, 'service records are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_service_events_no_update
+                BEFORE UPDATE ON legal_service_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'service events are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS trg_service_events_no_delete
+                BEFORE DELETE ON legal_service_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'service events are append-only');
+                END;
                 """
             )
 
