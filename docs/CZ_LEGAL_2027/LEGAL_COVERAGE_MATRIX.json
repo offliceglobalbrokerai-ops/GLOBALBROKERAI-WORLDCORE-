@@ -1,0 +1,876 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "CZ_LEGAL_2027",
+  "target_as_of": "2027-01-01",
+  "generated_from": "LEGAL_DOMAIN_TAXONOMY.json",
+  "status": "initial_tracking_baseline",
+  "warning": "Nulové počty neznamenají, že v oblasti nejsou právní předpisy. Znamenají, že import a ověření zatím nebyly provedeny. Matice není důkazem úplnosti.",
+  "statuses": [
+    "not_started",
+    "discovery",
+    "source_ingested",
+    "provision_mapped",
+    "validated",
+    "blocked",
+    "unresolved"
+  ],
+  "counting_rules": {
+    "act_count": "Počet jedinečných oficiálních identifikátorů právních aktů v přesně určeném rozsahu.",
+    "provision_count": "Počet jedinečných ustanovení v konkrétní časové verzi.",
+    "validated": "Jen po porovnání identifikátoru, úplného textu, příloh a časových metadat s oficiálním zdrojem.",
+    "duplicates": "Duplicitní zdrojové záznamy se evidují, ale nesmějí navyšovat počet jedinečných aktů."
+  },
+  "domains": [
+    {
+      "domain_id": "constitutional_state",
+      "title": "Ústavní právo a státní zřízení",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "courts_justice",
+      "title": "Soudnictví a justice",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "civil_procedure",
+      "title": "Civilní procesní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "administrative_justice",
+      "title": "Správní soudnictví",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "constitutional_review",
+      "title": "Ústavní soudnictví",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "criminal_substantive",
+      "title": "Trestní právo hmotné",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "criminal_procedure",
+      "title": "Trestní právo procesní",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "international_criminal_cooperation",
+      "title": "Mezinárodní justiční spolupráce",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "prison_and_detention",
+      "title": "Vězeňství a zabezpečovací detence",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "property_real_estate",
+      "title": "Majetkové a věcněprávní vztahy",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "obligations_contracts",
+      "title": "Závazkové a smluvní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "inheritance",
+      "title": "Dědické právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "family",
+      "title": "Rodinné právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "business_corporate",
+      "title": "Obchodní a korporátní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "competition_public_procurement",
+      "title": "Hospodářská soutěž a veřejné zakázky",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "insolvency_enforcement",
+      "title": "Insolvence a exekuce",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "employment",
+      "title": "Pracovní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "social_security",
+      "title": "Sociální zabezpečení",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "tax_accounting",
+      "title": "Daňové a účetní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "financial_banking",
+      "title": "Finanční a bankovní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "aml_sanctions",
+      "title": "AML, sankce a finanční kriminalita",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "administrative_law",
+      "title": "Správní právo a veřejná správa",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "foreigners_asylum",
+      "title": "Cizinecké, azylové a migrační právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "police_security",
+      "title": "Policie a bezpečnostní sbory",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "defence_military",
+      "title": "Obrana a vojenské právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "weapons_explosives",
+      "title": "Zbraně, střelivo a výbušniny",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "transport_road",
+      "title": "Silniční a automobilové právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "transport_other",
+      "title": "Ostatní dopravní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "intellectual_property",
+      "title": "Duševní vlastnictví",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "digital_data_ai",
+      "title": "Digitální právo, data a AI",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "cybersecurity",
+      "title": "Kybernetická bezpečnost",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "consumer_product",
+      "title": "Spotřebitelské a produktové právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "healthcare",
+      "title": "Zdravotnické právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "education_research",
+      "title": "Školství, věda a výzkum",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "construction_housing",
+      "title": "Stavební právo a bydlení",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "environment",
+      "title": "Životní prostředí",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "energy_industry",
+      "title": "Energetika a průmysl",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "agriculture_food_vet",
+      "title": "Zemědělství, potraviny a veterinární právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "culture_media",
+      "title": "Kultura a média",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "sport_gambling_tourism",
+      "title": "Sport, hazard a cestovní ruch",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "religion_associations",
+      "title": "Církve, spolky a neziskový sektor",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "international_eu",
+      "title": "Evropské a mezinárodní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "local_law",
+      "title": "Právo územních samospráv",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "public_finance_grants",
+      "title": "Veřejné finance, dotace a fondy",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "cross_border_trade_customs",
+      "title": "Mezinárodní obchod a celní právo",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    },
+    {
+      "domain_id": "liability_insurance",
+      "title": "Pojištění a odpovědnost",
+      "status": "not_started",
+      "discovered_act_count": null,
+      "imported_act_count": 0,
+      "provision_mapped_count": 0,
+      "validated_act_count": 0,
+      "unresolved_count": 0,
+      "last_reconciled_at": null,
+      "source_scope": [
+        "e-Sbírka",
+        "e-Legislativa",
+        "EUR-Lex",
+        "relevant official court sources"
+      ],
+      "evidence": []
+    }
+  ],
+  "global_reconciliation": {
+    "source_catalogs": [
+      "e-Sbírka OpenData",
+      "e-Sbírka REST API",
+      "e-Legislativa",
+      "EUR-Lex",
+      "oficiální databáze soudů",
+      "oficiální sbírky krajů a obcí"
+    ],
+    "source_record_states": [
+      "imported",
+      "duplicate",
+      "excluded_with_reason",
+      "unresolved",
+      "failed"
+    ],
+    "unmatched_source_records": [],
+    "unmatched_local_records": [],
+    "missing_attachments": [],
+    "missing_time_versions": [],
+    "failed_imports": [],
+    "last_full_reconciliation_at": null
+  }
+}
