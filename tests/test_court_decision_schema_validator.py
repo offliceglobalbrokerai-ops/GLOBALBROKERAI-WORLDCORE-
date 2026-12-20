@@ -164,3 +164,46 @@ def test_missing_schema_raises_explicit_error(tmp_path):
         validate_court_decision_candidate(
             valid_candidate(), schema_path=tmp_path / "missing.json"
         )
+
+
+def test_machine_classified_identifier_cannot_populate_canonical_number():
+    record = valid_candidate()
+    record["source_identity"].update({
+        "identifier_classification": "spisova_znacka",
+        "identifier_classification_status": "machine_classified",
+        "case_file_number": "14 C 263/2020-19",
+    })
+    result = validate_court_decision_candidate(record)
+    assert result["valid"] is False
+
+
+def test_reviewed_case_file_number_can_pass_structural_validation():
+    record = valid_candidate()
+    record["source_identity"].update({
+        "identifier_classification": "spisova_znacka",
+        "identifier_classification_status": "reviewed",
+        "case_file_number": "14 C 263/2020-19",
+    })
+    result = validate_court_decision_candidate(record)
+    assert result["valid"] is True
+    assert result["promotion_allowed"] is False
+
+
+def test_reviewed_docket_number_can_pass_structural_validation():
+    record = valid_candidate()
+    record["source_identity"].update({
+        "identifier_classification": "cislo_jednaci",
+        "identifier_classification_status": "verified",
+        "docket_number": "14 C 263/2020-19",
+    })
+    result = validate_court_decision_candidate(record)
+    assert result["valid"] is True
+    assert result["promotion_allowed"] is False
+
+
+def test_non_mapping_verification_payload_is_reported_not_crashed():
+    record = valid_candidate()
+    record["verification"] = "invalid"
+    result = validate_court_decision_candidate(record)
+    assert result["valid"] is False
+    assert result["promotion_allowed"] is False
