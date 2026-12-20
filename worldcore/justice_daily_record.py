@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
+from worldcore.justice_detail_link import classify_daily_detail_link
+
 
 class JusticeDailyRecordError(ValueError):
     """Raised when a daily source record has an invalid shape."""
@@ -43,7 +45,7 @@ def _string_list(value: Any, field: str) -> list[str]:
 
 
 def map_daily_record(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Map one API list item while retaining its source field names and limits.
+    """Map one API list item while retaining its source fields and limits.
 
     The output is an intermediate source-mapping object, not a complete
     court_decision_record. A separate verified source trace and decision type
@@ -59,6 +61,8 @@ def map_daily_record(payload: Mapping[str, Any]) -> dict[str, Any]:
     if docket is None:
         raise JusticeDailyRecordError("jednaciCislo is required")
 
+    detail_link = classify_daily_detail_link(payload.get("odkaz"))
+
     return {
         "mapping_status": "source_metadata_only",
         "source_field_map": {
@@ -71,7 +75,8 @@ def map_daily_record(payload: Mapping[str, Any]) -> dict[str, Any]:
             "subject_as_published": "predmetRizeni",
             "keywords": "klicovaSlova",
             "legal_provisions": "zminenaUstanoveni",
-            "detail_uri_candidate": "odkaz",\n            "detail_link_raw": "odkaz",
+            "detail_uri_candidate": "odkaz",
+            "detail_link_raw": "odkaz",
         },
         "court_name_original": court,
         "source_identifier_raw": docket,
@@ -82,11 +87,18 @@ def map_daily_record(payload: Mapping[str, Any]) -> dict[str, Any]:
         "author_as_published": _optional_text(payload.get("autor"), "autor"),
         "ecli": _optional_text(payload.get("ecli"), "ecli"),
         "decision_date": _optional_date(payload.get("datumVydani"), "datumVydani"),
-        "publication_date": _optional_date(payload.get("datumZverejneni"), "datumZverejneni"),
-        "subject_as_published": _optional_text(payload.get("predmetRizeni"), "predmetRizeni"),
+        "publication_date": _optional_date(
+            payload.get("datumZverejneni"), "datumZverejneni"
+        ),
+        "subject_as_published": _optional_text(
+            payload.get("predmetRizeni"), "predmetRizeni"
+        ),
         "keywords": _string_list(payload.get("klicovaSlova"), "klicovaSlova"),
-        "legal_provisions": _string_list(payload.get("zminenaUstanoveni"), "zminenaUstanoveni"),
-        "detail_uri_candidate": payload.get("odkaz"),\n        **detail_link,
+        "legal_provisions": _string_list(
+            payload.get("zminenaUstanoveni"), "zminenaUstanoveni"
+        ),
+        "detail_uri_candidate": payload.get("odkaz"),
+        **detail_link,
         "decision_type": "unknown",
         "judicial_role": "unknown",
         "case_identity_established": False,
