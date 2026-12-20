@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/pico_court_proceeding_event.schema.json",
+  "title": "PICO Court Proceeding Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "case_id",
+    "event_type",
+    "event_date",
+    "source",
+    "visibility_status",
+    "verification_status"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "filing",
+        "case_registration",
+        "assignment",
+        "hearing_scheduled",
+        "hearing_held",
+        "submission_received",
+        "document_dispatched",
+        "decision_issued",
+        "decision_published",
+        "appeal_filed",
+        "case_transferred",
+        "case_joined",
+        "case_separated",
+        "case_suspended",
+        "case_resumed",
+        "case_terminated",
+        "other"
+      ]
+    },
+    "event_label_original": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "event_date": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "event_timestamp": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "case_number_original": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "court_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "court_name_as_published": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "source_uri"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string"
+        },
+        "source_uri": {
+          "type": "string",
+          "format": "uri"
+        },
+        "source_record_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retrieved_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "locator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "evidence_excerpt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "visibility_status": {
+      "type": "string",
+      "enum": [
+        "public",
+        "restricted",
+        "not_public",
+        "unknown"
+      ]
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "source_checked",
+        "human_verified",
+        "conflict",
+        "rejected"
+      ]
+    },
+    "privacy_review": {
+      "type": "string",
+      "enum": [
+        "not_required",
+        "pending",
+        "passed",
+        "failed",
+        "unknown"
+      ]
+    },
+    "notes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
