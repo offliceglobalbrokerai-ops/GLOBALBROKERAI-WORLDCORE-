@@ -84,8 +84,9 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         days = batch.get("days")
         safe_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
         if (not isinstance(batch_id, str) or not batch_id
+                or batch_id[0] not in safe_chars[:62]
                 or any(c not in safe_chars for c in batch_id)
-                or not isinstance(days, list) or not days):
+                or len(batch_id) > 101 or not isinstance(days, list) or not days):
             raise JusticeBulkExecutionError("batch identity or day list is invalid")
         if batch_id in batch_ids:
             raise JusticeBulkExecutionError("duplicate batch id in plan")
@@ -137,7 +138,9 @@ def execute_bulk_plan(
     batch_ids = [batch["batch_id"] for batch in batches]
     state_path = Path(archive_root) / "_control" / f"execution-{plan_digest}.json"
     state = _load_state(state_path, plan_digest=plan_digest, batch_ids=batch_ids)
-
+    if not set(state["batches"]).issubset(set(batch_ids)):
+        raise JusticeBulkExecutionError("execution state contains an unknown batch")
+    
     for batch in batches:
         batch_id = batch["batch_id"]
         saved = state["batches"].setdefault(batch_id, {
@@ -146,6 +149,9 @@ def execute_bulk_plan(
         })
         if not isinstance(saved, dict) or not isinstance(saved.get("days"), dict):
             raise JusticeBulkExecutionError("batch execution state is malformed")
+        expected_dates = {day["day"] for day in batch["days"]}
+        if not set(saved["days"]).issubset(expected_dates):
+            raise JusticeBulkExecutionError("batch state contains an unknown day")
         saved["status"] = "in_progress"
         _write_state(state_path, state)
 
