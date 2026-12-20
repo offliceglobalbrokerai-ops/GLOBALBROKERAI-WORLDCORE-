@@ -12,7 +12,6 @@ import hashlib
 import json
 import os
 import shutil
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -42,15 +41,20 @@ def validate_gzip(path: Path) -> None:
             pass
 
 
+def validate_source_url(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    return parsed.scheme == "https" and parsed.hostname == ALLOWED_HOST and not parsed.username and not parsed.password
+
+
 def fetch_one(item: dict[str, Any], output: Path, retries: int) -> dict[str, Any]:
     name = str(item["name"])
     url = str(item["url"])
     if not name.endswith(".gz") or Path(name).name != name:
         return {"name": name, "status": "rejected_filename"}
     # Validate the source host before making any network request.
-    from urllib.parse import urlparse
-    parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname != ALLOWED_HOST:
+    if not validate_source_url(url):
         return {"name": name, "status": "rejected_host", "url": url}
 
     target = output / name
@@ -75,6 +79,10 @@ def fetch_one(item: dict[str, Any], output: Path, retries: int) -> dict[str, Any
             req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=90) as response:
                 status = getattr(response, "status", 200)
+                if offset and status == 206:
+                    content_range = response.headers.get("Content-Range", "")
+                    if not content_range.startswith(f"bytes {offset}-"):
+                        raise OSError("Server returned an invalid Content-Range for resume")
                 if offset and status != 206:
                     partial.unlink(missing_ok=True)
                     offset = 0
