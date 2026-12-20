@@ -1,0 +1,257 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction": "CZ",
+  "status": "initial_directory_verify_competence_per_service",
+  "authorities": [
+    {
+      "id": "UOOU",
+      "name": "Úřad pro ochranu osobních údajů",
+      "topics": [
+        "GDPR",
+        "personal_data",
+        "cookies_and_privacy_related_supervision"
+      ],
+      "url": "https://uoou.gov.cz/",
+      "platform": [
+        "accounts",
+        "AI",
+        "cloud",
+        "analytics",
+        "marketing"
+      ]
+    },
+    {
+      "id": "CTU",
+      "name": "Český telekomunikační úřad",
+      "topics": [
+        "electronic_communications",
+        "postal_services",
+        "DSA_digital_services_coordinator_role_to_verify_under_current_law"
+      ],
+      "url": "https://ctu.gov.cz/",
+      "platform": [
+        "VPN",
+        "communications",
+        "hosting",
+        "marketplace",
+        "online_intermediation"
+      ]
+    },
+    {
+      "id": "NUKIB",
+      "name": "Národní úřad pro kybernetickou a informační bezpečnost",
+      "topics": [
+        "cybersecurity_act",
+        "regulated_services",
+        "incident_reporting"
+      ],
+      "url": "https://nukib.gov.cz/",
+      "platform": [
+        "cloud",
+        "hosting",
+        "infrastructure",
+        "security"
+      ]
+    },
+    {
+      "id": "CNB",
+      "name": "Česká národní banka",
+      "topics": [
+        "payment_services",
+        "financial_market",
+        "consumer_credit",
+        "financial_intermediation"
+      ],
+      "url": "https://www.cnb.cz/",
+      "platform": [
+        "wallet",
+        "checkout",
+        "payouts",
+        "credit",
+        "financial_marketplace"
+      ]
+    },
+    {
+      "id": "FAU",
+      "name": "Finanční analytický úřad",
+      "topics": [
+        "AML_CFT",
+        "suspicious_transactions",
+        "sanctions_related_competence_to_verify"
+      ],
+      "url": "https://fau.gov.cz/",
+      "platform": [
+        "payments",
+        "financial_services",
+        "marketplace_if_obliged_entity"
+      ]
+    },
+    {
+      "id": "COI",
+      "name": "Česká obchodní inspekce",
+      "topics": [
+        "consumer_protection",
+        "ecommerce",
+        "unfair_commercial_practices"
+      ],
+      "url": "https://coi.gov.cz/",
+      "platform": [
+        "subscriptions",
+        "marketplace",
+        "sales",
+        "advertising"
+      ]
+    },
+    {
+      "id": "UOHS",
+      "name": "Úřad pro ochranu hospodářské soutěže",
+      "topics": [
+        "competition",
+        "cartels",
+        "dominance",
+        "merger_control"
+      ],
+      "url": "https://uohs.gov.cz/",
+      "platform": [
+        "marketplace",
+        "provider_market",
+        "pricing",
+        "partnerships"
+      ]
+    },
+    {
+      "id": "UOHS_PUBLIC",
+      "name": "Úřad pro ochranu hospodářské soutěže – veřejné zakázky",
+      "topics": [
+        "public_procurement"
+      ],
+      "url": "https://uohs.gov.cz/",
+      "platform": [
+        "government_sales",
+        "public_sector_contracts"
+      ]
+    },
+    {
+      "id": "DIA",
+      "name": "Digitální a informační agentura",
+      "topics": [
+        "digital_identity",
+        "public_digital_services",
+        "eGovernment"
+      ],
+      "url": "https://www.dia.gov.cz/",
+      "platform": [
+        "identity",
+        "eID",
+        "public_sector_integrations"
+      ]
+    },
+    {
+      "id": "MPO",
+      "name": "Ministerstvo průmyslu a obchodu",
+      "topics": [
+        "trade_licensing_policy",
+        "consumer_policy",
+        "digital_economy_policy"
+      ],
+      "url": "https://mpo.gov.cz/",
+      "platform": [
+        "operator",
+        "marketplace",
+        "digital_services"
+      ]
+    },
+    {
+      "id": "MF",
+      "name": "Ministerstvo financí",
+      "topics": [
+        "tax_policy",
+        "accounting_policy",
+        "financial_legislation"
+      ],
+      "url": "https://mf.gov.cz/",
+      "platform": [
+        "billing",
+        "VAT",
+        "accounting",
+        "subscriptions"
+      ]
+    },
+    {
+      "id": "FS",
+      "name": "Finanční správa",
+      "topics": [
+        "tax_registration",
+        "VAT",
+        "income_tax",
+        "tax_reporting"
+      ],
+      "url": "https://financnisprava.gov.cz/",
+      "platform": [
+        "operator",
+        "billing",
+        "marketplace",
+        "creator_payouts"
+      ]
+    },
+    {
+      "id": "MPSV",
+      "name": "Ministerstvo práce a sociálních věcí",
+      "topics": [
+        "employment",
+        "social_security",
+        "platform_work_policy"
+      ],
+      "url": "https://mpsv.gov.cz/",
+      "platform": [
+        "staff",
+        "AI_workforce",
+        "gig_marketplace"
+      ]
+    },
+    {
+      "id": "SUIP",
+      "name": "Státní úřad inspekce práce",
+      "topics": [
+        "labour_inspection",
+        "employment_obligations"
+      ],
+      "url": "https://www.suip.cz/",
+      "platform": [
+        "staff",
+        "contractors",
+        "platform_work"
+      ]
+    },
+    {
+      "id": "UPV",
+      "name": "Úřad průmyslového vlastnictví",
+      "topics": [
+        "trademarks",
+        "patents",
+        "industrial_property"
+      ],
+      "url": "https://upv.gov.cz/",
+      "platform": [
+        "brand",
+        "software_products",
+        "licensing"
+      ]
+    },
+    {
+      "id": "MK",
+      "name": "Ministerstvo kultury",
+      "topics": [
+        "copyright_policy"
+      ],
+      "url": "https://mk.gov.cz/",
+      "platform": [
+        "content",
+        "software",
+        "AI_training_data",
+        "creator_marketplace"
+      ]
+    }
+  ],
+  "operating_rule": "This is a discovery directory, not a definitive allocation of jurisdiction. For each obligation, verify the currently competent authority, legal basis, territorial scope, appeal route and official contact details."
+}
