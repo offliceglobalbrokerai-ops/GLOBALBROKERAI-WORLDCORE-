@@ -10,8 +10,8 @@ import json
 import sys
 import uuid
 from collections.abc import Callable, Mapping
-from datetime import datetime, timezone
 from pathlib import Path
+from datetime import date
 from typing import Any
 
 from worldcore.justice_archive_receipt import build_page_archive_receipt
@@ -50,9 +50,10 @@ def audit_day(
     if not isinstance(day_text, str) or type(expected) is not int or expected < 0:
         raise JusticeAuditRunnerError("calendar day has invalid date or declared count")
     try:
-        day_number = int(day_text[8:10])
-        if len(day_text) != 10 or day_text[4] != "-" or day_text[7] != "-":
+        parsed_day = date.fromisoformat(day_text)
+        if parsed_day.year != year or parsed_day.month != month:
             raise ValueError
+        day_number = parsed_day.day
     except (ValueError, IndexError) as exc:
         raise JusticeAuditRunnerError("calendar day is not an ISO date") from exc
 
