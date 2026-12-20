@@ -65,3 +65,10 @@ def test_missing_and_non_text_links_are_distinguished():
     invalid = classify_daily_detail_link({"url": "not-a-string"})
     assert invalid["detail_link_classification_status"] == "rejected"
     assert invalid["detail_link_validated_uri"] is None
+
+
+def test_rejects_malformed_authority_without_leaking_urlsplit_error():
+    with pytest.raises(JusticeDetailLinkError):
+        validate_public_decision_page_uri(
+            "https://[malformed/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
+        )
