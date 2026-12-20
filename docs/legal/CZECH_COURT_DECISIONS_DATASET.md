@@ -43,6 +43,14 @@ Or specify another directory, including a mounted USB destination:
 python scripts/legal/audit_czech_court_decisions.py "/storage/XXXX-XXXX/GLOBALBROKERAI/judikatura"
 ```
 
+Before building a field mapper, inspect the actual columns and physical types in each partition:
+
+```bash
+python scripts/legal/inspect_czech_court_decisions_schema.py
+```
+
+Or pass a custom dataset directory as the first argument. The command writes `schema-inventory.json`, groups files by schema fingerprint, and does not alter source Parquet files or guess semantic mappings.
+
 The audit creates:
 - `sha256-manifest.json`: per-file relative path, partition, row count, byte size and SHA-256.
 - `audit-report.json`: observed counts compared with the upstream card's expected counts, missing partitions and errors.
