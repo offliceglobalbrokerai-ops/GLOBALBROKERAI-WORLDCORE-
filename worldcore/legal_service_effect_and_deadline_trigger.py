@@ -222,9 +222,6 @@ class LegalServiceEffectAndDeadlineTriggerEngine:
             item.reviewed_by, item.reviewed_at,
         )
         conditions = json.dumps(item.conditions or {}, sort_keys=True)
-        values = (*required, json.dumps(events), *required[4:],
-                  start, end, *evidence, conditions)
-        # Rebuild in schema order: identity, events, legal refs, interval, evidence.
         values = (
             required[0], required[1], required[2], required[3],
             json.dumps(events), required[4], required[5], required[6],
