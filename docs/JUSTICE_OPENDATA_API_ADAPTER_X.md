@@ -430,3 +430,35 @@ gate; all rights default to unknown unless supported by evidence.
 The new JSON schema was fetched back from the target branch and parsed as
 valid JSON. No runtime schema-validation test has yet been run. No real court
 decision was imported or promoted.
+
+
+## Runtime schema validator v2
+
+Added `worldcore/court_decision_schema_validator.py` and
+`tests/test_court_decision_schema_validator.py`. The runtime validator uses
+JSON Schema Draft 2020-12 and the project now declares
+`jsonschema>=4.21,<5`.
+
+The validator checks the candidate against the repository's v2 schema and
+returns structured validation errors with JSON-style paths. Missing schema or
+invalid schema definitions raise an explicit schema error. Malformed input
+objects fail closed.
+
+Identifier constraints were tightened: a raw identifier classified as
+unverified, machine-classified, unknown or disputed cannot be copied into
+either canonical number field. A reviewed/verified classification requires
+the matching canonical field to be a non-empty string. The other identifier
+field remains distinct.
+
+The validator always returns `promotion_allowed=false`. It also rejects a
+candidate that asserts `promotion_status=approved`; an independent
+authorization workflow must be designed and evidenced before any promotion.
+Structural validation is not source verification, parser validation, legal
+review, or permission to reuse data.
+
+Tests have been added for minimal valid structure, missing sections, invalid
+hashes, unsupported identifier promotion, reviewed identifier mapping,
+procedural-link completeness, malformed payloads and unauthorized approval.
+These tests have not been executed in this GitHub-only change. The schema and
+validator files were read back from the target branch; no GitHub Actions were
+used and no real decision was imported.
