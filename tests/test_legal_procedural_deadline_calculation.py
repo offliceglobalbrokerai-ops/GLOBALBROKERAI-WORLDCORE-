@@ -200,3 +200,16 @@ def test_exception_instruction_requires_manual_review_status():
     engine, _ = setup_engines()
     result = engine.calculate(request(exception_instruction="Check suspension order"))
     assert result["calculation_status"] == "manual_review_required"
+
+
+
+def test_single_year_calendar_cannot_cover_cross_year_deadline():
+    engine, remedies = setup_engines("business_days", 10)
+    remedies.add_calendar(ProceduralCalendar(
+        "calendar-2026", "CZ", "CZ 2026", 2026, (),
+        "official-calendar", HASH, "reviewer", NOW,
+    ))
+    with pytest.raises(ProceduralDeadlineCalculationError, match="crossing calendar years"):
+        engine.calculate(request(
+            counting_convention="business", calendar_id="calendar-2026"
+        ))
