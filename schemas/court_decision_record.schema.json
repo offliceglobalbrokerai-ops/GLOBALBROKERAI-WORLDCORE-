@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/court-decision-record.schema.json",
+  "title": "GLOBALBROKERAI Court Decision Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "decision_id",
+    "record_type",
+    "jurisdiction_id",
+    "decision_type",
+    "source_trace",
+    "verification_status"
+  ],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0.0"},
+    "decision_id": {"type": "string", "minLength": 1},
+    "record_type": {"type": "string", "const": "court_decision"},
+    "jurisdiction_id": {"type": "string", "minLength": 1},
+    "court_id": {"type": ["string", "null"]},
+    "court_version_id": {"type": ["string", "null"]},
+    "court_name_original": {"type": ["string", "null"]},
+    "court_name_normalized": {"type": ["string", "null"]},
+    "decision_type": {
+      "type": "string",
+      "enum": ["judgment", "order", "ruling", "resolution", "award", "opinion", "other", "unknown"]
+    },
+    "decision_date": {"type": ["string", "null"], "format": "date"},
+    "publication_date": {"type": ["string", "null"], "format": "date"},
+    "legal_effect_date": {"type": ["string", "null"], "format": "date"},
+    "docket_number_raw": {"type": ["string", "null"]},
+    "docket_number_normalized": {"type": ["string", "null"]},
+    "file_number_raw": {"type": ["string", "null"]},
+    "ecli": {"type": ["string", "null"]},
+    "source_record_id": {"type": ["string", "null"]},
+    "instance": {"type": ["string", "null"]},
+    "department_or_panel": {"type": ["string", "null"]},
+    "judicial_personnel": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "name_as_published", "evidence_status"],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["presiding_judge", "rapporteur", "panel_member", "single_judge", "lay_judge", "clerk", "other"]
+          },
+          "name_as_published": {"type": ["string", "null"]},
+          "evidence_locator": {"type": ["string", "null"]},
+          "evidence_status": {
+            "type": "string",
+            "enum": ["source_named", "not_published", "unknown", "unverified"]
+          }
+        }
+      }
+    },
+    "parties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["procedural_role", "display_name", "anonymization_status"],
+        "properties": {
+          "procedural_role": {"type": "string"},
+          "display_name": {"type": ["string", "null"]},
+          "anonymization_status": {
+            "type": "string",
+            "enum": ["anonymized_by_source", "not_applicable", "unknown", "restricted"]
+          }
+        }
+      }
+    },
+    "legal_area": {"type": "array", "items": {"type": "string"}},
+    "legal_provisions": {"type": "array", "items": {"type": "string"}},
+    "cited_decision_ids": {"type": "array", "items": {"type": "string"}},
+    "operative_part": {"type": ["string", "null"]},
+    "reasoning": {"type": ["string", "null"]},
+    "document_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "source_trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_trace_id",
+        "source_registry_id",
+        "source_uri",
+        "retrieved_at",
+        "access_status",
+        "rights_status",
+        "evidence_status"
+      ],
+      "properties": {
+        "source_trace_id": {"type": "string", "minLength": 1},
+        "source_registry_id": {"type": "string", "minLength": 1},
+        "source_record_id": {"type": ["string", "null"]},
+        "source_uri": {"type": "string", "minLength": 1},
+        "source_snapshot_id": {"type": ["string", "null"]},
+        "retrieved_at": {"type": "string", "format": "date-time"},
+        "source_published_at": {"type": ["string", "null"], "format": "date-time"},
+        "source_modified_at": {"type": ["string", "null"], "format": "date-time"},
+        "source_version": {"type": ["string", "null"]},
+        "source_etag": {"type": ["string", "null"]},
+        "source_document_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "source_language": {"type": ["string", "null"]},
+        "source_media_type": {"type": ["string", "null"]},
+        "access_status": {"type": "string", "enum": ["public", "restricted", "closed", "unknown"]},
+        "rights_status": {"type": "string", "enum": ["permitted", "restricted", "prohibited", "unknown"]},
+        "rights_basis": {"type": ["string", "null"]},
+        "privacy_review_status": {"type": "string", "enum": ["pending", "passed", "restricted", "not_applicable"]},
+        "anonymization_status": {"type": "string", "enum": ["anonymized", "not_anonymized", "unknown", "not_applicable"]},
+        "parser_name": {"type": ["string", "null"]},
+        "parser_version": {"type": ["string", "null"]},
+        "extraction_method": {"type": ["string", "null"]},
+        "run_id": {"type": ["string", "null"]},
+        "evidence_locator": {"type": ["string", "null"]},
+        "evidence_status": {
+          "type": "string",
+          "enum": ["primary_source_seen", "official_source_metadata_only", "archival_finding_aid", "secondary_source_documented", "research_lead_unverified", "synthetic_fixture"]
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": ["pending", "machine_extracted", "reviewed", "verified_against_original", "disputed", "rejected"]
+        },
+        "reviewer_id": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "procedural_relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["relation_type", "target_decision_id", "evidence_status"],
+        "properties": {
+          "relation_type": {"type": "string"},
+          "target_decision_id": {"type": "string"},
+          "evidence_locator": {"type": ["string", "null"]},
+          "evidence_status": {"type": "string", "enum": ["verified", "probable", "unverified"]}
+        }
+      }
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": ["pending", "machine_extracted", "reviewed", "verified_against_original", "disputed", "rejected"]
+    }
+  },
+  "anyOf": [
+    {"required": ["docket_number_raw"]},
+    {"required": ["ecli"]},
+    {"required": ["source_record_id"]}
+  ]
+}
