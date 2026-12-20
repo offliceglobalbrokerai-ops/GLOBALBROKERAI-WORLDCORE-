@@ -84,7 +84,7 @@ No live decision details were fetched or imported. Tests are authored but not ex
 ## Calendar traversal implementation
 The client now parses the observed year (`rok`), month (`mesic`) and day (`datum`) catalogues and traverses the documented year → month → day hierarchy through an injected read-only JSON transport. Each source link is checked against the exact official HTTPS host and API path. Day entries are checked against their parent year/month.
 
-The traversal yields publication-day metadata and source-declared counts only. It does not yet request daily decision pages, fetch detail documents, throttle network calls, persist snapshots, or write decision records. A production runner must add those controls and a retrieval receipt before large-scale collection.
+The traversal yields publication-day metadata and source-declared counts only. The audit runner requests daily decision pages and can persist exact response snapshots with retrieval receipts. Detail fetching, a defined throttling policy, and durable normalized decision-record import remain outstanding.
 
 
 ## Daily-page dry-run accounting
@@ -126,17 +126,15 @@ comparison. The source value is not parsed or normalized.
 
 ## Pagination integrity guard — 20 December 2026
 
-The local audit runner now fingerprints each decoded page payload while
-traversing a publication day. If a non-empty or terminal page payload repeats,
-the run fails closed rather than continuing through a potentially looping or
-misconfigured pagination sequence. The configured page cap is also validated
-as a positive integer before any request. A successfully exhausted day reports
-`pagination_integrity_status=passed_no_repeated_page_payloads`.
+The local audit runner fingerprints each decoded page payload while
+traversing a publication day. If a page payload repeats, the run fails closed.
+The configured page cap is validated before requests. A successfully exhausted
+day reports `pagination_integrity_status=passed_no_repeated_page_payloads`.
 
-This guard detects exact repeated JSON payloads; it does not prove that the
-source omitted no records, that distinct payloads contain distinct decisions,
-or that the declared daily count is correct. Raw response bodies are still not
-persisted by this runner. Receipts contain byte length and SHA-256 only.
+This guard does not prove that the source omitted no records, that distinct
+payloads contain distinct decisions, or that the declared daily count is
+correct. Exact response bodies can now be persisted through the optional raw
+archive integration described below.
 
 
 ## Exact raw-response archive — 20 December 2026
