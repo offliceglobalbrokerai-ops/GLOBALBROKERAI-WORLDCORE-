@@ -128,6 +128,10 @@ def ingest_stream(
             (source_name, source_uri, str(path), retrieved_at, digest, path.stat().st_size))
         inserted = updated = unchanged = seen = 0
         batch: list[tuple[Any, ...]] = []
+        # A temporary primary-key table detects duplicate identifiers in this
+        # snapshot without retaining every identifier in Python memory.
+        connection.execute('CREATE TEMP TABLE IF NOT EXISTS legal_stream_seen_id (record_id TEXT PRIMARY KEY)')
+        connection.execute('DELETE FROM legal_stream_seen_id')
 
         def flush() -> None:
             nonlocal inserted, updated, unchanged
@@ -154,6 +158,10 @@ def ingest_stream(
         with _open_text(path) as stream:
             for item in iter_jsonld_records(stream):
                 identifier = record_identifier(item)
+                try:
+                    connection.execute('INSERT INTO legal_stream_seen_id(record_id) VALUES (?)', (identifier,))
+                except sqlite3.IntegrityError as exc:
+                    raise ValueError(f'Duplicate record identifier in input snapshot: {identifier}') from exc
                 payload_json = json.dumps(item, ensure_ascii=False, sort_keys=True)
                 batch.append((identifier, record_type(item), payload_json, sha256(payload_json.encode('utf-8'))))
                 seen += 1
@@ -161,6 +169,7 @@ def ingest_stream(
                     flush()
         if batch:
             flush()
+        connection.execute('DELETE FROM legal_stream_seen_id')
         connection.execute('RELEASE SAVEPOINT legal_stream_import')
         connection.commit()
     except BaseException:
