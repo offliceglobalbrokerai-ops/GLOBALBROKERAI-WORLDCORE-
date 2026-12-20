@@ -487,3 +487,26 @@ available and is explicitly labelled `not_supplied`.
 
 Synthetic tests were authored for exact source binding, URI mismatch and
 archive item-ID mismatch. They have not been executed in this GitHub operation.
+
+
+## Conservative identity candidate extractor — 20 December 2026
+
+Added `worldcore.justice_identity_candidate_extractor`. It accepts parser-produced
+text plus the exact raw document bytes, media type and parser identity. It binds
+the output to SHA-256 of the raw bytes and separately fingerprints the extracted
+text. It does not itself parse PDF, HTML or JSON binary/source content; that
+remains the responsibility of a format-specific parser adapter.
+
+The extractor recognizes only explicitly labelled court name, decision date,
+`Spisová značka`, `Číslo jednací`, and a single explicit decision-type heading.
+Each field retains source-text character offsets. Missing, invalid or multiple
+conflicting values are marked and quarantined. Case-file number and docket
+number remain separate fields; when both labels occur, identifier
+classification is ambiguous and the candidate is quarantined.
+
+Even a `candidate_complete` result is not a verified identity: source
+identifier classification remains `unverified`, canonical promotion remains
+false, and legal reuse remains false. The new synthetic test file covers
+explicit labels, identifier separation, conflicting labels, missing/ambiguous
+fields, invalid dates, unsupported inputs, size limits and ambiguous decision
+types. Tests and Ruff have not been executed in this operation.
