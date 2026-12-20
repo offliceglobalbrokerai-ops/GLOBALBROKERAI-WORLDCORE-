@@ -117,3 +117,23 @@ python scripts/export_esbirka_auxiliary_graph.py \
 To export only a batch, use `--only` followed by exact dataset filenames. Missing or non-imported source receipts stop the export. Outputs are raw JSONL, explicit-reference edge JSONL and a report. The output is not a substitute for the original gzip distributions.
 
 Tests: `tests/test_esbirka_auxiliary_graph.py`. They cover explicit-IRI-only edge extraction, raw payload preservation, provenance and fail-closed behavior. Tests have been added but have not yet been executed in the user's Termux/Ubuntu environment.
+
+
+## Reference code lists and CzechVOC (datasets 012–045)
+
+The exporter `scripts/export_esbirka_reference_vocabulary.py` processes the 34 catalogued distributions numbered 012–045, including collection/type/status code lists and CzechVOC concepts, terms, definitions, hierarchy links and related-term links.
+
+It preserves source payloads and emits explicit JSON-LD IRI references as unclassified edges. It does not translate code values into legal meanings or infer that a vocabulary relationship is a legal amendment. Every dataset not yet imported is explicitly listed as `not_imported`; the report therefore doubles as a machine-readable coverage gap list.
+
+Run:
+
+```bash
+python scripts/export_esbirka_reference_vocabulary.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --inventory data/source_snapshots/cz_esbirka_jsonld_inventory_2026-12-20.json \
+  --output-dir /storage/07AF-07ED/PICO/normalized/reference-vocabulary
+```
+
+The exporter returns a non-zero status while any listed dataset remains unimported. This is intentional: a partial vocabulary export must not be reported as a complete code-list/CzechVOC archive.
+
+Tests: `tests/test_esbirka_reference_vocabulary.py`. They cover explicit JSON-LD references, raw payload preservation and visible unimported datasets. Tests are committed but not yet executed on the user's device.
