@@ -188,6 +188,8 @@ def download_day_pages(
             records = extract_records(response.payload)
         except ValueError as exc:
             raise JusticeBulkDownloadError("page response shape is unknown") from exc
+        if not isinstance(response.raw_body, bytes):
+            raise JusticeBulkDownloadError("raw response body must be bytes")
         try:
             raw_payload = json.loads(response.raw_body.decode("utf-8"))
             raw_canonical = json.dumps(
@@ -218,6 +220,7 @@ def download_day_pages(
             "raw_response_sha256": archived["raw_response_sha256"],
             "raw_response_bytes": archived["raw_response_bytes"],
         }
+        _verify_archived_page(archive_root, batch_id, day_text, entry)
         pages.append(entry)
         seen_payloads.add(payload_sha)
         retrieved += len(records)
