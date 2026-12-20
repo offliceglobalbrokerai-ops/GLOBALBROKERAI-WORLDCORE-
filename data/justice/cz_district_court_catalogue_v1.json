@@ -137,7 +137,7 @@
     },
     {
       "court_id": "CZ-OS-PRAHA-VYCHOD",
-      "official_name": "Okresní soud v Praha-východ",
+      "official_name": "Okresní soud Praha-východ",
       "entity_type": "district_court",
       "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
       "parent_regional_court_name": "Krajský soud v Praze",
@@ -153,7 +153,7 @@
     },
     {
       "court_id": "CZ-OS-PRAHA-ZAPAD",
-      "official_name": "Okresní soud v Praha-západ",
+      "official_name": "Okresní soud Praha-západ",
       "entity_type": "district_court",
       "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
       "parent_regional_court_name": "Krajský soud v Praze",
@@ -841,7 +841,7 @@
     },
     {
       "court_id": "CZ-OS-BRNO-VENKOV",
-      "official_name": "Okresní soud v Brno-venkov",
+      "official_name": "Okresní soud Brno-venkov",
       "entity_type": "district_court",
       "parent_regional_court_id": "CZ-COURT-KS-BRNO",
       "parent_regional_court_name": "Krajský soud v Brně",
@@ -1420,8 +1420,8 @@
   "limitations": [
     "The 75 district-court names and regional-court assignments are transcribed from Annex 3 and Annex 2; the 10 Prague district courts from Annex 4; the Brno municipal court's district-level role from sections 9 and 12; three district-court branches from Annex 7.",
     "Municipality-by-municipality territorial boundaries have not yet been transcribed into this dataset.",
-    "The court seat for Brno-venkov is recorded as Brno and must be individually checked against the exact Annex 3 entry before promotion.",
     "No historical predecessor/successor dates are inferred.",
-    "This dataset is not a decision corpus and contains no case-file numbers or decisions."
+    "This dataset is not a decision corpus and contains no case-file numbers or decisions.",
+    "The exact statutory naming of the three compound district courts Brno-venkov, Praha-východ and Praha-západ is recorded without the preposition 'v'; individual court-seat and municipal-boundary records remain subject to a separate line-by-line transcription review."
   ]
 }
