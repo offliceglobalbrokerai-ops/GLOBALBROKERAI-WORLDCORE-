@@ -47,8 +47,7 @@ def fetch_one(item: dict[str, Any], output: Path, retries: int) -> dict[str, Any
     url = str(item["url"])
     if not name.endswith(".gz") or Path(name).name != name:
         return {"name": name, "status": "rejected_filename"}
-    request_host = urllib.request.urlparse(url).hostname if hasattr(urllib.request, "urlparse") else None
-    # urlparse is provided by urllib.parse, imported locally to keep validation explicit.
+    # Validate the source host before making any network request.
     from urllib.parse import urlparse
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != ALLOWED_HOST:
