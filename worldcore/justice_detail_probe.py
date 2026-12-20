@@ -38,6 +38,7 @@ def validate_finaldoc_candidate_uri(uri: str) -> str:
         raise JusticeDetailProbeError("detail URI must be non-empty text")
     try:
         parsed = urlsplit(uri)
+        hostname = parsed.hostname
         port = parsed.port
         candidate_id = parsed.path.removeprefix("/api/finaldoc/")
         parsed_uuid = UUID(candidate_id)
@@ -45,7 +46,7 @@ def validate_finaldoc_candidate_uri(uri: str) -> str:
         raise JusticeDetailProbeError("detail URI has an invalid UUID or authority") from exc
     if (
         parsed.scheme != "https"
-        or parsed.hostname != "rozhodnuti.justice.cz"
+        or hostname != "rozhodnuti.justice.cz"
         or port not in (None, 443)
         or parsed.username is not None
         or parsed.password is not None
