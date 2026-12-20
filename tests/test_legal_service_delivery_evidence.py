@@ -167,3 +167,26 @@ def test_coverage_never_claims_legal_effectiveness():
     status = LegalServiceDeliveryEvidenceEngine().coverage_status()
     assert status["delivery_effectiveness_verified"] is False
     assert status["deadline_triggers_verified"] is False
+
+
+def test_service_record_is_append_only():
+    engine = LegalServiceDeliveryEvidenceEngine()
+    engine.add_service(service())
+    with pytest.raises(Exception, match="append-only"):
+        with engine._connect() as db:
+            db.execute(
+                "UPDATE legal_service_records SET recipient_ref = ? WHERE service_id = ?",
+                ("changed-recipient", "service-1"),
+            )
+
+
+def test_delivery_events_are_append_only():
+    engine = LegalServiceDeliveryEvidenceEngine()
+    engine.add_service(service())
+    engine.add_event(event())
+    with pytest.raises(Exception, match="append-only"):
+        with engine._connect() as db:
+            db.execute(
+                "DELETE FROM legal_service_events WHERE event_id = ?",
+                ("event-1",),
+            )
