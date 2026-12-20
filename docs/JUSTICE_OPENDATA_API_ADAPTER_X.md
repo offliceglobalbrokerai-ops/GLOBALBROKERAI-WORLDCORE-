@@ -353,3 +353,15 @@ court/identifier/date mismatches, unsupported decision type, HTTP failure,
 source/detail URI mismatch, and invalid daily records. Tests are committed but
 have not been executed. No live detail response or decision record has been
 captured or imported.
+
+
+### Identifier classification remains a separate gate
+
+A follow-up hardening separates identity matching from canonical promotion.
+The detail parser must explicitly classify the source identifier as either
+`spisova_znacka` or `cislo_jednaci`; an exact string match alone does not
+establish the identifier's legal/administrative meaning. The verifier may mark
+the canonical-mapping gate as passed, but `canonical_record_promotion_allowed`
+remains false until a separate canonical schema and provenance gate accepts
+the record. This prevents a provisional daily field label from being silently
+treated as authoritative classification.
