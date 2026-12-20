@@ -214,6 +214,13 @@ def run_audit(
     expected_total = sum(day["declared_count"] for day in all_days)
 
     with receipts_path.open("w", encoding="utf-8", newline="\n") as receipt_file:
+        for receipt in catalogue_receipts:
+            receipt_file.write(json.dumps(
+                receipt, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ) + "\n")
+            receipt_count += 1
+        receipt_file.flush()
+
         for day in all_days:
             receipts, day_summary, day_fingerprints = audit_day(
                 day,
