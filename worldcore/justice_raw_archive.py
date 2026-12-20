@@ -152,6 +152,7 @@ def persist_raw_response(
         "raw_response_file": body_path.name,
         "source_verified": False,
         "legal_reuse_approved": False,
+        **source_binding,
     }
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
@@ -192,8 +193,9 @@ def persist_raw_detail_response(
     archive_root: Path,
     batch_id: str,
     item_id: str,
+    source_daily_record: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Persist raw finaldoc bytes independently of their unknown media type."""
+    """Persist raw finaldoc bytes and optionally bind them to a daily source row."""
     from worldcore.justice_detail_probe import JusticeRawDetailResponse
 
     if not isinstance(response, JusticeRawDetailResponse):
@@ -206,6 +208,42 @@ def persist_raw_detail_response(
     digest = hashlib.sha256(response.raw_body).hexdigest()
     if digest != response.raw_response_sha256:
         raise JusticeRawArchiveError("detail response digest does not match raw bytes")
+
+    source_binding: dict[str, Any] = {
+        "source_daily_record_fingerprint_sha256": None,
+        "source_daily_detail_uri": None,
+        "source_daily_detail_uuid": None,
+        "source_daily_court_name": None,
+        "source_daily_identifier_raw": None,
+        "source_daily_decision_date": None,
+        "source_daily_record_binding_status": "not_supplied",
+    }
+    if source_daily_record is not None:
+        from worldcore.justice_daily_record import map_daily_record
+        from worldcore.justice_ingest_batch import canonical_json_sha256
+        from worldcore.justice_detail_probe import validate_finaldoc_candidate_uri
+        try:
+            daily = map_daily_record(source_daily_record)
+            source_uri = daily.get("detail_endpoint_candidate")
+            if not isinstance(source_uri, str):
+                raise ValueError("daily record has no finaldoc candidate")
+            validate_finaldoc_candidate_uri(source_uri)
+            if response.requested_uri != source_uri or response.final_uri != source_uri:
+                raise ValueError("detail response URI does not match daily source record")
+            source_uuid = source_uri.rsplit("/", 1)[-1]
+            if item_id != source_uuid:
+                raise ValueError("detail archive item_id must equal source detail UUID")
+            source_binding = {
+                "source_daily_record_fingerprint_sha256": canonical_json_sha256(source_daily_record),
+                "source_daily_detail_uri": source_uri,
+                "source_daily_detail_uuid": source_uuid,
+                "source_daily_court_name": daily.get("court_name_original"),
+                "source_daily_identifier_raw": daily.get("source_identifier_raw"),
+                "source_daily_decision_date": daily.get("decision_date"),
+                "source_daily_record_binding_status": "uri_and_uuid_matched",
+            }
+        except Exception as exc:
+            raise JusticeRawArchiveError("daily source record cannot be bound to detail response") from exc
 
     archive_root = Path(archive_root)
     archive_root.mkdir(parents=True, exist_ok=True)
