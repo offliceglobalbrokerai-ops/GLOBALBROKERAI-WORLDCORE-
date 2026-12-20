@@ -30,6 +30,15 @@ def _ensure_safe_archive_directory(path: Path) -> None:
         raise JusticeRawArchiveError(f"archive path is not a real directory: {path}")
 
 
+def _entry_exists(path: Path) -> bool:
+    """Return true for any directory entry, including broken symbolic links."""
+    try:
+        path.lstat()
+        return True
+    except FileNotFoundError:
+        return False
+
+
 def _is_regular_file(path: Path) -> bool:
     """Return true only for a regular file, without following symbolic links."""
     try:
@@ -146,7 +155,7 @@ def persist_raw_response(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
     ) + "\n").encode("utf-8")
 
-    if body_path.exists() or manifest_path.exists():
+    if _entry_exists(body_path) or _entry_exists(manifest_path):
         if _existing_archive_matches(
             body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
         ):
@@ -163,11 +172,7 @@ def persist_raw_response(
         )
 
     _atomic_create(body_path, response.raw_body)
-    try:
-        _atomic_create(manifest_path, manifest_bytes)
-    except Exception:
-        body_path.unlink(missing_ok=True)
-        raise
+    _atomic_create(manifest_path, manifest_bytes)
     return {
         "raw_response_file": str(body_path),
         "manifest_file": str(manifest_path),
@@ -232,7 +237,7 @@ def persist_raw_detail_response(
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
     ) + "\n").encode("utf-8")
-    if body_path.exists() or manifest_path.exists():
+    if _entry_exists(body_path) or _entry_exists(manifest_path):
         if _existing_archive_matches(
             body_path, manifest_path, digest=digest, byte_count=len(response.raw_body),
             expected_manifest=manifest,
@@ -249,11 +254,7 @@ def persist_raw_detail_response(
             f"existing detail archive item failed integrity verification: {item_id}"
         )
     _atomic_create(body_path, response.raw_body)
-    try:
-        _atomic_create(manifest_path, manifest_bytes)
-    except Exception:
-        body_path.unlink(missing_ok=True)
-        raise
+    _atomic_create(manifest_path, manifest_bytes)
     return {
         "raw_response_file": str(body_path),
         "manifest_file": str(manifest_path),
