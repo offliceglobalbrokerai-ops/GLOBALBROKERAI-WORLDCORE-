@@ -133,3 +133,21 @@ The planner groups whole publication days up to a configurable declared-record t
 Planner output labels every batch `planned_not_fetched`, and the plan labels itself `plan_only`. Imported and verified counts remain zero. This module is not a downloader and does not change the ingestion status.
 
 Tests cover grouping, oversized days, deterministic IDs, duplicate dates, parent-date mismatch, URI scope and invalid target values. Tests are added but have not been executed in this commit.
+
+
+## Restartable page downloader implementation
+
+Implemented on branch `feature/asia-world-core-x`:
+
+- `worldcore/justice_bulk_downloader.py` provides sequential (concurrency=1) day-page retrieval.
+- Every page response is persisted through the immutable raw archive before an atomic checkpoint update.
+- Checkpoints record the contiguous page number, requested URI, row count, canonical payload fingerprint and raw-body SHA-256.
+- Resume verifies every previously checkpointed body and manifest before requesting the next page.
+- A terminal empty page is archived and checkpointed; a completed day can be reopened idempotently without another source request.
+- Repeated canonical page payloads, URI mismatches, malformed checkpoints, missing/tampered archive pairs and page-limit exhaustion fail closed.
+- The downloader reports source-row counts only. It explicitly reports zero canonical imports and zero verified decisions.
+- Requests are sequential and support a configurable minimum interval. This is intentionally conservative; no parallel request fan-out is enabled.
+
+Added `tests/test_justice_bulk_downloader.py` for terminal-page handling, restart, tamper detection, repeated-page detection, idempotent completion and checkpoint identity mismatch.
+
+**Validation status:** source and test files were written and fetched back from GitHub. Tests have not been executed in a local Python environment. No live Justice API download was run. The downloader is an implementation component, not evidence that any court decisions have been imported or verified.
