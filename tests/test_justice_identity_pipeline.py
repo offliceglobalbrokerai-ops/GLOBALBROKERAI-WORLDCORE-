@@ -251,3 +251,45 @@ def test_pdf_parser_adapter_quarantines_malformed_pdf():
     assert result["format_parser"]["status"] == "parser_failed"
     assert "pdf_parser_failure" in result["quarantine_record"]["reasons"]
     assert result["canonical_record_promotion_allowed"] is False
+
+
+
+def test_archive_and_pdf_pipeline_reads_back_and_binds_archive(tmp_path):
+    from worldcore.justice_identity_pipeline import archive_and_evaluate_pdf_daily_decision_detail
+
+    raw = b"%PDF-1.4 malformed but archived\n%%EOF"
+    result = archive_and_evaluate_pdf_daily_decision_detail(
+        DAILY, response(body=raw), archive_root=tmp_path,
+        batch_id="batch-pdf-01",
+        item_id="1d6380c9-0364-498a-b494-d162a90121cb",
+        observed_at_utc="2026-12-20T13:00:00Z",
+    )
+    assert result["archive_verification"]["status"] == "persisted_and_read_back_verified"
+    assert result["archive_verification"]["raw_body_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert result["persistence_performed"] is True
+    assert result["pipeline_status"] == "quarantined"
+    assert result["canonical_record_promotion_allowed"] is False
+    assert result["legal_reuse_approved"] is False
+
+
+def test_archive_and_pdf_pipeline_refuses_tampered_archived_body(tmp_path, monkeypatch):
+    import worldcore.justice_raw_archive as archive
+    from pathlib import Path
+    from worldcore.justice_identity_pipeline import (
+        JusticeIdentityPipelineError, archive_and_evaluate_pdf_daily_decision_detail,
+    )
+    original = archive.persist_raw_detail_response
+
+    def persist_then_tamper(*args, **kwargs):
+        receipt = original(*args, **kwargs)
+        Path(receipt["raw_response_file"]).write_bytes(b"tampered after archive")
+        return receipt
+
+    monkeypatch.setattr(archive, "persist_raw_detail_response", persist_then_tamper)
+    with pytest.raises(JusticeIdentityPipelineError, match="archived raw bytes differ"):
+        archive_and_evaluate_pdf_daily_decision_detail(
+            DAILY, response(body=b"%PDF-1.4 original"), archive_root=tmp_path,
+            batch_id="batch-pdf-02",
+            item_id="1d6380c9-0364-498a-b494-d162a90121cb",
+            observed_at_utc="2026-12-20T13:00:00Z",
+        )
