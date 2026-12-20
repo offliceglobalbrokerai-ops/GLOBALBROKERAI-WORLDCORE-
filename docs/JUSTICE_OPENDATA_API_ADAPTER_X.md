@@ -256,3 +256,15 @@ Evidence:
   https://github.com/MSPotevrenadata/soudnirozhonduti_api/blob/main/YAML_rozhodnuti.yaml
 - A web retrieval attempt of the example endpoint did not return inspectable
   response content; therefore no live detail payload is claimed.
+
+
+## Status reconciliation after route-evidence correction
+
+This section supersedes earlier statements in this document that treated
+`/api/finaldoc/{id}` only as an unsupported guess or assumed that the daily
+`odkaz` must use the public HTML route. The route appears as an example in
+the community-maintained OpenAPI specification, but has not been verified
+against a live daily API payload and live detail response. It therefore
+remains a candidate only. No claim is made that the endpoint returns JSON,
+HTML, PDF, or a redirect. The implementation only classifies the exact
+HTTPS host + route + UUID shape and rejects query strings and fragments.
