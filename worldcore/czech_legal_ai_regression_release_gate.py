@@ -1,6 +1,6 @@
 """Regression comparison and fail-closed release gate for Czech legal AI.
 
-Consumes signed-by-hash benchmark reports and explicit local test evidence. It
+Consumes hash-verified benchmark reports and explicit local test evidence. It
 does not run tests, validate legal gold labels, or certify legal correctness.
 """
 from __future__ import annotations
@@ -113,6 +113,33 @@ class CzechLegalAIRegressionReleaseGate:
             raise CzechLegalAIRegressionReleaseGateError(
                 "candidate benchmark report hash is invalid"
             )
+        for label, report in (
+            ("baseline", baseline_report),
+            ("candidate", candidate_report),
+        ):
+            score = report.get("overall_accuracy")
+            if type(score) not in (int, float) or not 0 <= score <= 1:
+                raise CzechLegalAIRegressionReleaseGateError(
+                    f"{label} overall_accuracy must be between 0 and 1"
+                )
+            task_scores = report.get("by_task")
+            if not isinstance(task_scores, dict):
+                raise CzechLegalAIRegressionReleaseGateError(
+                    f"{label} by_task must be an object"
+                )
+            for task_name, task_result in task_scores.items():
+                if not isinstance(task_result, dict):
+                    raise CzechLegalAIRegressionReleaseGateError(
+                        f"{label} task {task_name} must be an object"
+                    )
+                task_score = task_result.get("accuracy")
+                if task_score is not None and (
+                    type(task_score) not in (int, float)
+                    or not 0 <= task_score <= 1
+                ):
+                    raise CzechLegalAIRegressionReleaseGateError(
+                        f"{label} task {task_name} accuracy is invalid"
+                    )
         if not isinstance(require_same_benchmark, bool):
             raise CzechLegalAIRegressionReleaseGateError(
                 "require_same_benchmark must be boolean"
@@ -121,11 +148,16 @@ class CzechLegalAIRegressionReleaseGate:
             minimum_task_accuracy or {}, maximum_overall_drop
         )
         checks = self._validate_checks(release_checks)
-        required = set(required_check_ids)
-        if any(not isinstance(item, str) or not item.strip() for item in required):
+        if isinstance(required_check_ids, (str, bytes)):
+            raise CzechLegalAIRegressionReleaseGateError(
+                "required_check_ids must be an iterable of IDs, not text"
+            )
+        required_values = list(required_check_ids)
+        if any(not isinstance(item, str) or not item.strip() for item in required_values):
             raise CzechLegalAIRegressionReleaseGateError(
                 "required_check_ids must contain non-empty strings"
             )
+        required = set(required_values)
         check_map = {item["check_id"]: item for item in checks}
         failures: list[dict[str, Any]] = []
 
