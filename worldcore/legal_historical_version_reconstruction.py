@@ -74,7 +74,16 @@ class LegalHistoricalVersionReconstruction:
                 })
                 continue
 
-            payload = self.archive.read_content(version["archive_id"])
+            try:
+                payload = self.archive.read_content(version["archive_id"])
+            except (OSError, KeyError, ValueError) as exc:
+                findings.append({
+                    "code": "ARCHIVE_READ_OR_INTEGRITY_FAILURE",
+                    "version_id": version["version_id"],
+                    "error_type": type(exc).__name__,
+                    "severity": "blocking",
+                })
+                continue
             digest = hashlib.sha256(payload).hexdigest()
             if digest != version["text_sha256"] or digest != archive_record["content_sha256"]:
                 findings.append({
@@ -97,6 +106,15 @@ class LegalHistoricalVersionReconstruction:
                         "code": "OPEN_ENDED_VERSION_BEFORE_LATER_VERSION",
                         "version_id": previous["version_id"],
                         "next_version_id": version["version_id"],
+                        "severity": "blocking",
+                    })
+                elif previous_end > start.isoformat():
+                    findings.append({
+                        "code": "OVERLAPPING_VERSION_INTERVALS",
+                        "previous_version_id": previous["version_id"],
+                        "version_id": version["version_id"],
+                        "overlap_from": start.isoformat(),
+                        "previous_effective_until": previous_end,
                         "severity": "blocking",
                     })
                 elif previous_end < start.isoformat():
@@ -156,11 +174,12 @@ class LegalHistoricalVersionReconstruction:
             "timeline_status": "review_required" if findings else (
                 "recorded_versions_consistent" if timeline else "no_versions_recorded"
             ),
-            "source_bytes_integrity_verified": not any(
+            "source_bytes_integrity_verified": bool(timeline) and not any(
                 item["code"] in {"ARCHIVE_RECORD_MISSING",
                                  "ARCHIVE_JURISDICTION_MISMATCH",
                                  "ARCHIVE_RIGHTS_NOT_PERMITTED",
-                                 "ARCHIVE_HASH_MISMATCH"}
+                                 "ARCHIVE_HASH_MISMATCH",
+                                 "ARCHIVE_READ_OR_INTEGRITY_FAILURE"}
                 for item in findings
             ),
             "historical_text_reconstructed": False,
