@@ -79,7 +79,7 @@ class CzechESbirkaVersionDownloader:
         self.max_bytes = max_bytes
 
     @classmethod
-    def validate_path(cls, path: str) -> tuple[str, str, str, str]:
+    def validate_path(cls, path: str) -> tuple[str, str, str, str, str]:
         if not isinstance(path, str) or len(path) > 300:
             raise ValueError("stable URL path is invalid")
         match = cls._PATH.fullmatch(path)
@@ -144,7 +144,6 @@ class CzechESbirkaVersionDownloader:
             raise CzechESbirkaVersionDownloadError(
                 f"unexpected content type for {extension}: {declared}"
             )
-        source_path = f"https://e-sbirka.gov.cz/{collection}/{year}/{number}"
         metadata = (
             f"title={title.strip()};effective_date={effective_date};"
             f"format={extension};representation=informative_not_binding"
