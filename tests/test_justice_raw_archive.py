@@ -252,3 +252,94 @@ def test_archive_rejects_non_object_manifest(tmp_path):
             response, archive_root=tmp_path, batch_id="batch-01",
             item_id="years", record_kind="catalogue",
         )
+
+
+def test_detail_archive_binds_exact_daily_source_record(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import persist_raw_detail_response
+
+    uri = "https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb"
+    daily = {
+        "soud": "Okresní soud v Mostě",
+        "jednaciCislo": "14 C 263/2020-19",
+        "datumVydani": "2020-09-22",
+        "odkaz": uri,
+    }
+    body = b"%PDF-1.7 linked"
+    response = JusticeRawDetailResponse(
+        requested_uri=uri, final_uri=uri, status_code=200,
+        content_type="application/pdf", etag=None, last_modified=None,
+        retrieved_at_utc="2026-12-20T12:00:00+00:00", raw_body=body,
+        response_headers=(("Content-Type", "application/pdf"),),
+        raw_response_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    result = persist_raw_detail_response(
+        response, archive_root=tmp_path, batch_id="batch-01",
+        item_id="1d6380c9-0364-498a-b494-d162a90121cb",
+        source_daily_record=daily,
+    )
+    manifest = json.loads((tmp_path / result["manifest_file"]).read_text(encoding="utf-8"))
+    assert manifest["source_daily_record_binding_status"] == "uri_and_uuid_matched"
+    assert manifest["source_daily_detail_uri"] == uri
+    assert manifest["source_daily_detail_uuid"] == "1d6380c9-0364-498a-b494-d162a90121cb"
+    assert len(manifest["source_daily_record_fingerprint_sha256"]) == 64
+    assert manifest["source_daily_court_name"] == "Okresní soud v Mostě"
+    assert manifest["decision_record_promoted"] is False
+    assert manifest["legal_reuse_approved"] is False
+
+
+def test_detail_archive_rejects_daily_record_uri_mismatch(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import JusticeRawArchiveError, persist_raw_detail_response
+
+    uri = "https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb"
+    daily = {
+        "soud": "Okresní soud v Mostě",
+        "jednaciCislo": "14 C 263/2020-19",
+        "datumVydani": "2020-09-22",
+        "odkaz": uri.replace("1d6380c9-0364-498a-b494-d162a90121cb",
+                             "48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"),
+    }
+    body = b"wrong binding"
+    response = JusticeRawDetailResponse(
+        requested_uri=uri, final_uri=uri, status_code=200,
+        content_type="application/pdf", etag=None, last_modified=None,
+        retrieved_at_utc="2026-12-20T12:00:00+00:00", raw_body=body,
+        response_headers=(("Content-Type", "application/pdf"),),
+        raw_response_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    with pytest.raises(JusticeRawArchiveError, match="cannot be bound"):
+        persist_raw_detail_response(
+            response, archive_root=tmp_path, batch_id="batch-01",
+            item_id="1d6380c9-0364-498a-b494-d162a90121cb",
+            source_daily_record=daily,
+        )
+
+
+def test_detail_archive_requires_item_id_to_equal_source_uuid(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import JusticeRawArchiveError, persist_raw_detail_response
+
+    uri = "https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb"
+    daily = {
+        "soud": "Okresní soud v Mostě",
+        "jednaciCislo": "14 C 263/2020-19",
+        "datumVydani": "2020-09-22",
+        "odkaz": uri,
+    }
+    body = b"wrong item id"
+    response = JusticeRawDetailResponse(
+        requested_uri=uri, final_uri=uri, status_code=200,
+        content_type="application/pdf", etag=None, last_modified=None,
+        retrieved_at_utc="2026-12-20T12:00:00+00:00", raw_body=body,
+        response_headers=(("Content-Type", "application/pdf"),),
+        raw_response_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    with pytest.raises(JusticeRawArchiveError, match="cannot be bound"):
+        persist_raw_detail_response(
+            response, archive_root=tmp_path, batch_id="batch-01",
+            item_id="another-id", source_daily_record=daily,
+        )
