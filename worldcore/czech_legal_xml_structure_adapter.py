@@ -24,7 +24,7 @@ class CzechLegalXMLStructureAdapter:
     MAX_XML_BYTES = 50 * 1024 * 1024
     MAX_NODES = 100_000
     MAX_DEPTH = 256
-    _DATE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+    _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
     @staticmethod
     def _required(value: str | None, field: str, limit: int = 500) -> str:
