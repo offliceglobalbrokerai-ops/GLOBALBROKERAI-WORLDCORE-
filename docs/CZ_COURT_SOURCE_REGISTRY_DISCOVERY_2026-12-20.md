@@ -89,3 +89,29 @@ reuse terms have been checked. Current counters remain unchanged: zero
 captured list/detail payloads, zero imported decisions, zero extracted exact
 file numbers and zero rights-cleared records. The 622,514 figure remains only
 the sum of source-declared annual counts.
+
+
+## Czech court identity inventory v1
+
+Added:
+- `schemas/cz_court_identity_registry_v1.schema.json`
+- `data/justice/cz_court_identity_registry_v1.json`
+- `tests/test_cz_court_identity_registry.py`
+
+The initial inventory contains 13 institutional entries: the Supreme Court,
+Supreme Administrative Court, Constitutional Court, two high courts and
+eight regional-level courts (including the Municipal Court in Prague). This is
+a deliberately partial inventory, not a complete list of all Czech courts.
+District courts are not yet enumerated.
+
+Every entry is marked `provisional`. Historical validity dates and
+predecessor/successor links are left empty until verified against official
+statutes, court histories or government records. The official entry-point
+URLs are discovery references and do not by themselves prove the complete
+identity history. No decision may be assigned to a date-valid court solely
+from this provisional list.
+
+The registry schema requires stable court IDs, court level, identity status,
+temporal validity, predecessor/successor IDs and source evidence. Tests cover
+schema conformance, provisional status, empty unsupported historical claims
+and duplicate IDs. Tests have been committed but not run locally.
