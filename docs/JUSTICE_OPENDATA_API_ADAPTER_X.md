@@ -281,3 +281,27 @@ status emitted by the current classifier.
 
 These are synthetic regression tests. They do not establish that the candidate
 endpoint is live, nor that any decision detail has been fetched.
+
+## Raw detail probe: candidate only, not a verified API contract
+
+The community OpenAPI example contains a `/api/finaldoc/{UUID}` link shape. The
+route is not confirmed by the official API contract and its response media type
+and redirect behavior remain unknown.
+
+`worldcore/justice_detail_probe.py` therefore provides a separate, bounded
+raw-byte probe. It accepts only HTTPS requests to the exact
+`rozhodnuti.justice.cz/api/finaldoc/{UUID}` route, rejects query strings and
+fragments, limits response bytes, and does not decode or assume JSON/PDF/HTML.
+Redirects are accepted only if they resolve to the exact same finaldoc URI.
+The response envelope records status, final URI, headers, retrieval time,
+content type, byte count (derivable from the body), and SHA-256.
+
+`persist_raw_detail_response` stores the exact response body with a
+`.body` suffix and a JSON manifest. The manifest explicitly keeps
+`detail_route_contract_verified=false` and `legal_reuse_approved=false`.
+Non-200 responses may be captured as evidence; they must not be promoted to
+decision records. This probe is not yet wired into bulk ingestion.
+
+No live finaldoc response has been captured by this change. Unit tests were
+added but have not been executed in this environment. A successful local test
+run and a real HTTP capture are separate acceptance gates.
