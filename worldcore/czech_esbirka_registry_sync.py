@@ -381,6 +381,37 @@ class CzechESbirkaRegistrySync:
             "checkpoints_created": checkpoints_created,
         }
 
+    def _save_run(self, run_id: str, registry_type: str,
+                  next_start: int, completed: bool) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as db:
+            existing = db.execute(
+                "SELECT registry_type FROM cz_esbirka_registry_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if existing and existing["registry_type"] != registry_type:
+                raise CzechESbirkaRegistrySyncError(
+                    "run_id is already assigned to a different registry type"
+                )
+            db.execute("""
+                INSERT INTO cz_esbirka_registry_runs(run_id, registry_type, next_start,
+                    completed, updated_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET next_start=excluded.next_start,
+                    completed=excluded.completed, updated_at=excluded.updated_at
+            """, (run_id, registry_type, next_start, int(completed), now))
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                "SELECT run_id, registry_type, next_start, completed, updated_at "
+                "FROM cz_esbirka_registry_runs WHERE run_id=?", (run_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        result["completed"] = bool(result["completed"])
+        return result
+
     def sync_registry(
         self,
         registry_type: str,
@@ -421,17 +452,10 @@ class CzechESbirkaRegistrySync:
             total_inserted += staged["inserted_unique"]
             total_unchanged += staged["unchanged"]
             current += page.returned_count
-            if page.returned_count < page_size:
-                complete = True
+            complete = page.returned_count < page_size
+            self._save_run(run_id, registry_type, current, complete)
+            if complete:
                 break
-        now = datetime.now(timezone.utc).isoformat()
-        with self._lock, self._connect() as db:
-            db.execute("""
-                INSERT INTO cz_esbirka_registry_runs(run_id, registry_type, next_start,
-                    completed, updated_at) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(run_id) DO UPDATE SET next_start=excluded.next_start,
-                    completed=excluded.completed, updated_at=excluded.updated_at
-            """, (run_id, registry_type, current, int(complete), now))
         return {
             "run_id": run_id,
             "jurisdiction_id": "CZ",
