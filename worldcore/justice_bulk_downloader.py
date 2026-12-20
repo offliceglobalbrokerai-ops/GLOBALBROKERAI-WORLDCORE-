@@ -25,7 +25,7 @@ class JusticeBulkDownloadError(RuntimeError):
 
 def _ensure_checkpoint_directory(path: Path) -> None:
     """Create checkpoint directories while refusing symlinked path components."""
-    path.mkdir(exist_ok=True)
+    path.mkdir(parents=True, exist_ok=True)
     if not stat.S_ISDIR(path.lstat().st_mode):
         raise JusticeBulkDownloadError("checkpoint path is not a real directory")
 
