@@ -229,3 +229,8 @@ The executor now verifies planner metadata against the actual batch/day contents
 
 
 The plan validator also rejects booleans masquerading as integer import counters or per-batch declared totals. Python treats bool as a subclass of int, so these fields now require exact integer types; regression tests cover false-valued import/verification counters.
+
+
+### Resume-state binding to the immutable plan
+
+Persisted execution state is now checked against the exact batch-to-day mapping from the plan. Every stored day must be an expected day and its declared count must equal the plan's count. A batch cannot claim clean completion unless every planned day is present, terminal, and reconciled; a reconciliation-mismatch status requires at least one real count mismatch. A top-level completed status requires every planned batch to be complete and must agree with the batch statuses. Interrupted but internally valid partial states remain resumable. Synthetic regression cases cover forged day counts, forged batch completion status, and inconsistent top-level state. Tests have not been executed locally.
