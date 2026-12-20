@@ -166,7 +166,11 @@ def download(url: str, destination: Path, max_bytes: int) -> dict[str, Any]:
             unpacked_tmp.replace(unpacked)
             result["decompressed_path"] = str(unpacked)
             result["decompressed_bytes"] = unpacked.stat().st_size
-            unpacked_digest = hashlib.sha256()\n            with unpacked.open("rb") as stream:\n                for block in iter(lambda: stream.read(CHUNK), b""):\n                    unpacked_digest.update(block)\n            result["decompressed_sha256"] = unpacked_digest.hexdigest()
+            unpacked_digest = hashlib.sha256()
+            with unpacked.open("rb") as stream:
+                for block in iter(lambda: stream.read(CHUNK), b""):
+                    unpacked_digest.update(block)
+            result["decompressed_sha256"] = unpacked_digest.hexdigest()
         return result
     except Exception:
         temp.unlink(missing_ok=True)
@@ -202,8 +206,10 @@ def main() -> int:
             results.append(result)
         manifest = {
             "status": "downloaded",
-            "source_catalog": str(args.catalog) if args.catalog else None,\n            "source_index": args.index_url,
-            "dataset_iris": DATASETS,\n            "discovery_mode": "local_nkod_catalog" if args.catalog else "official_directory_index",
+            "source_catalog": str(args.catalog) if args.catalog else None,
+            "source_index": args.index_url,
+            "dataset_iris": DATASETS,
+            "discovery_mode": "local_nkod_catalog" if args.catalog else "official_directory_index",
             "distribution_count": len(results),
             "downloads": results,
             "legal_completeness_certified": False,
