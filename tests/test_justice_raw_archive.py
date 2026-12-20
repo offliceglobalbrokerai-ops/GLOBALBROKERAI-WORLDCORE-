@@ -80,7 +80,7 @@ def test_persist_raw_detail_response_archives_non_json_bytes(tmp_path):
     from worldcore.justice_detail_probe import JusticeRawDetailResponse
     from worldcore.justice_raw_archive import persist_raw_detail_response
 
-    body = b"%PDF-1.7\\x00binary"
+    body = b"%PDF-1.7\x00binary"
     digest = hashlib.sha256(body).hexdigest()
     response = JusticeRawDetailResponse(
         requested_uri="https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
@@ -103,4 +103,53 @@ def test_persist_raw_detail_response_archives_non_json_bytes(tmp_path):
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     assert manifest["content_type"] == "application/pdf"
     assert manifest["detail_route_contract_verified"] is False
+    assert manifest["detail_response_importable"] is False
+    assert manifest["decision_record_promoted"] is False
+    assert manifest["source_verified"] is False
     assert manifest["legal_reuse_approved"] is False
+
+
+def test_detail_archive_rejects_tampered_identity_metadata(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import persist_raw_detail_response
+
+    body = b"raw-detail"
+    response = JusticeRawDetailResponse(
+        requested_uri="https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+        final_uri="https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+        status_code=200, content_type="application/pdf", etag=None, last_modified=None,
+        retrieved_at_utc="2026-12-20T12:00:00+00:00", raw_body=body,
+        response_headers=(("Content-Type", "application/pdf"),),
+        raw_response_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    result = persist_raw_detail_response(response, archive_root=tmp_path,
+                                         batch_id="batch-01", item_id="detail-02")
+    manifest_path = tmp_path / result["manifest_file"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["requested_uri"] = "https://evil.example/forged"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_detail_response(response, archive_root=tmp_path,
+                                    batch_id="batch-01", item_id="detail-02")
+
+
+def test_non_200_detail_is_archived_as_evidence_not_importable(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import persist_raw_detail_response
+
+    body = b"not-found"
+    uri = "https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb"
+    response = JusticeRawDetailResponse(
+        requested_uri=uri, final_uri=uri, status_code=404, content_type="text/html",
+        etag=None, last_modified=None, retrieved_at_utc="2026-12-20T12:00:00+00:00",
+        raw_body=body, response_headers=(("Content-Type", "text/html"),),
+        raw_response_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    result = persist_raw_detail_response(response, archive_root=tmp_path,
+                                         batch_id="batch-01", item_id="detail-404")
+    manifest = json.loads((tmp_path / result["manifest_file"]).read_text(encoding="utf-8"))
+    assert manifest["http_status"] == 404
+    assert manifest["detail_response_importable"] is False
+    assert manifest["decision_record_promoted"] is False
