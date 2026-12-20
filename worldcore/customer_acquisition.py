@@ -401,6 +401,14 @@ class CustomerAcquisitionStore:
             rows = db.execute(sql, params).fetchall()
             return [dict(row) for row in rows]
 
+    def get_followup(self, *, tenant_id: str, followup_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM acq_followups WHERE tenant_id=? AND followup_id=?",
+                (tenant_id,followup_id),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
     def update_followup(self, *, tenant_id: str, actor_id: str, followup_id: str,
                         expected_version: int, status: str | None = None,
                         assigned_to: str | None = None, due_at: str | None = None) -> dict[str, Any] | None:
