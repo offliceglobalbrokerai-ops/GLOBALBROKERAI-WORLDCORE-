@@ -423,6 +423,14 @@ class CustomerAcquisitionStore:
             if row["version"] != expected_version:
                 raise ValueError("Follow-up version conflict")
             new_status = status or row["status"]
+            allowed_transitions = {
+                "open": {"snoozed", "done", "cancelled"},
+                "snoozed": {"open", "done", "cancelled"},
+                "done": set(),
+                "cancelled": set(),
+            }
+            if status is not None and status not in allowed_transitions[row["status"]]:
+                raise ValueError("Invalid follow-up state transition")
             new_assignee = _required(assigned_to,"Assignee",200) if assigned_to is not None else row["assigned_to"]
             new_due = due_at or row["due_at"]
             db.execute(
