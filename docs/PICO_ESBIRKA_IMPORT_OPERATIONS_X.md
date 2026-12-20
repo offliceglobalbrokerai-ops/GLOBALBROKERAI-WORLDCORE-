@@ -113,6 +113,13 @@ Use separate ledgers for each collection/source family and its verified coverage
 - Compare file hashes with the download manifest.
 - Run `PRAGMA integrity_check;` on the SQLite database.
 - Compare source item counts with importer receipt counts.
+- Run the read-only SQLite validator and save its report:
+
+```bash
+python scripts/validate_legal_staging_db.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --report /storage/07AF-07ED/PICO/pico_legal_staging.validation.json
+```
 - Review missing source IDs and duplicate counts.
 - Preserve the original gzip files; never use normalized output as a replacement for source data.
 - Keep an immutable copy of each import report and manifest beside the database backup.
