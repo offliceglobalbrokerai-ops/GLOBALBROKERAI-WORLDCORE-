@@ -18,14 +18,16 @@ import urllib.error
 import urllib.request
 import gzip
 import shutil
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 from pathlib import Path
 from typing import Any, Iterator
 
 DATASETS = {
-    "legal_act_versions": "https://data.gov.cz/zdroj/datových-sad/00007064/1296131372",
-    "legal_act_version_fragments": "https://data.gov.cz/zdroj/datových-sad/00007064/1296131447",
-    "legal_act_binary_files": "https://data.gov.cz/zdroj/datových-sad/00007064/1296384381",
-    "legal_act_metadata": "https://data.gov.cz/zdroj/datových-sad/00007064/1296131831",
+    "legal_act_versions": "https://data.gov.cz/zdroj/datov%C3%A9-sady/00007064/1296131372",
+    "legal_act_version_fragments": "https://data.gov.cz/zdroj/datov%C3%A9-sady/00007064/1296131447",
+    "legal_act_binary_files": "https://data.gov.cz/zdroj/datov%C3%A9-sady/00007064/1296384381",
+    "legal_act_metadata": "https://data.gov.cz/zdroj/datov%C3%A9-sady/00007064/1296131831",
 }
 URL_KEYS = {"downloadURL", "downloadUrl", "accessURL", "accessUrl"}
 ID_KEYS = {"@id", "iri", "uri"}
@@ -89,6 +91,45 @@ def catalog_distributions(catalog: Any) -> list[dict[str, str]]:
     visit(catalog)
     return list(found.values())
 
+INDEX_URL = "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/"
+
+
+class DirectoryIndexParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self.hrefs.append(href)
+
+
+def discover_jsonld_files(index_url: str) -> list[dict[str, str]]:
+    request = urllib.request.Request(
+        index_url, headers={"User-Agent": "GLOBALBROKERAI-CZ-Legal-Importer/1.0"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        status = getattr(response, "status", 200)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"directory index HTTP status {status}")
+        html = response.read(10 * 1024 * 1024).decode("utf-8", errors="replace")
+    parser = DirectoryIndexParser()
+    parser.feed(html)
+    entries = []
+    for href in parser.hrefs:
+        absolute = urljoin(index_url, href)
+        name = Path(urlparse(absolute).path).name
+        if name.endswith(".jsonld.gz") and absolute.startswith("https://"):
+            entries.append({
+                "dataset_iri": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/" + name,
+                "url": absolute,
+                "media_type": "application/gzip; profile=application/ld+json",
+            })
+    unique = {item["url"]: item for item in entries}
+    return sorted(unique.values(), key=lambda item: item["url"])
+
 def download(url: str, destination: Path, max_bytes: int) -> dict[str, Any]:
     request = urllib.request.Request(
         url, headers={"User-Agent": "GLOBALBROKERAI-CZ-Legal-Importer/1.0"}
@@ -134,17 +175,22 @@ def download(url: str, destination: Path, max_bytes: int) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, required=True,
-                        help="lokální JSON/JSON-LD export NKOD s DCAT distribucemi")
+    parser.add_argument("--catalog", type=Path,
+                        help="volitelný lokální JSON/JSON-LD export NKOD")
+    parser.add_argument("--index-url", default=INDEX_URL,
+                        help="oficiální index souborů e-Sbírky")
     parser.add_argument("--out", type=Path, default=Path("data/legal/cz_esbirka_downloads"))
     parser.add_argument("--max-bytes", type=int, default=20 * 1024**3)
-    parser.add_argument("--manifest", type=Path, default=Path("cz_esbirka_download_manifest.json"))
+    parser.add_argument("--manifest", type=Path, default=Path("data/legal/cz_esbirka_download_manifest.json"))
     args = parser.parse_args()
     try:
-        catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
-        distributions = catalog_distributions(catalog)
+        if args.catalog:
+            catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+            distributions = catalog_distributions(catalog)
+        else:
+            distributions = discover_jsonld_files(args.index_url)
         if not distributions:
-            raise RuntimeError("V katalogu nebyly nalezeny explicitní distribuce pro známé IRI datových sad.")
+            raise RuntimeError("V oficiálním indexu nebyly nalezeny JSON-LD distribuce.")
         args.out.mkdir(parents=True, exist_ok=True)
         results = []
         for index, item in enumerate(distributions, 1):
@@ -156,8 +202,8 @@ def main() -> int:
             results.append(result)
         manifest = {
             "status": "downloaded",
-            "source_catalog": str(args.catalog),
-            "dataset_iris": DATASETS,
+            "source_catalog": str(args.catalog) if args.catalog else None,\n            "source_index": args.index_url,
+            "dataset_iris": DATASETS,\n            "discovery_mode": "local_nkod_catalog" if args.catalog else "official_directory_index",
             "distribution_count": len(results),
             "downloads": results,
             "legal_completeness_certified": False,
