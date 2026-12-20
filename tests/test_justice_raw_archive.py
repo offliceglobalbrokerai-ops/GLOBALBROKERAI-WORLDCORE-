@@ -73,3 +73,32 @@ def test_archive_detects_tampered_existing_body(tmp_path):
     with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
         persist_raw_response(response, archive_root=tmp_path, batch_id="batch-01",
                              item_id="years", record_kind="catalogue")
+
+
+def test_persist_raw_detail_response_archives_non_json_bytes(tmp_path):
+    import hashlib
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+    from worldcore.justice_raw_archive import persist_raw_detail_response
+
+    body = b"%PDF-1.7\\x00binary"
+    digest = hashlib.sha256(body).hexdigest()
+    response = JusticeRawDetailResponse(
+        requested_uri="https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+        final_uri="https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+        status_code=200,
+        content_type="application/pdf",
+        etag=None,
+        last_modified=None,
+        retrieved_at_utc="2026-12-20T12:00:00+00:00",
+        raw_body=body,
+        response_headers=(("Content-Type", "application/pdf"),),
+        raw_response_sha256=digest,
+    )
+    result = persist_raw_detail_response(
+        response, archive_root=tmp_path, batch_id="batch-01", item_id="detail-01"
+    )
+    assert (tmp_path / result["raw_response_file"]).read_bytes() == body
+    manifest = json.loads((tmp_path / result["manifest_file"]).read_text())
+    assert manifest["content_type"] == "application/pdf"
+    assert manifest["detail_route_contract_verified"] is False
+    assert manifest["legal_reuse_approved"] is False
