@@ -18,12 +18,12 @@ class CzechLegalAIContinuousValidationError(ValueError):
 class CzechLegalAIContinuousValidator:
     SCHEMA_ID = "GLOBALBROKERAI-CZ-LEGAL-AI-CONTINUOUS-VALIDATION"
     SCHEMA_VERSION = "1.0.0"
-    MAX_BATCH_SIZE = 100000
+    MAX_BATCH_SIZE = 250000
     STATUSES = {"received", "validated", "quarantined"}
 
     def __init__(self, database: str | Path = ":memory:", batch_size: int = 1000):
         if type(batch_size) is not int or not 1 <= batch_size <= self.MAX_BATCH_SIZE:
-            raise CzechLegalAIContinuousValidationError("batch_size must be 1..100000")
+            raise CzechLegalAIContinuousValidationError("batch_size must be 1..250000")
         self.database = str(database)
         self.batch_size = batch_size
         self._initialize()
@@ -118,8 +118,10 @@ class CzechLegalAIContinuousValidator:
         def chunks(source: Iterable[dict[str, Any]]) -> Iterator[list[Any]]:
             chunk: list[Any] = []
             for item in source:
+                if received + len(chunk) >= self.batch_size:
+                    raise CzechLegalAIContinuousValidationError('batch exceeds configured maximum record count')
                 chunk.append(item)
-                if len(chunk) >= self.batch_size:
+                if len(chunk) >= min(self.batch_size, 1000):
                     yield chunk
                     chunk = []
             if chunk:
