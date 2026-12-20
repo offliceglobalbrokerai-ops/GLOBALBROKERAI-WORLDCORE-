@@ -108,6 +108,15 @@ def test_executor_resumes_after_day_failure_without_redownloading_completed_day(
     assert result["raw_rows_downloaded"] == 2
 
 
+def test_executor_rejects_empty_plan(tmp_path):
+    plan = {"plan_version": "1.0.0", "batches": []}
+    with pytest.raises(JusticeBulkExecutionError, match="at least one batch"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
+
+
 def test_executor_rejects_plan_with_mismatched_source_uri(tmp_path):
     plan = plan_bulk_batches([make_day("2026-12-20", 0)])
     plan["batches"][0]["days"][0]["source_uri"] = f"{BASE}/2026/12/19?page=0"
