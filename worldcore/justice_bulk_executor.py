@@ -34,7 +34,7 @@ def _canonical_digest(value: Any) -> str:
 
 
 def _ensure_real_directory(path: Path) -> None:
-    path.mkdir(exist_ok=True)
+    path.mkdir(parents=True, exist_ok=True)
     if not stat.S_ISDIR(path.lstat().st_mode):
         raise JusticeBulkExecutionError("execution control path is not a real directory")
 
