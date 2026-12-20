@@ -9,8 +9,13 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from worldcore.justice_bulk_batch_planner import plan_bulk_batches
-from worldcore.justice_bulk_executor import execute_bulk_plan
+from worldcore.justice_bulk_executor import (
+    JusticeBulkExecutionError,
+    execute_bulk_plan,
+)
 from worldcore.justice_http_transport import JusticeHttpResponse
 
 
@@ -141,13 +146,8 @@ def test_pipeline_resumes_after_mid_day_failure_without_refetching_archived_page
             2: {"items": []},
         },
     })
-    try:
+    with pytest.raises(JusticeBulkExecutionError, match="stopped"):
         run(plan, first, tmp_path)
-    except Exception as exc:
-        from worldcore.justice_bulk_executor import JusticeBulkExecutionError
-        assert isinstance(exc, JusticeBulkExecutionError)
-    else:
-        raise AssertionError("the synthetic interruption must stop the first run")
 
     assert any("page=0" in uri for uri in first.calls)
     assert any("page=1" in uri for uri in first.calls)
@@ -179,15 +179,14 @@ def test_pipeline_revalidates_raw_archive_before_accepting_completed_resume(tmp_
     run(plan, first, tmp_path)
 
     archived_body = next(
-        (tmp_path / plan["batches"][0]["batch_id"] / "decision_page")
-        .glob("*page-000000.*.json")
+        path for path in (
+            tmp_path / plan["batches"][0]["batch_id"] / "decision_page"
+        ).glob("*page-000000.*.json")
+        if not path.name.endswith(".manifest.json")
     )
     archived_body.write_bytes(b'{"items":[{"id":"altered"}]}')
 
     retry = SyntheticJusticeSource(pages)
-    from worldcore.justice_bulk_executor import JusticeBulkExecutionError
-    import pytest
-
     with pytest.raises(JusticeBulkExecutionError, match="stopped"):
         run(plan, retry, tmp_path)
     assert retry.calls == []
