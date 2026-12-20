@@ -188,20 +188,21 @@ def test_ten_thousand_registry_metadata_records_create_ten_checkpoints(tmp_path)
         start = page_number * 500
         pages[start] = [item(number) for number in range(start + 1, start + 501)]
     engine, calls = make_engine(tmp_path, pages)
+    pages[10_000] = []
     result = engine.sync_registry(
         "VYHLASENE_PRAVNI_AKTY",
         registry_endpoint_path="/configured/registry",
         api_key="runtime-key",
         run_id="ten-thousand",
         page_size=500,
-        max_pages=20,
+        max_pages=21,
     )
     status = engine.status()
     verification = engine.verify_checkpoints()
     assert result["records_seen"] == 10_000
     assert result["unique_records_staged"] == 10_000
     assert result["complete"] is True
-    assert len(calls) == 20
+    assert len(calls) == 21
     assert status["checkpoint_count"] == 10
     assert verification["finding_count"] == 0
     assert verification["checkpoint_integrity_verified"] is True
