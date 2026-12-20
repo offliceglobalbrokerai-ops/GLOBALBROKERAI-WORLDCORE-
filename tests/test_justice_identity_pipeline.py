@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+import pytest
+
 from worldcore.justice_detail_probe import JusticeRawDetailResponse
 from worldcore.justice_identity_pipeline import evaluate_daily_decision_detail
 from worldcore.justice_json_parser import parse_justice_json_document
