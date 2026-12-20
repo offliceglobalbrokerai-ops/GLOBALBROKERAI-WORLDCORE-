@@ -122,3 +122,14 @@ Each batch must produce:
 - final summary with explicit count definitions.
 
 No report may label a record as downloaded, verified, imported, or legally reusable unless that exact stage has succeeded.
+
+
+## 9. Deterministic batch planner implementation
+
+Implemented in `worldcore/justice_bulk_batch_planner.py` with tests in `tests/test_justice_bulk_batch_planner.py`.
+
+The planner groups whole publication days up to a configurable declared-record target (default 5,000). It sorts dates, rejects duplicate days and invalid parent dates, accepts only the official HTTPS API namespace, derives deterministic batch IDs from canonical plan input, and isolates any single day larger than the target instead of splitting its pagination unit.
+
+Planner output labels every batch `planned_not_fetched`, and the plan labels itself `plan_only`. Imported and verified counts remain zero. This module is not a downloader and does not change the ingestion status.
+
+Tests cover grouping, oversized days, deterministic IDs, duplicate dates, parent-date mismatch, URI scope and invalid target values. Tests are added but have not been executed in this commit.
