@@ -67,12 +67,8 @@ def parse_justice_pdf_isolated(
     if len(raw_body) > selected["max_bytes"]:
         raise JusticePDFIsolationError("PDF exceeds configured byte limit")
 
-    request = {
-        "raw_body_b64": base64.b64encode(raw_body).decode("ascii"),
-        "content_type": content_type,
-        "policy": selected,
-    }
-    payload = json.dumps(request, separators=(",", ":")).encode("utf-8")
+    request = {"content_type": content_type, "policy": selected}
+    payload = json.dumps(request, separators=(",", ":")).encode("utf-8") + b"\\n" + raw_body
     env = {
         key: value for key, value in os.environ.items()
         if key in {"PATH", "SYSTEMROOT", "WINDIR", "LANG", "LC_ALL"}
