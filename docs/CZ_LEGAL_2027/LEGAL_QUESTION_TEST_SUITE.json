@@ -1,0 +1,244 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction": "CZ",
+  "test_suite": "legal_question_engine_acceptance",
+  "answer_contract": [
+    "direct_answer",
+    "assumptions_and_facts_needed",
+    "jurisdiction_and_platform_role",
+    "law_and_exact_article_or_section",
+    "official_source",
+    "effective_date_and_transition",
+    "platform_module_impact",
+    "required_actions",
+    "contracts_and_evidence",
+    "uncertainty_and_counsel_review"
+  ],
+  "tests": [
+    {
+      "id": "Q001",
+      "question": "Může GLOBALBROKERAI v ČR provozovat placený AI osobní asistent?",
+      "expected_topics": [
+        "AI Act",
+        "GDPR",
+        "consumer_law",
+        "ecommerce",
+        "copyright"
+      ],
+      "must_not_assume": [
+        "AI Act automatically requires one general AI-provider licence",
+        "all AI systems are high-risk"
+      ],
+      "required_facts": [
+        "AI capabilities and intended purpose",
+        "provider/deployer role",
+        "whether decisions affect employment, education, access to essential services or other Annex III contexts",
+        "data and model provenance"
+      ]
+    },
+    {
+      "id": "Q002",
+      "question": "Můžeme provozovat marketplace a vybírat provizi?",
+      "expected_topics": [
+        "DSA",
+        "consumer_law",
+        "Civil Code",
+        "VAT",
+        "DAC7_if_in_scope",
+        "copyright"
+      ],
+      "required_facts": [
+        "hosting/intermediary role",
+        "trader or private seller",
+        "who is contractual seller",
+        "ranking/advertising",
+        "goods/services category"
+      ]
+    },
+    {
+      "id": "Q003",
+      "question": "Můžeme přijímat peníze zákazníka a později je vyplácet prodejci?",
+      "expected_topics": [
+        "Payment Services Act",
+        "PSD2",
+        "AML"
+      ],
+      "must_not_assume": [
+        "marketplace settlement is automatically exempt"
+      ],
+      "required_facts": [
+        "funds flow",
+        "legal ownership/control of funds",
+        "payment initiation/execution",
+        "licensed PSP involvement",
+        "contracting parties"
+      ]
+    },
+    {
+      "id": "Q004",
+      "question": "Jaké smlouvy potřebujeme pro zákaznický účet?",
+      "expected_topics": [
+        "Civil Code",
+        "Consumer Protection Act",
+        "GDPR",
+        "ePrivacy"
+      ],
+      "required_facts": [
+        "consumer/business",
+        "account purpose",
+        "data categories",
+        "service features",
+        "retention"
+      ]
+    },
+    {
+      "id": "Q005",
+      "question": "Můžeme hostovat zákaznická data mimo EU?",
+      "expected_topics": [
+        "GDPR Chapter V",
+        "Data Act where applicable",
+        "contractual safeguards"
+      ],
+      "required_facts": [
+        "destination country",
+        "recipient/importer",
+        "access locations",
+        "adequacy decision or transfer tool",
+        "data categories"
+      ]
+    },
+    {
+      "id": "Q006",
+      "question": "Musíme se registrovat podle zákona o kybernetické bezpečnosti?",
+      "expected_topics": [
+        "Act No. 264/2025 Sb.",
+        "implementing decrees",
+        "NIS2 scope"
+      ],
+      "must_not_assume": [
+        "every SaaS or cloud startup is automatically regulated"
+      ],
+      "required_facts": [
+        "service category",
+        "size thresholds",
+        "group structure",
+        "territorial establishment",
+        "role in regulated sector"
+      ]
+    },
+    {
+      "id": "Q007",
+      "question": "Jaké podmínky platí pro VPN službu?",
+      "expected_topics": [
+        "Electronic Communications Act",
+        "GDPR",
+        "cybersecurity",
+        "consumer law"
+      ],
+      "required_facts": [
+        "technical architecture",
+        "public communications service status",
+        "network access and logging",
+        "operator role",
+        "target markets"
+      ]
+    },
+    {
+      "id": "Q008",
+      "question": "Můžeme prodávat online kurzy a vydávat certifikáty?",
+      "expected_topics": [
+        "consumer_law",
+        "Civil Code",
+        "copyright",
+        "education rules"
+      ],
+      "required_facts": [
+        "course claims",
+        "regulated qualification claims",
+        "consumer or business",
+        "digital content/service model"
+      ]
+    },
+    {
+      "id": "Q009",
+      "question": "Jaká pravidla platí pro AI nábor nebo hodnocení zaměstnanců?",
+      "expected_topics": [
+        "AI Act Annex III",
+        "GDPR",
+        "Labour Code",
+        "Platform Work Directive"
+      ],
+      "must_not_assume": [
+        "all HR AI use is identical"
+      ],
+      "required_facts": [
+        "purpose",
+        "decision impact",
+        "human review",
+        "worker data",
+        "deployment date and transition"
+      ]
+    },
+    {
+      "id": "Q010",
+      "question": "Jaké změny musíme provést k 1. lednu 2027?",
+      "expected_topics": [
+        "all promulgated acts effective on date",
+        "EU regulations and milestones",
+        "transitional provisions"
+      ],
+      "must_not_assume": [
+        "government work plan equals law",
+        "bill equals promulgated act"
+      ],
+      "required_facts": [
+        "service catalogue",
+        "legal entity",
+        "customer types",
+        "current checkout and funds flow"
+      ]
+    },
+    {
+      "id": "Q011",
+      "question": "Jak reagovat na žádost policie o zákaznická data?",
+      "expected_topics": [
+        "criminal procedure",
+        "electronic evidence rules",
+        "GDPR",
+        "Act No. 270/2026 Sb. if in scope"
+      ],
+      "required_facts": [
+        "requesting authority",
+        "legal basis",
+        "territorial jurisdiction",
+        "data scope",
+        "urgency and preservation request"
+      ]
+    },
+    {
+      "id": "Q012",
+      "question": "Jaké povinnosti máme vůči zákazníkovi při automatickém obnovení předplatného?",
+      "expected_topics": [
+        "Civil Code",
+        "Consumer Protection Act as amended",
+        "distance financial services act only if financial service"
+      ],
+      "required_facts": [
+        "consumer status",
+        "renewal mechanics",
+        "notice and cancellation UX",
+        "service category"
+      ]
+    }
+  ],
+  "quality_gates": [
+    "No unsupported legal conclusion",
+    "No invented article number or permit",
+    "Distinguish law, proposal, guidance and regulator practice",
+    "Use exact effective-date version",
+    "Show source retrieval date",
+    "Flag missing facts and ask targeted clarification",
+    "Escalate regulated activity and high-risk legal interpretation to Czech counsel",
+    "No green launch status without evidence"
+  ]
+}
