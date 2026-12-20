@@ -153,3 +153,56 @@ def test_detail_uri_must_match_daily_source_binding():
 def test_invalid_daily_record_fails_closed():
     with pytest.raises(JusticeIdentityVerificationError):
         verify_detail_identity({"soud": "Only court"}, response())
+
+
+def test_candidate_extractor_output_flows_into_identity_verifier():
+    from worldcore.justice_identity_candidate_extractor import (
+        build_identity_verification_metadata,
+        extract_identity_candidates,
+    )
+
+    parsed_text = (
+        "Soud: Okresní soud v Mostě\\n"
+        "Číslo jednací: 14 C 263/2020-19\\n"
+        "Datum vydání: 2020-09-22\\n"
+        "Rozsudek\\n"
+    )
+    candidates = extract_identity_candidates(
+        raw_body=BODY,
+        content_type="application/pdf",
+        extracted_text=parsed_text,
+        extractor_id="fixture-pdf-text",
+        extractor_version="1.0",
+    )
+    adapted = build_identity_verification_metadata(candidates)
+    result = verify_detail_identity(
+        DAILY, response(), extracted_detail_metadata=adapted
+    )
+    assert adapted["source_identifier_raw"] == DAILY["jednaciCislo"]
+    assert adapted["source_identifier_classification"] == "cislo_jednaci"
+    assert result["checks"]["source_identifier_identity"] == "matched"
+    assert result["checks"]["extraction_body_binding"] == "matched"
+    assert result["canonical_record_promotion_allowed"] is False
+
+
+def test_quarantined_candidate_adapter_cannot_satisfy_verification_gate():
+    from worldcore.justice_identity_candidate_extractor import (
+        build_identity_verification_metadata,
+        extract_identity_candidates,
+    )
+
+    candidates = extract_identity_candidates(
+        raw_body=BODY,
+        content_type="application/pdf",
+        extracted_text="Soud: Okresní soud v Mostě\\n",
+        extractor_id="fixture-pdf-text",
+        extractor_version="1.0",
+    )
+    adapted = build_identity_verification_metadata(candidates)
+    result = verify_detail_identity(
+        DAILY, response(), extracted_detail_metadata=adapted
+    )
+    assert adapted["extraction_status"] == "quarantined"
+    assert result["checks"]["detail_extraction_status"] == "incomplete"
+    assert result["canonical_mapping_gate_passed"] is False
+    assert result["canonical_record_promotion_allowed"] is False
