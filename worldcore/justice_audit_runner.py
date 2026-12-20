@@ -23,7 +23,8 @@ from worldcore.justice_opendata_client import (
     JusticeOpenDataError,
     day_page_url,
     extract_records,
-    iter_calendar_days,
+    parse_day_catalogue,
+    parse_month_catalogue,
     parse_year_catalogue,
 )
 from worldcore.justice_ingest_batch import canonical_json_sha256
@@ -68,12 +69,15 @@ def audit_day(
         uri = day_page_url(year, month, day_number, page_number)
         response = fetch_response(uri)
         records = extract_records(response.payload)
-        receipts.append(build_page_archive_receipt(
+        page_receipt = build_page_archive_receipt(
             response,
             batch_id=batch_id,
             page_number=page_number,
             record_count=len(records),
-        ))
+        )
+        page_receipt["record_kind"] = "decision_page"
+        page_receipt["calendar_date"] = day_text
+        receipts.append(page_receipt)
         if not records:
             completed = True
             break
@@ -130,19 +134,71 @@ def run_audit(
     receipts_path = output_dir / f"{batch_id}.receipts.jsonl"
     summary_path = output_dir / f"{batch_id}.summary.json"
 
+    catalogue_receipts: list[dict[str, Any]] = []
     years_response = transport.fetch_response(
         "https://rozhodnuti.justice.cz/api/opendata"
     )
+    all_year_rows = parse_year_catalogue(years_response.payload)
+    year_receipt = build_page_archive_receipt(
+        years_response, batch_id=batch_id, page_number=0,
+        record_count=len(all_year_rows),
+    )
+    year_receipt.update({
+        "record_kind": "calendar_catalogue",
+        "calendar_level": "years",
+        "parent": None,
+    })
+    catalogue_receipts.append(year_receipt)
     year_rows = [
-        row for row in parse_year_catalogue(years_response.payload)
+        row for row in all_year_rows
         if start_year <= row["rok"] <= end_year
     ]
     if not year_rows:
         raise JusticeAuditRunnerError("source returned no years in the selected range")
 
     all_days: list[dict[str, Any]] = []
-    for day in iter_calendar_days(transport.fetch_json, year_rows):
-        all_days.append(day)
+    for year_row in year_rows:
+        year = year_row["rok"]
+        months_response = transport.fetch_response(year_row["odkaz"])
+        month_rows = parse_month_catalogue(months_response.payload, expected_year=year)
+        month_receipt = build_page_archive_receipt(
+            months_response, batch_id=batch_id, page_number=0,
+            record_count=len(month_rows),
+        )
+        month_receipt.update({
+            "record_kind": "calendar_catalogue",
+            "calendar_level": "months",
+            "parent": {"year": year},
+        })
+        catalogue_receipts.append(month_receipt)
+        for month_row in month_rows:
+            month = month_row["mesic"]
+            days_response = transport.fetch_response(month_row["odkaz"])
+            day_rows = parse_day_catalogue(
+                days_response.payload, expected_year=year, expected_month=month
+            )
+            day_receipt = build_page_archive_receipt(
+                days_response, batch_id=batch_id, page_number=0,
+                record_count=len(day_rows),
+            )
+            day_receipt.update({
+                "record_kind": "calendar_catalogue",
+                "calendar_level": "days",
+                "parent": {"year": year, "month": month},
+            })
+            catalogue_receipts.append(day_receipt)
+            for day_row in day_rows:
+                all_days.append({
+                    "year": year,
+                    "month": month,
+                    "day": day_row["datum"],
+                    "declared_count": day_row["pocet"],
+                    "source_uri": day_row["odkaz"],
+                })
+                if max_days and len(all_days) >= max_days:
+                    break
+            if max_days and len(all_days) >= max_days:
+                break
         if max_days and len(all_days) >= max_days:
             break
 
@@ -155,6 +211,7 @@ def run_audit(
     retrieved_total = 0
     duplicate_total = 0
     quarantined_total = 0
+    expected_total = sum(day["declared_count"] for day in all_days)
 
     with receipts_path.open("w", encoding="utf-8", newline="\n") as receipt_file:
         for day in all_days:
@@ -187,8 +244,10 @@ def run_audit(
         "source_years_requested": [start_year, end_year],
         "calendar_days_processed": len(daily_summaries),
         "receipts_written": receipt_count,
+        "expected_records_from_selected_day_catalogues": expected_total,
         "retrieved_records": retrieved_total,
         "unique_raw_record_fingerprints_across_run": len(global_fingerprints),
+        "raw_fingerprints_are_verified_unique_decisions": False,
         "duplicate_records_detected": duplicate_total,
         "quarantined_records": quarantined_total,
         "daily_declared_count_matches": sum(
