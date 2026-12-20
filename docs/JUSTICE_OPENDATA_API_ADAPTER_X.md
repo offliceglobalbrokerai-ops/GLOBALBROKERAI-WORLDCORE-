@@ -149,7 +149,13 @@ length and SHA-256. Files are created without overwriting existing archive
 objects; unsafe batch/item identifiers are rejected. The transport now
 retains the response headers needed by the sidecar.
 
-This is a local archival primitive only. It does not imply that any response
+The audit runner is now wired to this persistence layer through the optional
+`raw_archive_dir` argument and CLI option `--raw-archive-dir`. When enabled,
+it persists year/month/day catalogue responses and every daily decision page,
+including the terminal empty page, and includes archive paths and persistence
+counts in receipts and the run summary. Without this option, the previous
+metadata-only behavior remains available.
+
+This is a local archival capability only. It does not imply that any response
 has been fetched from the live service, that records are verified decisions,
-or that redistribution/training reuse is permitted. The audit runner has not
-yet been wired to this persistence layer.
+or that redistribution/training reuse is permitted.
