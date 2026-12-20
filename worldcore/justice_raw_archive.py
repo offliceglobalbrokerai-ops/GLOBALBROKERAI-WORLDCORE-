@@ -135,3 +135,81 @@ def persist_raw_response(
         "persisted": True,
         "resumed_existing": False,
     }
+
+
+def persist_raw_detail_response(
+    response: Any,
+    *,
+    archive_root: Path,
+    batch_id: str,
+    item_id: str,
+) -> dict[str, Any]:
+    """Persist raw finaldoc bytes independently of their unknown media type."""
+    from worldcore.justice_detail_probe import JusticeRawDetailResponse
+
+    if not isinstance(response, JusticeRawDetailResponse):
+        raise JusticeRawArchiveError("response must be a JusticeRawDetailResponse")
+    for value, label in ((batch_id, "batch_id"), (item_id, "item_id")):
+        if not isinstance(value, str) or not _SAFE_TOKEN.fullmatch(value):
+            raise JusticeRawArchiveError(f"invalid {label}")
+    if not isinstance(response.raw_body, bytes):
+        raise JusticeRawArchiveError("raw response body must be bytes")
+    digest = hashlib.sha256(response.raw_body).hexdigest()
+    if digest != response.raw_response_sha256:
+        raise JusticeRawArchiveError("detail response digest does not match raw bytes")
+
+    item_dir = Path(archive_root) / batch_id / "decision_detail"
+    body_path = item_dir / f"{item_id}.{digest}.body"
+    manifest_path = item_dir / f"{item_id}.{digest}.manifest.json"
+    manifest = {
+        "archive_version": "1.0",
+        "batch_id": batch_id,
+        "item_id": item_id,
+        "record_kind": "decision_detail",
+        "requested_uri": response.requested_uri,
+        "final_uri": response.final_uri,
+        "http_status": response.status_code,
+        "content_type": response.content_type,
+        "etag": response.etag,
+        "last_modified": response.last_modified,
+        "retrieved_at_utc": response.retrieved_at_utc,
+        "response_headers": [list(pair) for pair in response.response_headers],
+        "raw_response_bytes": len(response.raw_body),
+        "raw_response_sha256": digest,
+        "raw_response_file": body_path.name,
+        "detail_route_contract_verified": False,
+        "source_verified": False,
+        "legal_reuse_approved": False,
+    }
+    manifest_bytes = (json.dumps(
+        manifest, ensure_ascii=False, sort_keys=True, indent=2
+    ) + "\\n").encode("utf-8")
+    if body_path.exists() or manifest_path.exists():
+        if _existing_archive_matches(
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
+        ):
+            return {
+                "raw_response_file": str(body_path),
+                "manifest_file": str(manifest_path),
+                "raw_response_sha256": digest,
+                "raw_response_bytes": len(response.raw_body),
+                "persisted": True,
+                "resumed_existing": True,
+            }
+        raise JusticeRawArchiveError(
+            f"existing detail archive item failed integrity verification: {item_id}"
+        )
+    _atomic_create(body_path, response.raw_body)
+    try:
+        _atomic_create(manifest_path, manifest_bytes)
+    except Exception:
+        body_path.unlink(missing_ok=True)
+        raise
+    return {
+        "raw_response_file": str(body_path),
+        "manifest_file": str(manifest_path),
+        "raw_response_sha256": digest,
+        "raw_response_bytes": len(response.raw_body),
+        "persisted": True,
+        "resumed_existing": False,
+    }
