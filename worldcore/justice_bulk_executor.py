@@ -63,8 +63,43 @@ def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[s
             or state.get("state_version") != "1.0.0"
             or state.get("plan_sha256") != plan_digest
             or state.get("batch_ids") != batch_ids
-            or not isinstance(state.get("batches"), dict)):
+            or not isinstance(state.get("batches"), dict)
+            or state.get("execution_status") not in {
+                "in_progress", "completed_raw_download_only",
+                "completed_raw_download_with_reconciliation_issues",
+            }):
         raise JusticeBulkExecutionError("execution state belongs to another or changed plan")
+    allowed_batch_statuses = {
+        "pending", "in_progress", "interrupted_or_failed", "incomplete",
+        "downloaded_with_reconciliation_mismatch", "downloaded_raw_only",
+    }
+    required_day_fields = {
+        "date", "pages_including_terminal_empty_page", "retrieved_raw_rows",
+        "declared_count", "count_matches_declared", "terminal_empty_page_seen",
+        "resumed_from_checkpoint", "raw_pages_archived",
+        "canonical_decisions_imported", "verified_decisions",
+        "legal_reuse_approved", "status", "execution_status",
+    }
+    for batch_id, batch_state in state["batches"].items():
+        if (batch_id not in batch_ids or not isinstance(batch_state, dict)
+                or batch_state.get("status") not in allowed_batch_statuses
+                or not isinstance(batch_state.get("days"), dict)):
+            raise JusticeBulkExecutionError("execution state contains a malformed batch")
+        for day_text, result in batch_state["days"].items():
+            if (not isinstance(day_text, str) or not isinstance(result, dict)
+                    or not required_day_fields.issubset(result)
+                    or result.get("date") != day_text
+                    or type(result.get("retrieved_raw_rows")) is not int
+                    or result["retrieved_raw_rows"] < 0
+                    or type(result.get("terminal_empty_page_seen")) is not bool
+                    or type(result.get("count_matches_declared")) is not bool
+                    or result.get("canonical_decisions_imported") != 0
+                    or result.get("verified_decisions") != 0
+                    or result.get("legal_reuse_approved") is not False
+                    or result.get("execution_status") not in {
+                        "downloaded", "downloaded_count_mismatch",
+                    }):
+                raise JusticeBulkExecutionError("execution state contains a malformed day result")
     return state
 
 
@@ -203,11 +238,14 @@ def execute_bulk_plan(
         _write_state(state_path, state)
 
     statuses = [state["batches"][batch_id]["status"] for batch_id in batch_ids]
-    state["execution_status"] = (
-        "completed_raw_download_with_reconciliation_issues"
-        if any(s == "downloaded_with_reconciliation_mismatch" for s in statuses)
-        else "completed_raw_download_only"
-    )
+    if any(s not in {
+        "downloaded_raw_only", "downloaded_with_reconciliation_mismatch"
+    } for s in statuses):
+        state["execution_status"] = "in_progress"
+    elif any(s == "downloaded_with_reconciliation_mismatch" for s in statuses):
+        state["execution_status"] = "completed_raw_download_with_reconciliation_issues"
+    else:
+        state["execution_status"] = "completed_raw_download_only"
     _write_state(state_path, state)
     return {
         "plan_sha256": plan_digest,
