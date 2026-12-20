@@ -201,3 +201,8 @@ Archive existence checks now use lstat-based entry detection, so even a broken s
 ### Full source-manifest identity verification
 
 Resume validation for ordinary JSON archive entries now compares the complete expected manifest, not only the body digest, byte count and filename. This detects tampering with requested/final URI, HTTP metadata, source headers, timestamps and archive identity. A malformed JSON manifest whose root is not an object is rejected cleanly. Added regression tests for forged source URI metadata and a non-object manifest. Tests have not been executed locally.
+
+
+### Checkpoint filesystem hardening
+
+Checkpoint persistence now rejects a checkpoint target that is not a regular file and rejects symlinked checkpoint directories. Atomic checkpoint replacement is followed by a directory fsync to improve durability of the directory-entry update. Added regression tests for a symlinked checkpoint file and a symlinked checkpoint directory. These tests are committed but have not been executed locally. This protects against accidental or malicious path redirection; it does not provide a multi-process lock, so the downloader remains single-writer and must not be run concurrently against the same archive batch.
