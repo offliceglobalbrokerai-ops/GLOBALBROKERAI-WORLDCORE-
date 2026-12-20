@@ -102,6 +102,23 @@ def test_terminal_checkpoint_is_idempotent_and_does_not_fetch_again(tmp_path):
     assert again.calls == []
 
 
+def test_checkpoint_cannot_hide_an_empty_terminal_page(tmp_path):
+    fetcher = Fetcher({0: {"items": []}})
+    download_day_pages(
+        {**DAY, "declared_count": 0}, fetch_response=fetcher,
+        archive_root=tmp_path, batch_id="batch-07", min_interval_seconds=0,
+    )
+    checkpoint = tmp_path / "batch-07" / "checkpoints" / "2026-12-20.json"
+    value = json.loads(checkpoint.read_text())
+    value["terminal_empty_page_seen"] = False
+    checkpoint.write_text(json.dumps(value))
+    with pytest.raises(JusticeBulkDownloadError, match="does not mark it terminal"):
+        download_day_pages(
+            {**DAY, "declared_count": 0}, fetch_response=Fetcher({}),
+            archive_root=tmp_path, batch_id="batch-07", min_interval_seconds=0,
+        )
+
+
 def test_checkpoint_identity_mismatch_is_rejected(tmp_path):
     fetcher = Fetcher({0: {"items": []}})
     download_day_pages(
