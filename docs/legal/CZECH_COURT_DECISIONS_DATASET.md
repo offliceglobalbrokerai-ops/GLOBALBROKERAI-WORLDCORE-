@@ -96,6 +96,25 @@ The importer:
 
 This is a staging layer, not a verified legal search index. The `justice` commercial status is deliberately marked for legal review because the dataset's top-level license metadata conflicts with its partition-level declaration. Do not sell or sublicense the combined database on the basis of this import.
 
+## Local lexical search
+
+Once the SQLite staging import exists, search the preserved source JSON with:
+
+```bash
+python scripts/legal/search_czech_court_decisions.py "spisová značka"
+```
+
+Optional arguments:
+
+```bash
+python scripts/legal/search_czech_court_decisions.py "NSS" --partition justice --limit 50
+python scripts/legal/search_czech_court_decisions.py "ECLI" --db "/path/to/judikatura-staging.sqlite3"
+```
+
+The CLI creates and lazily fills an FTS5 text index when the local SQLite build supports it; otherwise it uses a parameterized substring search. The index is derived and rebuildable; original JSON records remain authoritative. Results include partition and license status.
+
+This is lexical search only. It does not yet provide verified filters for case number, ECLI, court, judge, decision date or cited statute. Those require schema inspection and source-specific field mapping before they can be safely exposed as structured filters.
+
 ## Official Ministry of Justice open data
 
 The Ministry documents a REST API organized by publication year, month and day. Day results are paginated in pages of 100; detailed records are fetched through links returned by the API. This is a separate acquisition stream and should be stored separately from the Hugging Face snapshot until deduplication and license review are complete.
