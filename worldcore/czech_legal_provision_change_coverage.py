@@ -119,14 +119,8 @@ class CzechLegalProvisionChangeCoverageAuditor:
                 "metadata_verified": reviewed,
             }
 
-        local_rows = self.consolidation.list_snapshots("CZ", act, "%")
-        # list_snapshots requires an exact provision ID, so enumerate expected provisions
-        # and supplement with an act-wide query using the documented read-only SQLite API.
-        # Avoid direct database access: callers can provide the inventory's provision IDs.
-        local_rows = []
-        provision_ids = sorted({key[0] for key in expected})
-        for provision_id in provision_ids:
-            local_rows.extend(self.consolidation.list_snapshots("CZ", act, provision_id))
+        # Include every local provision, even if it is absent from the expected inventory.
+        local_rows = self.consolidation.list_act_snapshots("CZ", act)
 
         local: dict[tuple[str, str], dict[str, Any]] = {}
         for row in local_rows:
