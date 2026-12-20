@@ -1,6 +1,8 @@
 """Offline tests for the Czech legal AI dataset quality auditor."""
 from __future__ import annotations
 
+import pytest
+
 from worldcore.czech_legal_ai_dataset_quality_auditor import (
     CzechLegalAIDatasetQualityAuditor,
     CzechLegalAIDatasetQualityAuditorError,
