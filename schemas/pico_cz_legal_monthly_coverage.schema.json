@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PICO Czech legal monthly source coverage ledger",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_family_id",
+    "collection_id",
+    "jurisdiction",
+    "year",
+    "month",
+    "status",
+    "checked_at",
+    "source_evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "source_family_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "collection_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "jurisdiction": {
+      "type": "string",
+      "minLength": 2
+    },
+    "year": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 9999
+    },
+    "month": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "status": {
+      "enum": [
+        "not_checked",
+        "discovered",
+        "downloaded",
+        "verified_empty",
+        "partial",
+        "blocked_source",
+        "blocked_rights",
+        "failed_validation",
+        "complete"
+      ]
+    },
+    "checked_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "source_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "snapshot_sha256"
+      ],
+      "properties": {
+        "uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri-reference"
+        },
+        "snapshot_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "source_count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "source_last_modified": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "response_or_file_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "discovered_records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "downloaded_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imported_records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unique_records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duplicates": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved_links": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "rights_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not_reviewed",
+            "permitted",
+            "restricted",
+            "permission_required",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "terms_uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri-reference"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "import_receipt": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "batch_id",
+        "manifest_uri",
+        "manifest_sha256",
+        "parser_version",
+        "validated_at"
+      ],
+      "properties": {
+        "batch_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_uri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri-reference"
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "parser_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "validated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
