@@ -462,3 +462,28 @@ procedural-link completeness, malformed payloads and unauthorized approval.
 These tests have not been executed in this GitHub-only change. The schema and
 validator files were read back from the target branch; no GitHub Actions were
 used and no real decision was imported.
+
+
+## Source-bound raw detail archive receipt — 20 December 2026
+
+The raw detail archive accepts an optional original daily API record. When
+provided, it maps the record without rewriting its raw values, validates the
+candidate `/api/finaldoc/{UUID}` URI, requires exact equality between the
+daily-record URI and both the requested and final response URI, and requires
+the archive item ID to equal that source UUID.
+
+The immutable detail manifest then records the canonical JSON SHA-256
+fingerprint of the original daily record, source UUID and URI, and the daily
+court name, raw source identifier and decision date as mapped source metadata.
+An existing archive pair is accepted on resume only if the complete expected
+manifest matches; altered source binding metadata is therefore rejected.
+
+This is an evidence-linking control, not proof that the finaldoc endpoint is an
+officially supported API contract, not a document parser, and not a canonical
+decision import. The manifest continues to mark route contract verification,
+source verification, decision promotion and legal reuse as false. If no daily
+record is supplied, the legacy unbound evidence-capture behavior remains
+available and is explicitly labelled `not_supplied`.
+
+Synthetic tests were authored for exact source binding, URI mismatch and
+archive item-ID mismatch. They have not been executed in this GitHub operation.
