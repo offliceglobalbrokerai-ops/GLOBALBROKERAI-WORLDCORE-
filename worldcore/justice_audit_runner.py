@@ -65,11 +65,21 @@ def audit_day(
     duplicates = 0
     quarantined = 0
     completed = False
+    seen_page_payloads: set[str] = set()
+
+    if type(max_pages) is not int or max_pages < 1:
+        raise JusticeAuditRunnerError("max_pages must be a positive integer")
 
     for page_number in range(max_pages):
         uri = day_page_url(year, month, day_number, page_number)
         response = fetch_response(uri)
         records = extract_records(response.payload)
+        page_fingerprint = canonical_json_sha256(response.payload)
+        if page_fingerprint in seen_page_payloads:
+            raise JusticeAuditRunnerError(
+                f"repeated page payload detected for {day_text} at page {page_number}"
+            )
+        seen_page_payloads.add(page_fingerprint)
         page_receipt = build_page_archive_receipt(
             response,
             batch_id=batch_id,
@@ -109,6 +119,8 @@ def audit_day(
         "count_matches_expected": retrieved == expected,
         "pages_including_terminal_empty_page": len(receipts),
         "day_complete": True,
+        "pagination_integrity_status": "passed_no_repeated_page_payloads",
+        "raw_page_payloads_persisted": False,
     }
     return receipts, summary, fingerprints
 
