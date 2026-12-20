@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction": "CZ",
+  "snapshot_date": "2026-12-20",
+  "target_date": "2027-01-01",
+  "entries": [
+    {
+      "id": "CZ-159-2026",
+      "citation": "zákon č. 159/2026 Sb.",
+      "title": "Zákon, kterým se mění některé zákony v souvislosti se smlouvami o finančních službách uzavíranými na dálku",
+      "status": "promulgated_future_effect",
+      "effective": "2027-01-01",
+      "official_source": "https://e-sbirka.gov.cz/sb/2026/159",
+      "relevance": "Conditional: only if platform provides or intermediates regulated financial services or financial-service distance contracts.",
+      "actions": [
+        "Review service classification and sales flows",
+        "Review pre-contractual information and explanations",
+        "Review online withdrawal functionality and interface design",
+        "Update customer documents if within scope"
+      ]
+    },
+    {
+      "id": "CZ-271-2026",
+      "citation": "zákon č. 271/2026 Sb.",
+      "title": "Zákon, kterým se mění zákon č. 634/1992 Sb., o ochraně spotřebitele, a zákon č. 89/2012 Sb., občanský zákoník",
+      "status": "promulgated_future_effect",
+      "effective": "2027-01-01",
+      "official_source": "https://www.e-sbirka.cz/",
+      "secondary_discovery": "https://esipa.cz/sbirka/sbsrv.dll/sezn?DR=SB&ROK=2026&SORT=P",
+      "relevance": "Potentially relevant to consumer-facing subscriptions, digital services, marketplace and sales; exact amended sections must be extracted from official text.",
+      "actions": [
+        "Fetch official act and amendment text",
+        "Diff affected Civil Code and Consumer Protection Act provisions",
+        "Map each amended provision to checkout, subscription, cancellation, complaint and digital-content flows",
+        "Obtain Czech counsel validation"
+      ]
+    },
+    {
+      "id": "CZ-270-2026",
+      "citation": "zákon č. 270/2026 Sb.",
+      "title": "Zákon o určování provozoven a jmenování zástupců některých poskytovatelů služeb za účelem shromažďování elektronických důkazů v trestním řízení",
+      "status": "promulgated_future_effect",
+      "effective": "2027-01-02",
+      "official_source": "https://www.e-sbirka.cz/",
+      "secondary_discovery": "https://esipa.cz/sbirka/sbsrv.dll/sezn?DR=SB&ROK=2026&SORT=P",
+      "relevance": "Assess whether platform or any service entity falls within covered provider categories and whether representative/designated-establishment duties apply.",
+      "actions": [
+        "Classify provider and covered services",
+        "Assess EU cross-border electronic-evidence exposure",
+        "Create lawful request intake, validation, preservation and response workflow only if in scope",
+        "Review privacy, security and retention controls"
+      ]
+    },
+    {
+      "id": "CZ-217-2026",
+      "citation": "zákon č. 217/2026 Sb.",
+      "title": "Zákon, kterým se mění zákon č. 257/2016 Sb., o spotřebitelském úvěru, a další související zákony",
+      "status": "promulgated_future_effect",
+      "effective": "2027-02-01",
+      "official_source": "https://e-sbirka.gov.cz/sb/2026/217",
+      "relevance": "Conditional: relevant only if platform provides, arranges, distributes or otherwise performs covered consumer-credit activities; not triggered by ordinary SaaS subscription alone.",
+      "actions": [
+        "Do not offer credit features before scope assessment",
+        "Determine provider/intermediary status",
+        "Review licensing, disclosures, affordability and advertising if in scope"
+      ]
+    },
+    {
+      "id": "CZ-583-2025",
+      "citation": "zákon č. 583/2025 Sb.",
+      "title": "Novela zákona o Sbírce zákonů a mezinárodních smluv a související změnový zákon",
+      "status": "in_force_rollout_rule",
+      "effective": "2025-12-29",
+      "milestone": "2027-01-15",
+      "official_source": "https://zakony.gov.cz/povinne-pouzivani-elegislativy-pro-zakony-od-15-ledna-2026",
+      "relevance": "Affects legislative-process data ingestion and legal-source connector assumptions, not a substantive customer-facing platform licence.",
+      "actions": [
+        "Keep connector adapter replaceable",
+        "Plan production e-Legislativa/e-Sbírka integration after 2027-01-15",
+        "Expect API/open-data schema and identifier changes until rollout completes"
+      ]
+    },
+    {
+      "id": "CZ-DIGITAL-ECONOMY-BILL-69",
+      "title": "Návrh zákona o digitální ekonomice a o změně některých souvisejících zákonů (sněmovní tisk 69)",
+      "status": "adopted_by_chamber_pending_promulgation_at_snapshot",
+      "snapshot_date": "2026-12-20",
+      "official_legislative_source": "https://www.psp.cz/sqw/historie.sqw?o=10&t=69",
+      "secondary_source": "https://grc.plus/regulation/digital-economy-bill-snemovni-tisk-69/",
+      "relevance": "Potential Czech DSA enforcement/supervisory implementation. Do not treat as effective law until promulgated and commencement date verified.",
+      "actions": [
+        "Monitor presidential action and publication in e-Sbírka",
+        "On promulgation, record act number, final text and commencement",
+        "Map competent authority and notice/complaint/researcher/trusted-flagger procedures if applicable"
+      ]
+    },
+    {
+      "id": "CZ-2027-GOV-LEGISLATIVE-PLAN",
+      "title": "Plán legislativních prací vlády na rok 2027",
+      "status": "government_work_plan_not_law",
+      "published": "2026-12-15",
+      "official_source": "https://vlada.gov.cz/cz/ppov/lrv/dokumenty/plan-legislativnich-praci-vlady-na-rok-2027-230716/",
+      "relevance": "Monitoring horizon only. Contains planned legislative tasks, not enacted legal duties.",
+      "actions": [
+        "Track proposals as draft records",
+        "Never activate compliance obligations from a plan alone",
+        "Promote to enacted register only after promulgation and verified commencement"
+      ]
+    }
+  ],
+  "rules": [
+    "Use e-Sbírka official final text as authoritative source.",
+    "A promulgated act with future effective date is not yet in force; represent its future status explicitly.",
+    "A bill adopted by one or both chambers but not promulgated is not enacted law.",
+    "A government legislative plan is not law.",
+    "For every amendment, store exact affected provisions, old/new wording, effective date and transitional provisions.",
+    "The 2027 register is a dated snapshot and must be refreshed before production legal reliance."
+  ]
+}
