@@ -122,3 +122,72 @@ def declared_count(entries: list[Mapping[str, Any]], *, count_key: str) -> int:
             raise JusticeOpenDataError("invalid declared count")
         total += value
     return total
+
+
+
+def parse_year_catalogue(payload: Any) -> list[dict[str, Any]]:
+    """Parse year rows using the observed API field names."""
+    rows = extract_catalog_entries(payload, id_key="rok", count_key="pocet",
+                                   link_key="odkaz")
+    for row in rows:
+        if type(row["rok"]) is not int:
+            raise JusticeOpenDataError("year identifier must be an integer")
+        validate_api_uri(row["odkaz"])
+    return rows
+
+
+def parse_month_catalogue(payload: Any, *, expected_year: int) -> list[dict[str, Any]]:
+    """Parse month rows; reject rows belonging to a different year."""
+    _check_year(expected_year)
+    rows = extract_catalog_entries(payload, id_key="mesic", count_key="pocet",
+                                   link_key="odkaz")
+    for row in rows:
+        if type(row["mesic"]) is not int or not 1 <= row["mesic"] <= 12:
+            raise JusticeOpenDataError("month identifier must be between 1 and 12")
+        if "rok" in row and row["rok"] != expected_year:
+            raise JusticeOpenDataError("month row belongs to a different year")
+        validate_api_uri(row["odkaz"])
+    return rows
+
+
+def parse_day_catalogue(payload: Any, *, expected_year: int,
+                        expected_month: int) -> list[dict[str, Any]]:
+    """Parse day rows from ISO dates and validate their calendar parent."""
+    _check_year(expected_year)
+    if not 1 <= expected_month <= 12:
+        raise JusticeOpenDataError("month must be between 1 and 12")
+    rows = extract_catalog_entries(payload, id_key="datum", count_key="pocet",
+                                   link_key="odkaz")
+    for row in rows:
+        try:
+            parsed = date.fromisoformat(row["datum"])
+        except (TypeError, ValueError) as exc:
+            raise JusticeOpenDataError("day identifier must be an ISO date") from exc
+        if parsed.year != expected_year or parsed.month != expected_month:
+            raise JusticeOpenDataError("day row is outside its calendar parent")
+        validate_api_uri(row["odkaz"])
+    return rows
+
+
+def iter_calendar_days(fetch_json: Callable[[str], Any],
+                       years_payload: Any) -> Iterator[dict[str, Any]]:
+    """Traverse the documented year/month/day tree; yield source day rows.
+
+    This performs read-only GETs through the injected transport. The caller
+    owns throttling, snapshots, retries and audit receipts.
+    """
+    for year_row in parse_year_catalogue(years_payload):
+        year = year_row["rok"]
+        month_payload = fetch_json(validate_api_uri(year_row["odkaz"]))
+        for month_row in parse_month_catalogue(month_payload, expected_year=year):
+            month = month_row["mesic"]
+            day_payload = fetch_json(validate_api_uri(month_row["odkaz"]))
+            for day_row in parse_day_catalogue(
+                    day_payload, expected_year=year, expected_month=month):
+                yield {
+                    "year": year,
+                    "month": month,
+                    "day": day_row["datum"],
+                    "declared_count": day_row["pocet"],
+                    "source_uri": day_row["odkaz"],
+                }
