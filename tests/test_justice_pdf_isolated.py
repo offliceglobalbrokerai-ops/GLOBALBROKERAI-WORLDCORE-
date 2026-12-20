@@ -84,3 +84,28 @@ def test_isolated_launcher_rejects_oversized_worker_output():
     with patch("worldcore.justice_pdf_isolated.subprocess.Popen", return_value=process):
         with pytest.raises(JusticePDFIsolationError, match="output exceeds"):
             parse_justice_pdf_isolated(b"pdf", "application/pdf")
+
+
+
+def test_isolated_launcher_kills_worker_process_group_on_timeout():
+    from subprocess import TimeoutExpired
+
+    class TimedOutProcess(FakeProcess):
+        calls = 0
+
+        def communicate(self, input=None, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise TimeoutExpired("worker", timeout)
+            return b"", b""
+
+    process = TimedOutProcess(b"")
+    with (
+        patch("worldcore.justice_pdf_isolated.subprocess.Popen", return_value=process),
+        patch("worldcore.justice_pdf_isolated.os.name", "posix"),
+        patch("worldcore.justice_pdf_isolated.os.killpg") as killpg,
+    ):
+        with pytest.raises(JusticePDFIsolationError, match="wall-clock timeout"):
+            parse_justice_pdf_isolated(b"pdf", "application/pdf", timeout_seconds=1)
+    killpg.assert_called_once()
+    assert process.calls == 2
