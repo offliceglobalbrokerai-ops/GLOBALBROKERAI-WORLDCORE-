@@ -184,3 +184,42 @@ def test_run_audit_persists_exact_raw_bodies_when_archive_dir_is_set(tmp_path):
               if not path.name.endswith(".manifest.json")]
     assert len(bodies) == 5
     assert len(manifests) == 5
+
+
+
+def test_audit_runner_accepts_stable_batch_id_for_archive_resume(tmp_path):
+    import json
+    from worldcore.justice_audit_runner import run_audit
+
+    base = "https://rozhodnuti.justice.cz/api/opendata"
+    payloads = {
+        base: [{"rok": 2026, "pocet": 1, "odkaz": base + "/2026"}],
+        base + "/2026": [{"mesic": 12, "pocet": 1, "odkaz": base + "/2026/12"}],
+        base + "/2026/12": [{"datum": "2026-12-20", "pocet": 1,
+                              "odkaz": base + "/2026/12/20?page=0"}],
+        base + "/2026/12/20?page=0": {"items": [{"id": "decision-1"}]},
+        base + "/2026/12/20?page=1": {"items": []},
+    }
+
+    class FakeTransport:
+        def fetch_response(self, uri):
+            payload = payloads[uri]
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            return JusticeHttpResponse(
+                requested_uri=uri, final_uri=uri, status_code=200,
+                content_type="application/json", etag=None, last_modified=None,
+                retrieved_at_utc="2026-12-20T10:00:00+00:00",
+                raw_body=raw, payload=payload,
+            )
+
+    archive = tmp_path / "raw"
+    kwargs = dict(
+        output_dir=tmp_path / "out", start_year=2026, end_year=2026,
+        max_days=1, max_pages_per_day=5, transport=FakeTransport(),
+        raw_archive_dir=archive, batch_id="stable-batch-2026",
+    )
+    first = run_audit(**kwargs)
+    second = run_audit(**kwargs)
+    assert first["batch_id"] == second["batch_id"] == "stable-batch-2026"
+    assert second["raw_archive_items_persisted"] == 5
+    assert second["daily_summaries"][0]["raw_page_payloads_persisted"] is True
