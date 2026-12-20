@@ -29,7 +29,9 @@ export default function AsisVoicePanel() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [status, setStatus] = useState("Vyber hlas ASIS.");
   const supported = typeof window !== "undefined" && "speechSynthesis" in window;
-  const locale = useMemo(() => navigator.language || "cs-CZ", []);
+  // ASIS greeting is Czech; do not accidentally pronounce Czech text with an
+  // unrelated device-language voice.
+  const locale = "cs-CZ";
 
   useEffect(() => {
     if (!supported) return;
@@ -61,6 +63,9 @@ export default function AsisVoicePanel() {
     utterance.volume = volume;
     const voice = chooseVoice(voices, profile, locale);
     if (voice) utterance.voice = voice;
+    if (!voices.some((item) => item.lang.toLowerCase().startsWith("cs"))) {
+      setStatus("Český hlas není v zařízení nalezen; prohlížeč může použít náhradní hlas.");
+    }
     utterance.onstart = () => setStatus("ASIS mluví.");
     utterance.onend = () => setStatus("Hlas ASIS je připraven.");
     utterance.onerror = () => setStatus("Přehrávání hlasu se nezdařilo.");
@@ -119,7 +124,7 @@ export default function AsisVoicePanel() {
       )}
       <p className="asis-voice-status" role="status">{status}</p>
       {!supported && <p className="asis-voice-status">Hlasový výstup není v tomto prohlížeči dostupný.</p>}
-      <p className="asis-voice-note">Používá hlasy dostupné v zařízení. Konkrétní dětský nebo genderový hlas závisí na instalovaných hlasech; nastavení výšky, rychlosti a hlasitosti ovládá přehrávání.</p>
+      <p className="asis-voice-note">Uvítací věta používá češtinu (cs-CZ). Dostupnost českého a konkrétního dětského či genderového hlasu závisí na instalovaných hlasech; nastavení výšky, rychlosti a hlasitosti ovládá přehrávání.</p>
     </section>
   );
 }
