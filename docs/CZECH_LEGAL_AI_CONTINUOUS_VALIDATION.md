@@ -2,7 +2,7 @@
 
 ## Purpose
 A local-first, SQLite-backed, bounded-memory validation ledger for caller-supplied
-Czech legal AI records. It accepts a batch of up to 250,000 records and records
+Czech legal AI records. It accepts a batch of up to 500,000 records and records
 per-item validation outcomes and a deterministic SHA-256 batch digest.
 
 ## Contract
@@ -12,7 +12,7 @@ Batch identifiers are unique. Batch writes are transactional. The caller owns
 source retrieval, source authentication, legal review, licensing and retention.
 
 ## Scale
-The default batch size is 1,000; the maximum is 250,000. Records are consumed from
+The default batch size is 1,000; the maximum is 500,000. Records are consumed from
 an iterable in bounded chunks rather than materialized as one list. A production
 deployment must additionally plan database indexes, backup/restore, retention,
 disk capacity, access control and monitoring.
@@ -24,6 +24,6 @@ completeness. Synthetic fixtures in tests are not Czech legal documents.
 The returned flags for legal content, validity and source authenticity remain false.
 
 ## Verification
-Offline tests include a 250,000-record synthetic throughput scenario. The test
+Offline tests include a 500,000-record synthetic throughput scenario. The test
 suite must be run in the target environment before performance or reliability
 claims are made.
