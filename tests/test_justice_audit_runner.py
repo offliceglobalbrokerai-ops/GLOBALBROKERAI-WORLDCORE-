@@ -142,3 +142,42 @@ def test_audit_day_rejects_invalid_page_cap():
             batch_id="invalid-cap-test",
             max_pages=0,
         )
+
+
+
+def test_run_audit_persists_exact_raw_bodies_when_archive_dir_is_set(tmp_path):
+    import json
+    from worldcore.justice_audit_runner import run_audit
+
+    base = "https://rozhodnuti.justice.cz/api/opendata"
+    payloads = {
+        base: [{"rok": 2026, "pocet": 1, "odkaz": base + "/2026"}],
+        base + "/2026": [{"mesic": 12, "pocet": 1, "odkaz": base + "/2026/12"}],
+        base + "/2026/12": [{"datum": "2026-12-20", "pocet": 1,
+                              "odkaz": base + "/2026/12/20?page=0"}],
+        base + "/2026/12/20?page=0": {"items": [{"id": "decision-1"}]},
+        base + "/2026/12/20?page=1": {"items": []},
+    }
+
+    class FakeTransport:
+        def fetch_response(self, uri):
+            payload = payloads[uri]
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            return JusticeHttpResponse(
+                requested_uri=uri, final_uri=uri, status_code=200,
+                content_type="application/json", etag=None, last_modified=None,
+                retrieved_at_utc="2026-12-20T10:00:00+00:00",
+                raw_body=raw, payload=payload,
+                response_headers=(("Content-Type", "application/json"),),
+            )
+
+    archive = tmp_path / "raw"
+    summary = run_audit(
+        output_dir=tmp_path / "out", start_year=2026, end_year=2026,
+        max_days=1, max_pages_per_day=5, transport=FakeTransport(),
+        raw_archive_dir=archive,
+    )
+    assert summary["raw_http_bodies_persisted"] is True
+    assert summary["raw_archive_items_persisted"] == 5
+    assert len(list(archive.rglob("*.json"))) == 5
+    assert len(list(archive.rglob("*.manifest.json"))) == 5
