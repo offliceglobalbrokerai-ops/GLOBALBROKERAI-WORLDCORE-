@@ -221,3 +221,15 @@ def test_executor_rejects_symlinked_state_file(tmp_path):
             plan, fetch_response=Fetcher({f"{BASE}/2026/12/20": {0: {"items": []}}}),
             archive_root=tmp_path, min_interval_seconds=0,
         )
+
+
+
+def test_executor_creates_missing_archive_root(tmp_path):
+    archive_root = tmp_path / "new-archive-root"
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    result = execute_bulk_plan(
+        plan, fetch_response=Fetcher({f"{BASE}/2026/12/20": {0: {"items": []}}}),
+        archive_root=archive_root, min_interval_seconds=0, sleep=lambda _: None,
+    )
+    assert result["execution_status"] == "completed_raw_download_only"
+    assert (archive_root / "_control").is_dir()
