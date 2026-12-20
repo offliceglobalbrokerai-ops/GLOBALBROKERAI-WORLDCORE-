@@ -3,6 +3,7 @@ import "./BusinessOSPanel.css";
 import BusinessFinancePanel from "./BusinessFinancePanel";
 import BusinessCRMPanel from "./BusinessCRMPanel";
 import ProjectCalendarPanel from "./ProjectCalendarPanel";
+import CustomerAcquisitionPanel from "./CustomerAcquisitionPanel";
 
 type Organization = { organization_id: string; name: string; created_at?: string };
 type BusinessRecord = {
@@ -14,7 +15,7 @@ type Account = { user_id: string; email: string; display_name: string };
 
 const resources = [
   ["business_profiles", "Firemní profil"], ["customers", "Zákazníci"], ["contacts", "Kontakty"],
-  ["leads", "Potenciální zákazníci"], ["opportunities", "Obchodní příležitosti"],
+  ["leads", "Potenciální zákazníci"], ["acquisition", "Získávání zákazníků"], ["opportunities", "Obchodní příležitosti"],
   ["projects", "Projekty"], ["tasks", "Úkoly"], ["calendar_events", "Kalendář"],
   ["products_services", "Produkty a služby"], ["quotes", "Nabídky"], ["orders", "Objednávky"],
   ["invoices", "Faktury"], ["expenses", "Výdaje"], ["budgets", "Rozpočty"],
@@ -83,6 +84,7 @@ export default function BusinessOSPanel() {
 
   useEffect(() => {
     if (!token || !organizationId) return;
+    if (["invoices", "projects", "tasks", "calendar_events", "customers", "contacts", "leads", "acquisition"].includes(resourceType)) { setRecords([]); return; }
     let active = true;
     void call<{ records: BusinessRecord[] }>(
       `/organizations/${encodeURIComponent(organizationId)}/business/${encodeURIComponent(resourceType)}?limit=100`, token
@@ -238,6 +240,8 @@ export default function BusinessOSPanel() {
                     organizationId={organizationId}
                     entityType={resourceType === "customers" ? "customer" : resourceType === "contacts" ? "contact" : "lead"}
                   />
+                ) : resourceType === "acquisition" ? (
+                  <CustomerAcquisitionPanel token={token} organizationId={organizationId} />
                 ) : (
                   <>
                     <div className="business-os-toolbar"><div><p className="business-os-kicker">SPRÁVA DAT</p><h3>{resourceLabel}</h3><span>{records.length} záznamů · stránka max. 100</span></div>
