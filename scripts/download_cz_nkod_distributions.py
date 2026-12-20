@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Download official e-Sbírka OpenData distributions listed in an NKOD DCAT JSON(-LD) file.
 
-The catalog file must be obtained from the National Open Data Catalog (NKOD).
-This script never guesses distribution URLs: it extracts explicit downloadURL or
-accessURL values from the supplied catalog, filters to the configured dataset
-IRIs, downloads to a local directory, verifies HTTP status and SHA-256, and
-stream-decompresses gzip payloads. It does not import records into SQLite.
+By default this script reads the official e-Sbírka directory index and downloads
+all listed JSON-LD gzip dumps. An optional NKOD DCAT JSON-LD catalog mode is also
+available. It verifies HTTP status and SHA-256, stream-decompresses gzip payloads,
+and does not import records into SQLite.
 """
 from __future__ import annotations
 
@@ -123,7 +122,7 @@ def discover_jsonld_files(index_url: str) -> list[dict[str, str]]:
         name = Path(urlparse(absolute).path).name
         if name.endswith(".jsonld.gz") and absolute.startswith("https://"):
             entries.append({
-                "dataset_iri": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/" + name,
+                "source_file_url": absolute,
                 "url": absolute,
                 "media_type": "application/gzip; profile=application/ld+json",
             })
@@ -199,10 +198,10 @@ def main() -> int:
         results = []
         for index, item in enumerate(distributions, 1):
             suffix = ".jsonld.gz" if "gzip" in item["media_type"].lower() else ".jsonld"
-            name = re.sub(r"[^a-zA-Z0-9_-]+", "_", item["dataset_iri"].rsplit("/", 1)[-1])
+            name = re.sub(r"[^a-zA-Z0-9_-]+", "_", item.get("dataset_iri", item.get("source_file_url", item["url"])).rsplit("/", 1)[-1])
             target = args.out / f"{name}_{index}{suffix}"
             result = download(item["url"], target, args.max_bytes)
-            result.update({"dataset_iri": item["dataset_iri"], "media_type": item["media_type"]})
+            result.update({key: value for key, value in item.items() if key != "url"})
             results.append(result)
         manifest = {
             "status": "downloaded",
