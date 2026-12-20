@@ -1,0 +1,588 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction": {
+    "country": "CZ",
+    "name": "Czech Republic",
+    "region": "Europe",
+    "eu_member": true
+  },
+  "target_baseline_date": "2027-01-01",
+  "generated_reference_date": "2026-12-20",
+  "status_policy": [
+    "in_force",
+    "applies_from_2027",
+    "future",
+    "draft",
+    "repealed",
+    "verification_required"
+  ],
+  "sources": [
+    {
+      "id": "EU-GDPR-2016-679",
+      "title": "General Data Protection Regulation",
+      "citation": "Regulation (EU) 2016/679",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "personal_data",
+        "privacy",
+        "processors",
+        "data_subject_rights",
+        "international_transfers"
+      ],
+      "platform_modules": [
+        "accounts",
+        "AI",
+        "cloud",
+        "marketplace",
+        "analytics",
+        "support"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "verify": "consolidated_text_and_CZ_supervisory_guidance"
+    },
+    {
+      "id": "EU-DSA-2022-2065",
+      "title": "Digital Services Act",
+      "citation": "Regulation (EU) 2022/2065",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "intermediary_services",
+        "hosting",
+        "online_platforms",
+        "marketplace",
+        "transparency",
+        "notice_action"
+      ],
+      "platform_modules": [
+        "marketplace",
+        "creator_marketplace",
+        "hosting",
+        "user_content",
+        "advertising"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2022/2065/oj",
+      "verify": "classify_provider_and_service_size"
+    },
+    {
+      "id": "EU-AIA-2024-1689",
+      "title": "Artificial Intelligence Act",
+      "citation": "Regulation (EU) 2024/1689",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "AI_classification",
+        "prohibited_practices",
+        "AI_literacy",
+        "GPAI",
+        "transparency",
+        "high_risk_AI"
+      ],
+      "platform_modules": [
+        "AI_PERSONAL_X",
+        "AI_orchestrator",
+        "PICO",
+        "employment_tools",
+        "education_tools"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "milestones": [
+        {
+          "date": "2025-02-02",
+          "event": "prohibitions_and_AI_literacy_apply"
+        },
+        {
+          "date": "2025-08-02",
+          "event": "GPAI_and_governance_obligations_apply"
+        },
+        {
+          "date": "2026-08-02",
+          "event": "majority_of_rules_apply"
+        },
+        {
+          "date": "2027-08-02",
+          "event": "Article_6(1)_and_corresponding_obligations_apply_subject_to_transitional_rules"
+        },
+        {
+          "date": "2027-12-02",
+          "event": "Annex_III_high_risk_rules_timeline_per_current_EU_AI_Act_Service_Desk_timeline"
+        }
+      ],
+      "verify": "check_latest_consolidated_text_and_transitional_rules"
+    },
+    {
+      "id": "EU-CRA-2024-2847",
+      "title": "Cyber Resilience Act",
+      "citation": "Regulation (EU) 2024/2847",
+      "layer": "eu_regulation",
+      "status": "applies_from_2027",
+      "topics": [
+        "products_with_digital_elements",
+        "secure_by_design",
+        "vulnerability_handling",
+        "incident_reporting"
+      ],
+      "platform_modules": [
+        "software_distribution",
+        "IDE",
+        "plugins",
+        "security_products",
+        "connected_components"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj",
+      "milestones": [
+        {
+          "date": "2026-09-11",
+          "event": "Article_14_reporting_obligations_apply"
+        },
+        {
+          "date": "2027-12-11",
+          "event": "main_obligations_apply"
+        }
+      ],
+      "verify": "determine_if_platform_is_manufacturer_importer_distributor_or_open_source_steward"
+    },
+    {
+      "id": "EU-DATA-ACT-2023-2854",
+      "title": "Data Act",
+      "citation": "Regulation (EU) 2023/2854",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "data_access",
+        "cloud_switching",
+        "data_sharing",
+        "unfair_contract_terms"
+      ],
+      "platform_modules": [
+        "cloud",
+        "hosting",
+        "data_services",
+        "enterprise"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2023/2854/oj",
+      "verify": "map_role_and_service_scope"
+    },
+    {
+      "id": "EU-DGA-2022-868",
+      "title": "Data Governance Act",
+      "citation": "Regulation (EU) 2022/868",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "data_intermediation",
+        "data_altruism",
+        "re_use_public_data"
+      ],
+      "platform_modules": [
+        "data_marketplace",
+        "data_licensing"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2022/868/oj",
+      "verify": "only_if_qualifying_data_intermediation_activity"
+    },
+    {
+      "id": "EU-EIDAS-910-2014",
+      "title": "eIDAS Regulation (as amended)",
+      "citation": "Regulation (EU) No 910/2014, as amended",
+      "layer": "eu_regulation",
+      "status": "in_force",
+      "topics": [
+        "electronic_identification",
+        "trust_services",
+        "electronic_signatures",
+        "digital_identity_wallet"
+      ],
+      "platform_modules": [
+        "accounts",
+        "identity",
+        "contracts",
+        "signatures"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2014/910/oj",
+      "verify": "distinguish_using_trust_services_from_providing_them"
+    },
+    {
+      "id": "EU-ACCESSIBILITY-2019-882",
+      "title": "European Accessibility Act",
+      "citation": "Directive (EU) 2019/882",
+      "layer": "eu_directive_and_CZ_transposition",
+      "status": "in_force",
+      "topics": [
+        "accessibility",
+        "e_commerce",
+        "consumer_services",
+        "software_interfaces"
+      ],
+      "platform_modules": [
+        "frontend",
+        "marketplace",
+        "subscriptions",
+        "customer_support"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/dir/2019/882/oj",
+      "verify": "check_CZ_transposition_and_microenterprise_exemptions"
+    },
+    {
+      "id": "EU-PLATFORM-WORK-2024-2831",
+      "title": "Platform Work Directive",
+      "citation": "Directive (EU) 2024/2831",
+      "layer": "eu_directive_and_CZ_transposition",
+      "status": "verification_required",
+      "topics": [
+        "platform_work",
+        "employment_status",
+        "algorithmic_management",
+        "worker_data"
+      ],
+      "platform_modules": [
+        "gig_marketplace",
+        "creator_work",
+        "task_marketplace"
+      ],
+      "official_url": "https://eur-lex.europa.eu/eli/dir/2024/2831/oj",
+      "milestones": [
+        {
+          "date": "2026-12-02",
+          "event": "EU_transposition_deadline"
+        }
+      ],
+      "verify": "verify_CZ_transposition_and_actual_control_over_workers"
+    },
+    {
+      "id": "CZ-CIVIL-89-2012",
+      "title": "Občanský zákoník",
+      "citation": "zákon č. 89/2012 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "contracts",
+        "consumer_contracts",
+        "liability",
+        "IP_licences",
+        "damages"
+      ],
+      "platform_modules": [
+        "all_customer_contracts",
+        "marketplace",
+        "licensing",
+        "subscriptions"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-CORP-90-2012",
+      "title": "Zákon o obchodních korporacích",
+      "citation": "zákon č. 90/2012 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "company_formation",
+        "corporate_governance",
+        "directors"
+      ],
+      "platform_modules": [
+        "operator",
+        "company_accounts",
+        "partners"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-TRADE-455-1991",
+      "title": "Živnostenský zákon",
+      "citation": "zákon č. 455/1991 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "trade_authorisation",
+        "regulated_activities"
+      ],
+      "platform_modules": [
+        "operator",
+        "services",
+        "marketplace"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-CONSUMER-634-1992",
+      "title": "Zákon o ochraně spotřebitele",
+      "citation": "zákon č. 634/1992 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "consumer_information",
+        "complaints",
+        "unfair_practices",
+        "reviews"
+      ],
+      "platform_modules": [
+        "subscriptions",
+        "marketplace",
+        "sales",
+        "advertising"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-E_COMMERCE-480-2004",
+      "title": "Zákon o některých službách informační společnosti",
+      "citation": "zákon č. 480/2004 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "online_services",
+        "commercial_communications",
+        "intermediary_liability"
+      ],
+      "platform_modules": [
+        "website",
+        "email_marketing",
+        "hosting",
+        "marketplace"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-PAYMENTS-370-2017",
+      "title": "Zákon o platebním styku",
+      "citation": "zákon č. 370/2017 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "payment_services",
+        "payment_institutions",
+        "payment_accounts"
+      ],
+      "platform_modules": [
+        "checkout",
+        "wallet",
+        "payouts",
+        "commissions"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "do_not_hold_or_transfer_customer_funds_without_activity_based_licensing_analysis"
+    },
+    {
+      "id": "CZ-AML-253-2008",
+      "title": "AML zákon",
+      "citation": "zákon č. 253/2008 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "AML",
+        "CFT",
+        "CDD",
+        "beneficial_owners",
+        "suspicious_transactions"
+      ],
+      "platform_modules": [
+        "payments",
+        "marketplace",
+        "financial_services"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "determine_if_platform_is_obliged_entity_or_uses_obliged_provider"
+    },
+    {
+      "id": "CZ-ACCOUNTING-563-1991",
+      "title": "Zákon o účetnictví",
+      "citation": "zákon č. 563/1991 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "accounting",
+        "records",
+        "financial_statements"
+      ],
+      "platform_modules": [
+        "operator",
+        "billing",
+        "subscriptions",
+        "commissions"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-VAT-235-2004",
+      "title": "Zákon o dani z přidané hodnoty",
+      "citation": "zákon č. 235/2004 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "VAT",
+        "invoicing",
+        "cross_border_sales",
+        "platform_deemed_supplier"
+      ],
+      "platform_modules": [
+        "subscriptions",
+        "marketplace",
+        "digital_services",
+        "commissions"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-INCOME_TAX-586-1992",
+      "title": "Zákon o daních z příjmů",
+      "citation": "zákon č. 586/1992 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "corporate_tax",
+        "personal_tax",
+        "withholding",
+        "creator_income"
+      ],
+      "platform_modules": [
+        "operator",
+        "creator_marketplace",
+        "commissions",
+        "licensing"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-COPYRIGHT-121-2000",
+      "title": "Autorský zákon",
+      "citation": "zákon č. 121/2000 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "copyright",
+        "software",
+        "content_licensing",
+        "database_rights"
+      ],
+      "platform_modules": [
+        "repositories",
+        "AI_training_data",
+        "creator_marketplace",
+        "education"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-CYBER-264-2025",
+      "title": "Zákon o kybernetické bezpečnosti",
+      "citation": "zákon č. 264/2025 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "cybersecurity",
+        "regulated_services",
+        "incident_reporting",
+        "supply_chain"
+      ],
+      "platform_modules": [
+        "cloud",
+        "hosting",
+        "security",
+        "infrastructure"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "determine_regulated_service_and_registration_or_notification_scope"
+    },
+    {
+      "id": "CZ-ELECTRONIC_COMMS-127-2005",
+      "title": "Zákon o elektronických komunikacích",
+      "citation": "zákon č. 127/2005 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "electronic_communications",
+        "telecoms",
+        "network_services"
+      ],
+      "platform_modules": [
+        "VPN",
+        "communications",
+        "connectivity"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "check_if_service_is_an_electronic_communications_service"
+    },
+    {
+      "id": "CZ-EMPLOYMENT-262-2006",
+      "title": "Zákoník práce",
+      "citation": "zákon č. 262/2006 Sb.",
+      "layer": "cz_statute",
+      "status": "in_force",
+      "topics": [
+        "employment",
+        "contractors",
+        "working_time",
+        "algorithmic_management"
+      ],
+      "platform_modules": [
+        "staff",
+        "gig_marketplace",
+        "AI_workforce"
+      ],
+      "official_url": "https://www.e-sbirka.cz/"
+    },
+    {
+      "id": "CZ-DISTANCE_FINANCIAL-159-2026",
+      "title": "Změny pravidel smluv o finančních službách uzavíraných na dálku",
+      "citation": "zákon č. 159/2026 Sb. (ověřit přesný název a novelizační rozsah v e-Sbírce)",
+      "layer": "cz_statute_amendment",
+      "status": "applies_from_2027",
+      "effective_date": "2027-01-01",
+      "topics": [
+        "distance_financial_services",
+        "precontractual_information",
+        "withdrawal_interface",
+        "dark_patterns"
+      ],
+      "platform_modules": [
+        "financial_services",
+        "online_checkout",
+        "subscriptions"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "confirm_final_text_scope_and_amended_provisions"
+    },
+    {
+      "id": "CZ-CRIMINAL_PROCEDURE-141-1961",
+      "title": "Trestní řád – konsolidované znění od 2027",
+      "citation": "zákon č. 141/1961 Sb., ve znění relevantních novel",
+      "layer": "cz_statute_consolidation",
+      "status": "applies_from_2027",
+      "effective_date": "2027-01-01",
+      "topics": [
+        "criminal_procedure",
+        "law_enforcement_requests"
+      ],
+      "platform_modules": [
+        "trust_safety",
+        "legal_requests"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "identify_relevant_amendments_and_platform_data_disclosure_process"
+    }
+  ],
+  "exclusions_and_conditional_regimes": [
+    {
+      "id": "DORA-2022-2554",
+      "title": "Digital Operational Resilience Act",
+      "rule": "Apply only if the platform itself is a financial entity in scope or is a covered ICT third-party provider; assess contracts and criticality separately.",
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj"
+    },
+    {
+      "id": "MICA-2023-1114",
+      "title": "Markets in Crypto-Assets Regulation",
+      "rule": "Apply if crypto-asset services, issuance, custody, exchange or other regulated activity is actually offered.",
+      "official_url": "https://eur-lex.europa.eu/eli/reg/2023/1114/oj"
+    },
+    {
+      "id": "PSD2-2015-2366",
+      "title": "Payment Services Directive 2",
+      "rule": "Assess actual payment functions and any licensed payment partner; do not assume marketplace checkout is automatically outside scope.",
+      "official_url": "https://eur-lex.europa.eu/eli/dir/2015/2366/oj"
+    }
+  ],
+  "verification_notice": "Seed register only. Confirm all current consolidated texts, Czech transposition, effective dates, transitional provisions, amendments and official Czech-language source records as of 2027-01-01 before relying on this register."
+}
