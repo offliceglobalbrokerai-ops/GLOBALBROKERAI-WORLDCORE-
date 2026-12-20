@@ -138,7 +138,13 @@ def parse_justice_json_document(
 
     if not isinstance(document, dict):
         raise JusticeJSONParserError("top-level JSON value must be an object")
-    if (isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 1\n            or isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1):\n        raise JusticeJSONParserError("max_depth and max_nodes must be positive integers")\n    _check_limits(document, max_depth=max_depth, max_nodes=max_nodes)\n
+    if (
+        isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 1
+        or isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1
+    ):
+        raise JusticeJSONParserError("max_depth and max_nodes must be positive integers")
+    _check_limits(document, max_depth=max_depth, max_nodes=max_nodes)
+
     extracted: dict[str, str] = {}
     evidence: dict[str, dict[str, str]] = {}
     for field, pointer in field_paths.items():
