@@ -1,0 +1,3 @@
+# Optional dependencies for the PICO legal archive bulk importer
+# ijson enables incremental parsing of multi-gigabyte JSON-LD files.
+ijson>=3.3,<4
