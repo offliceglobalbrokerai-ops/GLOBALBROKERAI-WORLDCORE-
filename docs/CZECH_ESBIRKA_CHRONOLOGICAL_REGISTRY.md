@@ -26,7 +26,7 @@ Operation names are known from the official manual, but concrete deployed HTTP p
 - Deduplicates by stable URL and rejects changed metadata for manual review.
 - Stages records in SQLite with canonical payload hashes.
 - Creates hash-chained checkpoints every 1,000 unique acts.
-- Stores year progress separately.
+- Stores progress separately for each year and month; a year is marked complete only after all 12 months are explicitly marked complete, including empty months.
 - Provides checkpoint integrity verification.
 
 ## Limits
