@@ -14,7 +14,8 @@ const MATCH_TERMS: Record<VoiceProfile, string[]> = {
 function chooseVoice(voices: SpeechSynthesisVoice[], profile: VoiceProfile, locale: string) {
   const language = locale.toLowerCase().split("-")[0];
   const localized = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
-  const candidates = localized.length ? localized : voices;
+  if (!localized.length) return undefined;
+  const candidates = localized;
   const terms = MATCH_TERMS[profile];
   return candidates.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
     candidates.find((voice) => voice.default) ?? candidates[0];
@@ -63,10 +64,11 @@ export default function AsisVoicePanel() {
     utterance.volume = volume;
     const voice = chooseVoice(voices, profile, locale);
     if (voice) utterance.voice = voice;
-    if (!voices.some((item) => item.lang.toLowerCase().startsWith("cs"))) {
-      setStatus("Český hlas není v zařízení nalezen; prohlížeč může použít náhradní hlas.");
+    const hasCzechVoice = voices.some((item) => item.lang.toLowerCase().startsWith("cs"));
+    if (!hasCzechVoice) {
+      setStatus("Český hlas není v zařízení nalezen; prohlížeč zkusí systémový hlas pro cs-CZ.");
     }
-    utterance.onstart = () => setStatus("ASIS mluví.");
+    utterance.onstart = () => setStatus(hasCzechVoice ? "ASIS mluví." : "ASIS mluví; český hlas není potvrzen.");
     utterance.onend = () => setStatus("Hlas ASIS je připraven.");
     utterance.onerror = () => setStatus("Přehrávání hlasu se nezdařilo.");
     stopSpeech();
