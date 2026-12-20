@@ -303,7 +303,10 @@ class LegalProceduralDeadlineCalculationEngine:
                     cursor += timedelta(days=1)
             base_due = cursor
         elif rule["period_unit"] == "weeks":
-            base_due = first_counted + timedelta(weeks=int(rule["period_value"])) - timedelta(days=1)
+            base_due = (
+                first_counted + timedelta(weeks=int(rule["period_value"]))
+                - timedelta(days=1)
+            )
         elif rule["period_unit"] == "months":
             base_due = _add_months(first_counted, int(rule["period_value"])) - timedelta(days=1)
         else:
