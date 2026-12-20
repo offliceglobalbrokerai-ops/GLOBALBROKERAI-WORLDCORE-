@@ -69,3 +69,50 @@ def record_detail_uri(record: Mapping[str, Any]) -> str | None:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+
+def extract_catalog_entries(payload: Any, *, id_key: str, count_key: str,
+                            link_key: str) -> list[dict[str, Any]]:
+    """Validate a year/month/day catalogue while preserving source fields."""
+    if not isinstance(payload, list):
+        raise JusticeOpenDataError("catalogue response must be a JSON list")
+    entries: list[dict[str, Any]] = []
+    for item in payload:
+        if not isinstance(item, Mapping):
+            raise JusticeOpenDataError("catalogue entry must be an object")
+        identifier = item.get(id_key)
+        count = item.get(count_key)
+        link = item.get(link_key)
+        if identifier is None or not isinstance(count, int) or count < 0:
+            raise JusticeOpenDataError("catalogue entry has invalid identifier or count")
+        if not isinstance(link, str) or not link:
+            raise JusticeOpenDataError("catalogue entry has no link")
+        entries.append(dict(item))
+    return entries
+
+
+def validate_api_uri(uri: str) -> str:
+    """Accept only HTTPS links on the official API host and under its API path."""
+    from urllib.parse import urlsplit
+
+    if not isinstance(uri, str):
+        raise JusticeOpenDataError("API URI must be text")
+    parsed = urlsplit(uri)
+    if (parsed.scheme != "https" or parsed.hostname != "rozhodnuti.justice.cz"
+            or parsed.port not in (None, 443) or parsed.username or parsed.password
+            or not parsed.path.startswith("/api/opendata")
+            or parsed.fragment):
+        raise JusticeOpenDataError("URI is outside the official HTTPS API scope")
+    return uri
+
+
+def declared_count(entries: list[Mapping[str, Any]], *, count_key: str) -> int:
+    """Sum source-declared counts; this is not a unique-decision count."""
+    total = 0
+    for entry in entries:
+        value = entry.get(count_key)
+        if not isinstance(value, int) or value < 0:
+            raise JusticeOpenDataError("invalid declared count")
+        total += value
+    return total
