@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import "./asis-voice.css";
 
 type VoiceProfile = "DĚTSKÝ" | "MUŽSKÝ" | "CHLAPECKÝ" | "ŽENSKÝ" | "HOLČIČÍ";
 const PROFILES: VoiceProfile[] = ["DĚTSKÝ", "MUŽSKÝ", "CHLAPECKÝ", "ŽENSKÝ", "HOLČIČÍ"];
