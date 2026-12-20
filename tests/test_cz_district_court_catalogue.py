@@ -85,3 +85,17 @@ def test_ostrava_statutory_scope_is_only_the_municipality_ostrava():
     assert scope["operational_allocation"]["main_court"] == []
     assert scope["operational_allocation"]["branch_havirov"] == []
     assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
+
+
+def test_opava_statutory_scope_contains_80_unique_municipalities():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-OPAVA")
+    assert court["official_name"] == "Okresní soud v Opavě"
+    scope = court["territorial_scope"]
+    assert len(scope["legal_statutory_municipalities"]) == 80
+    assert len(set(scope["legal_statutory_municipalities"])) == 80
+    assert "Opava" in scope["legal_statutory_municipalities"]
+    assert "Hlučín" in scope["legal_statutory_municipalities"]
+    assert "Velká Polom" in scope["legal_statutory_municipalities"]
+    assert scope["legal_source"]["locator"] == "Annex 3, item 41"
+    assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
