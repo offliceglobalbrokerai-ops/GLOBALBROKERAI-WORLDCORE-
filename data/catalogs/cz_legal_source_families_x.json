@@ -1,0 +1,239 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "PICO-CZ-LEGAL-SOURCE-FAMILIES-X",
+  "jurisdiction": "CZ-plus-applicable-EU-and-ECHR",
+  "created_on": "2026-12-20",
+  "purpose": "Register source families needed to build a multi-period Czech legal archive. This is a discovery and coverage register, not a corpus-completeness assertion.",
+  "status_vocabulary": [
+    "source_identified_not_imported",
+    "source_identified_inventory_catalogued",
+    "catalogued_downloader_prepared_not_run",
+    "registration_required_not_connected",
+    "research_lead_not_imported",
+    "research_registry_required_not_imported",
+    "research_leads_not_imported",
+    "downloaded",
+    "validated",
+    "imported",
+    "complete"
+  ],
+  "families": [
+    {
+      "id": "CZ_ESBIRKA",
+      "name": "e-Sbírka – celostátní právní akty",
+      "source": "https://e-sbirka.gov.cz/",
+      "coverage": "Official acts in the e-Sbírka database; historical coverage depends on collection and act type. Public information states acts from 1945 and selected/current acts from 1918.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_inventory_catalogued",
+      "primary": true,
+      "collections": [
+        "Sbírka zákonů",
+        "Sbírka mezinárodních smluv",
+        "Úřední list",
+        "legal predecessors of current collections"
+      ],
+      "notes": [
+        "45 OpenData files are inventoried; download is not confirmed.",
+        "OpenData distributions include specified publication/workflow statuses only; do not assume all internal states are present.",
+        "Chronological registry must be reconciled year by year and month by month."
+      ]
+    },
+    {
+      "id": "CZ_ESBIRKA_API",
+      "name": "e-Sbírka public REST API",
+      "source": "https://e-sbirka.gov.cz/restful-api",
+      "coverage": "Official document and change services; registration and access key required.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "registration_required_not_connected",
+      "primary": true,
+      "notes": [
+        "API is read-only for consumers.",
+        "API key is provided in HTTP header esel-api-access-key.",
+        "Registration request is reviewed by Ministry of Interior; do not scrape or call endpoints without approved access."
+      ]
+    },
+    {
+      "id": "CZ_USC",
+      "name": "Sbírka právních předpisů územních samosprávných celků a některých správních úřadů",
+      "source": "https://www.sbirkaapp.gov.cz/",
+      "coverage": "Municipal, regional and selected administrative authority regulations; separate corpus from national e-Sbírka.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true,
+      "notes": [
+        "Needs independent inventory by authority, territorial scope, publication date and legal effectiveness.",
+        "Track local ordinance and regulation types separately."
+      ]
+    },
+    {
+      "id": "EU_CELEX",
+      "name": "EUR-Lex / CELEX – European Union law",
+      "source": "https://eur-lex.europa.eu/",
+      "coverage": "EU treaties, regulations, directives, decisions, consolidated texts and Official Journal metadata.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true,
+      "notes": [
+        "Maintain CELEX identifiers, ELI URIs, OJ citations, language versions, consolidated versions and temporal status.",
+        "EU law is not a Czech national collection; link applicability and transposition separately."
+      ]
+    },
+    {
+      "id": "EU_CURIA",
+      "name": "CURIA – Court of Justice of the European Union",
+      "source": "https://curia.europa.eu/",
+      "coverage": "CJEU and General Court case law.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true,
+      "notes": [
+        "Store ECLI, case number, court formation, date, procedural type, operative part and reasoning when published."
+      ]
+    },
+    {
+      "id": "ECHR_HUDOC",
+      "name": "HUDOC – European Court of Human Rights",
+      "source": "https://hudoc.echr.coe.int/",
+      "coverage": "ECtHR judgments, decisions and related documents.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true,
+      "notes": [
+        "Keep application number, ECLI where present, parties, decision date, chamber and document type.",
+        "Assess privacy and reuse restrictions for each document."
+      ]
+    },
+    {
+      "id": "CZ_JUSTICE",
+      "name": "Justice.cz – court decision publications",
+      "source": "https://rozhodnuti.justice.cz/",
+      "coverage": "Published court decision corpus and annual indexes; actual coverage differs by court and publication policy.",
+      "period_start": "2020",
+      "period_end": "current",
+      "status": "catalogued_downloader_prepared_not_run",
+      "primary": true,
+      "notes": [
+        "Annual catalogue totals are not equivalent to unique imported decisions.",
+        "Deduplicate against court-specific sources and third-party datasets."
+      ]
+    },
+    {
+      "id": "CZ_NS",
+      "name": "Nejvyšší soud",
+      "source": "https://www.nsoud.cz/",
+      "coverage": "Published Supreme Court decisions and case-law search.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true
+    },
+    {
+      "id": "CZ_NSS",
+      "name": "Nejvyšší správní soud",
+      "source": "https://www.nssoud.cz/",
+      "coverage": "Published administrative court decisions and case-law search.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true
+    },
+    {
+      "id": "CZ_US_NALUS",
+      "name": "Ústavní soud – NALUS",
+      "source": "https://nalus.usoud.cz/",
+      "coverage": "Constitutional Court decisions and related metadata.",
+      "period_start": null,
+      "period_end": "current",
+      "status": "source_identified_not_imported",
+      "primary": true
+    },
+    {
+      "id": "CZ_HIST_LAW",
+      "name": "Historical Czech and Czechoslovak legal collections",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Historical gazettes, official collections, digitized legal periodicals and archival reproductions; coverage is fragmented by institution and period.",
+      "period_start": "before-1918",
+      "period_end": "1992",
+      "status": "research_registry_required_not_imported",
+      "primary": false,
+      "notes": [
+        "Discover exact library, archive, collection, shelfmark, volume, issue and page for each item.",
+        "OCR must be stored separately from page images and checked against the scan.",
+        "Do not infer missing years or issues from gaps in digitized holdings."
+      ]
+    },
+    {
+      "id": "CZ_BOHEMIA_LAND",
+      "name": "Český zemský zákoník",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Historical Bohemian land legislation; reported historical range in project research 1848–1948.",
+      "period_start": "1848",
+      "period_end": "1948",
+      "status": "research_lead_not_imported",
+      "primary": false
+    },
+    {
+      "id": "CZ_MORAVIA_LAND",
+      "name": "Moravský zemský zákoník",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Historical Moravian land legislation; period and continuity vary by series.",
+      "period_start": "1848",
+      "period_end": "1948",
+      "status": "research_lead_not_imported",
+      "primary": false
+    },
+    {
+      "id": "CZ_SILESIA_LAND",
+      "name": "Slezský zemský zákoník",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Historical Silesian land legislation; reported range 1850–1928.",
+      "period_start": "1850",
+      "period_end": "1928",
+      "status": "research_lead_not_imported",
+      "primary": false
+    },
+    {
+      "id": "CZ_CZECHOSLOVAK",
+      "name": "Československé sbírky a úřední listy",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Historical national collections across Czechoslovak state periods; individual series and date ranges must be verified.",
+      "period_start": "1918",
+      "period_end": "1992",
+      "status": "research_registry_required_not_imported",
+      "primary": false,
+      "notes": [
+        "Include first republic, wartime exile publications, post-war transitional collections, socialist-era collections and federal period.",
+        "Record legal continuity and territorial jurisdiction separately."
+      ]
+    },
+    {
+      "id": "CZ_HIST_COURTS",
+      "name": "Historické soudní knihy a právní prameny",
+      "source": "https://www.digitalniknihovna.cz/",
+      "coverage": "Medieval and early-modern court books, land registers, ecclesiastical court books, regesta and printed editions.",
+      "period_start": "medieval",
+      "period_end": "20th-century",
+      "status": "research_leads_not_imported",
+      "primary": false,
+      "notes": [
+        "Archive catalogue references are not equivalent to digitized or transcribed decisions.",
+        "Capture archival signature and folio/page references; distinguish original, edition, regest and modern commentary."
+      ]
+    }
+  ],
+  "coverage_rules": [
+    "Every source family must have explicit period and collection boundaries.",
+    "Do not merge EU law, Czech national law and territorial regulations into one undifferentiated collection.",
+    "Record collection, year, month, issue, act number, jurisdiction, territorial scope and legal effect dates.",
+    "Record archive/library institution, collection identifier, shelfmark, volume, issue and page/folio for historical sources.",
+    "A source is complete only after authoritative source totals are reconciled and every expected period is explicitly accounted for.",
+    "Keep source-specific reuse terms, personal data and third-party rights with each record."
+  ],
+  "global_status": "source_register_created; no new payload import is claimed"
+}
