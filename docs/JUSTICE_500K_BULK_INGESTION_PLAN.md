@@ -164,3 +164,7 @@ Before execution, it validates batch identities, duplicate dates, ISO calendar c
 The executor is intentionally single-threaded and sequential. It reports raw downloaded row counts separately from canonical imports and verified decisions, both of which remain zero.
 
 **Validation status:** executor and tests were committed and fetched back from GitHub. Local pytest/ruff execution and live API execution have not been performed. The executor is not evidence that the planned corpus has been downloaded.
+
+### Terminal checkpoint consistency hardening
+
+A follow-up review identified a fail-closed gap: a checkpoint could contain an archived empty page while its terminal flag was false. The downloader now rejects that contradictory state instead of attempting to continue pagination. A regression test mutates the terminal flag and expects resume to stop. The downloader and test were fetched back from GitHub after the change. The test has not been executed locally; no live source download was performed.
