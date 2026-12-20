@@ -31,6 +31,17 @@ _REQUIRED_DETAIL_FIELDS = (
     "extractor_version",
     "extraction_source_body_sha256",
 )
+_MISSING_CHECK_BY_FIELD = {
+    "court_name_original": "court_identity",
+    "source_identifier_raw": "source_identifier_identity",
+    "decision_date": "decision_date_identity",
+    "decision_type": "decision_type",
+    "source_identifier_classification": "source_identifier_classification",
+    "extraction_status": "detail_extraction_status",
+    "extractor_id": "detail_extractor_identity",
+    "extractor_version": "detail_extractor_identity",
+    "extraction_source_body_sha256": "extraction_body_binding",
+}
 
 
 def _detail_uuid(uri: str) -> str:
@@ -92,11 +103,21 @@ def verify_detail_identity(
         == detail_response.raw_response_sha256
     )
     response_status = "http_200" if detail_response.status_code == 200 else "non_200"
+    content_type = detail_response.content_type
+    normalized_content_type = (
+        content_type.split(";", 1)[0].strip().lower()
+        if isinstance(content_type, str) else ""
+    )
+    content_type_status = (
+        "present_non_html" if normalized_content_type
+        and normalized_content_type != "text/html" else "missing_or_html"
+    )
     checks: dict[str, str] = {
         "daily_record_hash": "computed",
         "detail_uri_uuid": "matched" if source_uuid else "missing",
         "detail_uri_binding": result_uri_status,
         "detail_http_status": response_status,
+        "detail_content_type": content_type_status,
         "detail_body_sha256": "matched" if response_hash_valid else "mismatch",
         "court_identity": "pending",
         "source_identifier_identity": "pending",
@@ -115,7 +136,7 @@ def verify_detail_identity(
         for field in _REQUIRED_DETAIL_FIELDS:
             value = metadata.get(field)
             if not isinstance(value, str) or not value.strip():
-                checks[field] = "missing"
+                checks[_MISSING_CHECK_BY_FIELD[field]] = "missing"
             elif field == "court_name_original":
                 checks["court_identity"] = (
                     "matched" if value.strip() == daily["court_name_original"] else "mismatch"
@@ -156,11 +177,12 @@ def verify_detail_identity(
 
     required = (
         "detail_uri_uuid", "detail_uri_binding", "detail_http_status",
-        "detail_body_sha256", "court_identity", "source_identifier_identity",
-        "decision_date_identity", "decision_type", "source_identifier_classification",
-        "detail_extraction_status", "detail_extractor_identity", "extraction_body_binding",
+        "detail_content_type", "detail_body_sha256", "court_identity",
+        "source_identifier_identity", "decision_date_identity", "decision_type",
+        "source_identifier_classification", "detail_extraction_status",
+        "detail_extractor_identity", "extraction_body_binding",
     )
-    promoted = all(checks.get(key) in {"matched", "http_200"} for key in required)
+    promoted = all(checks.get(key) in {"matched", "http_200", "present_non_html"} for key in required)
     return {
         "verification_schema": "justice_decision_identity_v1",
         "verification_status": "verified_identity_ready_for_canonical_mapping"
