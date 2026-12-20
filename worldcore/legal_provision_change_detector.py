@@ -75,12 +75,13 @@ class LegalProvisionChangeDetector:
         self, before_snapshot: dict[str, Any], after_snapshot: dict[str, Any]
     ) -> dict[str, Any]:
         """Return exact character offsets and changed spans for two stored snapshots."""
+        self._verify_snapshot(before_snapshot, "before")
+        self._verify_snapshot(after_snapshot, "after")
+        identity_fields = ("jurisdiction_id", "act_id", "provision_id")
+        if any(before_snapshot[key] != after_snapshot[key] for key in identity_fields):
+            raise ValueError("snapshots must identify the same jurisdiction, act and provision")
         before = self._load_persisted(before_snapshot, "before")
         after = self._load_persisted(after_snapshot, "after")
-
-        identity_fields = ("jurisdiction_id", "act_id", "provision_id")
-        if any(before[key] != after[key] for key in identity_fields):
-            raise ValueError("snapshots must identify the same jurisdiction, act and provision")
         if before["snapshot_id"] == after["snapshot_id"]:
             raise ValueError("before and after snapshots must be different")
         if after["effective_from"] <= before["effective_from"]:
