@@ -24,8 +24,7 @@ class JusticeBulkDownloadError(RuntimeError):
 
 def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "
-").encode("utf-8")
+    data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
     fd, temp_name = tempfile.mkstemp(prefix=".checkpoint-", dir=path.parent)
     temp = Path(temp_name)
     try:
