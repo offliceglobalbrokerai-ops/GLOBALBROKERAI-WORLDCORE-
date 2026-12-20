@@ -73,3 +73,24 @@ def test_stream_parser_rejects_malformed_array_and_trailing_data(payload):
 def test_stream_parser_accepts_empty_graph_and_whitespace_suffix():
     parsed=list(iter_jsonld_records(__import__('io').StringIO('{"položky": [ ] }  \n'),chunk_size=3))
     assert parsed==[]
+
+def test_duplicate_identifiers_reject_snapshot_and_rollback(tmp_path):
+    path=tmp_path/'duplicate.jsonld'
+    path.write_text('{"položky":[{"iri":"urn:duplicate","v":1},{"iri":"urn:duplicate","v":2}]}',encoding='utf-8')
+    db=sqlite3.connect(tmp_path/'duplicate.sqlite3'); db.executescript(SCHEMA)
+    with pytest.raises(ValueError,match='Duplicate record identifier'):
+        ingest_stream(db,path,'fragment',batch_size=1)
+    assert db.execute('SELECT COUNT(*) FROM source_record').fetchone()[0]==0
+    assert db.execute('SELECT COUNT(*) FROM source_snapshot').fetchone()[0]==0
+    db.close()
+
+def test_missing_or_blank_identifier_rejects_snapshot(tmp_path):
+    for index, record in enumerate([{'typ':'fragment'}, {'iri':'   '}]):
+        path=tmp_path/f'missing-{index}.jsonld'
+        path.write_text(json.dumps({'položky':[record]}),encoding='utf-8')
+        db=sqlite3.connect(tmp_path/f'missing-{index}.sqlite3'); db.executescript(SCHEMA)
+        with pytest.raises(ValueError,match='stable iri/@id'):
+            ingest_stream(db,path,'fragment',batch_size=1)
+        assert db.execute('SELECT COUNT(*) FROM source_record').fetchone()[0]==0
+        assert db.execute('SELECT COUNT(*) FROM source_snapshot').fetchone()[0]==0
+        db.close()
