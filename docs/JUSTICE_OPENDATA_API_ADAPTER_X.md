@@ -95,3 +95,7 @@ Every batch reports expected, retrieved, imported, duplicates, rejected, quarant
 The processor explicitly reports batch_status=dry_run and persistence_performed=false. A successful mapping is not legal/source verification and is not an import into the durable corpus.
 
 Also fixed a missing datetime.date import in the calendar parser and tightened integer coordinate validation so booleans are not accepted as years, months, days, page numbers or page limits.
+
+
+## Paginated day batch integration
+The dry-run processor now accepts the page tuples yielded by the existing day-page iterator. It verifies contiguous page numbering, records a SHA-256 fingerprint and record count for each raw page payload, and combines all page records into the same deduplication/quarantine counters. This is still in-memory only: it does not fetch the pages itself or persist the page payloads.
