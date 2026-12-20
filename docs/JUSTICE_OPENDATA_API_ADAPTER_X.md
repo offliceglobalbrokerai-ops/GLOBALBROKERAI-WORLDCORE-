@@ -268,3 +268,16 @@ against a live daily API payload and live detail response. It therefore
 remains a candidate only. No claim is made that the endpoint returns JSON,
 HTML, PDF, or a redirect. The implementation only classifies the exact
 HTTPS host + route + UUID shape and rejects query strings and fragments.
+
+## Daily mapper regression coverage — 20 December 2026
+
+A regression assertion now checks that a valid UUID in the community
+OpenAPI `/api/finaldoc/{UUID}` example is preserved by the daily-record
+mapper as `api_detail_candidate`, with its UUID exposed as
+`source_detail_page_id`. The candidate remains unverified and is not promoted
+to `detail_link_validated_uri`. The public HTML route test now expects the
+specific `public_html_route_shape_validated_source_binding_unverified`
+status emitted by the current classifier.
+
+These are synthetic regression tests. They do not establish that the candidate
+endpoint is live, nor that any decision detail has been fetched.
