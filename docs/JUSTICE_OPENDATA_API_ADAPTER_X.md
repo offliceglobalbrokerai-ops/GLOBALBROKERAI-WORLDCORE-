@@ -365,3 +365,13 @@ the canonical-mapping gate as passed, but `canonical_record_promotion_allowed`
 remains false until a separate canonical schema and provenance gate accepts
 the record. This prevents a provisional daily field label from being silently
 treated as authoritative classification.
+
+
+### Extraction provenance binding
+
+The identity gate additionally requires extraction status, parser identifier,
+parser version, and `extraction_source_body_sha256`. The latter must equal the
+SHA-256 of the exact archived detail bytes. Partial extraction, missing parser
+identity, or a hash from another document blocks the mapping gate. This records
+which parser/version produced the supplied metadata and binds that metadata to
+the captured object; it does not independently prove that the parser is correct.
