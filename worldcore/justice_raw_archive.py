@@ -40,7 +40,8 @@ def _atomic_create(path: Path, content: bytes) -> None:
 
 
 def _existing_archive_matches(body_path: Path, manifest_path: Path, *,
-                              digest: str, byte_count: int) -> bool:
+                              digest: str, byte_count: int,
+                              expected_manifest: dict[str, Any] | None = None) -> bool:
     """Verify an existing immutable archive pair before treating it as resumed."""
     if not body_path.is_file() or not manifest_path.is_file():
         return False
@@ -51,11 +52,15 @@ def _existing_archive_matches(body_path: Path, manifest_path: Path, *,
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
-    return (
+    if not (
         manifest.get("raw_response_sha256") == digest
         and manifest.get("raw_response_bytes") == byte_count
         and manifest.get("raw_response_file") == body_path.name
-    )
+    ):
+        return False
+    if expected_manifest is not None:
+        return all(manifest.get(key) == value for key, value in expected_manifest.items())
+    return True
 
 
 def persist_raw_response(
@@ -107,7 +112,8 @@ def persist_raw_response(
 
     if body_path.exists() or manifest_path.exists():
         if _existing_archive_matches(
-            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body),
+            expected_manifest=manifest,
         ):
             return {
                 "raw_response_file": str(body_path),
@@ -178,6 +184,8 @@ def persist_raw_detail_response(
         "raw_response_sha256": digest,
         "raw_response_file": body_path.name,
         "detail_route_contract_verified": False,
+        "detail_response_importable": False,
+        "decision_record_promoted": False,
         "source_verified": False,
         "legal_reuse_approved": False,
     }
