@@ -154,9 +154,10 @@ The repository now includes:
 - `scripts/import_esbirka_open_data.py` — streams JSON-LD arrays with optional `ijson` into a local SQLite staging database, stores each raw source item and its payload SHA-256, and writes dataset import receipts.
 - `requirements-legal-ingest.txt` — optional streaming parser dependency.
 - `scripts/init_legal_month_coverage.py` — creates twelve explicit `not_checked` month rows per requested year and collection.
+- `scripts/validate_legal_staging_db.py` — read-only SQLite integrity, foreign-key and import-receipt validator.
 - `schemas/pico_cz_legal_monthly_coverage.schema.json` — coverage-ledger record schema.
 - `schemas/pico_cz_legal_act_record.schema.json` — normalized legal-act record schema.
 - `docs/PICO_ESBIRKA_IMPORT_OPERATIONS_X.md` — local download/import runbook.
 - `tests/test_esbirka_bulk_downloader.py` — offline tests for downloader integrity, source identifiers, SQLite staging schema and month-ledger generation.
 
-These files have been committed but have **not** been executed against live e-Sbírka payloads in this work session. No import count or test-pass claim is made. The importer currently preserves source entities as raw JSON records; complete predicate-to-normalized-field mapping and monthly reconciliation remain subsequent implementation steps.
+These files have been committed but have **not** been executed against live e-Sbírka payloads in this work session. The tests have been authored but not executed here; no test-pass claim is made. The importer currently preserves source entities as raw JSON records; complete predicate-to-normalized-field mapping and monthly reconciliation remain subsequent implementation steps.
