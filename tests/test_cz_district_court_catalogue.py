@@ -131,3 +131,17 @@ def test_bruntal_statutory_scope_and_krnov_operational_allocation():
     assert "Čaková" not in krnov and "Sosnová" not in krnov and "Zátor" not in krnov
     assert len(set(statutory) - set(krnov)) == 48
     assert "criminal" in branch["territorial_scope"]["note"]
+
+
+def test_jesenik_statutory_scope_contains_23_municipalities_and_flags_source_discrepancy():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-JESENIK")
+    assert court["official_name"] == "Okresní soud v Jeseníku"
+    scope = court["territorial_scope"]
+    municipalities = scope["legal_statutory_municipalities"]
+    assert len(municipalities) == 23
+    assert len(set(municipalities)) == 23
+    assert "Žulová" in municipalities
+    assert scope["legal_source"]["locator"].startswith("Annex 3, item 20")
+    assert "omits Žulová" in scope["scope_model_note"]
+    assert scope["operational_allocation"]["status"].startswith("no_separate_branch_allocation")
