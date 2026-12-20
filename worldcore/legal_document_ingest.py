@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from urllib.parse import urlparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,8 +115,19 @@ class LegalDocumentIngest:
             raise PermissionError("source must be reviewed or active before ingestion")
         if source["jurisdiction_id"] != document.jurisdiction_id:
             raise ValueError("document jurisdiction does not match registered source")
-        if source["base_url"].rstrip("/") not in document.source_url:
+        registered = urlparse(source["base_url"])
+        supplied = urlparse(document.source_url)
+        base_path = registered.path.rstrip("/")
+        if (
+            supplied.scheme != "https"
+            or supplied.netloc.lower() != registered.netloc.lower()
+            or not (supplied.path == base_path or supplied.path.startswith(base_path + "/"))
+            or supplied.username
+            or supplied.password
+        ):
             raise ValueError("document source URL is outside the registered source base URL")
+        if document.rights_status != "permitted":
+            raise PermissionError("document rights_status must be explicitly permitted")
         if not isinstance(request.payload, bytes):
             raise TypeError("payload must be bytes")
         archived = self.archive.archive(document, request.payload)
