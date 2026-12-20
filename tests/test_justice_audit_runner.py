@@ -179,5 +179,8 @@ def test_run_audit_persists_exact_raw_bodies_when_archive_dir_is_set(tmp_path):
     )
     assert summary["raw_http_bodies_persisted"] is True
     assert summary["raw_archive_items_persisted"] == 5
-    assert len(list(archive.rglob("*.json"))) == 5
-    assert len(list(archive.rglob("*.manifest.json"))) == 5
+    manifests = list(archive.rglob("*.manifest.json"))
+    bodies = [path for path in archive.rglob("*.json")
+              if not path.name.endswith(".manifest.json")]
+    assert len(bodies) == 5
+    assert len(manifests) == 5
