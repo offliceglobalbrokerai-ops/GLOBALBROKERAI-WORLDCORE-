@@ -66,6 +66,7 @@ def test_create_and_verify_manifest(tmp_path):
     archive, record, payload, manifest = _setup(tmp_path)
     item = _create(manifest, record)
     assert item["raw_sha256"] == hashlib.sha256(payload).hexdigest()
+    assert item["archive_rights_status"] == "permitted"
     assert item["ai_training_use_status"] == "unknown"
     assert manifest.verify(item["manifest_id"])["status"] == "verified"
     assert manifest.verify(item["manifest_id"])["rights_granted"] is False
@@ -139,3 +140,10 @@ def test_list_filters_and_limits(tmp_path):
     assert manifest.list_manifests(archive_id=record["archive_id"]) == [item]
     with pytest.raises(ValueError):
         manifest.list_manifests(limit=0)
+
+
+def test_usage_permission_requires_assessment_provenance(tmp_path):
+    _, record, _, manifest = _setup(tmp_path)
+    with pytest.raises(CzechLegalSourceSnapshotManifestError):
+        _create(manifest, record, ai_training_use_status="permitted",
+                rights_assessed_by=None, rights_assessed_at=None)
