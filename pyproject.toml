@@ -16,6 +16,7 @@ worldcore-plugins = "worldcore.plugins.cli:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
 worldcore-serve = "worldcore.server:main"
 worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"
+worldcore-audit-justice = "worldcore.justice_audit_runner:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.4,<1"]
