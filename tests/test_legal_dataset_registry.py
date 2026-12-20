@@ -32,3 +32,19 @@ def test_import_requires_registered_snapshot(tmp_path):
     db=connect(tmp_path/'registry.sqlite3'); register_catalog(db,make_catalog())
     with pytest.raises(ValueError,match='register the download'): mark_import_result(db,1,'not-real',success=True,record_count=2)
     db.close()
+def test_duplicate_snapshots_cannot_fake_43_dataset_coverage(tmp_path):
+    db=connect(tmp_path/'registry.sqlite3'); register_catalog(db,make_catalog())
+    hashes=[]
+    for index,payload in enumerate((b'first',b'second')):
+        source=tmp_path/f'snapshot-{index}.json'; source.write_bytes(payload)
+        item=register_download(db,1,'https://opendata.eselpoint.gov.cz/test/data.json',source)
+        hashes.append(item['sha256'])
+    for digest in hashes:
+        mark_import_result(db,1,digest,success=True,record_count=1)
+        mark_reconciliation(db,1,digest,verified=True)
+    report=coverage_report(db)
+    assert report['registered_snapshots']==1
+    assert report['imported_snapshots']==1
+    assert report['reconciled_snapshots']==1
+    assert report['complete'] is False
+    db.close()
