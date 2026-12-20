@@ -1,0 +1,124 @@
+# Justice 500k bulk-ingestion plan
+
+Status: implementation plan only; no claim that 500,000 decisions have been downloaded or imported.
+Target branch: feature/asia-world-core-x
+Execution policy: local-first; no GitHub Actions; no cloud dependency.
+
+## 1. Scope and source limits
+
+The Ministry of Justice Open Data portal documents a REST API:
+- year catalogue: https://rozhodnuti.justice.cz/api/opendata
+- month catalogue: /api/opendata/{year}
+- day catalogue: /api/opendata/{year}/{month}
+- decisions for a publication day: /api/opendata/{year}/{month}/{day}?page={n}
+- page numbering starts at 0 and the documented page size is 100.
+- daily rows provide basic decision metadata and a detail link.
+
+Official documentation: https://rozhodnuti.justice.cz/opendata/
+
+This source publishes anonymized decisions from district, regional and high courts. It is not proof of complete coverage of the Supreme Court, Supreme Administrative Court, or Constitutional Court. Those require separate source adapters and source-specific identity checks.
+
+## 2. Meaning of the 500,000 target
+
+500,000 is a processing target, not a source-confirmed count and not a completed import.
+Do not convert catalogue-declared counts into imported, unique, verified decisions.
+Track these independently:
+- declared_by_source
+- list_pages_fetched
+- raw_rows_fetched
+- unique_raw_rows
+- detail_bodies_fetched
+- detail_bodies_hash_verified
+- canonical_records_validated
+- canonical_records_promoted
+- quarantined
+- duplicate_source_rows
+- rights_reviewed
+- legal_reuse_approved
+
+A count is complete only when all required pages for the selected date range have been fetched, including the terminal empty page, and the retrieved count has been reconciled with source declarations. A successful list-page audit is not a successful full-text import.
+
+## 3. GitHub is the code and control plane, not the 500k document warehouse
+
+Commit to Git:
+- adapters, parsers, schemas, validators and tests;
+- source registry and versioned ingestion configuration;
+- small manifests, batch summaries, checksums and audit reports;
+- reproducible local run instructions.
+
+Do not commit hundreds of thousands of decision bodies or raw HTTP payloads to ordinary Git history. Store raw bytes in a user-selected local archive directory with content hashes and sidecar manifests. Keep the repository free of generated corpora and credentials. Do not introduce GitHub Actions, cloud storage, billing, or external AI dependencies.
+
+## 4. Batch design
+
+The operator may request a total target of 500,000 records, but execution must be divided into resumable deterministic batches:
+- one batch is a bounded date range or a bounded set of source days;
+- process at most 100 source rows per API page;
+- checkpoint after every successfully archived page;
+- use stable batch IDs derived from source, date range and configuration hash;
+- persist the requested URI, final URI, HTTP status, Content-Type, retrieval timestamp, response headers, byte count and SHA-256;
+- never overwrite an existing raw archive object;
+- on restart, verify existing bytes and manifest before skipping;
+- stop and quarantine a day if page payloads repeat, page sequence is incomplete, declared and retrieved counts disagree, or source identity changes unexpectedly;
+- enforce rate limits and bounded concurrency; default concurrency must be conservative and configurable;
+- retry only transient network/server failures with bounded exponential backoff; never retry malformed payloads as if they were transient.
+
+A suggested initial operational chunk is 5,000 source rows (50 full pages), then increase only after local disk, memory, integrity and source-rate tests. The 500,000 target therefore remains 100 such chunks, not one enormous in-memory operation.
+
+## 5. Required pipeline stages
+
+1. Discover source years, months and days; preserve raw catalogue responses.
+2. Enumerate every daily page; preserve raw page bytes and receipts.
+3. Validate source rows and compute stable source fingerprints.
+4. Probe detail links independently. Do not assume an undocumented detail route is stable.
+5. Verify detail response status, exact requested/final URI policy, media type, byte limit and SHA-256.
+6. Parse detail content with a versioned extractor only after the response contract is confirmed.
+7. Keep raw source identifiers separate from normalized case-file and docket identifiers. Never infer one from the other.
+8. Build canonical records against schemas/court_decision_record_v2.schema.json.
+9. Validate source provenance, court identity, dates, decision type, identifier classification and procedural links.
+10. Quarantine uncertain records; promote only records passing all required checks.
+11. Review source terms and rights separately. Public availability is not blanket permission for redistribution, commercial reuse or AI training.
+12. Produce a final reconciliation report with counts for every stage.
+
+## 6. Current repository baseline and blockers
+
+The repository already contains raw-response archival and a metadata-only Justice audit runner. The audit runner writes receipts and summaries; it does not import normalized decision records into the canonical database. The raw archive records legal_reuse_approved=false and source_verified=false by default.
+
+A community OpenAPI example for a final-document detail route is not an official route contract. A detail endpoint, response media type, payload structure and permitted reuse must be verified before bulk detail retrieval or canonical promotion.
+
+The identity verifier currently does not authorize canonical promotion. Parser metadata supplied to it is not evidence that a production parser exists or that extraction was performed.
+
+Therefore:
+- imported canonical decisions: 0 confirmed by this plan;
+- verified full-text detail records: 0 confirmed by this plan;
+- legally approved reuse: 0 confirmed by this plan;
+- 500,000 target: not yet executed.
+
+## 7. Acceptance gates before a 500k run
+
+- [ ] Official list-page API contract verified against live responses.
+- [ ] Detail-link contract verified from official source responses.
+- [ ] Content-Type and payload format confirmed for every detail variant.
+- [ ] Terms and legal basis for storage, redistribution and intended commercial/AI use reviewed.
+- [ ] Local disk capacity and backup/restore tested for the projected raw corpus.
+- [ ] Idempotent restart tested after forced interruption at page and day boundaries.
+- [ ] Duplicate and pagination-gap detection tested.
+- [ ] Parser versioned and tested on a reviewed sample across courts, years and decision types.
+- [ ] Canonical schema validation and quarantine path tested.
+- [ ] Procedural-link extraction validated; no link inferred from matching case-number text alone.
+- [ ] Full local test suite passes in the supported Python environment.
+- [ ] A pilot batch reconciles source-declared, fetched, unique, detailed, validated and promoted counts.
+
+## 8. Required output for each batch
+
+Each batch must produce:
+- batch manifest (configuration hash, source range, adapter/extractor versions);
+- page receipts and raw SHA-256 values;
+- per-day reconciliation;
+- duplicate and quarantine report;
+- detail-probe report;
+- canonical validation report;
+- rights status report;
+- resumability checkpoint;
+- final summary with explicit count definitions.
+
+No report may label a record as downloaded, verified, imported, or legally reusable unless that exact stage has succeeded.
