@@ -163,3 +163,122 @@ def evaluate_daily_decision_detail(
         "network_request_performed": False,
         "persistence_performed": False,
     }
+
+
+def evaluate_pdf_daily_decision_detail(
+    daily_source_record: Mapping[str, Any],
+    detail_response: Any,
+    *,
+    observed_at_utc: str,
+    existing_quarantine_records: list[Mapping[str, Any]] | None = None,
+    max_bytes: int = 32 * 1024 * 1024,
+    max_pages: int = 500,
+    max_page_chars: int = 250_000,
+    max_total_chars: int = 2_000_000,
+) -> dict[str, Any]:
+    """Parse one captured PDF response and bind its output into identity review.
+
+    The caller must archive the exact response bytes before calling this
+    function. Parser output is accepted only when its schema, status, media
+    type, byte count and raw-body SHA-256 match the supplied response. Parser
+    failures become quarantine assessments; they never authorize promotion.
+    """
+    from worldcore.justice_pdf_parser import (
+        JusticePDFParserError,
+        parse_justice_pdf_document,
+    )
+
+    body = getattr(detail_response, "raw_body", None)
+    if not isinstance(body, bytes) or not body:
+        raise JusticeIdentityPipelineError("detail response must contain non-empty raw bytes")
+    actual_hash = hashlib.sha256(body).hexdigest()
+    if getattr(detail_response, "raw_response_sha256", None) != actual_hash:
+        raise JusticeIdentityPipelineError("detail response body digest mismatch")
+
+    parser_result: dict[str, Any] | None = None
+    parser_failure: str | None = None
+    try:
+        parser_result = parse_justice_pdf_document(
+            body,
+            getattr(detail_response, "content_type", ""),
+            max_bytes=max_bytes,
+            max_pages=max_pages,
+            max_page_chars=max_page_chars,
+            max_total_chars=max_total_chars,
+        )
+        expected = {
+            "parser_schema": "justice_pdf_text_extraction_v1",
+            "status": "pdf_text_extracted_candidate",
+            "content_type": "application/pdf",
+            "raw_body_bytes": len(body),
+            "raw_body_sha256": actual_hash,
+            "ocr_performed": False,
+            "raw_source_modified": False,
+            "canonical_record_promotion_allowed": False,
+            "legal_reuse_approved": False,
+        }
+        for field, value in expected.items():
+            if parser_result.get(field) != value:
+                raise JusticePDFParserError(f"PDF parser result failed binding check: {field}")
+        parser_text_value = parser_result.get("extracted_text")
+        parser_id_value = parser_result.get("parser_id")
+        parser_version_value = parser_result.get("parser_version")
+        if (
+            not isinstance(parser_text_value, str) or not parser_text_value.strip()
+            or not isinstance(parser_id_value, str) or not parser_id_value.strip()
+            or not isinstance(parser_version_value, str) or not parser_version_value.strip()
+        ):
+            raise JusticePDFParserError("PDF parser result is missing text or parser identity")
+        text_hash = hashlib.sha256(parser_text_value.encode("utf-8")).hexdigest()
+        if parser_result.get("extracted_text_sha256") != text_hash:
+            raise JusticePDFParserError("PDF parser extracted-text digest mismatch")
+    except JusticePDFParserError as exc:
+        parser_failure = str(exc)[:500]
+        parser_text_value = "PDF_PARSER_FAILURE: " + parser_failure
+        parser_id_value = "pypdf"
+        parser_version_value = "unavailable"
+
+    assessment = evaluate_daily_decision_detail(
+        daily_source_record,
+        detail_response,
+        parser_text=parser_text_value,
+        parser_id=parser_id_value,
+        parser_version=parser_version_value,
+        observed_at_utc=observed_at_utc,
+        existing_quarantine_records=existing_quarantine_records,
+    )
+    if parser_failure is not None:
+        assessment["pipeline_status"] = "quarantined"
+        assessment["canonical_mapping_gate_passed"] = False
+        assessment["canonical_record_promotion_allowed"] = False
+        assessment["legal_reuse_approved"] = False
+        assessment["format_parser"] = {
+            "parser_schema": "justice_pdf_text_extraction_v1",
+            "status": "parser_failed",
+            "parser_id": "pypdf",
+            "parser_version": "unavailable",
+            "raw_body_sha256": actual_hash,
+            "error": parser_failure,
+        }
+        if assessment.get("quarantine_record") is not None:
+            reasons = set(assessment["quarantine_record"].get("reasons", []))
+            reasons.add("pdf_parser_failure")
+            assessment["quarantine_record"]["reasons"] = sorted(reasons)
+    else:
+        assessment["format_parser"] = {
+            "parser_schema": parser_result["parser_schema"],
+            "status": parser_result["status"],
+            "parser_id": parser_result["parser_id"],
+            "parser_version": parser_result["parser_version"],
+            "raw_body_sha256": parser_result["raw_body_sha256"],
+            "extracted_text_sha256": parser_result["extracted_text_sha256"],
+            "page_count": parser_result["page_count"],
+            "ocr_performed": False,
+            "active_content_status": parser_result["active_content_status"],
+            "process_isolation_enforced": parser_result["process_isolation_enforced"],
+        }
+    assessment["canonical_record_promotion_allowed"] = False
+    assessment["legal_reuse_approved"] = False
+    assessment["network_request_performed"] = False
+    assessment["persistence_performed"] = False
+    return assessment
