@@ -245,6 +245,7 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     batch_ids: set[str] = set()
     all_dates: set[str] = set()
     total_declared = 0
+    previous_day_text: str | None = None
     for batch_index, batch in enumerate(batches, start=1):
         if not isinstance(batch, Mapping):
             raise JusticeBulkExecutionError("batch entry must be an object")
@@ -290,6 +291,9 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
                 raise JusticeBulkExecutionError(message)
             if day_text in all_dates:
                 raise JusticeBulkExecutionError("duplicate day across bulk plan")
+            if previous_day_text is not None and day_text <= previous_day_text:
+                raise JusticeBulkExecutionError("bulk plan days must be in strict chronological order")
+            previous_day_text = day_text
             all_dates.add(day_text)
             batch_declared += count
             clean_days.append(dict(day))
@@ -307,6 +311,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         if batch.get("plan_sha256") != batch_digest or batch_id != f"justice-bulk-{batch_digest[:20]}":
             raise JusticeBulkExecutionError("batch identity digest does not match its contents")
         expected_oversized = len(clean_days) == 1 and batch_declared > target
+        if batch_declared > target and not expected_oversized:
+            raise JusticeBulkExecutionError("batch exceeds target without being one oversized day")
         if batch.get("oversized_single_day") is not expected_oversized:
             raise JusticeBulkExecutionError("batch oversized-day flag is inconsistent")
         total_declared += batch_declared
