@@ -459,10 +459,60 @@ class CzechESbirkaRegistrySync:
             runs = db.execute(
                 "SELECT COUNT(*) FROM cz_esbirka_registry_runs"
             ).fetchone()[0]
+            checkpoints = db.execute(
+                "SELECT COUNT(*) FROM cz_esbirka_registry_checkpoints"
+            ).fetchone()[0]
         return {
             "staged_unique_registry_items": total,
             "by_registry_type": [dict(row) for row in by_type],
             "sync_runs": runs,
+            "checkpoint_count": checkpoints,
+            "checkpoint_interval": 1000,
             "source_verified": False,
             "legal_content_verified": False,
+        }
+
+    def verify_checkpoints(self) -> dict[str, Any]:
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM cz_esbirka_registry_checkpoints "
+                "ORDER BY registry_type, committed_unique"
+            ).fetchall()
+            totals = db.execute(
+                "SELECT registry_type, COUNT(*) AS count FROM "
+                "cz_esbirka_registry_items GROUP BY registry_type"
+            ).fetchall()
+        previous: dict[str, str | None] = {}
+        findings: list[dict[str, str]] = []
+        for row in rows:
+            expected_previous = previous.get(row["registry_type"])
+            data = {
+                "checkpoint_id": row["checkpoint_id"],
+                "registry_type": row["registry_type"],
+                "committed_unique": row["committed_unique"],
+                "first_record_id": row["first_record_id"],
+                "last_record_id": row["last_record_id"],
+                "previous_hash": row["previous_hash"],
+                "created_at": row["created_at"],
+            }
+            digest = hashlib.sha256(_canonical(data).encode("utf-8")).hexdigest()
+            if row["previous_hash"] != expected_previous:
+                findings.append({"checkpoint_id": row["checkpoint_id"],
+                                 "code": "CHECKPOINT_CHAIN_MISMATCH"})
+            if digest != row["checkpoint_hash"]:
+                findings.append({"checkpoint_id": row["checkpoint_id"],
+                                 "code": "CHECKPOINT_HASH_MISMATCH"})
+            previous[row["registry_type"]] = row["checkpoint_hash"]
+        for item in totals:
+            expected = item["count"] // 1000
+            actual = sum(1 for row in rows
+                         if row["registry_type"] == item["registry_type"])
+            if expected != actual:
+                findings.append({"checkpoint_id": item["registry_type"],
+                                 "code": "CHECKPOINT_COUNT_MISMATCH"})
+        return {
+            "checkpoint_count": len(rows),
+            "finding_count": len(findings),
+            "findings": findings,
+            "checkpoint_integrity_verified": bool(rows) and not findings,
         }
