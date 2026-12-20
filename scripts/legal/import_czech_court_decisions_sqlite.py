@@ -172,11 +172,11 @@ def main() -> int:
             if existing and existing[0] == file_hash:
                 totals[partition] += existing[1]
                 continue
-            if existing:
-                # A changed upstream file invalidates its previous imported rows.
+            # Clear prior or interrupted rows before rebuilding this source file.
+            # This also makes reruns safe after an interrupted first import.
+            with conn:
                 conn.execute(f"DELETE FROM {target} WHERE source_file=?", (relative,))
                 conn.execute("DELETE FROM import_files WHERE source_file=?", (relative,))
-                conn.commit()
 
             row_offset = 0
             for batch in parquet.iter_batches(batch_size=args.batch_size):
