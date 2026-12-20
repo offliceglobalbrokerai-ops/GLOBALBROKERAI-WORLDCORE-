@@ -112,8 +112,7 @@ def persist_raw_response(
 
     if body_path.exists() or manifest_path.exists():
         if _existing_archive_matches(
-            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body),
-            expected_manifest=manifest,
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
         ):
             return {
                 "raw_response_file": str(body_path),
@@ -194,7 +193,8 @@ def persist_raw_detail_response(
     ) + "\n").encode("utf-8")
     if body_path.exists() or manifest_path.exists():
         if _existing_archive_matches(
-            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body),
+            expected_manifest=manifest,
         ):
             return {
                 "raw_response_file": str(body_path),
