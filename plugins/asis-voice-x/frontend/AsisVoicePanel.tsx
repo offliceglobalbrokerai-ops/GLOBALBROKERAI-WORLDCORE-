@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import "./asis-voice.css";
 
 type VoiceProfile = "DĚTSKÝ" | "MUŽSKÝ" | "CHLAPECKÝ" | "ŽENSKÝ" | "HOLČIČÍ";
@@ -14,10 +14,10 @@ const MATCH_TERMS: Record<VoiceProfile, string[]> = {
 function chooseVoice(voices: SpeechSynthesisVoice[], profile: VoiceProfile, locale: string) {
   const language = locale.toLowerCase().split("-")[0];
   const localized = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
-  const candidates = localized.length ? localized : voices;
+  if (!localized.length) return undefined;
   const terms = MATCH_TERMS[profile];
-  return candidates.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
-    candidates.find((voice) => voice.default) ?? candidates[0];
+  return localized.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
+    localized.find((voice) => voice.default) ?? localized[0];
 }
 
 export default function AsisVoicePanel() {
@@ -29,7 +29,7 @@ export default function AsisVoicePanel() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [status, setStatus] = useState("Vyber hlas ASIS.");
   const supported = typeof window !== "undefined" && "speechSynthesis" in window;
-  const locale = useMemo(() => navigator.language || "cs-CZ", []);
+  const locale = "cs-CZ";
 
   useEffect(() => {
     if (!supported) return;
@@ -42,6 +42,10 @@ export default function AsisVoicePanel() {
   useEffect(() => () => {
     if (supported) window.speechSynthesis.cancel();
   }, [supported]);
+
+  function stopSpeech() {
+    if (supported) window.speechSynthesis.cancel();
+  }
 
   function speak(profile: VoiceProfile) {
     if (!supported) {
@@ -57,10 +61,14 @@ export default function AsisVoicePanel() {
     utterance.volume = volume;
     const voice = chooseVoice(voices, profile, locale);
     if (voice) utterance.voice = voice;
-    utterance.onstart = () => setStatus("ASIS mluví.");
+    const hasCzechVoice = voices.some((item) => item.lang.toLowerCase().startsWith("cs"));
+    if (!hasCzechVoice) {
+      setStatus("Český hlas není v zařízení nalezen; prohlížeč zkusí systémový hlas pro cs-CZ.");
+    }
+    utterance.onstart = () => setStatus(hasCzechVoice ? "ASIS mluví." : "ASIS mluví; český hlas není potvrzen.");
     utterance.onend = () => setStatus("Hlas ASIS je připraven.");
     utterance.onerror = () => setStatus("Přehrávání hlasu se nezdařilo.");
-    window.speechSynthesis.cancel();
+    stopSpeech();
     window.speechSynthesis.speak(utterance);
   }
 
@@ -107,7 +115,7 @@ export default function AsisVoicePanel() {
           </label>
           <button className="asis-cell" type="button" onClick={() => speak(selected)}>PŘEHRÁT HLAS <span aria-hidden="true">▶</span></button>
           <button className="asis-cell" type="button" onClick={() => {
-            window.speechSynthesis.cancel(); setStatus("Přehrávání zastaveno.");
+            stopSpeech(); setStatus("Přehrávání zastaveno.");
           }}>ZASTAVIT</button>
           <button className="asis-cell" type="button" onClick={() => setScreen("voices")}>ZMĚNIT HLAS</button>
         </div>
@@ -115,7 +123,7 @@ export default function AsisVoicePanel() {
       )}
       <p className="asis-voice-status" role="status">{status}</p>
       {!supported && <p className="asis-voice-status">Hlasový výstup není v tomto prohlížeči dostupný.</p>}
-      <p className="asis-voice-note">Používá hlasy dostupné v zařízení. Konkrétní dětský nebo genderový hlas závisí na instalovaných hlasech; nastavení výšky, rychlosti a hlasitosti ovládá přehrávání.</p>
+      <p className="asis-voice-note">Uvítací věta používá češtinu (cs-CZ). Dostupnost českého a konkrétního dětského či genderového hlasu závisí na instalovaných hlasech; nastavení výšky, rychlosti a hlasitosti ovládá přehrávání.</p>
     </section>
   );
 }
