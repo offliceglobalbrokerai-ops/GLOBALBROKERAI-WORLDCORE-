@@ -25,7 +25,8 @@ class JusticeBulkDownloadError(RuntimeError):
 
 def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "
+").encode("utf-8")
     fd, temp_name = tempfile.mkstemp(prefix=".checkpoint-", dir=path.parent)
     temp = Path(temp_name)
     try:
@@ -69,7 +70,8 @@ def _verify_archived_page(
         raise JusticeBulkDownloadError("checkpoint contains invalid page number")
     item_id = f"{day_text}-page-{page:06d}"
     item_dir = archive_root / batch_id / "decision_page"
-    body_matches = [p for p in item_dir.glob(f"{item_id}.*.json")\n                    if not p.name.endswith(".manifest.json")]
+    body_matches = [p for p in item_dir.glob(f"{item_id}.*.json")
+                    if not p.name.endswith(".manifest.json")]
     manifest_matches = list(item_dir.glob(f"{item_id}.*.manifest.json"))
     if len(body_matches) != 1 or len(manifest_matches) != 1:
         raise JusticeBulkDownloadError(f"archived page {page} is missing or ambiguous")
@@ -88,9 +90,18 @@ def _verify_archived_page(
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
         raise JusticeBulkDownloadError(f"archived page {page} is not valid canonicalizable JSON") from exc
     payload_digest = hashlib.sha256(canonical_payload).hexdigest()
+    try:
+        archived_records = extract_records(payload)
+        expected_uri = day_page_url(
+            int(day_text[:4]), int(day_text[5:7]), int(day_text[8:10]), page
+        )
+    except (ValueError, TypeError) as exc:
+        raise JusticeBulkDownloadError(f"archived page {page} has invalid date or envelope") from exc
     if (digest != entry.get("raw_response_sha256")
             or digest != manifest.get("raw_response_sha256")
             or payload_digest != entry.get("payload_sha256")
+            or len(archived_records) != entry.get("record_count")
+            or entry.get("requested_uri") != expected_uri
             or len(body) != manifest.get("raw_response_bytes")
             or manifest.get("requested_uri") != entry.get("requested_uri")
             or manifest.get("raw_response_file") != body_matches[0].name
@@ -168,7 +179,11 @@ def download_day_pages(
             records = extract_records(response.payload)
         except ValueError as exc:
             raise JusticeBulkDownloadError("page response shape is unknown") from exc
-        payload_canonical = json.dumps(\n            response.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),\n            allow_nan=False,\n        ).encode("utf-8")\n        payload_sha = hashlib.sha256(payload_canonical).hexdigest()
+        payload_canonical = json.dumps(
+            response.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        payload_sha = hashlib.sha256(payload_canonical).hexdigest()
         if payload_sha in seen_payloads:
             raise JusticeBulkDownloadError(f"repeated page payload detected at page {page_number}")
         item_id = f"{day_text}-page-{page_number:06d}"
