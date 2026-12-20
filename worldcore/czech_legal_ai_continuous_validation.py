@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
@@ -34,7 +35,7 @@ class CzechLegalAIContinuousValidator:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS validation_records (
                     record_id TEXT PRIMARY KEY,
@@ -126,7 +127,7 @@ class CzechLegalAIContinuousValidator:
             if chunk:
                 yield chunk
 
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             if db.execute("SELECT 1 FROM validation_batches WHERE batch_id=?", (batch_id,)).fetchone():
                 raise CzechLegalAIContinuousValidationError("batch_id already exists")
             for chunk in chunks(records):
@@ -136,7 +137,10 @@ class CzechLegalAIContinuousValidator:
                 for item in chunk:
                     received += 1
                     normalized, error = self._validate(item)
-                    raw = self._canonical(item) if isinstance(item, dict) else repr(item).encode()
+                    try:
+                        raw = self._canonical(item)
+                    except CzechLegalAIContinuousValidationError:
+                        raw = repr(item).encode("utf-8", errors="backslashreplace")
                     raw_sha = hashlib.sha256(raw).hexdigest()
                     batch_hasher.update(len(raw).to_bytes(8, "big"))
                     batch_hasher.update(raw)
@@ -195,7 +199,7 @@ class CzechLegalAIContinuousValidator:
         }
 
     def status(self) -> dict[str, int]:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             validated = db.execute(
                 "SELECT COUNT(*) FROM validation_records WHERE status='validated'"
             ).fetchone()[0]
@@ -206,7 +210,7 @@ class CzechLegalAIContinuousValidator:
         return {"validated": validated, "quarantined": quarantined, "batches": batches}
 
     def get_batch(self, batch_id: str) -> dict[str, Any] | None:
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             row = db.execute("SELECT * FROM validation_batches WHERE batch_id=?",
                              (batch_id,)).fetchone()
         return dict(row) if row else None
