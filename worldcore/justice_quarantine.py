@@ -5,7 +5,6 @@ approves legal reuse, or treats a matching case number as document identity.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,9 +26,6 @@ _ALLOWED_REASONS = {
     "duplicate_source_record", "unsupported_media_type", "parser_failure",
     "manual_review_required", "other",
 }
-_SHA256_FIELDS = ("source_body_sha256", "source_record_fingerprint_sha256")
-
-
 def _sha256_or_none(value: Any, field: str) -> str | None:
     if value is None:
         return None
@@ -42,6 +38,13 @@ def _sha256_or_none(value: Any, field: str) -> str | None:
     if value.lower() != value:
         raise JusticeQuarantineError(f"{field} must be lowercase")
     return value
+
+
+def _verify_content_id(payload: Mapping[str, Any], id_field: str, error_label: str) -> None:
+    supplied = payload.get(id_field)
+    content = {key: value for key, value in payload.items() if key != id_field}
+    if not isinstance(supplied, str) or supplied != canonical_json_sha256(content):
+        raise JusticeQuarantineError(f"{error_label} does not match its content")
 
 
 def build_quarantine_record(
@@ -150,6 +153,7 @@ def transition_quarantine_record(
         "quarantine_schema"
     ) != "justice_quarantine_record_v1":
         raise JusticeQuarantineError("invalid quarantine record")
+    _verify_content_id(record, "quarantine_record_id", "quarantine record ID")
     if record.get("canonical_record_promotion_allowed") is not False:
         raise JusticeQuarantineError("quarantine record must remain non-promotable")
     if record.get("legal_reuse_approved") is not False:
@@ -208,6 +212,9 @@ def append_quarantine_event(ledger_path: str | Path, event: Mapping[str, Any]) -
         "event_schema"
     ) != "justice_quarantine_event_v1":
         raise JusticeQuarantineError("invalid audit event")
+    _verify_content_id(event, "event_id", "audit event ID")
+    if event.get("legal_reuse_approved") is not False:
+        raise JusticeQuarantineError("audit event cannot approve legal reuse")
     if event.get("canonical_record_promotion_allowed") is not False:
         raise JusticeQuarantineError("audit event cannot promote a record")
     encoded = json.dumps(
