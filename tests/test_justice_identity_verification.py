@@ -41,6 +41,7 @@ def metadata(**changes):
         "source_identifier_raw": "14 C 263/2020-19",
         "decision_date": "2020-09-22",
         "decision_type": "judgment",
+        "source_identifier_classification": "spisova_znacka",
     }
     result.update(changes)
     return result
@@ -49,6 +50,7 @@ def metadata(**changes):
 def test_missing_detail_metadata_blocks_canonical_promotion():
     result = verify_detail_identity(DAILY, response())
     assert result["verification_status"] == "blocked_pending_identity_evidence"
+    assert result["canonical_mapping_gate_passed"] is False
     assert result["canonical_record_promotion_allowed"] is False
     assert result["source_identifier_classification"] == "unverified"
 
@@ -58,7 +60,8 @@ def test_all_exact_identity_fields_allow_next_canonical_mapping_gate():
         DAILY, response(), extracted_detail_metadata=metadata()
     )
     assert result["verification_status"] == "verified_identity_ready_for_canonical_mapping"
-    assert result["canonical_record_promotion_allowed"] is True
+    assert result["canonical_mapping_gate_passed"] is True
+    assert result["canonical_record_promotion_allowed"] is False
     assert result["checks"]["court_identity"] == "matched"
     assert result["checks"]["source_identifier_identity"] == "matched"
 
@@ -68,6 +71,7 @@ def test_all_exact_identity_fields_allow_next_canonical_mapping_gate():
     ({"source_identifier_raw": "14 C 263/2020-20"}, "source_identifier_identity"),
     ({"decision_date": "2020-09-23"}, "decision_date_identity"),
     ({"decision_type": "unknown"}, "decision_type"),
+    ({"source_identifier_classification": "unknown"}, "source_identifier_classification"),
 ])
 def test_any_identity_mismatch_or_unsupported_type_blocks_promotion(changes, key):
     result = verify_detail_identity(
@@ -82,6 +86,7 @@ def test_non_200_response_blocks_promotion():
         DAILY, response(status=404), extracted_detail_metadata=metadata()
     )
     assert result["checks"]["detail_http_status"] == "non_200"
+    assert result["canonical_mapping_gate_passed"] is False
     assert result["canonical_record_promotion_allowed"] is False
 
 
@@ -93,6 +98,7 @@ def test_detail_uri_must_match_daily_source_binding():
         extracted_detail_metadata=metadata()
     )
     assert result["checks"]["detail_uri_binding"] == "mismatch"
+    assert result["canonical_mapping_gate_passed"] is False
     assert result["canonical_record_promotion_allowed"] is False
 
 
