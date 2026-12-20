@@ -1,0 +1,734 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/court-decision-record-v2.schema.json",
+  "title": "GLOBALBROKERAI Czech Court Decision Canonical Candidate",
+  "description": "Evidence-preserving canonical record schema. Validation does not itself authorize promotion, redistribution, or AI training.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "canonical_record_id",
+    "record_type",
+    "jurisdiction",
+    "court",
+    "source_identity",
+    "decision",
+    "provenance",
+    "procedural_links",
+    "verification",
+    "rights"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "canonical_record_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "record_type": {
+      "const": "court_decision"
+    },
+    "jurisdiction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jurisdiction_id",
+        "country_code",
+        "legal_system_scope"
+      ],
+      "properties": {
+        "jurisdiction_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "country_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "legal_system_scope": {
+          "type": "string",
+          "enum": [
+            "national",
+            "federal",
+            "regional",
+            "supranational",
+            "historical",
+            "unknown"
+          ]
+        },
+        "valid_at_decision_date": {
+          "type": "boolean"
+        }
+      }
+    },
+    "court": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "court_id",
+        "court_version_id",
+        "name_original",
+        "identity_status"
+      ],
+      "properties": {
+        "court_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "court_version_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name_original": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name_normalized": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "court_level": {
+          "type": "string",
+          "enum": [
+            "first_instance",
+            "appeal",
+            "supreme",
+            "constitutional",
+            "administrative",
+            "international",
+            "other",
+            "unknown"
+          ]
+        },
+        "identity_status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "provisional",
+            "unknown",
+            "disputed"
+          ]
+        },
+        "valid_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "valid_to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "predecessor_court_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "successor_court_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "source_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_registry_id",
+        "source_record_id",
+        "source_detail_id",
+        "source_identifier_raw",
+        "source_identifier_field",
+        "source_identifier_declared_label",
+        "identifier_classification",
+        "identifier_classification_status"
+      ],
+      "properties": {
+        "source_registry_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_record_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_detail_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_identifier_raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_identifier_field": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_identifier_declared_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "identifier_classification": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "spisova_znacka",
+            "cislo_jednaci",
+            null
+          ]
+        },
+        "identifier_classification_status": {
+          "type": "string",
+          "enum": [
+            "unverified",
+            "machine_classified",
+            "reviewed",
+            "verified",
+            "disputed",
+            "unknown"
+          ]
+        },
+        "case_file_number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "docket_number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ecli": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_identifiers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scheme",
+              "value",
+              "evidence_status"
+            ],
+            "properties": {
+              "scheme": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_status": {
+                "type": "string",
+                "enum": [
+                  "source_declared",
+                  "machine_extracted",
+                  "reviewed",
+                  "verified",
+                  "unverified"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_date",
+        "decision_type",
+        "decision_type_source_raw",
+        "review_stage",
+        "language"
+      ],
+      "properties": {
+        "decision_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "publication_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "effective_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "decision_type": {
+          "type": "string",
+          "enum": [
+            "judgment",
+            "resolution",
+            "order",
+            "ruling",
+            "award",
+            "opinion",
+            "other",
+            "unknown"
+          ]
+        },
+        "decision_type_source_raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "review_stage": {
+          "type": "string",
+          "enum": [
+            "first_instance",
+            "ordinary_appeal",
+            "cassation",
+            "constitutional_review",
+            "extraordinary_review",
+            "international_review",
+            "reopening",
+            "execution",
+            "unknown"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "panel_or_department": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ecli": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_uri",
+        "retrieved_at",
+        "source_record_fingerprint_sha256",
+        "detail_body_sha256",
+        "extractor_id",
+        "extractor_version",
+        "extraction_status",
+        "evidence_status"
+      ],
+      "properties": {
+        "source_uri": {
+          "type": "string",
+          "format": "uri"
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_record_fingerprint_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "detail_body_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "source_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "etag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extractor_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extractor_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extraction_status": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "partial",
+            "complete",
+            "failed",
+            "unknown"
+          ]
+        },
+        "evidence_status": {
+          "type": "string",
+          "enum": [
+            "synthetic_fixture",
+            "source_metadata_only",
+            "raw_source_captured",
+            "machine_extracted",
+            "reviewed",
+            "verified_against_original",
+            "disputed"
+          ]
+        },
+        "evidence_locator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "procedural_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relation_type",
+          "target_decision_id",
+          "evidence_status"
+        ],
+        "properties": {
+          "relation_type": {
+            "type": "string",
+            "enum": [
+              "appeal_of",
+              "appealed_by",
+              "appeal_decision_in",
+              "upheld_by",
+              "upholds",
+              "varied_by",
+              "varies",
+              "reversed_by",
+              "reverses",
+              "quashed_by",
+              "quashes",
+              "remanded_to",
+              "remanded_from",
+              "cassation_of",
+              "cassation_decision_in",
+              "constitutional_complaint_about",
+              "constitutional_review_of",
+              "preliminary_reference_to",
+              "preliminary_ruling_in",
+              "reopening_of",
+              "reopened_by",
+              "extraordinary_review_of",
+              "supervisory_review_of",
+              "cited_by",
+              "cites",
+              "joined_with",
+              "separated_from",
+              "related_to"
+            ]
+          },
+          "target_decision_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "machine_extracted",
+              "reviewed",
+              "verified"
+            ]
+          },
+          "evidence_locator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_trace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "identity_status",
+        "canonical_mapping_status",
+        "promotion_status",
+        "checks"
+      ],
+      "properties": {
+        "identity_status": {
+          "type": "string",
+          "enum": [
+            "blocked",
+            "pending",
+            "matched",
+            "mismatched",
+            "disputed"
+          ]
+        },
+        "canonical_mapping_status": {
+          "type": "string",
+          "enum": [
+            "blocked",
+            "pending",
+            "passed",
+            "failed"
+          ]
+        },
+        "promotion_status": {
+          "type": "string",
+          "enum": [
+            "not_eligible",
+            "pending_legal_review",
+            "approved",
+            "rejected"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "check_id",
+              "status"
+            ],
+            "properties": {
+              "check_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "passed",
+                  "failed",
+                  "missing",
+                  "not_applicable"
+                ]
+              },
+              "evidence_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "access_status",
+        "reuse_status",
+        "redistribution_status",
+        "ai_training_status",
+        "privacy_review_status"
+      ],
+      "properties": {
+        "access_status": {
+          "type": "string",
+          "enum": [
+            "public",
+            "restricted",
+            "closed",
+            "unknown"
+          ]
+        },
+        "reuse_status": {
+          "type": "string",
+          "enum": [
+            "permitted",
+            "restricted",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "redistribution_status": {
+          "type": "string",
+          "enum": [
+            "permitted",
+            "restricted",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "ai_training_status": {
+          "type": "string",
+          "enum": [
+            "permitted",
+            "restricted",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "privacy_review_status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "passed",
+            "restricted",
+            "not_applicable"
+          ]
+        }
+      }
+    },
+    "created_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source_identity": {
+            "properties": {
+              "identifier_classification": {
+                "const": "spisova_znacka"
+              },
+              "identifier_classification_status": {
+                "enum": [
+                  "reviewed",
+                  "verified"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_identity": {
+            "required": [
+              "case_file_number"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "source_identity": {
+            "properties": {
+              "identifier_classification": {
+                "const": "cislo_jednaci"
+              },
+              "identifier_classification_status": {
+                "enum": [
+                  "reviewed",
+                  "verified"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_identity": {
+            "required": [
+              "docket_number"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
