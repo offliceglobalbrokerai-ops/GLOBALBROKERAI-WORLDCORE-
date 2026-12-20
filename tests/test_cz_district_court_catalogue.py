@@ -48,3 +48,15 @@ def test_prague_and_brno_are_separate_entity_types():
 def test_three_statutory_district_court_branches():
     _, data = load()
     assert len(data["listed_district_court_branches"]) == 3
+
+
+def test_karvina_statutory_scope_and_branch_allocation_are_separate():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-KARVINA")
+    scope = court["territorial_scope"]
+    assert len(scope["legal_statutory_municipalities"]) == 16
+    assert "Orlová" in scope["legal_statutory_municipalities"]
+    assert "Orlová" not in scope["operational_allocation"]["main_court"]
+    assert "Orlová" in scope["operational_allocation"]["branch_havirov"]
+    branch = next(x for x in data["listed_district_court_branches"] if x["branch_id"] == "CZ-BRANCH-OS-KARVINA-HAVIROV")
+    assert "Orlová" in branch["territorial_scope"]["municipalities"]
