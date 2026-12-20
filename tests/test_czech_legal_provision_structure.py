@@ -71,7 +71,7 @@ def test_child_interval_must_fit_parent(setup):
 
 def test_duplicate_sibling_ordinal_rejected(setup):
     _, registry, archive_id = setup
-    with pytest.raises(Exception):
+    with pytest.raises(LegalProvisionStructureError):
         registry.add_nodes([
             node(archive_id, "part-a", "part", ordinal=1),
             node(archive_id, "part-b", "part", ordinal=1),
