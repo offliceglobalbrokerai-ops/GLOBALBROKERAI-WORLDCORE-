@@ -253,3 +253,22 @@ def test_executor_rejects_saved_day_with_forged_count_reconciliation(tmp_path):
             plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
             min_interval_seconds=0, sleep=lambda _: None,
         )
+
+
+
+@pytest.mark.parametrize("mutation", ["total", "batch_total", "batch_digest", "calendar_days"])
+def test_executor_rejects_inconsistent_planner_aggregates(tmp_path, mutation):
+    plan = plan_bulk_batches([make_day("2026-12-20", 2)])
+    if mutation == "total":
+        plan["source_declared_records_total"] = 999
+    elif mutation == "batch_total":
+        plan["batches"][0]["source_declared_records"] = 999
+    elif mutation == "batch_digest":
+        plan["batches"][0]["plan_sha256"] = "0" * 64
+    else:
+        plan["calendar_days"] = 999
+    with pytest.raises(JusticeBulkExecutionError):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
