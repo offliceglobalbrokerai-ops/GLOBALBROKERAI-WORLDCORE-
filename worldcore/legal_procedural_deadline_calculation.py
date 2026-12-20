@@ -309,6 +309,10 @@ class LegalProceduralDeadlineCalculationEngine:
         else:
             base_due = _add_years(first_counted, int(rule["period_value"])) - timedelta(days=1)
         steps.append(f"Base due date: {base_due.isoformat()}")
+        if calendar_row and base_due.year != trigger_date.year:
+            raise ProceduralDeadlineCalculationError(
+                "A single-year calendar cannot verify a deadline crossing calendar years"
+            )
 
         adjustment = rule["non_working_day_rule"]
         final_due = base_due
@@ -321,6 +325,10 @@ class LegalProceduralDeadlineCalculationEngine:
             steps.append(f"Adjusted to next working day: {final_due.isoformat()}")
         else:
             steps.append("No non-working-day extension applied by registered rule")
+        if calendar_row and final_due.year != trigger_date.year:
+            raise ProceduralDeadlineCalculationError(
+                "A single-year calendar cannot verify the adjusted deadline year"
+            )
         if calendar_row:
             steps.append(
                 f"Calendar: {calendar_row['calendar_id']} / "
