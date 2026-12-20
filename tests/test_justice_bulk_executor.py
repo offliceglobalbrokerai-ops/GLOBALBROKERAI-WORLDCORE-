@@ -108,6 +108,25 @@ def test_executor_resumes_after_day_failure_without_redownloading_completed_day(
     assert result["raw_rows_downloaded"] == 2
 
 
+def test_executor_rejects_malformed_saved_day_result(tmp_path):
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    pages = {f"{BASE}/2026/12/20": {0: {"items": []}}}
+    execute_bulk_plan(
+        plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    state_path = next((tmp_path / "_control").glob("execution-*.json"))
+    state = json.loads(state_path.read_text())
+    batch_id = plan["batches"][0]["batch_id"]
+    state["batches"][batch_id]["days"]["2026-12-20"] = {"terminal_empty_page_seen": True}
+    state_path.write_text(json.dumps(state))
+    with pytest.raises(JusticeBulkExecutionError, match="malformed day result"):
+        execute_bulk_plan(
+            plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
+            min_interval_seconds=0, sleep=lambda _: None,
+        )
+
+
 def test_executor_rejects_empty_plan(tmp_path):
     plan = {"plan_version": "1.0.0", "batches": []}
     with pytest.raises(JusticeBulkExecutionError, match="at least one batch"):
