@@ -38,3 +38,24 @@ def test_stream_import_gzip_in_batches(tmp_path):
 def test_stream_rejects_missing_graph():
     with pytest.raises(ValueError, match="No supported JSON-LD array"):
         list(iter_jsonld_records(__import__("io").StringIO('{"@context":{}}')))
+
+def test_truncated_stream_rolls_back_all_batches_and_snapshot(tmp_path):
+    path=tmp_path/'truncated.jsonld'
+    path.write_text('{"položky":[{"iri":"urn:first","typ":"fragment"},{"iri":"urn:second"}',encoding='utf-8')
+    db=sqlite3.connect(tmp_path/'atomic.sqlite3'); db.executescript(SCHEMA)
+    with pytest.raises(ValueError,match='Unexpected end|Invalid or truncated'):
+        ingest_stream(db,path,'fragment',batch_size=1)
+    assert db.execute('SELECT COUNT(*) FROM source_record').fetchone()[0]==0
+    assert db.execute('SELECT COUNT(*) FROM source_snapshot').fetchone()[0]==0
+    db.close()
+
+def test_stream_import_is_idempotent_after_success(tmp_path):
+    path=tmp_path/'valid.jsonld'
+    path.write_text('{"položky":[{"iri":"urn:stable","typ":"fragment"}]}',encoding='utf-8')
+    db=sqlite3.connect(tmp_path/'repeat.sqlite3'); db.executescript(SCHEMA)
+    first=ingest_stream(db,path,'fragment',batch_size=1)
+    second=ingest_stream(db,path,'fragment',batch_size=1)
+    assert first['records_inserted']==1
+    assert second['records_unchanged']==1
+    assert db.execute('SELECT COUNT(*) FROM source_record').fetchone()[0]==1
+    db.close()
