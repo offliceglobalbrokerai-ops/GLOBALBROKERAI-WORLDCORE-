@@ -65,7 +65,8 @@ def validate_court_decision_candidate(
 
     # Structural validity must never be confused with legal or operational
     # authorization. This validator rejects an asserted approval as well.
-    if record.get("verification", {}).get("promotion_status") == "approved":
+    verification = record.get("verification")
+    if isinstance(verification, Mapping) and verification.get("promotion_status") == "approved":
         errors.append({
             "path": "$.verification.promotion_status",
             "message": "promotion approval requires a separate authorization workflow",
