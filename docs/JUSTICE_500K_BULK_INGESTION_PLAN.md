@@ -191,3 +191,8 @@ The downloader now requires page numbers to be exact integers (booleans are reje
 The raw archive now rejects symbolic links and non-directory objects at the per-batch and per-record-kind directory paths. Existing body and manifest entries are accepted only when they are regular files without following symlinks. After an immutable hard-link entry is created, the containing directory is fsynced so the directory-entry update is durably requested from the filesystem. Regression tests cover a symlinked batch directory and a symlinked existing body.
 
 The archive root itself remains operator-selected and may be a platform-managed path; this hardening applies to the archive's child directories and archived entries. Local test execution is still pending.
+
+
+### Incomplete archive-pair preservation
+
+Archive existence checks now use lstat-based entry detection, so even a broken symbolic link is treated as an existing object and fails closed instead of being mistaken for an absent file. If body creation succeeds but manifest creation fails, the body is retained as an incomplete pair for operator review; the archive no longer automatically unlinks data during rollback. Added regression tests for broken-symlink detection and preservation after a simulated manifest-write failure. These tests are committed but have not been executed locally. Incomplete pairs are not resumable: a later attempt detects the one-sided entry and stops for manual quarantine or repair.
