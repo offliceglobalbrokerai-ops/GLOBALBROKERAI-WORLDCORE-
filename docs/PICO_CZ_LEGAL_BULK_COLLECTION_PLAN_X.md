@@ -146,3 +146,17 @@ These figures must be updated only from actual download receipts and validated i
 7. Build immutable version histories and provision-level relationships.
 8. Add local/regional collections and historical pre-1918 sources as separate source families.
 9. Publish a machine-readable import receipt; only then report actual counts.
+
+
+## 11. Local staging importer and month ledger
+
+The repository now includes:
+- `scripts/import_esbirka_open_data.py` — streams JSON-LD arrays with optional `ijson` into a local SQLite staging database, stores each raw source item and its payload SHA-256, and writes dataset import receipts.
+- `requirements-legal-ingest.txt` — optional streaming parser dependency.
+- `scripts/init_legal_month_coverage.py` — creates twelve explicit `not_checked` month rows per requested year and collection.
+- `schemas/pico_cz_legal_monthly_coverage.schema.json` — coverage-ledger record schema.
+- `schemas/pico_cz_legal_act_record.schema.json` — normalized legal-act record schema.
+- `docs/PICO_ESBIRKA_IMPORT_OPERATIONS_X.md` — local download/import runbook.
+- `tests/test_esbirka_bulk_downloader.py` — offline tests for downloader integrity, source identifiers, SQLite staging schema and month-ledger generation.
+
+These files have been committed but have **not** been executed against live e-Sbírka payloads in this work session. No import count or test-pass claim is made. The importer currently preserves source entities as raw JSON records; complete predicate-to-normalized-field mapping and monthly reconciliation remain subsequent implementation steps.
