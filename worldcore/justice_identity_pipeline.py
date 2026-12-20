@@ -261,9 +261,28 @@ def evaluate_pdf_daily_decision_detail(
             "error": parser_failure,
         }
         if assessment.get("quarantine_record") is not None:
-            reasons = set(assessment["quarantine_record"].get("reasons", []))
-            reasons.add("pdf_parser_failure")
-            assessment["quarantine_record"]["reasons"] = sorted(reasons)
+            prior = assessment["quarantine_record"]
+            reasons = sorted(set(prior.get("reasons", [])) | {"pdf_parser_failure"})
+            assessment["quarantine_record"] = build_quarantine_record(
+                source_body_sha256=actual_hash,
+                source_record_fingerprint_sha256=assessment["source_record_fingerprint_sha256"],
+                extractor_id="pypdf",
+                extractor_version="unavailable",
+                reasons=reasons,
+                evidence_refs=[
+                    f"sha256:body:{actual_hash}",
+                    f"sha256:source-record:{assessment['source_record_fingerprint_sha256']}",
+                ],
+                observed_at_utc=observed_at_utc,
+                details={
+                    "parser_error": parser_failure,
+                    "parser_status": "parser_failed",
+                    "verification_status": (
+                        assessment.get("verification_result", {}).get("verification_status")
+                        if assessment.get("verification_result") else "not_run"
+                    ),
+                },
+            )
     else:
         assessment["format_parser"] = {
             "parser_schema": parser_result["parser_schema"],
