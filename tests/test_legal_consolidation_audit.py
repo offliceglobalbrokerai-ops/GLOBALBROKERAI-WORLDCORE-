@@ -63,4 +63,23 @@ def test_missing_effective_date_and_instruction_code_are_warnings():
     report = audit_consolidation_relations([item])
     codes = {entry["code"] for entry in report["warnings"]}
     assert "consolidation_effective_date_missing" in codes
-    assert "consolidation_instruction_code_missing" in codes
+    assert "consolidation_instruction_code_unverified" in codes
+
+
+def test_unknown_instruction_code_is_reported_as_unverified():
+    item = relation()
+    item["instruction_code"] = "NOT_IN_VERIFIED_CATALOG"
+    report = audit_consolidation_relations([item])
+    assert report["passed"] is True
+    assert any(
+        entry["code"] == "consolidation_instruction_code_unverified"
+        for entry in report["warnings"]
+    )
+
+
+def test_known_instruction_code_is_not_reported_as_unverified():
+    report = audit_consolidation_relations([relation()])
+    assert not any(
+        entry["code"] == "consolidation_instruction_code_unverified"
+        for entry in report["warnings"]
+    )
