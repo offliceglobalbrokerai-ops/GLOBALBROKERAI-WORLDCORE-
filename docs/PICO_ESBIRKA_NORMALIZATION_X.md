@@ -90,3 +90,30 @@ The join uses the explicit `právní-akt-fragment.iri` reference from dataset 00
 ## Dataset scope limitation
 
 The official manual says OpenData exposes only objects with the publication-state codes `DEPUBLIK`, `PUBLIKOV`, `STORNO`, `PREDOPRAV` or `DALSINOV`. The PICO import ledger must therefore not describe the 43 documented datasets or 45 locally catalogued distributions as an unrestricted dump of every internal e-Sbírka object. Coverage must be measured from the actual downloaded distributions and their receipts.
+
+
+## Auxiliary graph export: datasets 005–011
+
+The exporter `scripts/export_esbirka_auxiliary_graph.py` now handles the next seven source distributions:
+
+- 005 commentary fragments;
+- 006 legal-act metadata;
+- 007 consolidation relationships;
+- 008 legal references;
+- 009 related documents;
+- 010 binary-file records;
+- 011 collection-year records.
+
+It deliberately does not assign legal meaning to undocumented predicates. It preserves each imported source payload as a provenance-wrapped raw JSONL record and separately emits edges only where a nested JSON-LD object explicitly contains `iri` or `@id`. Each edge is marked `unclassified_jsonld_reference`; the original predicate path, source and target IRIs, dataset SHA-256 and parser version are retained. This creates a queryable evidence graph without pretending that every JSON-LD reference is an amendment, repeal or citation.
+
+Run after importing the selected source datasets:
+
+```bash
+python scripts/export_esbirka_auxiliary_graph.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --output-dir /storage/07AF-07ED/PICO/normalized/auxiliary-graph
+```
+
+To export only a batch, use `--only` followed by exact dataset filenames. Missing or non-imported source receipts stop the export. Outputs are raw JSONL, explicit-reference edge JSONL and a report. The output is not a substitute for the original gzip distributions.
+
+Tests: `tests/test_esbirka_auxiliary_graph.py`. They cover explicit-IRI-only edge extraction, raw payload preservation, provenance and fail-closed behavior. Tests have been added but have not yet been executed in the user's Termux/Ubuntu environment.
