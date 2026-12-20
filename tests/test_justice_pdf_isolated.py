@@ -45,8 +45,9 @@ def test_isolated_launcher_sends_bounded_request_and_preserves_review_only_flags
     assert result["canonical_record_promotion_allowed"] is False
     assert result["legal_reuse_approved"] is False
     assert popen.call_args.args[0][-1] == "worldcore.justice_pdf_worker"
-    request = json.loads(process.input.decode("utf-8"))
-    assert request["raw_body_b64"]
+    header, body = process.input.split(b"\\n", 1)
+    request = json.loads(header.decode("utf-8"))
+    assert body == b"%PDF-1.4\\n%%EOF"
     assert request["policy"]["cpu_seconds"] == 20
 
 
