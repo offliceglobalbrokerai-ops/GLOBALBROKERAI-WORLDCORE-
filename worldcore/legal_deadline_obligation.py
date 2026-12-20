@@ -445,29 +445,44 @@ class LegalDeadlineObligationEngine:
                 JOIN legal_obligations o ON o.record_id=d.obligation_record_id
                 WHERE o.jurisdiction_id=? AND o.act_id=?
             """, (jurisdiction_id, act_id)).fetchall()
-        for kind, records, id_key in (
-            ("obligation", obligations, "record_id"),
-            ("determination", determinations, "determination_id"),
-            ("event", events, "event_id"),
+        for records, id_key in (
+            (obligations, "record_id"),
+            (determinations, "determination_id"),
+            (events, "event_id"),
         ):
             for record in records:
                 source = self.archive.get(record["source_archive_id"])
                 if source is None or source["jurisdiction_id"] != jurisdiction_id:
-                    findings.append({"record_id": record[id_key], "code": "SOURCE_MISSING_OR_WRONG_JURISDICTION"})
+                    findings.append({
+                        "record_id": record[id_key],
+                        "code": "SOURCE_MISSING_OR_WRONG_JURISDICTION",
+                    })
                     continue
                 if source["rights_status"] != "permitted":
-                    findings.append({"record_id": record[id_key], "code": "SOURCE_RIGHTS_NOT_PERMITTED"})
+                    findings.append({
+                        "record_id": record[id_key],
+                        "code": "SOURCE_RIGHTS_NOT_PERMITTED",
+                    })
                     continue
                 if source["content_sha256"] != record["source_sha256"]:
-                    findings.append({"record_id": record[id_key], "code": "SOURCE_HASH_METADATA_MISMATCH"})
+                    findings.append({
+                        "record_id": record[id_key],
+                        "code": "SOURCE_HASH_METADATA_MISMATCH",
+                    })
                     continue
                 try:
                     payload = self.archive.read_content(record["source_archive_id"])
                 except (OSError, KeyError, ValueError):
-                    findings.append({"record_id": record[id_key], "code": "SOURCE_READ_OR_INTEGRITY_FAILURE"})
+                    findings.append({
+                        "record_id": record[id_key],
+                        "code": "SOURCE_READ_OR_INTEGRITY_FAILURE",
+                    })
                     continue
                 if hashlib.sha256(payload).hexdigest() != record["source_sha256"]:
-                    findings.append({"record_id": record[id_key], "code": "SOURCE_HASH_MISMATCH"})
+                    findings.append({
+                        "record_id": record[id_key],
+                        "code": "SOURCE_HASH_MISMATCH",
+                    })
                     continue
                 checked += 1
         total = len(obligations) + len(determinations) + len(events)
