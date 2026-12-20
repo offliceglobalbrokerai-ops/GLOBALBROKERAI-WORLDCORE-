@@ -306,7 +306,7 @@ def test_executor_rejects_forged_resume_state_against_plan(tmp_path, mutation):
     elif mutation == "batch_status":
         state["batches"][batch_id]["status"] = "downloaded_with_reconciliation_mismatch"
     else:
-        state["execution_status"] = "in_progress"
+        state["execution_status"] = "completed_raw_download_with_reconciliation_issues"
     state_path.write_text(json.dumps(state), encoding="utf-8")
     with pytest.raises(JusticeBulkExecutionError):
         execute_bulk_plan(
