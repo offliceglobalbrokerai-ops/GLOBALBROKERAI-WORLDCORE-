@@ -63,7 +63,6 @@ def test_executor_resumes_after_day_failure_without_redownloading_completed_day(
         make_day("2026-12-19", 1), make_day("2026-12-20", 1),
     ], target_records_per_batch=10)
     day1 = f"{BASE}/2026/12/19"
-    day2 = f"{BASE}/2026/12/20"
 
     class FailsOnSecondDay:
         def __init__(self):
