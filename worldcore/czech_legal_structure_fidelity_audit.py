@@ -106,10 +106,19 @@ class CzechLegalStructureFidelityAuditor:
                         "actual_sha256": stored.get("text_sha256"),
                     })
 
-        expected_order = [item["node_id"] for item in expected_nodes]
-        actual_order = [row["node_id"] for row in actual_rows]
-        order_mismatch = [node_id for node_id in expected_order if node_id in actual
-                          and node_id in expected and actual_order.index(node_id) != expected_order.index(node_id)]
+        expected_siblings: dict[str | None, list[str]] = {}
+        actual_siblings: dict[str | None, list[str]] = {}
+        for item in expected_nodes:
+            expected_siblings.setdefault(item.get("parent_node_id"), []).append(item["node_id"])
+        for row in actual_rows:
+            actual_siblings.setdefault(row.get("parent_node_id"), []).append(row["node_id"])
+        order_mismatch: list[str] = []
+        for parent_id in set(expected_siblings) | set(actual_siblings):
+            expected_group = expected_siblings.get(parent_id, [])
+            actual_group = actual_siblings.get(parent_id, [])
+            if expected_group != actual_group:
+                order_mismatch.extend(sorted(set(expected_group) | set(actual_group)))
+        order_mismatch = sorted(set(order_mismatch))
         issue_count = len(missing_ids) + len(extra_ids) + len(differences)
         return {
             "status": "match" if issue_count == 0 and not order_mismatch else "mismatch",
