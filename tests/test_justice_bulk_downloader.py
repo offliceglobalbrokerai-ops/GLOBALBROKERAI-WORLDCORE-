@@ -152,3 +152,30 @@ def test_checkpoint_identity_mismatch_is_rejected(tmp_path):
             DAY, fetch_response=Fetcher({}), archive_root=tmp_path,
             batch_id="batch-06", min_interval_seconds=0,
         )
+
+
+
+def test_checkpoint_rejects_symlink_target(tmp_path):
+    checkpoint_dir = tmp_path / "batch-symlink" / "checkpoints"
+    checkpoint_dir.mkdir(parents=True)
+    outside = tmp_path / "outside-checkpoint.json"
+    outside.write_text("{}", encoding="utf-8")
+    (checkpoint_dir / "2026-12-20.json").symlink_to(outside)
+    with pytest.raises(JusticeBulkDownloadError, match="regular file"):
+        download_day_pages(
+            DAY, fetch_response=Fetcher({}), archive_root=tmp_path,
+            batch_id="batch-symlink", min_interval_seconds=0,
+        )
+
+
+def test_checkpoint_rejects_symlinked_checkpoint_directory(tmp_path):
+    outside = tmp_path / "outside-checkpoints"
+    outside.mkdir()
+    batch_dir = tmp_path / "batch-symlink-dir"
+    batch_dir.mkdir()
+    (batch_dir / "checkpoints").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(JusticeBulkDownloadError, match="real directory"):
+        download_day_pages(
+            DAY, fetch_response=Fetcher({}), archive_root=tmp_path,
+            batch_id="batch-symlink-dir", min_interval_seconds=0,
+        )
