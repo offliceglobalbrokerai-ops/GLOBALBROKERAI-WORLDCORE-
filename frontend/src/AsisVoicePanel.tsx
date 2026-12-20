@@ -22,6 +22,7 @@ function chooseVoice(voices: SpeechSynthesisVoice[], profile: VoiceProfile, loca
 
 export default function AsisVoicePanel() {
   const [selected, setSelected] = useState<VoiceProfile | null>(null);
+  const [screen, setScreen] = useState<"main" | "voices" | "settings">("main");
   const [pitch, setPitch] = useState(1);
   const [rate, setRate] = useState(1);
   const [volume, setVolume] = useState(1);
@@ -70,19 +71,24 @@ export default function AsisVoicePanel() {
         <h2 id="asis-voice-title">ASIS</h2>
       </div>
       <button className="asis-cell" type="button" onClick={() => {
-        if (selected) speak(selected);
-        else setStatus("Nejdříve vyber hlas.");
+        if (screen === "settings" && selected) speak(selected);
+        else setScreen(screen === "voices" ? "main" : "voices");
       }}>ASIS <span aria-hidden="true">›</span></button>
-      <div className="asis-voice-options" role="group" aria-label="Výběr hlasu">
-        {PROFILES.map((profile) => (
-          <button className={selected === profile ? "asis-cell selected" : "asis-cell"}
-            type="button" key={profile} aria-pressed={selected === profile}
-            onClick={() => { setSelected(profile); speak(profile); }}>
-            {profile}{selected === profile && <span aria-hidden="true">▶</span>}
-          </button>
-        ))}
-      </div>
-      {selected && (
+      {screen === "voices" && (
+        <div className="asis-voice-options" role="group" aria-label="Výběr hlasu">
+          {PROFILES.map((profile) => (
+            <button className="asis-cell" type="button" key={profile}
+              onClick={() => { setSelected(profile); setScreen("settings"); speak(profile); }}>
+              {profile}<span aria-hidden="true">›</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {screen === "settings" && selected && (
+        <>
+        <button className="asis-cell selected" type="button" onClick={() => speak(selected)}>
+          {selected}<span aria-hidden="true">▶</span>
+        </button>
         <div className="asis-voice-controls">
           <label className="asis-cell asis-range-cell">
             <span>VÝŠKA / HLOUBKA</span>
@@ -103,7 +109,9 @@ export default function AsisVoicePanel() {
           <button className="asis-cell" type="button" onClick={() => {
             window.speechSynthesis.cancel(); setStatus("Přehrávání zastaveno.");
           }}>ZASTAVIT</button>
+          <button className="asis-cell" type="button" onClick={() => setScreen("voices")}>ZMĚNIT HLAS</button>
         </div>
+        </>
       )}
       <p className="asis-voice-status" role="status">{status}</p>
       {!supported && <p className="asis-voice-status">Hlasový výstup není v tomto prohlížeči dostupný.</p>}
