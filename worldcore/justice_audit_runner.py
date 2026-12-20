@@ -15,6 +15,7 @@ from datetime import date
 from typing import Any
 
 from worldcore.justice_archive_receipt import build_page_archive_receipt
+from worldcore.justice_raw_archive import persist_raw_response
 from worldcore.justice_http_transport import (
     JusticeHttpResponse,
     JusticeTransportError,
@@ -41,6 +42,7 @@ def audit_day(
     fetch_response: Callable[[str], JusticeHttpResponse],
     batch_id: str,
     max_pages: int = 100_000,
+    raw_archive_dir: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], set[str]]:
     """Audit every page for one source day; return receipts and counts only."""
     year = day.get("year")
@@ -88,6 +90,15 @@ def audit_day(
         )
         page_receipt["record_kind"] = "decision_page"
         page_receipt["calendar_date"] = day_text
+        if raw_archive_dir is not None:
+            archive_result = persist_raw_response(
+                response,
+                archive_root=raw_archive_dir,
+                batch_id=batch_id,
+                item_id=f"{day_text}-page-{page_number:06d}",
+                record_kind="decision_page",
+            )
+            page_receipt.update(archive_result)
         receipts.append(page_receipt)
         if not records:
             completed = True
@@ -133,6 +144,7 @@ def run_audit(
     max_days: int,
     max_pages_per_day: int,
     transport: SafeJusticeJsonTransport,
+    raw_archive_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Traverse selected years and write local receipt/summary files only."""
     if type(start_year) is not int or type(end_year) is not int or start_year > end_year:
@@ -148,6 +160,7 @@ def run_audit(
     summary_path = output_dir / f"{batch_id}.summary.json"
 
     catalogue_receipts: list[dict[str, Any]] = []
+    raw_archive_items = 0
     years_response = transport.fetch_response(
         "https://rozhodnuti.justice.cz/api/opendata"
     )
@@ -156,6 +169,12 @@ def run_audit(
         years_response, batch_id=batch_id, page_number=0,
         record_count=len(all_year_rows),
     )
+    if raw_archive_dir is not None:
+        year_receipt.update(persist_raw_response(
+            years_response, archive_root=raw_archive_dir, batch_id=batch_id,
+            item_id="years", record_kind="calendar_catalogue",
+        ))
+        raw_archive_items += 1
     year_receipt.update({
         "record_kind": "calendar_catalogue",
         "calendar_level": "years",
@@ -178,6 +197,12 @@ def run_audit(
             months_response, batch_id=batch_id, page_number=0,
             record_count=len(month_rows),
         )
+        if raw_archive_dir is not None:
+            month_receipt.update(persist_raw_response(
+                months_response, archive_root=raw_archive_dir, batch_id=batch_id,
+                item_id=f"year-{year}", record_kind="calendar_catalogue",
+            ))
+            raw_archive_items += 1
         month_receipt.update({
             "record_kind": "calendar_catalogue",
             "calendar_level": "months",
@@ -194,6 +219,13 @@ def run_audit(
                 days_response, batch_id=batch_id, page_number=0,
                 record_count=len(day_rows),
             )
+            if raw_archive_dir is not None:
+                day_receipt.update(persist_raw_response(
+                    days_response, archive_root=raw_archive_dir, batch_id=batch_id,
+                    item_id=f"year-{year}-month-{month:02d}",
+                    record_kind="calendar_catalogue",
+                ))
+                raw_archive_items += 1
             day_receipt.update({
                 "record_kind": "calendar_catalogue",
                 "calendar_level": "days",
@@ -240,7 +272,10 @@ def run_audit(
                 fetch_response=transport.fetch_response,
                 batch_id=batch_id,
                 max_pages=max_pages_per_day,
+                raw_archive_dir=raw_archive_dir,
             )
+            if raw_archive_dir is not None:
+                raw_archive_items += len(receipts)
             for receipt in receipts:
                 receipt_file.write(json.dumps(
                     receipt, ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -279,7 +314,11 @@ def run_audit(
         ],
         "daily_summaries": daily_summaries,
         "decision_texts_persisted": False,
-        "raw_http_bodies_persisted": False,
+        "raw_http_bodies_persisted": raw_archive_dir is not None,
+        "raw_archive_items_persisted": raw_archive_items,
+        "raw_archive_root": (
+            str(raw_archive_dir) if raw_archive_dir is not None else None
+        ),
         "legal_reuse_approved": False,
         "source_schema_verified": False,
         "run_complete_for_selected_days": True,
@@ -306,6 +345,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-pages-per-day", type=int, default=100_000)
     parser.add_argument("--timeout", type=float, default=20.0)
     parser.add_argument("--max-response-mb", type=int, default=8)
+    parser.add_argument(
+        "--raw-archive-dir", type=Path, default=None,
+        help="Optional directory for exact raw HTTP bodies and sidecar manifests.",
+    )
     return parser
 
 
@@ -323,6 +366,7 @@ def main(argv: list[str] | None = None) -> int:
             max_days=args.max_days,
             max_pages_per_day=args.max_pages_per_day,
             transport=transport,
+            raw_archive_dir=args.raw_archive_dir,
         )
     except (JusticeAuditRunnerError, JusticeOpenDataError, JusticeTransportError, OSError, ValueError) as exc:
         print(f"justice audit failed: {exc}", file=sys.stderr)
