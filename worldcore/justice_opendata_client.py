@@ -1,6 +1,7 @@
 """Conservative client primitives for the Czech Ministry of Justice open-data API."""
 from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
+from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 
@@ -11,7 +12,7 @@ class JusticeOpenDataError(ValueError):
     """Invalid API coordinates or response shape."""
 
 def _check_year(year: int) -> None:
-    if not isinstance(year, int) or year < 1900 or year > 2200:
+    if type(year) is not int or year < 1900 or year > 2200:
         raise JusticeOpenDataError("year is outside the supported range")
 
 def years_url() -> str:
@@ -23,7 +24,7 @@ def months_url(year: int) -> str:
 
 def days_url(year: int, month: int) -> str:
     _check_year(year)
-    if not 1 <= month <= 12:
+    if type(month) is not int or not 1 <= month <= 12:
         raise JusticeOpenDataError("month must be between 1 and 12")
     return f"{BASE_URL}/{year}/{month:02d}"
 
@@ -31,9 +32,9 @@ def day_page_url(year: int, month: int, day: int, page: int = 0) -> str:
     _check_year(year)
     if not 1 <= month <= 12:
         raise JusticeOpenDataError("month must be between 1 and 12")
-    if not 1 <= day <= 31:
+    if type(day) is not int or not 1 <= day <= 31:
         raise JusticeOpenDataError("day must be between 1 and 31")
-    if page < 0:
+    if type(page) is not int or page < 0:
         raise JusticeOpenDataError("page must be zero or greater")
     return f"{BASE_URL}/{year}/{month:02d}/{day:02d}?{urlencode({'page': page})}"
 
@@ -52,7 +53,7 @@ def iter_day_pages(fetch_json: Callable[[str], Any], year: int, month: int, day:
                    *, max_pages: int = DEFAULT_MAX_PAGES_PER_DAY
                    ) -> Iterator[tuple[int, Any, list[Any]]]:
     """Yield page number, raw payload and records; stop at first empty page."""
-    if max_pages < 1:
+    if type(max_pages) is not int or max_pages < 1:
         raise JusticeOpenDataError("max_pages must be at least 1")
     for page in range(max_pages):
         payload = fetch_json(day_page_url(year, month, day, page))
