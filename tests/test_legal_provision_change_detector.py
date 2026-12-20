@@ -121,7 +121,7 @@ def test_missing_snapshot_rejected(tmp_path):
 
 def test_out_of_order_dates_rejected(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2020-01-01", a, "2022-01-01")
+    old = add("A", "2020-01-01", a, "2021-01-01")
     new = add("B", "2021-01-01", b)
     with pytest.raises(ValueError, match="later"):
         compare(engine, old, new)
