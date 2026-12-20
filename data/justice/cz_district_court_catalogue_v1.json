@@ -1092,8 +1092,61 @@
         "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
         "source_status": "official_consolidated_text_located"
       },
-      "territorial_scope_status": "not_yet_transcribed",
-      "identity_status": "statute_listed_pending_record_level_review"
+      "territorial_scope_status": "transcribed_pending_review",
+      "identity_status": "statute_listed_pending_record_level_review",
+      "territorial_scope": {
+        "legal_statutory_municipalities": [
+          "Albrechtice",
+          "Bohumín",
+          "Český Těšín",
+          "Dětmarovice",
+          "Dolní Lutyně",
+          "Doubrava",
+          "Havířov",
+          "Horní Suchá",
+          "Chotěbuz",
+          "Karviná",
+          "Orlová",
+          "Petrovice u Karviné",
+          "Petřvald",
+          "Rychvald",
+          "Stonava",
+          "Těrlicko"
+        ],
+        "legal_source": {
+          "uri": "https://e-sbirka.gov.cz/sb/2002/6?odkazId=31808673",
+          "locator": "Annex 3, item 25",
+          "status": "source_text_located"
+        },
+        "operational_allocation": {
+          "main_court": [
+            "Bohumín",
+            "Český Těšín",
+            "Dětmarovice",
+            "Dolní Lutyně",
+            "Chotěbuz",
+            "Karviná",
+            "Petrovice u Karviné",
+            "Rychvald",
+            "Stonava"
+          ],
+          "branch_havirov": [
+            "Albrechtice",
+            "Doubrava",
+            "Havířov",
+            "Horní Suchá",
+            "Orlová",
+            "Petřvald",
+            "Těrlicko"
+          ],
+          "source": {
+            "uri": "https://msp.gov.cz/en/web/okresni-soud-v-karvine/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-a-pobocky",
+            "status": "official_court_page_located"
+          },
+          "status": "official_court_page_located"
+        },
+        "scope_model_note": "Do not confuse statutory district-court territorial scope (Annex 3) with internal allocation of cases to the Havířov branch. The official court website gives a more specific operational split. Different agendas may have different allocation rules."
+      }
     },
     {
       "court_id": "CZ-OS-NOVY-JICIN",
@@ -1401,6 +1454,20 @@
         "appendix": "7",
         "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
         "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope": {
+        "municipalities": [
+          "Albrechtice",
+          "Doubrava",
+          "Havířov",
+          "Horní Suchá",
+          "Orlová",
+          "Petřvald",
+          "Těrlicko"
+        ],
+        "source_uri": "https://msp.gov.cz/en/web/okresni-soud-v-karvine/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-a-pobocky",
+        "status": "official_court_page_located",
+        "note": "Operational territorial allocation; not a separate statutory district court."
       }
     },
     {
@@ -1422,6 +1489,7 @@
     "Municipality-by-municipality territorial boundaries have not yet been transcribed into this dataset.",
     "No historical predecessor/successor dates are inferred.",
     "This dataset is not a decision corpus and contains no case-file numbers or decisions.",
-    "The exact statutory naming of the three compound district courts Brno-venkov, Praha-východ and Praha-západ is recorded without the preposition 'v'; individual court-seat and municipal-boundary records remain subject to a separate line-by-line transcription review."
+    "The exact statutory naming of the three compound district courts Brno-venkov, Praha-východ and Praha-západ is recorded without the preposition 'v'; individual court-seat and municipal-boundary records remain subject to a separate line-by-line transcription review.",
+    "Karviná is the first court with municipality-level scope transcribed. Its statutory district scope and the court's internal main-court/Havířov-branch allocation are stored separately. Agenda-specific allocations differ; see the court's official page."
   ]
 }
