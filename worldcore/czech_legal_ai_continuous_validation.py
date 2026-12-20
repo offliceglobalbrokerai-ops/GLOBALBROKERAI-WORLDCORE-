@@ -18,12 +18,12 @@ class CzechLegalAIContinuousValidationError(ValueError):
 class CzechLegalAIContinuousValidator:
     SCHEMA_ID = "GLOBALBROKERAI-CZ-LEGAL-AI-CONTINUOUS-VALIDATION"
     SCHEMA_VERSION = "1.0.0"
-    MAX_BATCH_SIZE = 250000
+    MAX_BATCH_SIZE = 500000
     STATUSES = {"received", "validated", "quarantined"}
 
     def __init__(self, database: str | Path = ":memory:", batch_size: int = 1000):
         if type(batch_size) is not int or not 1 <= batch_size <= self.MAX_BATCH_SIZE:
-            raise CzechLegalAIContinuousValidationError("batch_size must be 1..250000")
+            raise CzechLegalAIContinuousValidationError("batch_size must be 1..500000")
         self.database = str(database)
         self.batch_size = batch_size
         self._initialize()
@@ -113,7 +113,6 @@ class CzechLegalAIContinuousValidator:
         received = validated = quarantined = 0
         batch_hasher = hashlib.sha256()
         first_id = last_id = None
-        seen_batch: set[str] = set()
 
         def chunks(source: Iterable[dict[str, Any]]) -> Iterator[list[Any]]:
             chunk: list[Any] = []
@@ -131,6 +130,7 @@ class CzechLegalAIContinuousValidator:
             if db.execute("SELECT 1 FROM validation_batches WHERE batch_id=?", (batch_id,)).fetchone():
                 raise CzechLegalAIContinuousValidationError("batch_id already exists")
             for chunk in chunks(records):
+                seen_chunk: set[str] = set()
                 rows = []
                 quarantine_rows = []
                 for item in chunk:
@@ -143,10 +143,10 @@ class CzechLegalAIContinuousValidator:
                     record_id = normalized["record_id"] if normalized else (
                         item.get("record_id") if isinstance(item, dict) else None
                     )
-                    if normalized and record_id in seen_batch:
+                    if normalized and record_id in seen_chunk:
                         error = "duplicate_record_id_in_batch"
                     if normalized:
-                        seen_batch.add(record_id)
+                        seen_chunk.add(record_id)
                     if normalized and not error:
                         exists = db.execute(
                             "SELECT 1 FROM validation_records WHERE record_id=?",
