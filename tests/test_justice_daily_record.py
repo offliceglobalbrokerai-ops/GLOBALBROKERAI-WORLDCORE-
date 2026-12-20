@@ -36,7 +36,9 @@ def test_maps_documented_daily_fields_without_inference():
     assert mapped["detail_link_raw"] == raw["odkaz"]
     assert mapped["detail_link_classification_status"] == "rejected"
     assert mapped["detail_link_validated_uri"] is None
-    assert mapped["source_detail_page_id"] is None
+    assert mapped["source_detail_page_id"] == "1d6380c9-0364-498a-b494-d162a90121cb"
+    assert mapped["detail_link_kind"] == "api_detail_candidate"
+    assert mapped["detail_endpoint_candidate"] == raw["odkaz"]
 
 
 def test_missing_court_or_docket_is_rejected():
@@ -88,5 +90,5 @@ def test_daily_mapper_preserves_and_classifies_valid_public_page_candidate():
     assert mapped["detail_link_validated_uri"] == uri
     assert mapped["source_detail_page_id"] == "48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
     assert mapped["detail_link_classification_status"] == (
-        "route_shape_validated_source_binding_unverified"
+        "public_html_route_shape_validated_source_binding_unverified"
     )
