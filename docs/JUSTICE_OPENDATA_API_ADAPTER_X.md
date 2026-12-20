@@ -63,7 +63,7 @@ The nested year/month/day response envelopes and detail URI shape must be fetche
 ## Daily decision record mapping (provisional)
 A separate mapper now translates the daily-list fields described in the public API material into a source-preserving intermediate record:
 - `soud` → `court_name_original`
-- `jednaciCislo` → `docket_number_raw` (the API specification labels it as a file/docket reference; the original field is retained)
+- `jednaciCislo` → `source_identifier_raw` only; its classification as spisová značka versus číslo jednací remains unverified
 - `autor` → `author_as_published` without assigning a judicial role
 - `ecli` → `ecli`, when present
 - `datumVydani` / `datumZverejneni` → decision/publication dates
@@ -98,7 +98,7 @@ Also fixed a missing datetime.date import in the calendar parser and tightened i
 
 
 ## Paginated day batch integration
-The dry-run processor now accepts the page tuples yielded by the existing day-page iterator. It verifies contiguous page numbering, records a SHA-256 fingerprint and record count for each raw page payload, and combines all page records into the same deduplication/quarantine counters. This is still in-memory only: it does not fetch the pages itself or persist the page payloads.
+The dry-run processor now accepts the page tuples yielded by the existing day-page iterator. It verifies contiguous page numbering, records a SHA-256 fingerprint and record count for each raw page payload, and combines all page records into the same deduplication/quarantine counters. This helper remains in-memory only; the separate audit runner is responsible for fetching and optionally persisting page payloads.
 
 
 ## Bounded HTTPS JSON transport
@@ -110,7 +110,7 @@ Added `worldcore/justice_http_transport.py` with:
 - bounded retries with exponential backoff for transient network failures and selected HTTP statuses;
 - explicit User-Agent and GET-only requests.
 
-The transport is injectable for offline tests. Tests use synthetic responses and do not call the live service. The transport does not persist responses or claim source verification; durable raw snapshots, retrieval receipts, and real API integration remain separate steps.
+The transport is injectable for offline tests. Tests use synthetic responses and do not call the live service. The transport does not itself persist responses or claim source verification; the audit runner owns durable raw snapshots and retrieval receipts.
 
 
 ## Identifier mapping correction — 20 December 2026
@@ -159,3 +159,28 @@ metadata-only behavior remains available.
 This is a local archival capability only. It does not imply that any response
 has been fetched from the live service, that records are verified decisions,
 or that redistribution/training reuse is permitted.
+
+
+## Resumable raw archive hardening — 20 December 2026
+
+The raw archive now supports safe reruns for a caller-supplied stable batch ID:
+`--batch-id` or `run_audit(batch_id=...)`. Existing body/manifest pairs are
+accepted only when the stored body length and SHA-256 match and the manifest
+references the same digest, byte count and filename. A mismatch or tampered
+body fails closed. This is object-level verified resume: the runner refetches
+source responses and verifies that the bytes match the existing archive; it
+does not resume a network stream at an arbitrary byte offset.
+
+The daily summary now marks `raw_page_payloads_persisted` true only when the
+raw archive option is enabled. The top-level summary includes the raw archive
+item count. A stable batch ID is required to reuse the same archive namespace.
+
+## Live root catalogue observation — 20 December 2026
+
+The official root API was reachable during research and returned seven year
+rows (2020–2026). Their source-declared counts sum to 622,514. This is a
+current catalogue count observation, not a local raw snapshot, not a count
+of verified unique decisions, and not proof that every row can be retrieved.
+The official documentation describes the database as anonymized decisions
+from district, regional and high courts; separate official links are provided
+for the Supreme Court, Supreme Administrative Court and Constitutional Court.
