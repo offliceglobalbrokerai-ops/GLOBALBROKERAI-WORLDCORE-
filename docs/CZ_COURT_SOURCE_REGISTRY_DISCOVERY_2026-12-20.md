@@ -63,3 +63,29 @@ For each source independently:
 - Supreme Administrative Court decision collection: https://sbirka.nssoud.cz/
 - Constitutional Court NALUS search: https://nalus.usoud.cz/Search/Search.aspx
 - Supreme Court collection linked by the Ministry: https://www.nsoud.cz/Judikatura/ns_web.nsf/?lng=&opendatabase=
+
+
+## Machine-readable source registry v1
+
+The discovery inventory is now also represented in
+`data/justice/cz_court_source_registry_v1.json`, with synthetic structural
+checks in `tests/test_cz_court_source_registry.py`.
+
+The four source adapters remain isolated: Ministry Justice.cz, Supreme Court,
+Supreme Administrative Court, and Constitutional Court NALUS. Their source
+scopes, official entry points, identifier labels, capture states, pagination
+metadata where documented, rights-review states and explicit harvesting gates
+are recorded separately.
+
+This is a source registry, not a complete list of every individual court and
+not a harvested decision corpus. The Ministry field `jednaciCislo` remains
+unverified despite its declared label “Spisová značka”. NSS keeps its file
+number and collection number separate. NALUS keeps ECLI separate from its
+citation field.
+
+The registry explicitly prohibits bulk harvesting until actual list/detail
+responses, raw archive receipts, identifier semantics, parser fixtures and
+reuse terms have been checked. Current counters remain unchanged: zero
+captured list/detail payloads, zero imported decisions, zero extracted exact
+file numbers and zero rights-cleared records. The 622,514 figure remains only
+the sum of source-declared annual counts.
