@@ -17,7 +17,7 @@ DATE_FIELDS = (
     "approval_date", "effective_from", "effective_to",
     "valid_from", "valid_to", "repeal_date",
 )
-DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _valid_date(value: Any) -> bool:
