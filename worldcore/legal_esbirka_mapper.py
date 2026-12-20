@@ -10,9 +10,15 @@ from typing import Any
 
 
 def _refs(value: Any) -> list[dict[str, Any]]:
+    """Collect linked IRIs, including references nested in relationship records."""
     if isinstance(value, dict):
         iri = value.get("iri") or value.get("@id")
-        return [{"iri": iri, "source_reference": value}] if isinstance(iri, str) else []
+        if isinstance(iri, str):
+            return [{"iri": iri, "source_reference": value}]
+        result: list[dict[str, Any]] = []
+        for nested in value.values():
+            result.extend(_refs(nested))
+        return result
     if isinstance(value, list):
         result: list[dict[str, Any]] = []
         for item in value:
