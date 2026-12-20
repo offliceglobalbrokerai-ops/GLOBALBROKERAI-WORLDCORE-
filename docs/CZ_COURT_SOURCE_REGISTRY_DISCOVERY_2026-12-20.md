@@ -144,3 +144,18 @@ Added:
 - `tests/test_cz_district_court_catalogue.py`
 
 The dataset enumerates 75 district courts from Annex 3, assigns them to the seven regional courts using Annex 2, separately models the ten Prague district courts (Annex 4) and the Municipal Court in Brno exercising district-level jurisdiction (§ 9(2), § 12(3)), and lists the three district-court branches from Annex 7. Source: consolidated text of Act No. 6/2002 Coll. at https://e-sbirka.gov.cz/sb/2002/6; cross-readable text at https://www.zakonyprolidi.cz/cs/2002-6. The current status is partial statutory extraction pending record-level review. Municipality-level boundaries have not yet been transcribed. No historical court identity or succession is inferred. Tests are committed but not executed.
+
+
+## Municipality-level territorial scope: first court completed
+
+The catalogue now contains a first municipality-level transcription for the Karviná district court:
+- Statutory Annex 3 item 25 scope: 16 municipalities.
+- The court's official website separately allocates 9 municipalities to the main court and 7 to the Havířov branch for its published general territorial allocation.
+- The branch record explicitly models Havířov as an internal branch, not as a separate district court.
+- Agenda-specific rules differ; the official page separately identifies an enforcement/execution allocation. This must not be collapsed into one universal jurisdiction list.
+
+Sources:
+- Act No. 6/2002 Coll., Annex 3 item 25: https://e-sbirka.gov.cz/sb/2002/6?odkazId=31808673
+- Official Karviná court page, “Obvod působnosti okresního soudu a pobočky”: https://msp.gov.cz/en/web/okresni-soud-v-karvine/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-a-pobocky
+
+For Orlová, the statutory list places the municipality in the Karviná district-court territorial scope; the court's official page allocates it operationally to the Havířov branch. The dataset stores both facts separately. The schema was extended to validate this nested territory structure. Tests were added but have not been executed.
