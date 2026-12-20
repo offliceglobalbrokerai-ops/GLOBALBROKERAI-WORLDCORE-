@@ -1,14 +1,15 @@
-"""Permanent local Free Core entitlements and optional Premium feature catalogue.
+"""Operator-managed feature entitlements.
 
-A grant means that an operator has enabled an entitlement identifier. It does not
-mean that the corresponding Premium service has been implemented or is production-ready.
+An operator grant enables a feature identifier, but does not prove that its
+implementation is complete or production-ready. This module does not implement
+billing or customer licensing.
 """
 from __future__ import annotations
 
 import os
 from collections.abc import Mapping
 
-FREE_FEATURES: tuple[str, ...] = (
+CORE_FEATURES: tuple[str, ...] = (
     "kernel.core", "database.sqlite", "tasks.core", "ai.local_ollama",
     "ide.dashboard", "pico.basic", "intelligence.records", "intelligence.graph",
     "intelligence.discovery", "intelligence.csv_exchange",
@@ -21,61 +22,48 @@ PREMIUM_FEATURES: tuple[str, ...] = (
 )
 
 PREMIUM_FEATURE_DETAILS: dict[str, tuple[str, str]] = {
-    "intelligence.live_connectors": (
-        "Live intelligence connectors",
-        "Connect reviewed external sources with consent, rate limits and provenance.",
-    ),
-    "intelligence.semantic_search": (
-        "Semantic search",
-        "Search records using semantic ranking rather than deterministic tag matching.",
-    ),
-    "intelligence.cross_source_resolution": (
-        "Cross-source resolution",
-        "Identify and review possible matches across independently imported sources.",
-    ),
-    "workspace.team_collaboration": (
-        "Team collaboration",
-        "Coordinate shared workspaces, members and team-level permissions.",
-    ),
-    "workspace.multi_tenant": (
-        "Multi-tenant workspaces",
-        "Separate organizations and their data with enforced tenant boundaries.",
-    ),
-    "execution.hosted_runtime": (
-        "Hosted execution",
-        "Run approved workloads on managed infrastructure with explicit cost controls.",
-    ),
-    "analytics.advanced": (
-        "Advanced analytics",
-        "Provide expanded analytics, reporting and configurable monitoring.",
-    ),
+    "intelligence.live_connectors": ("Live intelligence connectors", "Connect reviewed external sources with consent, rate limits and provenance."),
+    "intelligence.semantic_search": ("Semantic search", "Search records using semantic ranking rather than deterministic tag matching."),
+    "intelligence.cross_source_resolution": ("Cross-source resolution", "Identify and review possible matches across independently imported sources."),
+    "workspace.team_collaboration": ("Team collaboration", "Coordinate shared workspaces, members and team-level permissions."),
+    "workspace.multi_tenant": ("Multi-tenant workspaces", "Separate organizations and their data with enforced tenant boundaries."),
+    "execution.hosted_runtime": ("Hosted execution", "Run approved workloads on managed infrastructure with explicit cost controls."),
+    "analytics.advanced": ("Advanced analytics", "Provide expanded analytics, reporting and configurable monitoring."),
 }
+
+# Compatibility alias for existing callers. No features are automatically granted.
+FREE_FEATURES = CORE_FEATURES
 
 
 def trusted_premium_grants(environ: Mapping[str, str] | None = None) -> frozenset[str]:
-    """Read an administrator-controlled allowlist and ignore unknown identifiers."""
+    """Read explicit operator grants; reject unknown identifiers."""
     source = os.environ if environ is None else environ
     configured = source.get("WORLDCORE_PREMIUM_FEATURES", "")
     requested = {item.strip() for item in configured.split(",") if item.strip()}
-    return frozenset(requested.intersection(PREMIUM_FEATURES))
+    return frozenset(requested.intersection(CORE_FEATURES + PREMIUM_FEATURES))
 
 
 def is_feature_enabled(feature_id: str, *, trusted_grants: frozenset[str] = frozenset()) -> bool:
-    """Free features are permanent; Premium requires an explicit trusted grant."""
-    if feature_id in FREE_FEATURES:
-        return True
-    if feature_id in PREMIUM_FEATURES:
-        return feature_id in trusted_grants
-    return False
+    """All feature identifiers require an explicit trusted operator grant."""
+    return feature_id in (CORE_FEATURES + PREMIUM_FEATURES) and feature_id in trusted_grants
 
 
 def feature_catalogue(trusted_grants: frozenset[str] = frozenset()) -> dict[str, object]:
-    """Return product entitlements while distinguishing grants from implementation."""
+    """Report available identifiers without implying implementation or billing."""
     return {
-        "tier": "free",
+        "tier": "operator_managed",
         "free_core": {
-            "status": "active", "permanent": True, "expires": False,
-            "features": list(FREE_FEATURES),
+            "status": "discontinued",
+            "permanent": False,
+            "expires": False,
+            "features": [],
+        },
+        "core": {
+            "status": "operator_managed",
+            "features": [
+                {"feature_id": feature, "grant_enabled": is_feature_enabled(feature, trusted_grants=trusted_grants)}
+                for feature in CORE_FEATURES
+            ],
         },
         "premium": {
             "status": "partially_granted" if trusted_grants else "optional_not_granted",
@@ -90,7 +78,7 @@ def feature_catalogue(trusted_grants: frozenset[str] = frozenset()) -> dict[str,
                 }
                 for feature in PREMIUM_FEATURES
             ],
-            "notice": "A grant is not proof that the service is implemented or production-ready.",
+            "notice": "An operator grant is not proof of implementation or production readiness.",
         },
         "billing_required_for_free": False,
         "remote_license_validation": False,
