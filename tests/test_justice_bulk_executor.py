@@ -344,3 +344,46 @@ def test_executor_rejects_reordered_days_even_with_valid_batch_digest(tmp_path):
             plan, fetch_response=lambda _: None, archive_root=tmp_path,
             min_interval_seconds=0,
         )
+
+
+
+def test_executor_rejects_multi_day_batch_above_target_even_with_recomputed_hash(tmp_path):
+    import hashlib
+
+    plan = plan_bulk_batches([
+        make_day("2026-12-19", 3), make_day("2026-12-20", 3),
+    ], target_records_per_batch=10)
+    plan["target_records_per_batch"] = 5
+    batch = plan["batches"][0]
+    identity = {
+        "source_id": plan["source_id"],
+        "adapter_version": plan["adapter_version"],
+        "target_records_per_batch": 5,
+        "days": batch["days"],
+    }
+    encoded = json.dumps(
+        identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    digest = hashlib.sha256(encoded).hexdigest()
+    batch["plan_sha256"] = digest
+    batch["batch_id"] = f"justice-bulk-{digest[:20]}"
+    with pytest.raises(JusticeBulkExecutionError, match="exceeds target"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
+
+
+def test_executor_rejects_reversed_batch_order(tmp_path):
+    plan = plan_bulk_batches([
+        make_day("2026-12-19", 1), make_day("2026-12-20", 1),
+    ], target_records_per_batch=1)
+    plan["batches"].reverse()
+    for number, batch in enumerate(plan["batches"], start=1):
+        batch["batch_number"] = number
+    with pytest.raises(JusticeBulkExecutionError, match="chronological"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
