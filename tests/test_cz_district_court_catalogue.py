@@ -1,0 +1,50 @@
+import json
+from pathlib import Path
+from jsonschema import Draft202012Validator, FormatChecker
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data/justice/cz_district_court_catalogue_v1.json"
+SCHEMA = ROOT / "schemas/cz_district_court_catalogue_v1.schema.json"
+
+
+def load():
+    return json.loads(SCHEMA.read_text(encoding="utf-8")), json.loads(DATA.read_text(encoding="utf-8"))
+
+
+def test_catalogue_schema_validates():
+    schema, data = load()
+    errors = list(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(data))
+    assert errors == []
+
+
+def test_exactly_75_statutory_district_court_entries():
+    _, data = load()
+    assert data["district_courts_count"] == 75
+    assert len(data["district_courts"]) == 75
+    assert len({x["court_id"] for x in data["district_courts"]}) == 75
+
+
+def test_regional_parent_counts_match_annex_2():
+    _, data = load()
+    counts = {}
+    for court in data["district_courts"]:
+        counts[court["parent_regional_court_id"]] = counts.get(court["parent_regional_court_id"], 0) + 1
+    assert [counts[x[0]] for x in [
+        ("CZ-COURT-KS-PRAHA",), ("CZ-COURT-KS-CESKE-BUDEJOVICE",),
+        ("CZ-COURT-KS-PLZEN",), ("CZ-COURT-KS-USTI-NAD-LABEM",),
+        ("CZ-COURT-KS-HRADEC-KRALOVE",), ("CZ-COURT-KS-BRNO",),
+        ("CZ-COURT-KS-OSTRAVA",)
+    ]] == [12, 8, 10, 10, 11, 13, 11]
+
+
+def test_prague_and_brno_are_separate_entity_types():
+    _, data = load()
+    types = {x["entity_type"] for x in data["special_district_jurisdiction_units"]}
+    assert "prague_district_court" in types
+    assert "municipal_court_exercising_district_jurisdiction" in types
+    assert len(data["special_district_jurisdiction_units"]) == 11
+
+
+def test_three_statutory_district_court_branches():
+    _, data = load()
+    assert len(data["listed_district_court_branches"]) == 3
