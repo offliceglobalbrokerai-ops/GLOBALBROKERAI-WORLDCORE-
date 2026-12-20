@@ -183,7 +183,7 @@ def persist_raw_detail_response(
     }
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
-    ) + "\\n").encode("utf-8")
+    ) + "\n").encode("utf-8")
     if body_path.exists() or manifest_path.exists():
         if _existing_archive_matches(
             body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
