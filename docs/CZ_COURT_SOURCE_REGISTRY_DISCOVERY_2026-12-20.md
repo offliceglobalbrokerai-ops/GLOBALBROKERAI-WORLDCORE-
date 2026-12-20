@@ -134,3 +134,13 @@ The validator checks schema and formats, court ID references against the identit
 ## Source-backed court-system scope baseline
 
 Added `schemas/cz_court_inventory_scope_v1.schema.json`, `data/justice/cz_court_inventory_scope_v1.json` and `tests/test_cz_court_inventory_scope.py`. The baseline records the source-stated institutional scope: 75 district courts, the Municipal Court in Brno exercising district-level jurisdiction, and 10 Prague district courts (86 first-instance units in this counting model); seven regional courts plus the Municipal Court in Prague at regional level; two high courts; two supreme courts; and the Constitutional Court. Source: Czech Ministry of Interior educational text (2025), which states these counts and roles. This is a scope baseline, not a list of 86 named institutions and not a historical catalogue. The evidence status remains `source_discovered`, not legally verified. Tests have been committed but not executed.
+
+
+## Statutory district-court catalogue v1
+
+Added:
+- `data/justice/cz_district_court_catalogue_v1.json`
+- `schemas/cz_district_court_catalogue_v1.schema.json`
+- `tests/test_cz_district_court_catalogue.py`
+
+The dataset enumerates 75 district courts from Annex 3, assigns them to the seven regional courts using Annex 2, separately models the ten Prague district courts (Annex 4) and the Municipal Court in Brno exercising district-level jurisdiction (§ 9(2), § 12(3)), and lists the three district-court branches from Annex 7. Source: consolidated text of Act No. 6/2002 Coll. at https://e-sbirka.gov.cz/sb/2002/6; cross-readable text at https://www.zakonyprolidi.cz/cs/2002-6. The current status is partial statutory extraction pending record-level review. Municipality-level boundaries have not yet been transcribed. No historical court identity or succession is inferred. Tests are committed but not executed.
