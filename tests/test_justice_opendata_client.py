@@ -2,7 +2,8 @@ from urllib.parse import urlparse, parse_qs
 import pytest
 from worldcore.justice_opendata_client import (
     JusticeOpenDataError, day_page_url, days_url, extract_records,
-    iter_day_pages, months_url, record_detail_uri, years_url,
+    extract_catalog_entries, declared_count, iter_day_pages, months_url,
+    record_detail_uri, years_url,
 )
 
 def test_calendar_urls_match_documented_hierarchy():
@@ -78,6 +79,7 @@ def test_api_uri_validation_blocks_external_and_non_https_links():
     for uri in ("http://rozhodnuti.justice.cz/api/opendata/2026",
                 "https://evil.example/api/opendata/2026",
                 "https://rozhodnuti.justice.cz.evil.example/api/opendata/2026",
+                "https://rozhodnuti.justice.cz/api/opendataevil/2026",
                 "https://rozhodnuti.justice.cz/other"):
         with pytest.raises(JusticeOpenDataError):
             validate_api_uri(uri)
