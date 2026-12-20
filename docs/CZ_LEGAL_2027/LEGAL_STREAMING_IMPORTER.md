@@ -8,7 +8,9 @@ RAM as a single JSON object.
 This implementation:
 - streams the top-level `položky` / `@graph` array from plain JSON or gzip;
 - hashes the original source file in bounded 1 MiB chunks;
-- commits records in configurable batches (default 500);
+- processes records in configurable batches (default 500) under one SQLite savepoint;
+- commits the complete snapshot atomically only after the entire array is parsed;
+- rolls back all rows and the snapshot marker if parsing, validation, or insertion fails;
 - upserts by stable source IRI and records inserted/updated/unchanged counts.
 
 Run:
