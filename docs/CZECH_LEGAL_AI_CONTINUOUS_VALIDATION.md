@@ -12,7 +12,7 @@ Batch identifiers are unique. Batch writes are transactional. The caller owns
 source retrieval, source authentication, legal review, licensing and retention.
 
 ## Scale
-The default batch size is 1,000; the maximum is 500,000. Records are consumed from
+The default batch size is 1,000; the maximum is 500,000. Internal chunks are capped at 1,000 records, duplicate tracking is bounded to the current chunk, and SQLite connections are explicitly closed. Records are consumed from
 an iterable in bounded chunks rather than materialized as one list. A production
 deployment must additionally plan database indexes, backup/restore, retention,
 disk capacity, access control and monitoring.
