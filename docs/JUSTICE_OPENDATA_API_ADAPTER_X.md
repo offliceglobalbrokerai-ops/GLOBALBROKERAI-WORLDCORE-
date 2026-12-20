@@ -375,3 +375,27 @@ SHA-256 of the exact archived detail bytes. Partial extraction, missing parser
 identity, or a hash from another document blocks the mapping gate. This records
 which parser/version produced the supplied metadata and binds that metadata to
 the captured object; it does not independently prove that the parser is correct.
+
+
+### Identity-gate regression hardening
+
+The identity verifier now maps each missing extracted field to its corresponding
+named check instead of leaving that check in a misleading `pending` state.
+Missing parser ID or version is reported through the shared
+`detail_extractor_identity` check. Partial extraction is explicitly reported
+as `incomplete` and blocks the mapping gate.
+
+The gate also requires a non-empty response media type other than
+`text/html`. This is a conservative rejection of missing media metadata and
+HTML error/login pages; it is not a declaration that the finaldoc endpoint's
+official media type is known. The finaldoc route and its media contract remain
+unverified. A valid media type plus HTTP 200 is still insufficient without
+exact-byte SHA-256 integrity and independently supplied parser provenance.
+
+New synthetic regression cases cover every required metadata field being
+missing, a corrupted raw-body digest, and HTML/missing content type. The
+existing partial-extraction assertion now expects `incomplete`.
+
+GitHub writes were read back and their blob SHAs verified. Tests have not been
+run locally; no GitHub Actions were used. No live detail response was fetched,
+and no court decision was downloaded or imported by this change.
