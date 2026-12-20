@@ -1,0 +1,764 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "CZ_LEGAL_2027",
+  "jurisdiction": "CZ",
+  "target_as_of": "2027-01-01",
+  "purpose": "Taxonomie oblastí pro úplnou inventarizaci českého právního řádu. Taxonomie není seznamem všech předpisů a sama o sobě nedokazuje úplnost.",
+  "completeness_policy": {
+    "never_claim_complete_from_taxonomy_alone": true,
+    "every_source_record_must_be_accounted_for": true,
+    "unknown_or_unclassified_records_must_remain_visible": true,
+    "distinguish_enacted_published_effective_and_proposed_law": true
+  },
+  "domains": [
+    {
+      "id": "constitutional_state",
+      "title": "Ústavní právo a státní zřízení",
+      "subdomains": [
+        "ústava",
+        "ústavní pořádek",
+        "základní práva",
+        "státní občanství",
+        "volby",
+        "referenda",
+        "politické strany",
+        "bezpečnost státu",
+        "krizové stavy"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "courts_justice",
+      "title": "Soudnictví a justice",
+      "subdomains": [
+        "organizace soudů",
+        "pravomoc a příslušnost",
+        "soudci",
+        "soudní řízení",
+        "státní zastupitelství",
+        "advokacie",
+        "notářství",
+        "exekutoři",
+        "znalci a tlumočníci",
+        "soudní poplatky",
+        "justiční stráž"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "civil_procedure",
+      "title": "Civilní procesní právo",
+      "subdomains": [
+        "sporné řízení",
+        "nesporné řízení",
+        "rodinné řízení",
+        "zajištění důkazů",
+        "opravné prostředky",
+        "výkon rozhodnutí",
+        "uznání a výkon cizích rozhodnutí"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "administrative_justice",
+      "title": "Správní soudnictví",
+      "subdomains": [
+        "žaloby proti rozhodnutí",
+        "ochrana proti nečinnosti",
+        "ochrana před nezákonným zásahem",
+        "kasační stížnost",
+        "kompetenční žaloby"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "constitutional_review",
+      "title": "Ústavní soudnictví",
+      "subdomains": [
+        "ústavní stížnost",
+        "rušení právních předpisů",
+        "kompetenční spory",
+        "volební věci",
+        "referendové věci"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "criminal_substantive",
+      "title": "Trestní právo hmotné",
+      "subdomains": [
+        "obecná část",
+        "skutkové podstaty",
+        "tresty",
+        "ochranná opatření",
+        "trestní odpovědnost právnických osob",
+        "mládež",
+        "promlčení"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "criminal_procedure",
+      "title": "Trestní právo procesní",
+      "subdomains": [
+        "prověřování a vyšetřování",
+        "obvinění",
+        "vazba",
+        "dokazování",
+        "zajištění majetku",
+        "hlavní líčení",
+        "opravné prostředky",
+        "obnova řízení"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "international_criminal_cooperation",
+      "title": "Mezinárodní justiční spolupráce",
+      "subdomains": [
+        "vydávání osob",
+        "evropský zatýkací rozkaz",
+        "předávání odsouzených",
+        "uznávání cizích rozsudků",
+        "právní pomoc",
+        "přeshraniční důkazy",
+        "zajištění a konfiskace",
+        "Eurojust",
+        "Europol",
+        "Interpol"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "prison_and_detention",
+      "title": "Vězeňství a zabezpečovací detence",
+      "subdomains": [
+        "výkon vazby",
+        "výkon trestu",
+        "doživotní trest",
+        "mladiství",
+        "zabezpečovací detence",
+        "práva vězněných",
+        "kázeň",
+        "návštěvy a korespondence",
+        "zdravotní péče",
+        "práce a vzdělávání",
+        "eskorty",
+        "stížnosti a kontrola",
+        "propuštění a resocializace"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "property_real_estate",
+      "title": "Majetkové a věcněprávní vztahy",
+      "subdomains": [
+        "vlastnictví",
+        "spoluvlastnictví",
+        "držba",
+        "vydržení",
+        "nemovitosti",
+        "katastr",
+        "služebnosti",
+        "zástavní právo",
+        "bytové vlastnictví",
+        "vyvlastnění"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "obligations_contracts",
+      "title": "Závazkové a smluvní právo",
+      "subdomains": [
+        "kupní smlouvy",
+        "nájem a pacht",
+        "dílo",
+        "úvěr a zápůjčka",
+        "ručení",
+        "zajištění dluhu",
+        "odpovědnost za vady",
+        "náhrada škody",
+        "bezdůvodné obohacení",
+        "promlčení"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "inheritance",
+      "title": "Dědické právo",
+      "subdomains": [
+        "dědické tituly",
+        "závěti",
+        "dědické smlouvy",
+        "nepominutelní dědici",
+        "pozůstalostní řízení",
+        "odkaz",
+        "odmítnutí dědictví"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "family",
+      "title": "Rodinné právo",
+      "subdomains": [
+        "manželství",
+        "rozvod",
+        "majetkové poměry manželů",
+        "rodičovská odpovědnost",
+        "péče o dítě",
+        "výživné",
+        "osvojení",
+        "pěstounství",
+        "poručenství",
+        "mezinárodní únosy dětí"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "business_corporate",
+      "title": "Obchodní a korporátní právo",
+      "subdomains": [
+        "živnosti",
+        "obchodní korporace",
+        "rejstříky",
+        "skuteční majitelé",
+        "statutární orgány",
+        "přeměny",
+        "likvidace",
+        "obchodní zastoupení",
+        "franšízy",
+        "obchodní tajemství"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "competition_public_procurement",
+      "title": "Hospodářská soutěž a veřejné zakázky",
+      "subdomains": [
+        "kartely",
+        "zneužití dominance",
+        "spojování soutěžitelů",
+        "nekalá soutěž",
+        "veřejné zakázky",
+        "koncese",
+        "státní podpora"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "insolvency_enforcement",
+      "title": "Insolvence a exekuce",
+      "subdomains": [
+        "úpadek",
+        "konkurs",
+        "reorganizace",
+        "oddlužení",
+        "přihlašování pohledávek",
+        "soudní exekuce",
+        "výkon rozhodnutí",
+        "dražby",
+        "ochrana dlužníka"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "employment",
+      "title": "Pracovní právo",
+      "subdomains": [
+        "pracovní poměr",
+        "dohody",
+        "pracovní doba",
+        "odměňování",
+        "dovolená",
+        "skončení práce",
+        "BOZP",
+        "pracovní úrazy",
+        "kolektivní vyjednávání",
+        "agenturní práce",
+        "inspekce práce"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "social_security",
+      "title": "Sociální zabezpečení",
+      "subdomains": [
+        "důchodové pojištění",
+        "nemocenské pojištění",
+        "státní sociální podpora",
+        "pomoc v hmotné nouzi",
+        "sociální služby",
+        "podpora zaměstnanosti",
+        "dávky pro osoby se zdravotním postižením"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "tax_accounting",
+      "title": "Daňové a účetní právo",
+      "subdomains": [
+        "daň z příjmů",
+        "DPH",
+        "spotřební daně",
+        "majetkové daně",
+        "daňový řád",
+        "správa daní",
+        "celní daně",
+        "účetnictví",
+        "audit",
+        "mezinárodní zdanění"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "financial_banking",
+      "title": "Finanční a bankovní právo",
+      "subdomains": [
+        "banky",
+        "platební služby",
+        "elektronické peníze",
+        "investiční služby",
+        "kapitálový trh",
+        "pojišťovnictví",
+        "spotřebitelský úvěr",
+        "kryptoaktiva",
+        "dohled ČNB"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "aml_sanctions",
+      "title": "AML, sankce a finanční kriminalita",
+      "subdomains": [
+        "identifikace klienta",
+        "kontrola klienta",
+        "podezřelé obchody",
+        "mezinárodní sankce",
+        "zmrazování majetku",
+        "financování terorismu"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "administrative_law",
+      "title": "Správní právo a veřejná správa",
+      "subdomains": [
+        "správní řád",
+        "správní trestání",
+        "přestupky",
+        "obce a kraje",
+        "registry",
+        "správní dozor",
+        "odpovědnost státu",
+        "veřejné informace"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "foreigners_asylum",
+      "title": "Cizinecké, azylové a migrační právo",
+      "subdomains": [
+        "víza",
+        "pobyt",
+        "zaměstnávání cizinců",
+        "azyl",
+        "doplňková ochrana",
+        "dočasná ochrana",
+        "zajištění",
+        "vyhoštění",
+        "Schengen",
+        "navracení"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "police_security",
+      "title": "Policie a bezpečnostní sbory",
+      "subdomains": [
+        "policejní oprávnění",
+        "omezení osobní svobody",
+        "prohlídky",
+        "sledování",
+        "donucovací prostředky",
+        "stížnosti",
+        "GIBS",
+        "Celní správa",
+        "zpravodajské služby"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "defence_military",
+      "title": "Obrana a vojenské právo",
+      "subdomains": [
+        "Armáda ČR",
+        "vojáci",
+        "zálohy",
+        "mobilizace",
+        "obranné plánování",
+        "vojenský materiál",
+        "mise",
+        "mezinárodní humanitární právo"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "weapons_explosives",
+      "title": "Zbraně, střelivo a výbušniny",
+      "subdomains": [
+        "civilní zbraně",
+        "zbrojní oprávnění",
+        "evidence",
+        "střelivo",
+        "výbušniny",
+        "pyrotechnika",
+        "kontrola a sankce"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "transport_road",
+      "title": "Silniční a automobilové právo",
+      "subdomains": [
+        "silniční provoz",
+        "řidičská oprávnění",
+        "registr vozidel",
+        "technická způsobilost",
+        "STK",
+        "pojištění",
+        "nehody",
+        "přeprava",
+        "taxi",
+        "mýto",
+        "pozemní komunikace",
+        "elektromobilita"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "transport_other",
+      "title": "Ostatní dopravní právo",
+      "subdomains": [
+        "železnice",
+        "letectví",
+        "vodní doprava",
+        "veřejná doprava",
+        "poštovní služby",
+        "přeprava nebezpečných věcí",
+        "logistika"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "intellectual_property",
+      "title": "Duševní vlastnictví",
+      "subdomains": [
+        "autorské právo",
+        "software",
+        "databáze",
+        "patenty",
+        "ochranné známky",
+        "průmyslové vzory",
+        "licence",
+        "kolektivní správa",
+        "domény"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "digital_data_ai",
+      "title": "Digitální právo, data a AI",
+      "subdomains": [
+        "GDPR",
+        "elektronická identifikace",
+        "elektronické podpisy",
+        "digitální služby",
+        "digitální trhy",
+        "AI",
+        "Data Act",
+        "DGA",
+        "e-commerce",
+        "cloud",
+        "hosting",
+        "digitální důkazy"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "cybersecurity",
+      "title": "Kybernetická bezpečnost",
+      "subdomains": [
+        "bezpečnost sítí",
+        "incidenty",
+        "kritická infrastruktura",
+        "oznamovací povinnosti",
+        "bezpečnost dodavatelského řetězce",
+        "kyberkriminalita"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "consumer_product",
+      "title": "Spotřebitelské a produktové právo",
+      "subdomains": [
+        "spotřebitelské smlouvy",
+        "reklamace",
+        "nekalé praktiky",
+        "bezpečnost výrobků",
+        "označování",
+        "potraviny",
+        "kosmetika",
+        "hračky",
+        "ADR"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "healthcare",
+      "title": "Zdravotnické právo",
+      "subdomains": [
+        "pacienti",
+        "poskytovatelé",
+        "zdravotnická dokumentace",
+        "informovaný souhlas",
+        "léčiva",
+        "zdravotnické prostředky",
+        "pojištění",
+        "duševní zdraví",
+        "veřejné zdraví"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "education_research",
+      "title": "Školství, věda a výzkum",
+      "subdomains": [
+        "mateřské a základní školy",
+        "střední školy",
+        "vysoké školy",
+        "kvalifikace",
+        "akreditace",
+        "výzkumné instituce",
+        "granty",
+        "vědecká etika"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "construction_housing",
+      "title": "Stavební právo a bydlení",
+      "subdomains": [
+        "stavební povolení",
+        "územní plánování",
+        "kolaudace",
+        "odstraňování staveb",
+        "nájem bydlení",
+        "SVJ",
+        "družstva",
+        "památková péče"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "environment",
+      "title": "Životní prostředí",
+      "subdomains": [
+        "příroda",
+        "ovzduší",
+        "voda",
+        "odpady",
+        "chemické látky",
+        "půda",
+        "lesy",
+        "zvířata",
+        "EIA",
+        "klima",
+        "emisní povolenky"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "energy_industry",
+      "title": "Energetika a průmysl",
+      "subdomains": [
+        "elektřina",
+        "plyn",
+        "teplo",
+        "obnovitelné zdroje",
+        "jaderná energie",
+        "distribuce",
+        "regulace",
+        "technické požadavky",
+        "metrologie"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "agriculture_food_vet",
+      "title": "Zemědělství, potraviny a veterinární právo",
+      "subdomains": [
+        "rostlinná výroba",
+        "živočišná výroba",
+        "potravinový řetězec",
+        "bezpečnost potravin",
+        "veterinární dozor",
+        "rostlinolékařství",
+        "dotace"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "culture_media",
+      "title": "Kultura a média",
+      "subdomains": [
+        "vysílání",
+        "audiovizuální služby",
+        "tisk",
+        "reklama",
+        "kulturní dědictví",
+        "archivy",
+        "muzea",
+        "knihovny",
+        "film",
+        "hudba"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "sport_gambling_tourism",
+      "title": "Sport, hazard a cestovní ruch",
+      "subdomains": [
+        "sportovní organizace",
+        "sportovci",
+        "antidoping",
+        "pořádání akcí",
+        "hazardní hry",
+        "loterie",
+        "cestovní kanceláře",
+        "ubytování"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "religion_associations",
+      "title": "Církve, spolky a neziskový sektor",
+      "subdomains": [
+        "registrace církví",
+        "náboženské svobody",
+        "spolky",
+        "nadace",
+        "nadační fondy",
+        "ústavy",
+        "veřejně prospěšné organizace"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "international_eu",
+      "title": "Evropské a mezinárodní právo",
+      "subdomains": [
+        "právo EU",
+        "mezinárodní smlouvy",
+        "EUR-Lex",
+        "judikatura SDEU",
+        "ESLP",
+        "mezinárodní obchod",
+        "mezinárodní rodina",
+        "uprchlíci"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "local_law",
+      "title": "Právo územních samospráv",
+      "subdomains": [
+        "obecně závazné vyhlášky",
+        "nařízení obcí",
+        "krajské předpisy",
+        "místní poplatky",
+        "územní plány",
+        "místní pravidla veřejného pořádku"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "public_finance_grants",
+      "title": "Veřejné finance, dotace a fondy",
+      "subdomains": [
+        "státní rozpočet",
+        "rozpočty samospráv",
+        "dotace",
+        "návratná finanční výpomoc",
+        "fondy EU",
+        "kontrola dotací",
+        "finanční kontrola"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "cross_border_trade_customs",
+      "title": "Mezinárodní obchod a celní právo",
+      "subdomains": [
+        "dovoz",
+        "vývoz",
+        "celní řízení",
+        "původ zboží",
+        "zboží dvojího užití",
+        "embarga",
+        "obchodní sankce"
+      ],
+      "coverage_status": "not_started"
+    },
+    {
+      "id": "liability_insurance",
+      "title": "Pojištění a odpovědnost",
+      "subdomains": [
+        "pojistné smlouvy",
+        "pojistné události",
+        "odpovědnost za škodu",
+        "profesní odpovědnost",
+        "regres",
+        "pojistné podvody"
+      ],
+      "coverage_status": "not_started"
+    }
+  ],
+  "cross_cutting_registers": [
+    "prováděcí nařízení vlády",
+    "vyhlášky ministerstev a jiných ústředních orgánů",
+    "opatření obecné povahy",
+    "právní akty krajů a obcí",
+    "mezinárodní smlouvy",
+    "právo EU",
+    "nálezy a rozhodnutí soudů",
+    "závazné a nezávazné metodiky orgánů veřejné moci",
+    "technické předpisy a normativní odkazy"
+  ],
+  "required_classifications": [
+    "constitutional_act",
+    "act",
+    "government_regulation",
+    "ministerial_decree",
+    "local_law",
+    "eu_regulation",
+    "eu_directive",
+    "eu_decision",
+    "international_treaty",
+    "general_measure",
+    "court_decision",
+    "official_guidance",
+    "proposal"
+  ],
+  "status_values": [
+    "not_started",
+    "discovery",
+    "source_ingested",
+    "provision_mapped",
+    "validated",
+    "superseded",
+    "repealed",
+    "proposed",
+    "future_effective"
+  ],
+  "note": "Taxonomie slouží k pokrytí a řízení práce. Konečný seznam všech právních aktů musí vzniknout úplným importem a reconciliací oficiálních zdrojů."
+}
