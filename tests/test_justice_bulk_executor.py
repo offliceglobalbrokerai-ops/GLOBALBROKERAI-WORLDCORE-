@@ -1,0 +1,135 @@
+import json
+
+import pytest
+
+from worldcore.justice_bulk_batch_planner import plan_bulk_batches
+from worldcore.justice_bulk_executor import (
+    JusticeBulkExecutionError,
+    execute_bulk_plan,
+)
+from worldcore.justice_http_transport import JusticeHttpResponse
+
+
+BASE = "https://rozhodnuti.justice.cz/api/opendata"
+
+
+def make_day(value, count):
+    year, month, day = value.split("-")
+    return {
+        "year": int(year), "month": int(month), "day": value,
+        "declared_count": count,
+        "source_uri": f"{BASE}/{year}/{month}/{int(day):02d}?page=0",
+    }
+
+
+class Fetcher:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def __call__(self, uri):
+        self.calls.append(uri)
+        page = int(uri.split("page=")[1])
+        payload = self.pages[uri.rsplit("/", 1)[0]][page]
+        raw = json.dumps(payload, separators=(",", ":")).encode()
+        return JusticeHttpResponse(
+            requested_uri=uri, final_uri=uri, status_code=200,
+            content_type="application/json", etag=None, last_modified=None,
+            retrieved_at_utc="2026-12-20T10:00:00+00:00",
+            raw_body=raw, payload=payload,
+        )
+
+
+def test_executor_runs_all_batches_and_records_raw_only_status(tmp_path):
+    plan = plan_bulk_batches([
+        make_day("2026-12-19", 1), make_day("2026-12-20", 2),
+    ], target_records_per_batch=10)
+    pages = {
+        f"{BASE}/2026/12/19": {0: {"items": [{"id": "a"}]}, 1: {"items": []}},
+        f"{BASE}/2026/12/20": {0: {"items": [{"id": "b"}, {"id": "c"}]}, 1: {"items": []}},
+    }
+    result = execute_bulk_plan(
+        plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    assert result["completed_batches"] == 1
+    assert result["raw_rows_downloaded"] == 3
+    assert result["canonical_decisions_imported"] == 0
+    assert result["execution_status"] == "completed_raw_download_only"
+
+
+def test_executor_resumes_after_day_failure_without_redownloading_completed_day(tmp_path):
+    plan = plan_bulk_batches([
+        make_day("2026-12-19", 1), make_day("2026-12-20", 1),
+    ], target_records_per_batch=10)
+    day1 = f"{BASE}/2026/12/19"
+    day2 = f"{BASE}/2026/12/20"
+
+    class FailsOnSecondDay:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, uri):
+            self.calls.append(uri)
+            if "/2026/12/20?" in uri:
+                raise OSError("simulated interruption")
+            payload = {"items": [{"id": "first"}]} if "page=0" in uri else {"items": []}
+            raw = json.dumps(payload).encode()
+            return JusticeHttpResponse(
+                requested_uri=uri, final_uri=uri, status_code=200,
+                content_type="application/json", etag=None, last_modified=None,
+                retrieved_at_utc="2026-12-20T10:00:00+00:00",
+                raw_body=raw, payload=payload,
+            )
+
+    failing = FailsOnSecondDay()
+    with pytest.raises(JusticeBulkExecutionError, match="stopped"):
+        execute_bulk_plan(
+            plan, fetch_response=failing, archive_root=tmp_path,
+            min_interval_seconds=0, sleep=lambda _: None,
+        )
+    second_calls = []
+
+    def resume(uri):
+        second_calls.append(uri)
+        payload = {"items": [{"id": "second"}]} if "page=0" in uri else {"items": []}
+        raw = json.dumps(payload).encode()
+        return JusticeHttpResponse(
+            requested_uri=uri, final_uri=uri, status_code=200,
+            content_type="application/json", etag=None, last_modified=None,
+            retrieved_at_utc="2026-12-20T10:00:00+00:00", raw_body=raw, payload=payload,
+        )
+
+    result = execute_bulk_plan(
+        plan, fetch_response=resume, archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    assert all(day1 not in uri for uri in second_calls)
+    assert result["completed_batches"] == 1
+    assert result["raw_rows_downloaded"] == 2
+
+
+def test_executor_rejects_plan_with_mismatched_source_uri(tmp_path):
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    plan["batches"][0]["days"][0]["source_uri"] = f"{BASE}/2026/12/19?page=0"
+    with pytest.raises(JusticeBulkExecutionError, match="source URI"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
+
+
+def test_executor_rejects_changed_plan_on_resume(tmp_path):
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    pages = {f"{BASE}/2026/12/20": {0: {"items": []}}}
+    execute_bulk_plan(
+        plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    changed = dict(plan)
+    changed["source_declared_records_total"] = 1
+    with pytest.raises(JusticeBulkExecutionError, match="another or changed plan"):
+        execute_bulk_plan(
+            changed, fetch_response=Fetcher(pages), archive_root=tmp_path,
+            min_interval_seconds=0, sleep=lambda _: None,
+        )
