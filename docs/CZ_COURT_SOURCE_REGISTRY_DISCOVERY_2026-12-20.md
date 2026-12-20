@@ -159,3 +159,20 @@ Sources:
 - Official Karviná court page, “Obvod působnosti okresního soudu a pobočky”: https://msp.gov.cz/en/web/okresni-soud-v-karvine/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-a-pobocky
 
 For Orlová, the statutory list places the municipality in the Karviná district-court territorial scope; the court's official page allocates it operationally to the Havířov branch. The dataset stores both facts separately. The schema was extended to validate this nested territory structure. Tests were added but have not been executed.
+
+
+## Municipality-level territorial scope: Frýdek-Místek district court
+
+The catalogue now includes a transcription of the statutory municipality list for Okresní soud ve Frýdku-Místku:
+- Act No. 6/2002 Coll., Annex 3, item 12: 75 municipalities.
+- The court's official establishment/territorial-scope page independently reproduces the municipality list and confirms the court seat in Frýdek-Místek.
+- Official contact page confirms the court address at Na Poříčí 3206, Frýdek-Místek.
+- The reviewed official pages do not provide a municipality-by-municipality internal branch allocation. Operational allocation arrays are therefore empty and explicitly marked not published in the reviewed source; no branch assignment is inferred.
+- The catalogue's official-name field was corrected from the ungrammatical form “Okresní soud v Frýdek-Místek” to “Okresní soud ve Frýdku-Místku”.
+
+Sources:
+- Act No. 6/2002 Coll., Annex 3 item 12: https://e-sbirka.gov.cz/sb/2002/6?odkazId=31808673
+- Official court page with the municipality list: https://msp.gov.cz/en/web/okresni-soud-ve-frydku-mistku/zakladni-informace/-/clanek/duvod-a-zpusob-zalozeni-okresniho-soudu-ve-frydku-mistku
+- Official court contact/seat page: https://msp.gov.cz/en/web/okresni-soud-ve-frydku-mistku/
+
+The dataset status remains pending record-level review. The added test is committed but has not been executed.
