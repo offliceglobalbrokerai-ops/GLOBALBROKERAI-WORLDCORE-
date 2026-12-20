@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -343,7 +344,7 @@ class CustomerAcquisitionStore:
                    subject,body,occurred_at,created_by,external_reference)
                    VALUES(?,?,?,?,?,?,?,?,?)""",
                 (activity_id,tenant_id,lead_entity_id,activity_type,subject_value,body,
-                 occurred_at or "1970-01-01T00:00:00Z",actor_id,external_reference))
+                 occurred_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),actor_id,external_reference))
             self._audit(db,tenant_id,actor_id,"lead",lead_entity_id,"activity_added",
                         {"activity_id":activity_id,"activity_type":activity_type})
             return dict(db.execute("SELECT * FROM acq_activities WHERE tenant_id=? AND activity_id=?",
