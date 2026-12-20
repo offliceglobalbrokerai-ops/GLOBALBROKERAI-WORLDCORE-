@@ -48,6 +48,15 @@ class CzechLegalAIContinuousValidator:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS validation_quarantine (
+                    quarantine_id TEXT PRIMARY KEY,
+                    record_id TEXT,
+                    reason TEXT NOT NULL,
+                    raw_sha256 TEXT NOT NULL,
+                    batch_id TEXT NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS validation_batches (
                     batch_id TEXT PRIMARY KEY,
                     batch_sha256 TEXT NOT NULL,
@@ -121,10 +130,12 @@ class CzechLegalAIContinuousValidator:
                 raise CzechLegalAIContinuousValidationError("batch_id already exists")
             for chunk in chunks(records):
                 rows = []
+                quarantine_rows = []
                 for item in chunk:
                     received += 1
                     normalized, error = self._validate(item)
                     raw = self._canonical(item) if isinstance(item, dict) else repr(item).encode()
+                    raw_sha = hashlib.sha256(raw).hexdigest()
                     batch_hasher.update(len(raw).to_bytes(8, "big"))
                     batch_hasher.update(raw)
                     record_id = normalized["record_id"] if normalized else (
@@ -136,24 +147,23 @@ class CzechLegalAIContinuousValidator:
                         seen_batch.add(record_id)
                     if normalized and not error:
                         exists = db.execute(
-                            "SELECT payload_sha256 FROM validation_records WHERE record_id=?",
+                            "SELECT 1 FROM validation_records WHERE record_id=?",
                             (record_id,)
                         ).fetchone()
                         if exists:
                             error = "record_id_already_ingested"
-                    if normalized:
-                        status = "validated" if not error else "quarantined"
-                        rows.append((record_id, normalized["record_type"],
-                            normalized["jurisdiction_id"], normalized["source_ref"],
-                            normalized["payload_sha256"], status, error,
-                            normalized["created_at"]))
-                    else:
-                        quarantined += 1
-                        continue
                     if error:
                         quarantined += 1
-                    else:
-                        validated += 1
+                        quarantine_rows.append((
+                            hashlib.sha256((batch_id + str(received) + raw_sha).encode()).hexdigest(),
+                            record_id, error, raw_sha, batch_id
+                        ))
+                        continue
+                    rows.append((record_id, normalized["record_type"],
+                        normalized["jurisdiction_id"], normalized["source_ref"],
+                        normalized["payload_sha256"], "validated", None,
+                        normalized["created_at"]))
+                    validated += 1
                     first_id = first_id or record_id
                     last_id = record_id
                 db.executemany("""
@@ -161,6 +171,11 @@ class CzechLegalAIContinuousValidator:
                     (record_id,record_type,jurisdiction_id,source_ref,payload_sha256,
                      status,reason,created_at) VALUES (?,?,?,?,?,?,?,?)
                 """, rows)
+                db.executemany("""
+                    INSERT INTO validation_quarantine
+                    (quarantine_id,record_id,reason,raw_sha256,batch_id)
+                    VALUES (?,?,?,?,?)
+                """, quarantine_rows)
             batch_hash = batch_hasher.hexdigest()
             db.execute("""
                 INSERT INTO validation_batches
@@ -179,16 +194,14 @@ class CzechLegalAIContinuousValidator:
 
     def status(self) -> dict[str, int]:
         with self._connect() as db:
-            rows = db.execute(
-                "SELECT status, COUNT(*) AS count FROM validation_records GROUP BY status"
-            ).fetchall()
+            validated = db.execute(
+                "SELECT COUNT(*) FROM validation_records WHERE status='validated'"
+            ).fetchone()[0]
+            quarantined = db.execute(
+                "SELECT COUNT(*) FROM validation_quarantine"
+            ).fetchone()[0]
             batches = db.execute("SELECT COUNT(*) FROM validation_batches").fetchone()[0]
-        counts = {row["status"]: row["count"] for row in rows}
-        return {
-            "validated": counts.get("validated", 0),
-            "quarantined": counts.get("quarantined", 0),
-            "batches": batches,
-        }
+        return {"validated": validated, "quarantined": quarantined, "batches": batches}
 
     def get_batch(self, batch_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
