@@ -88,6 +88,7 @@ class LegalCaseLawIntelligence:
         if self.database_path == ":memory:":
             self._memory_connection = sqlite3.connect(":memory:", timeout=30)
             self._memory_connection.row_factory = sqlite3.Row
+            self._memory_connection.execute("PRAGMA foreign_keys=ON")
         else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._connect() as db:
@@ -251,6 +252,9 @@ class LegalCaseLawIntelligence:
             else:
                 optional[field] = None
         source = self._source(item.archive_id, jurisdiction)
+        payload = self.archive.read_content(item.archive_id)
+        if not self._excerpt_in_source(excerpt, payload):
+            raise ValueError("source_excerpt was not found in archived source bytes")
         excerpt_hash = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
         record_id = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
@@ -492,6 +496,10 @@ class LegalCaseLawIntelligence:
 
     def verify_sources(self, jurisdiction_id: str) -> dict[str, Any]:
         with self._lock, self._connect() as db:
+            decision_count = db.execute(
+                "SELECT COUNT(*) FROM legal_case_decisions WHERE jurisdiction_id=?",
+                (jurisdiction_id,),
+            ).fetchone()[0]
             records = []
             for table, key in (
                 ("legal_case_decisions", "record_id"),
@@ -536,11 +544,7 @@ class LegalCaseLawIntelligence:
                 continue
             verified += 1
         return {
-            "decision_count": sum(
-                1 for r in records if r["record_id"] in {
-                    row["record_id"] for row in records
-                }
-            ),
+            "decision_count": decision_count,
             "evidence_records_count": len(records),
             "source_records_verified": verified,
             "finding_count": len(findings),
