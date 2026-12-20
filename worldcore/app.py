@@ -3776,6 +3776,12 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            if payload.budget_minor is not None and payload.currency_code:
+                if application.state.currency_registry.get_active(payload.currency_code) is None:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Campaign currency metadata must be independently approved",
+                    )
             return application.state.customer_acquisition_store.create_campaign(
                 tenant_id=ctx.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
         except PermissionError as exc:
