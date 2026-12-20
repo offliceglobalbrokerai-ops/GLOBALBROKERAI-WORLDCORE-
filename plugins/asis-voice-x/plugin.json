@@ -1,0 +1,8 @@
+{
+  "plugin_id": "asis-voice-x",
+  "version": "0.1.0",
+  "description": "Local browser-native ASIS speech output with selectable voice profiles, pitch, speed and volume controls.",
+  "permissions": [],
+  "dependencies": {},
+  "entrypoint": "frontend/AsisVoicePanel.tsx"
+}
