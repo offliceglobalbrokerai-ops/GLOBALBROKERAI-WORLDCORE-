@@ -73,6 +73,24 @@ Preserve each original row and add normalized metadata without overwriting sourc
 
 Missing values must remain null; do not infer a case number, court, date or legal provision from unverified text.
 
+## Czech legislation registry and historical wording schema
+
+Initialize the empty legislation registry in the same SQLite database used for staged decisions:
+
+```bash
+python scripts/legal/init_czech_legislation_registry.py
+```
+
+Or initialize a separate database:
+
+```bash
+python scripts/legal/init_czech_legislation_registry.py --db "/path/to/czech-legal-registry.sqlite3"
+```
+
+The schema provides separate structures for source provenance, legal acts, legal events, provision hierarchy, provision wording versions, amendment links, decision-to-provision references and ingestion runs. Temporal wording uses `valid_from` and `valid_to`; citations retain their raw label and remain unresolved until verified.
+
+This command initializes database structure only. It does not download, populate or verify Czech statutes, historical amendments or consolidated wording. Dates and links must be populated from authoritative sources with source-level evidence. A decision citation must not be assigned to a legal wording version unless the relevant date context and source are verified.
+
 ## SQLite staging import
 
 After the Parquet audit and schema inventory, an optional local SQLite staging database can be created:
