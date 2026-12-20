@@ -97,3 +97,18 @@ def test_importer_initializes_sqlite_staging_schema(tmp_path: Path) -> None:
         assert {"source_datasets", "source_records"} <= tables
     finally:
         connection.close()
+
+
+def test_month_coverage_generator_creates_all_months_as_unchecked() -> None:
+    generator_path = MODULE_PATH.with_name("init_legal_month_coverage.py")
+    generator_spec = importlib.util.spec_from_file_location("pico_month_coverage", generator_path)
+    assert generator_spec is not None and generator_spec.loader is not None
+    generator = importlib.util.module_from_spec(generator_spec)
+    generator_spec.loader.exec_module(generator)
+
+    rows = generator.build_rows("CZ_ESBIRKA", "SB", "CZ", 2024, 2025)
+    assert len(rows) == 24
+    assert [row["month"] for row in rows[:12]] == list(range(1, 13))
+    assert [row["month"] for row in rows[12:]] == list(range(1, 13))
+    assert all(row["status"] == "not_checked" for row in rows)
+    assert all(row["checked_at"] is None for row in rows)
