@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useState } from "react";
+import "./asis-voice.css";
+
+type VoiceProfile = "DĚTSKÝ" | "MUŽSKÝ" | "CHLAPECKÝ" | "ŽENSKÝ" | "HOLČIČÍ";
+const PROFILES: VoiceProfile[] = ["DĚTSKÝ", "MUŽSKÝ", "CHLAPECKÝ", "ŽENSKÝ", "HOLČIČÍ"];
+const MATCH_TERMS: Record<VoiceProfile, string[]> = {
+  "DĚTSKÝ": ["child", "kid", "young"],
+  "MUŽSKÝ": ["male", "man", "david", "thomas", "george", "daniel"],
+  "CHLAPECKÝ": ["boy", "young male", "child"],
+  "ŽENSKÝ": ["female", "woman", "zira", "samantha", "victoria", "karen"],
+  "HOLČIČÍ": ["girl", "young female", "child"]
+};
+
+function chooseVoice(voices: SpeechSynthesisVoice[], profile: VoiceProfile, locale: string) {
+  const language = locale.toLowerCase().split("-")[0];
+  const localized = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
+  const candidates = localized.length ? localized : voices;
+  const terms = MATCH_TERMS[profile];
+  return candidates.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
+    candidates.find((voice) => voice.default) ?? candidates[0];
+}
+
+export default function AsisVoicePanel() {
+  const [selected, setSelected] = useState<VoiceProfile | null>(null);
+  const [pitch, setPitch] = useState(1);
+  const [rate, setRate] = useState(1);
+  const [volume, setVolume] = useState(1);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [status, setStatus] = useState("Vyber hlas ASIS.");
+  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const locale = useMemo(() => navigator.language || "cs-CZ", []);
+
+  useEffect(() => {
+    if (!supported) return;
+    const load = () => setVoices(window.speechSynthesis.getVoices());
+    load();
+    window.speechSynthesis.addEventListener("voiceschanged", load);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", load);
+  }, [supported]);
+
+  useEffect(() => () => {
+    if (supported) window.speechSynthesis.cancel();
+  }, [supported]);
+
+  function speak(profile: VoiceProfile) {
+    if (!supported) {
+      setStatus("Toto zařízení nebo prohlížeč nepodporuje hlasový výstup.");
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(
+      "Ahoj, jsem ASIS. Od teď mě můžeš využívat pro všechno."
+    );
+    utterance.lang = locale;
+    utterance.pitch = pitch;
+    utterance.rate = rate;
+    utterance.volume = volume;
+    const voice = chooseVoice(voices, profile, locale);
+    if (voice) utterance.voice = voice;
+    utterance.onstart = () => setStatus("ASIS mluví.");
+    utterance.onend = () => setStatus("Hlas ASIS je připraven.");
+    utterance.onerror = () => setStatus("Přehrávání hlasu se nezdařilo.");
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  }
+
+  return (
+    <section className="asis-voice" aria-labelledby="asis-voice-title">
+      <div className="asis-voice-heading">
+        <p>PERSONAL VOICE X</p>
+        <h2 id="asis-voice-title">ASIS</h2>
+      </div>
+      <button className="asis-cell" type="button" onClick={() => {
+        if (selected) speak(selected);
+        else setStatus("Nejdříve vyber hlas.");
+      }}>ASIS <span aria-hidden="true">›</span></button>
+      <div className="asis-voice-options" role="group" aria-label="Výběr hlasu">
+        {PROFILES.map((profile) => (
+          <button className={selected === profile ? "asis-cell selected" : "asis-cell"}
+            type="button" key={profile} aria-pressed={selected === profile}
+            onClick={() => { setSelected(profile); speak(profile); }}>
+            {profile}{selected === profile && <span aria-hidden="true">▶</span>}
+          </button>
+        ))}
+      </div>
+      {selected && (
+        <div className="asis-voice-controls">
+          <label className="asis-cell asis-range-cell">
+            <span>VÝŠKA / HLOUBKA</span>
+            <input aria-label="Výška a hloubka hlasu" type="range" min="0.5" max="2" step="0.01"
+              value={pitch} onChange={(event) => setPitch(Number(event.target.value))} />
+          </label>
+          <label className="asis-cell asis-range-cell">
+            <span>RYCHLOST</span>
+            <input aria-label="Rychlost hlasu" type="range" min="0.65" max="1.35" step="0.01"
+              value={rate} onChange={(event) => setRate(Number(event.target.value))} />
+          </label>
+          <label className="asis-cell asis-range-cell">
+            <span>HLASITOST</span>
+            <input aria-label="Hlasitost hlasu" type="range" min="0" max="1" step="0.01"
+              value={volume} onChange={(event) => setVolume(Number(event.target.value))} />
+          </label>
+          <button className="asis-cell" type="button" onClick={() => speak(selected)}>PŘEHRÁT HLAS <span aria-hidden="true">▶</span></button>
+          <button className="asis-cell" type="button" onClick={() => {
+            window.speechSynthesis.cancel(); setStatus("Přehrávání zastaveno.");
+          }}>ZASTAVIT</button>
+        </div>
+      )}
+      <p className="asis-voice-status" role="status">{status}</p>
+      {!supported && <p className="asis-voice-status">Hlasový výstup není v tomto prohlížeči dostupný.</p>}
+      <p className="asis-voice-note">Používá hlasy dostupné v zařízení. Konkrétní dětský nebo genderový hlas závisí na instalovaných hlasech; nastavení výšky, rychlosti a hlasitosti ovládá přehrávání.</p>
+    </section>
+  );
+}
