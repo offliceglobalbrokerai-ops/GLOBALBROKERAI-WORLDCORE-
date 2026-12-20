@@ -190,10 +190,20 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         raise JusticeBulkExecutionError("plan batches must be a list")
     if not batches:
         raise JusticeBulkExecutionError("bulk plan must contain at least one batch")
+    source_id = plan.get("source_id")
+    adapter_version = plan.get("adapter_version")
+    target = plan.get("target_records_per_batch")
+    if (not isinstance(source_id, str) or not source_id.strip()
+            or not isinstance(adapter_version, str) or not adapter_version.strip()
+            or type(target) is not int or target < 1):
+        raise JusticeBulkExecutionError("plan source, adapter or batch target is invalid")
+    if type(plan.get("batch_count")) is not int or plan["batch_count"] != len(batches):
+        raise JusticeBulkExecutionError("plan batch_count does not match its batches")
     normalized: list[dict[str, Any]] = []
     batch_ids: set[str] = set()
     all_dates: set[str] = set()
-    for batch in batches:
+    total_declared = 0
+    for batch_index, batch in enumerate(batches, start=1):
         if not isinstance(batch, Mapping):
             raise JusticeBulkExecutionError("batch entry must be an object")
         batch_id = batch.get("batch_id")
@@ -207,7 +217,14 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         if batch_id in batch_ids:
             raise JusticeBulkExecutionError("duplicate batch id in plan")
         batch_ids.add(batch_id)
+        if type(batch.get("batch_number")) is not int or batch["batch_number"] != batch_index:
+            raise JusticeBulkExecutionError("batch number is inconsistent")
+        if type(batch.get("day_count")) is not int or batch["day_count"] != len(days):
+            raise JusticeBulkExecutionError("batch day_count does not match its days")
+        if batch.get("execution_status") != "planned_not_fetched":
+            raise JusticeBulkExecutionError("batch is not in planned_not_fetched state")
         clean_days = []
+        batch_declared = 0
         for day in days:
             if not isinstance(day, Mapping):
                 raise JusticeBulkExecutionError("day entry must be an object")
@@ -230,8 +247,34 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
             if day_text in all_dates:
                 raise JusticeBulkExecutionError("duplicate day across bulk plan")
             all_dates.add(day_text)
+            batch_declared += count
             clean_days.append(dict(day))
+        if batch.get("source_declared_records") != batch_declared:
+            raise JusticeBulkExecutionError("batch declared count does not match its days")
+        if batch.get("start_date") != clean_days[0]["day"] or batch.get("end_date") != clean_days[-1]["day"]:
+            raise JusticeBulkExecutionError("batch date range does not match its days")
+        identity = {
+            "source_id": source_id,
+            "adapter_version": adapter_version,
+            "target_records_per_batch": target,
+            "days": clean_days,
+        }
+        batch_digest = _canonical_digest(identity)
+        if batch.get("plan_sha256") != batch_digest or batch_id != f"justice-bulk-{batch_digest[:20]}":
+            raise JusticeBulkExecutionError("batch identity digest does not match its contents")
+        expected_oversized = len(clean_days) == 1 and batch_declared > target
+        if batch.get("oversized_single_day") is not expected_oversized:
+            raise JusticeBulkExecutionError("batch oversized-day flag is inconsistent")
+        total_declared += batch_declared
         normalized.append({"batch_id": batch_id, "days": clean_days})
+    if type(plan.get("calendar_days")) is not int or plan["calendar_days"] != len(all_dates):
+        raise JusticeBulkExecutionError("plan calendar_days does not match its batches")
+    if type(plan.get("source_declared_records_total")) is not int or plan["source_declared_records_total"] != total_declared:
+        raise JusticeBulkExecutionError("plan declared total does not match its batches")
+    if plan.get("imported_records") != 0 or plan.get("verified_records") != 0:
+        raise JusticeBulkExecutionError("plan must not claim imported or verified records")
+    if plan.get("execution_status") != "plan_only":
+        raise JusticeBulkExecutionError("plan is not in plan_only state")
     digest = _canonical_digest(plan)
     return digest, normalized
 
