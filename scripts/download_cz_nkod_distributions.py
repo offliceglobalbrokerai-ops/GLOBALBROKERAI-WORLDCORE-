@@ -55,34 +55,39 @@ def strings(value: Any) -> Iterator[str]:
 def catalog_distributions(catalog: Any) -> list[dict[str, str]]:
     wanted = set(DATASETS.values())
     found: dict[tuple[str, str], dict[str, str]] = {}
-    for node in walk(catalog):
-        node_ids = set()
-        for key in ID_KEYS:
-            node_ids.update(strings(node.get(key)))
-        # DCAT distributions are commonly nested under a dataset node. Walk
-        # each candidate distribution and retain only those with an explicit URL.
-        for key, raw_url in node.items():
-            if key not in URL_KEYS:
-                continue
-            for url in strings(raw_url):
-                if not url.startswith("https://"):
-                    continue
-                dataset_id = next((x for x in wanted if x in node_ids), "")
-                if not dataset_id:
-                    # In flattened DCAT JSON-LD the parent dataset IRI can be
-                    # carried by an explicit inDataset / isPartOf reference.
-                    for relation in ("inDataset", "isPartOf", "dataset"):
-                        refs = set(strings(node.get(relation)))
-                        dataset_id = next((x for x in wanted if x in refs), "")
-                        if dataset_id:
-                            break
-                if dataset_id:
-                    media = " ".join(strings(node.get("mediaType", node.get("format", ""))))
-                    found[(dataset_id, url)] = {
-                        "dataset_iri": dataset_id, "url": url, "media_type": media
-                    }
-    return list(found.values())
 
+    def visit(value: Any, active_dataset: str = "") -> None:
+        if isinstance(value, list):
+            for child in value:
+                visit(child, active_dataset)
+            return
+        if not isinstance(value, dict):
+            return
+
+        current_dataset = active_dataset
+        for key in ID_KEYS:
+            for candidate in strings(value.get(key)):
+                if candidate in wanted:
+                    current_dataset = candidate
+
+        if current_dataset:
+            for key in URL_KEYS:
+                for url in strings(value.get(key)):
+                    if url.startswith("https://"):
+                        media = " ".join(strings(
+                            value.get("mediaType", value.get("format", ""))
+                        ))
+                        found[(current_dataset, url)] = {
+                            "dataset_iri": current_dataset,
+                            "url": url,
+                            "media_type": media,
+                        }
+
+        for child in value.values():
+            visit(child, current_dataset)
+
+    visit(catalog)
+    return list(found.values())
 
 def download(url: str, destination: Path, max_bytes: int) -> dict[str, Any]:
     request = urllib.request.Request(
@@ -120,7 +125,7 @@ def download(url: str, destination: Path, max_bytes: int) -> dict[str, Any]:
             unpacked_tmp.replace(unpacked)
             result["decompressed_path"] = str(unpacked)
             result["decompressed_bytes"] = unpacked.stat().st_size
-            result["decompressed_sha256"] = hashlib.sha256(unpacked.read_bytes()).hexdigest()
+            unpacked_digest = hashlib.sha256()\n            with unpacked.open("rb") as stream:\n                for block in iter(lambda: stream.read(CHUNK), b""):\n                    unpacked_digest.update(block)\n            result["decompressed_sha256"] = unpacked_digest.hexdigest()
         return result
     except Exception:
         temp.unlink(missing_ok=True)
