@@ -36,3 +36,15 @@ No source enters production ingestion until its exact interface, terms, legal ba
 - Real decision records imported by this registry change: 0.
 - Completeness of Czech or international court coverage: not established.
 - GitHub Actions: not used.
+
+
+## Source adapter matrix and separate procedural-event layer
+
+The machine-readable source matrix is `data/catalogs/pico_court_source_adapter_matrix_x.json`. It distinguishes decision-text sources from procedural-event sources. In particular, InfoSoud is registered for public proceeding-event discovery only; it is not treated as a judgment-text repository.
+
+The following schemas now separate the record types:
+- `schemas/pico_court_proceeding_event.schema.json` — sourced procedural events, visibility and privacy review;
+- `schemas/pico_court_decision_relationship.schema.json` — cited/appealed/followed/reversed relationships with evidence and verification;
+- `schemas/pico_case_identifier_record.schema.json` — spisové značky, ECLI and other identifiers.
+
+The matrix deliberately leaves unverified bulk endpoints, authentication and rate limits empty/unknown. Discovery pages must not be presented as confirmed API endpoints. Automated retrieval remains blocked per source until the exact interface, terms, privacy handling and rights are checked.
