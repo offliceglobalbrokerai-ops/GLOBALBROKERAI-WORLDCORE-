@@ -54,6 +54,10 @@ The Ministry's public information says individual acts can be downloaded as open
 
 The numeric prefixes above refer to the matching filenames in the source snapshot. The exact live filenames, sizes, modification times, schemas and reuse terms must be revalidated at download time.
 
+### Critical coverage limitation from the official OpenData manual
+
+The official OpenData manual states that the published JSON-LD distributions include legal acts and related metadata only when the structured-document status is one of: `DEPUBLIK`, `PUBLIKOV`, `STORNO`, `PREDOPRAV` or `DALSINOV`. Therefore the 45-file OpenData bundle must **not** be assumed to contain every internal workflow state or every source object held by e-Sbírka. It is an important bulk corpus, but completeness must be measured against the public catalogue/API and individual official act endpoints. Preserve the status code and its meaning on every record; report missing/unpublished/depublished states separately. Official documentation: https://opendata.eselpoint.cz/dokumentace/Prirucka_OpenData_e-Sbirka.pdf (dataset descriptions, including datasets 4, 6, 8, 10 and 11).
+
 ## 4. Year/month coverage ledger
 
 The e-Sbírka REST manual documents a chronological registry that lists available years and groups acts by month. Use that official chronology as a discovery and reconciliation index. Do not infer missing months from gaps in a local dataset.
