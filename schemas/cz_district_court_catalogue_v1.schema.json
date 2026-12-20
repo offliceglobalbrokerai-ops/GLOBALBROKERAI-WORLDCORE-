@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:globalbrokerai:cz-district-court-catalogue:1.0.0",
+  "title": "Czech district court statutory catalogue",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "jurisdiction_id",
+    "source_law",
+    "source_uri",
+    "source_version",
+    "status",
+    "district_courts_count",
+    "district_courts",
+    "special_district_jurisdiction_units",
+    "listed_district_court_branches",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "jurisdiction_id": {
+      "const": "CZ"
+    },
+    "source_law": {
+      "const": "zákon č. 6/2002 Sb."
+    },
+    "source_uri": {
+      "type": "string",
+      "format": "uri"
+    },
+    "source_version": {
+      "type": "string"
+    },
+    "status": {
+      "const": "partial_statute_extraction_pending_record_level_review"
+    },
+    "district_courts_count": {
+      "const": 75
+    },
+    "district_courts": {
+      "type": "array",
+      "minItems": 75,
+      "maxItems": 75,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "court_id",
+          "official_name",
+          "entity_type",
+          "parent_regional_court_id",
+          "parent_regional_court_name",
+          "legal_basis",
+          "territorial_scope_status",
+          "identity_status"
+        ],
+        "properties": {
+          "court_id": {
+            "type": "string",
+            "pattern": "^CZ-OS-[A-Z0-9-]+$"
+          },
+          "official_name": {
+            "type": "string"
+          },
+          "entity_type": {
+            "const": "district_court"
+          },
+          "parent_regional_court_id": {
+            "type": "string"
+          },
+          "parent_regional_court_name": {
+            "type": "string"
+          },
+          "seat_name": {
+            "type": "string"
+          },
+          "legal_basis": {
+            "$ref": "#/$defs/legal_basis"
+          },
+          "territorial_scope_status": {
+            "enum": [
+              "not_yet_transcribed",
+              "transcribed_pending_review",
+              "verified"
+            ]
+          },
+          "identity_status": {
+            "enum": [
+              "statute_listed_pending_record_level_review",
+              "verified"
+            ]
+          }
+        }
+      }
+    },
+    "special_district_jurisdiction_units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "court_id",
+          "official_name",
+          "entity_type",
+          "parent_regional_court_id",
+          "parent_regional_court_name",
+          "legal_basis",
+          "territorial_scope_status",
+          "identity_status"
+        ],
+        "properties": {
+          "court_id": {
+            "type": "string"
+          },
+          "official_name": {
+            "type": "string"
+          },
+          "entity_type": {
+            "enum": [
+              "prague_district_court",
+              "municipal_court_exercising_district_jurisdiction"
+            ]
+          },
+          "parent_regional_court_id": {
+            "type": "string"
+          },
+          "parent_regional_court_name": {
+            "type": "string"
+          },
+          "legal_basis": {
+            "$ref": "#/$defs/legal_basis"
+          },
+          "territorial_scope_status": {
+            "type": "string"
+          },
+          "identity_status": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "listed_district_court_branches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "branch_id",
+          "parent_court_id",
+          "official_name",
+          "seat",
+          "entity_type",
+          "legal_basis"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "parent_court_id": {
+            "type": "string"
+          },
+          "official_name": {
+            "type": "string"
+          },
+          "seat": {
+            "type": "string"
+          },
+          "entity_type": {
+            "const": "court_branch"
+          },
+          "legal_basis": {
+            "$ref": "#/$defs/legal_basis"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "legal_basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "act",
+        "appendix",
+        "source_uri",
+        "source_status"
+      ],
+      "properties": {
+        "act": {
+          "type": "string"
+        },
+        "appendix": {
+          "type": "string"
+        },
+        "paragraph": {
+          "type": "string"
+        },
+        "source_uri": {
+          "type": "string",
+          "format": "uri"
+        },
+        "source_status": {
+          "const": "official_consolidated_text_located"
+        }
+      }
+    }
+  }
+}
