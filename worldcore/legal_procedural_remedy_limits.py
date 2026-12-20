@@ -119,9 +119,16 @@ class LegalProceduralRemedyLimitsEngine:
 
     def __init__(self, database: str | Path = ":memory:") -> None:
         self.database = str(database)
+        self._memory_connection = None
+        if self.database == ":memory:":
+            self._memory_connection = sqlite3.connect(":memory:")
+            self._memory_connection.row_factory = sqlite3.Row
+            self._memory_connection.execute("PRAGMA foreign_keys = ON")
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
+        if self._memory_connection is not None:
+            return self._memory_connection
         db = sqlite3.connect(self.database)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
