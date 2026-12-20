@@ -214,8 +214,20 @@ class LegalDeadlineEventsAndExtensionEngine:
                 ).fetchone()
                 if linked is None or linked["calculation_id"] != calculation_id:
                     raise DeadlineEventError("Related event is missing or belongs elsewhere")
-                if item.event_type == "resumption" and linked["event_type"] != "suspension":
-                    raise DeadlineEventError("Resumption must link to a suspension event")
+                if item.event_type == "resumption":
+                    if linked["event_type"] != "suspension":
+                        raise DeadlineEventError(
+                            "Resumption must link to a suspension event"
+                        )
+                    prior_resumption = db.execute(
+                        """SELECT 1 FROM legal_deadline_lifecycle_events
+                        WHERE event_type = 'resumption' AND related_event_id = ?""",
+                        (related,),
+                    ).fetchone()
+                    if prior_resumption:
+                        raise DeadlineEventError(
+                            "Suspension event already has a resumption"
+                        )
             db.execute(
                 "INSERT INTO legal_deadline_lifecycle_events VALUES "
                 "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -273,10 +285,25 @@ class LegalDeadlineEventsAndExtensionEngine:
                     suspended = False
             elif kind in {"extension", "correction"}:
                 due_date = event["resulting_due_date"]
+            elif kind == "interruption":
+                findings.append(
+                    f"Interruption requires a separately reviewed recalculation: "
+                    f"{event['event_id']}"
+                )
             elif kind == "completion":
+                if completed or cancelled:
+                    findings.append(
+                        f"Additional terminal event requires review: {event['event_id']}"
+                    )
                 completed = True
             elif kind == "cancellation":
+                if completed or cancelled:
+                    findings.append(
+                        f"Additional terminal event requires review: {event['event_id']}"
+                    )
                 cancelled = True
+            elif kind == "review_note":
+                findings.append(f"Review note recorded: {event['event_id']}")
         if suspended:
             findings.append("Deadline has an open suspension event")
         if completed and cancelled:
@@ -293,6 +320,37 @@ class LegalDeadlineEventsAndExtensionEngine:
             "findings": findings,
             "projection_is_legal_determination": False,
             "manual_legal_review_required": True,
+        }
+
+    def verify_event_hashes(self, calculation_id: str) -> dict[str, Any]:
+        events = self.list_events(calculation_id)
+        findings = []
+        checked = 0
+        for event in events:
+            values = (
+                event["event_id"], event["calculation_id"], event["event_type"],
+                event["occurred_at"], event["effective_date"], event["explanation"],
+                event["source_ref"], event["source_sha256"], event["source_excerpt"],
+                event["reviewed_by"], event["reviewed_at"],
+                event["resulting_due_date"], event["related_event_id"],
+                json.dumps(event["metadata"], sort_keys=True, ensure_ascii=False),
+            )
+            canonical = json.dumps(values, ensure_ascii=False)
+            actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if actual != event["event_sha256"]:
+                findings.append({
+                    "event_id": event["event_id"],
+                    "code": "EVENT_HASH_MISMATCH",
+                })
+            else:
+                checked += 1
+        return {
+            "event_count": len(events),
+            "events_checked": checked,
+            "finding_count": len(findings),
+            "findings": findings,
+            "event_hashes_verified": bool(events) and checked == len(events),
+            "legal_effect_verified": False,
         }
 
     def coverage_status(self) -> dict[str, int | bool]:
