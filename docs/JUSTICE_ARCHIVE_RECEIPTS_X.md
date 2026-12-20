@@ -25,3 +25,7 @@ The `worldcore-audit-justice` command traverses the selected year catalogue and 
 - one JSON summary with source-declared versus retrieved counts, duplicate fingerprints, and mismatching dates.
 
 The runner does not persist decision texts or raw HTTP bodies. The default limit is 10 calendar days; use `--max-days 0` only for an intentional full traversal. A run is complete only for the selected days that reached a terminal empty page. Counts are source records and raw-record fingerprints, not verified unique judicial decisions. The current record envelope and field mapping remain provisional until checked against live responses.
+
+
+## Calendar catalogue provenance
+The local audit runner also emits receipts for the year, month, and day catalogue responses, not only decision pages. Each catalogue receipt records its hierarchy level and parent year/month. The run summary adds the sum of source-declared counts for the selected days. These values remain source-declared/retrieved record counts and raw JSON fingerprints; they are not certified counts of unique court decisions.
