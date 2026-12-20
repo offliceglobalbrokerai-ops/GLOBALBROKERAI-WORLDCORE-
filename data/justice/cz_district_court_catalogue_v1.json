@@ -1249,7 +1249,7 @@
     },
     {
       "court_id": "CZ-OS-JESENIK",
-      "official_name": "Okresní soud v Jeseník",
+      "official_name": "Okresní soud v Jeseníku",
       "entity_type": "district_court",
       "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
       "parent_regional_court_name": "Krajský soud v Ostravě",
@@ -1260,8 +1260,50 @@
         "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
         "source_status": "official_consolidated_text_located"
       },
-      "territorial_scope_status": "not_yet_transcribed",
-      "identity_status": "statute_listed_pending_record_level_review"
+      "territorial_scope_status": "transcribed_pending_review",
+      "identity_status": "statute_listed_pending_record_level_review",
+      "territorial_scope": {
+        "legal_statutory_municipalities": [
+          "Bělá pod Pradědem",
+          "Bernartice",
+          "Bílá Voda",
+          "Černá Voda",
+          "Česká Ves",
+          "Hradec-Nová Ves",
+          "Javorník",
+          "Jeseník",
+          "Lipová-lázně",
+          "Mikulovice",
+          "Ostružná",
+          "Písečná",
+          "Skorošice",
+          "Stará Červená Voda",
+          "Supíkovice",
+          "Uhelná",
+          "Vápenná",
+          "Velká Kraš",
+          "Velké Kunětice",
+          "Vidnava",
+          "Vlčice",
+          "Zlaté Hory",
+          "Žulová"
+        ],
+        "legal_source": {
+          "uri": "https://e-sbirka.gov.cz/sb/2002/6?odkazId=31396863",
+          "locator": "Annex 3, item 20; consolidated text displayed as effective 01.11.2026",
+          "status": "official_consolidated_text_located"
+        },
+        "operational_allocation": {
+          "main_court": [],
+          "branch_havirov": [],
+          "source": {
+            "uri": "https://msp.gov.cz/en/web/okresni-soud-v-jeseniku/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-v-jeseni-1",
+            "status": "official_court_page_located"
+          },
+          "status": "no_separate_branch_allocation_identified; official_page_list_discrepancy_pending_review"
+        },
+        "scope_model_note": "The statutory list transcribed from e-Sbírka contains 23 municipalities, including Žulová. The current Ministry of Justice court page's displayed municipality list contains 22 and omits Žulová. The discrepancy is explicitly retained for source-level review; the primary statutory text is used as the controlling legal source. No branch or internal operational allocation is inferred."
+      }
     },
     {
       "court_id": "CZ-OS-KARVINA",
