@@ -399,3 +399,34 @@ existing partial-extraction assertion now expects `incomplete`.
 GitHub writes were read back and their blob SHAs verified. Tests have not been
 run locally; no GitHub Actions were used. No live detail response was fetched,
 and no court decision was downloaded or imported by this change.
+
+
+## Canonical court-decision record schema v2
+
+Added `schemas/court_decision_record_v2.schema.json` as a stricter, evidence-
+preserving schema for future canonical candidates. It separates jurisdiction,
+time-versioned court identity, source identity, decision metadata, provenance,
+procedural links, verification gates, and legal/rights status.
+
+The source identifier is stored in its original form together with the exact
+source field and declared label. Its classification is a separate nullable
+field with an explicit status. The schema keeps `case_file_number` and
+`docket_number` separate and conditionally requires the corresponding
+canonical field only when classification is reviewed or verified. Unclassified
+source values must remain raw; they must not be copied into either canonical
+number field by assumption.
+
+Procedural relations require a target decision ID and an evidence status.
+Court identity supports version validity dates and predecessor/successor IDs.
+Provenance binds source URI, retrieval time, source fingerprint, detail-body
+hash, extractor identity/version and extraction status. Rights separately track
+access, reuse, redistribution, AI-training permission and privacy review.
+
+Schema validation is only a structural check. It does not prove that the
+source is authentic, that extraction is correct, that a procedural link is
+true, or that legal reuse is permitted. Promotion remains a separate explicit
+gate; all rights default to unknown unless supported by evidence.
+
+The new JSON schema was fetched back from the target branch and parsed as
+valid JSON. No runtime schema-validation test has yet been run. No real court
+decision was imported or promoted.
