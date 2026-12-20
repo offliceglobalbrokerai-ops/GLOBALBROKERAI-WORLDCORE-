@@ -136,3 +136,22 @@ def test_ten_thousand_synthetic_acts_and_checkpoints(tmp_path):
     assert check["checkpoint_count"] == 10
     assert check["finding_count"] == 0
     assert check["integrity_verified"] is True
+
+
+
+def test_year_completes_only_after_all_twelve_months(tmp_path):
+    e, _ = engine(tmp_path)
+    for month in range(1, 12):
+        e.mark_month_progress(2020, month, completed=True, item_count=month)
+    assert e.complete_year_if_all_months_processed(2020) is False
+    e.mark_month_progress(2020, 12, completed=True, item_count=12)
+    assert e.complete_year_if_all_months_processed(2020) is True
+    assert e.status()["completed_years"] == 1
+
+
+def test_incomplete_month_prevents_year_completion(tmp_path):
+    e, _ = engine(tmp_path)
+    for month in range(1, 13):
+        e.mark_month_progress(2020, month, completed=(month != 6), item_count=0)
+    assert e.complete_year_if_all_months_processed(2020) is False
+    assert e.status()["completed_years"] == 0
