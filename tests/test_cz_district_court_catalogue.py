@@ -73,3 +73,15 @@ def test_frydek_mistek_statutory_scope_is_separate_from_unverified_branch_alloca
     assert scope["operational_allocation"]["main_court"] == []
     assert scope["operational_allocation"]["branch_havirov"] == []
     assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
+
+
+def test_ostrava_statutory_scope_is_only_the_municipality_ostrava():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-OSTRAVA")
+    assert court["official_name"] == "Okresní soud v Ostravě"
+    scope = court["territorial_scope"]
+    assert scope["legal_statutory_municipalities"] == ["Ostrava"]
+    assert scope["legal_source"]["locator"] == "Annex 3, item 42"
+    assert scope["operational_allocation"]["main_court"] == []
+    assert scope["operational_allocation"]["branch_havirov"] == []
+    assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
