@@ -36,8 +36,8 @@ class JusticeRawDetailResponse:
 def validate_finaldoc_candidate_uri(uri: str) -> str:
     if not isinstance(uri, str) or not uri:
         raise JusticeDetailProbeError("detail URI must be non-empty text")
-    parsed = urlsplit(uri)
     try:
+        parsed = urlsplit(uri)
         port = parsed.port
         candidate_id = parsed.path.removeprefix("/api/finaldoc/")
         parsed_uuid = UUID(candidate_id)
