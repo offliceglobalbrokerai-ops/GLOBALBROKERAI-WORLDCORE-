@@ -74,6 +74,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     batches = plan.get("batches")
     if not isinstance(batches, list):
         raise JusticeBulkExecutionError("plan batches must be a list")
+    if not batches:
+        raise JusticeBulkExecutionError("bulk plan must contain at least one batch")
     normalized: list[dict[str, Any]] = []
     batch_ids: set[str] = set()
     all_dates: set[str] = set()
