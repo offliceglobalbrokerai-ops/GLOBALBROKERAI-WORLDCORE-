@@ -342,14 +342,14 @@ class IntelligenceAgentCreate(BaseModel):
 
 
 class ApprovalCreate(BaseModel):
+    model_config = {"extra": "forbid"}
     action: str = Field(min_length=1, max_length=200)
     payload: dict[str, object] = Field(default_factory=dict)
-    requested_by: str = Field(min_length=1, max_length=200)
 
 
 class ApprovalDecision(BaseModel):
+    model_config = {"extra": "forbid"}
     decision: str = Field(pattern="^(approved|rejected)$")
-    decided_by: str = Field(min_length=1, max_length=200)
     note: str = Field(default="", max_length=2000)
 
 
@@ -1863,9 +1863,12 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/intelligence/approvals", status_code=201, tags=["approvals"])
-    def request_intelligence_approval(payload: ApprovalCreate) -> dict[str, object]:
+    def request_intelligence_approval(payload: ApprovalCreate, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
         try:
-            return application.state.intelligence_store.request_approval(**payload.model_dump())
+            return application.state.intelligence_store.request_approval(
+                **payload.model_dump(), requested_by=str(user["user_id"])
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1876,9 +1879,14 @@ def create_app(
         return {"approvals": application.state.intelligence_store.list_approvals(status, limit)}
 
     @application.post("/intelligence/approvals/{approval_id}/decision", tags=["approvals"])
-    def decide_intelligence_approval(approval_id: str, payload: ApprovalDecision) -> dict[str, object]:
+    def decide_intelligence_approval(
+        approval_id: str, payload: ApprovalDecision, request: Request,
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
         try:
-            return application.state.intelligence_store.decide_approval(approval_id, **payload.model_dump())
+            return application.state.intelligence_store.decide_approval(
+                approval_id, **payload.model_dump(), decided_by=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
