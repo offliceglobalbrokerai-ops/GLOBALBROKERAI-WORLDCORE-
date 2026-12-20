@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(sys.argv[1]).expanduser().resolve() if len(sys.argv) > 1 else (
-    Path.home() / "GLOBALBROKERAI-WORLDCORE/data/legal/judikatura/cz-court-decisions"
+    Path.home() / "GLOBALBROKERAI-WORLDCORE-/data/legal/judikatura/cz-court-decisions"
 )
 EXPECTED = {
     "justice": 539_622,
@@ -88,9 +88,14 @@ def main() -> int:
         "total_rows": sum(item["rows"] for item in subsets.values()),
         "errors": errors,
         "commercial_use_note": (
-            "Do not commercially license the combined dataset. The czcdc subset "
-            "is marked CC BY-NC-SA 4.0 by the dataset card."
+            "Do not commercially license the combined dataset. The dataset card has "
+            "top-level CC BY-NC-SA 4.0 metadata while partition-level descriptions "
+            "state justice=CC BY 4.0 and czcdc=CC BY-NC-SA 4.0. Treat this as a "
+            "licensing discrepancy requiring source-level verification before any "
+            "commercial use; do not assume justice is cleared solely from this label."
         ),
+        "license_metadata_conflict": True,
+        "license_review_required": True,
     }
     (ROOT / "sha256-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
