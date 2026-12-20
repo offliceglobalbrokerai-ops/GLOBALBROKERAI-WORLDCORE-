@@ -60,3 +60,40 @@ def test_source_url_accepts_only_official_https_host() -> None:
 def test_utc_timestamp_has_utc_offset() -> None:
     timestamp = DOWNLOADER.utc_now()
     assert timestamp.endswith("+00:00")
+
+
+def test_importer_extracts_source_ids_from_jsonld_shapes() -> None:
+    importer_path = MODULE_PATH.with_name("import_esbirka_open_data.py")
+    importer_spec = importlib.util.spec_from_file_location("pico_esbirka_importer", importer_path)
+    assert importer_spec is not None and importer_spec.loader is not None
+    importer = importlib.util.module_from_spec(importer_spec)
+    importer_spec.loader.exec_module(importer)
+
+    assert importer.extract_source_id({"@id": "https://example.test/act/1"}) == "https://example.test/act/1"
+    assert importer.extract_source_id({"iri": "urn:act:1"}) == "urn:act:1"
+    assert importer.extract_source_id({"akt-iri": "urn:act:2"}) == "urn:act:2"
+    assert importer.extract_source_id({"id": "record-3"}) == "record-3"
+    assert importer.extract_source_id({"title": "no identifier"}) is None
+
+
+def test_importer_initializes_sqlite_staging_schema(tmp_path: Path) -> None:
+    import sqlite3
+
+    importer_path = MODULE_PATH.with_name("import_esbirka_open_data.py")
+    importer_spec = importlib.util.spec_from_file_location("pico_esbirka_importer_db", importer_path)
+    assert importer_spec is not None and importer_spec.loader is not None
+    importer = importlib.util.module_from_spec(importer_spec)
+    importer_spec.loader.exec_module(importer)
+
+    database = tmp_path / "pico.sqlite3"
+    connection = sqlite3.connect(database)
+    try:
+        importer.init_db(connection)
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        assert {"source_datasets", "source_records"} <= tables
+    finally:
+        connection.close()
