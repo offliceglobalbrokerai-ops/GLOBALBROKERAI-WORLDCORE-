@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from worldcore.meta_parallel_validation import MetaParallelValidationMatrix
 
 
