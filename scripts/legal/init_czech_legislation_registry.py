@@ -180,6 +180,10 @@ def main() -> int:
         conn.executescript(DDL)
         now = datetime.now(timezone.utc).isoformat()
         conn.execute(
+            "CREATE TABLE IF NOT EXISTS import_metadata "
+            "(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+        )
+        conn.execute(
             "CREATE TABLE IF NOT EXISTS worldcore_schema_migrations "
             "(version TEXT PRIMARY KEY, applied_at_utc TEXT NOT NULL, description TEXT NOT NULL)"
         )
