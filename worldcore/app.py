@@ -300,8 +300,12 @@ class PluginPermission(BaseModel):
 
 
 class TenantPluginPackageInstall(BaseModel):
+    model_config = {"extra": "forbid"}
     package_base64: str = Field(min_length=1, max_length=7_000_000)
     expected_sha256: str = Field(min_length=64, max_length=64)
+    publisher_id: str | None = Field(default=None, min_length=1, max_length=128)
+    key_id: str | None = Field(default=None, min_length=1, max_length=128)
+    signature_b64: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class PicoAnalyzeRequest(BaseModel):
@@ -1056,7 +1060,11 @@ def create_app(
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
             package_bytes = base64.b64decode(payload.package_base64, validate=True)
-            result = application.state.tenant_plugin_packages.install(ctx.organization_id, plugin_id, package_bytes, payload.expected_sha256, str(user["user_id"]))
+            result = application.state.tenant_plugin_packages.install(
+                ctx.organization_id, plugin_id, package_bytes, payload.expected_sha256,
+                str(user["user_id"]), publisher_id=payload.publisher_id,
+                key_id=payload.key_id, signature_b64=payload.signature_b64,
+            )
             return result
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
