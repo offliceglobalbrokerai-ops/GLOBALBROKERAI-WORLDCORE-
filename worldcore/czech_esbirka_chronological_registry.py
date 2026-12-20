@@ -120,6 +120,14 @@ class CzechESbirkaChronologicalRegistry:
                     item_count INTEGER NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS cz_chronological_month_progress (
+                    year INTEGER NOT NULL,
+                    month INTEGER NOT NULL,
+                    completed INTEGER NOT NULL,
+                    item_count INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(year, month)
+                );
             """)
 
     def _connection(self):
@@ -413,6 +421,51 @@ class CzechESbirkaChronologicalRegistry:
                     item_count=excluded.item_count,
                     updated_at=excluded.updated_at
             """, (key, int(completed), item_count, now))
+
+    def mark_month_progress(
+        self, year: int, month: int, *, completed: bool, item_count: int
+    ) -> None:
+        if not isinstance(year, int) or not self.first_year <= year <= 2100:
+            raise ValueError("year outside configured range")
+        if not isinstance(month, int) or not 1 <= month <= 12:
+            raise ValueError("month must be between 1 and 12")
+        if not isinstance(item_count, int) or item_count < 0:
+            raise ValueError("item_count must be non-negative")
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connection() as db:
+            db.execute("""
+                INSERT INTO cz_chronological_month_progress(
+                    year, month, completed, item_count, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(year, month) DO UPDATE SET
+                    completed=excluded.completed,
+                    item_count=excluded.item_count,
+                    updated_at=excluded.updated_at
+            """, (year, month, int(completed), item_count, now))
+
+    def complete_year_if_all_months_processed(self, year: int) -> bool:
+        if not isinstance(year, int) or not self.first_year <= year <= 2100:
+            raise ValueError("year outside configured range")
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connection() as db:
+            rows = db.execute(
+                "SELECT month, completed, item_count FROM cz_chronological_month_progress "
+                "WHERE year=? ORDER BY month", (year,)
+            ).fetchall()
+            if len(rows) != 12 or [row["month"] for row in rows] != list(range(1, 13)):
+                return False
+            if any(not row["completed"] for row in rows):
+                return False
+            total = sum(row["item_count"] for row in rows)
+            db.execute("""
+                INSERT INTO cz_chronological_progress(
+                    progress_key, completed, item_count, updated_at
+                ) VALUES (?, 1, ?, ?)
+                ON CONFLICT(progress_key) DO UPDATE SET
+                    completed=1, item_count=excluded.item_count,
+                    updated_at=excluded.updated_at
+            """, (f"year:{year}", total, now))
+            return True
 
     def status(self) -> dict[str, Any]:
         with self._lock, self._connection() as db:
