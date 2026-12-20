@@ -3933,6 +3933,13 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Follow-up not found")
             if ctx.role not in {"owner", "admin"} and existing["assigned_to"] != str(user["user_id"]):
                 raise HTTPException(status_code=403, detail="Only the assignee or an organization admin may update this follow-up")
+            if payload.assigned_to is not None:
+                member_ids = {
+                    str(member["user_id"])
+                    for member in application.state.organization_store.list_members(ctx.organization_id)
+                }
+                if payload.assigned_to not in member_ids:
+                    raise HTTPException(status_code=422, detail="Follow-up assignee must belong to this organization")
             result = application.state.customer_acquisition_store.update_followup(
                 tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
                 followup_id=followup_id, **payload.model_dump(exclude_none=True))
