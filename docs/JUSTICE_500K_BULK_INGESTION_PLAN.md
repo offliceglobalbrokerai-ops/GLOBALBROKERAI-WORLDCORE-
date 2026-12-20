@@ -252,3 +252,5 @@ Added `tests/test_justice_bulk_pipeline_integration.py` to exercise the planner,
 ### 500,000-declaration planning-scale regression
 
 A synthetic planning test constructs 1,000 consecutive publication days with 500 declared rows each and a 5,000-row target. It verifies a deterministic 100-batch plan totaling 500,000 declared source rows, with ten complete days per batch. This validates planner-scale arithmetic and deterministic grouping only; it does not fetch or prove the existence of 500,000 decisions.
+
+The same 500,000-declaration synthetic plan is also passed through the executor's independent plan validator. This checks that the planner output and executor contract agree at the target scale without triggering network requests or archive writes.
