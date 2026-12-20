@@ -108,6 +108,36 @@ def test_executor_resumes_after_day_failure_without_redownloading_completed_day(
     assert result["raw_rows_downloaded"] == 2
 
 
+def test_completed_resume_revalidates_archived_page_before_trusting_state(tmp_path):
+    plan = plan_bulk_batches([make_day("2026-12-20", 1)])
+    pages = {
+        f"{BASE}/2026/12/20": {
+            0: {"items": [{"id": "decision-1"}]},
+            1: {"items": []},
+        }
+    }
+    first_fetcher = Fetcher(pages)
+    first = execute_bulk_plan(
+        plan, fetch_response=first_fetcher, archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    assert first["execution_status"] == "completed_raw_download_only"
+
+    body = next(
+        (tmp_path / plan["batches"][0]["batch_id"] / "decision_page")
+        .glob("*page-000000.*.json")
+    )
+    body.write_bytes(b'{"items":[{"id":"tampered"}]}')
+
+    retry_fetcher = Fetcher(pages)
+    with pytest.raises(JusticeBulkExecutionError, match="stopped"):
+        execute_bulk_plan(
+            plan, fetch_response=retry_fetcher, archive_root=tmp_path,
+            min_interval_seconds=0, sleep=lambda _: None,
+        )
+    assert retry_fetcher.calls == []
+
+
 def test_executor_rejects_malformed_saved_day_result(tmp_path):
     plan = plan_bulk_batches([make_day("2026-12-20", 0)])
     pages = {f"{BASE}/2026/12/20": {0: {"items": []}}}
