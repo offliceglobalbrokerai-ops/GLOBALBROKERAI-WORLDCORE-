@@ -32,6 +32,7 @@ class MetaQueueBatchIntegration:
         *,
         workers: int = 4,
         lease_seconds: int = 300,
+        validator: MetaParallelValidationMatrix | None = None,
     ) -> None:
         if not isinstance(workers, int) or not 1 <= workers <= 64:
             raise MetaQueueBatchIntegrationError("workers must be between 1 and 64")
@@ -41,6 +42,7 @@ class MetaQueueBatchIntegration:
         self.batch = batch
         self.workers = workers
         self.lease_seconds = lease_seconds
+        self.validator = validator or MetaParallelValidationMatrix()
         self._run_id = uuid4().hex
 
     def _process_one(self, worker_number: int) -> dict[str, Any] | None:
@@ -50,6 +52,23 @@ class MetaQueueBatchIntegration:
             return None
         job_id = job["job_id"]
         try:
+            validation = self.validator.validate(job["payload"])
+            if not validation["valid"]:
+                stored = self.validator.quarantine(
+                    job["payload"], validation["findings"]
+                )
+                rejected = self.queue.reject(
+                    job_id, worker_id,
+                    "META_VALIDATION_FAILED:" + ",".join(
+                        finding["code"] for finding in validation["findings"]
+                    ),
+                )
+                return {
+                    "job_id": job_id,
+                    "outcome": "quarantined" if rejected else "ownership_lost",
+                    "quarantine_record_id": stored["record_id"],
+                    "validation_findings": validation["findings"],
+                }
             result = self.batch.ingest([job["payload"]], workers=1)
             committed = result["committed_unique_records"]
             duplicates = result["duplicate_records"]
@@ -130,5 +149,6 @@ class MetaQueueBatchIntegration:
             "queue_status": self.queue.status(),
             "batch_status": self.batch.status(),
             "checkpoint_verification": self.batch.verify_checkpoints(),
+            "quarantine_status": self.validator.quarantine_status(),
             "legal_content_verified": False,
         }
