@@ -98,7 +98,6 @@ def parse_justice_pdf_document(
                 "text_length": len(page_text),
             })
             if page_number < page_count:
-                text_parts.append("\n")
                 cursor += 1
 
         extracted_text = "\n".join(text_parts)
