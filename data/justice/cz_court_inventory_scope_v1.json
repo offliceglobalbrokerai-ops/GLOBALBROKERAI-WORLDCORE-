@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction_id": "CZ",
+  "inventory_type": "court_system_scope_baseline",
+  "as_of_date": "2026-12-20",
+  "status": "source_supported_scope_not_individual_court_inventory",
+  "court_levels": [
+    {
+      "level_id": "district_equivalent_first_instance",
+      "scope_count": 75,
+      "scope_unit": "district_courts",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "75 okresních soudů; samostatně dále Městský soud v Brně a obvodní soudy v Praze 1 až 10.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "municipal_court_brno",
+      "scope_count": 1,
+      "scope_unit": "court",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "Městský soud v Brně vykonává v obvodu města Brna působnost okresního soudu.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "prague_district_courts",
+      "scope_count": 10,
+      "scope_unit": "district_courts",
+      "includes_special_city_units": true,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "Působnost okresních soudů v Praze vykonávají obvodní soudy pro Prahu 1 až 10.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "regional",
+      "scope_count": 7,
+      "scope_unit": "regional_courts",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "Na území krajů vykonává působnost sedm krajských soudů; Městský soud v Praze má postavení krajského soudu.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "municipal_court_prague_regional",
+      "scope_count": 1,
+      "scope_unit": "court",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "Městský soud v Praze má postavení krajského soudu.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "high",
+      "scope_count": 2,
+      "scope_unit": "high_courts",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://msp.gov.cz/documents/16249/654767/cinnost%2BKS%2B2020.pdf/7315573c-da22-4c09-b09e-b17c3a91446a",
+        "source_title": "Činnost krajských soudů 2020 – soudní systém České republiky",
+        "statement": "Soudní systém diagram identifies Vrchní soud v Praze and Vrchní soud v Olomouci.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "supreme",
+      "scope_count": 2,
+      "scope_unit": "supreme_courts",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "The text lists Nejvyšší soud and Nejvyšší správní soud.",
+        "verification_status": "source_discovered"
+      }
+    },
+    {
+      "level_id": "constitutional",
+      "scope_count": 1,
+      "scope_unit": "constitutional_court",
+      "includes_special_city_units": false,
+      "evidence": {
+        "source_uri": "https://mv.gov.cz/volby/soubor/ut-26-system-verejne-spravy-a-vseobecna-vnitrni-sprava-2025-20250305-pdf.aspx",
+        "source_title": "Učební texty pro přípravu – systém veřejné správy a všeobecná vnitřní správa",
+        "statement": "The text separately lists Ústavní soud České republiky.",
+        "verification_status": "source_discovered"
+      }
+    }
+  ],
+  "derived_counts": {
+    "first_instance_units_including_prague_and_brno": 86,
+    "regional_level_including_municipal_court_prague": 8,
+    "higher_and_supreme_units_excluding_constitutional_court": 4,
+    "constitutional_courts": 1
+  },
+  "limitations": [
+    "These are source-supported scope counts, not a complete list of named institutions.",
+    "Counts do not establish historical validity intervals or local territorial boundaries.",
+    "Do not infer unique decision counts or case-file counts from court counts.",
+    "Each institution still requires an individually identified official source and date-valid legal basis."
+  ]
+}
