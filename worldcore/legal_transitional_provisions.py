@@ -232,18 +232,30 @@ class LegalTransitionalProvisionEngine:
                 findings.append({"record_id": record["record_id"], "code": "SOURCE_MISSING"})
                 continue
             if source["jurisdiction_id"] != jurisdiction_id:
-                findings.append({"record_id": record["record_id"], "code": "SOURCE_JURISDICTION_MISMATCH"})
+                findings.append({
+                    "record_id": record["record_id"],
+                    "code": "SOURCE_JURISDICTION_MISMATCH",
+                })
                 continue
             if source["rights_status"] != "permitted":
-                findings.append({"record_id": record["record_id"], "code": "SOURCE_RIGHTS_NOT_PERMITTED"})
+                findings.append({
+                    "record_id": record["record_id"],
+                    "code": "SOURCE_RIGHTS_NOT_PERMITTED",
+                })
                 continue
             if source["content_sha256"] != record["source_sha256"]:
-                findings.append({"record_id": record["record_id"], "code": "SOURCE_HASH_METADATA_MISMATCH"})
+                findings.append({
+                    "record_id": record["record_id"],
+                    "code": "SOURCE_HASH_METADATA_MISMATCH",
+                })
                 continue
             try:
                 payload = self.archive.read_content(record["source_archive_id"])
             except (OSError, KeyError, ValueError):
-                findings.append({"record_id": record["record_id"], "code": "SOURCE_READ_OR_INTEGRITY_FAILURE"})
+                findings.append({
+                    "record_id": record["record_id"],
+                    "code": "SOURCE_READ_OR_INTEGRITY_FAILURE",
+                })
                 continue
             if hashlib.sha256(payload).hexdigest() != record["source_sha256"]:
                 findings.append({"record_id": record["record_id"], "code": "SOURCE_HASH_MISMATCH"})
@@ -254,7 +266,9 @@ class LegalTransitionalProvisionEngine:
             "source_records_verified": verified,
             "finding_count": len(findings),
             "findings": findings,
-            "source_integrity_verified": bool(records) and not findings and verified == len(records),
+            "source_integrity_verified": (
+                bool(records) and not findings and verified == len(records)
+            ),
             "transition_interpretation_verified": False,
             "legal_effect_verified": False,
         }
