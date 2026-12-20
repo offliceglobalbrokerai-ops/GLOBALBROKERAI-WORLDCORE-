@@ -91,7 +91,23 @@ After successful dictionary import, proceed in this order:
 
 Do not attempt the largest fragment files until the small batches have been imported and the SQLite database has been backed up and checked.
 
-## 6. Required post-import checks
+## 6. Create an explicit year/month coverage scaffold
+
+Create twelve `not_checked` rows for each year in a source collection's verified range. This is a tracking scaffold only; it does not assert that a month contains acts or that the source has been queried.
+
+```bash
+python scripts/init_legal_month_coverage.py \
+  --source-family CZ_ESBIRKA \
+  --collection SB \
+  --jurisdiction CZ \
+  --start-year 1945 \
+  --end-year 2026 \
+  --output /storage/07AF-07ED/PICO/coverage/esbirka-sb-1945-2026.jsonl
+```
+
+Use separate ledgers for each collection/source family and its verified coverage range. Do not assign a historical start year to a collection without source evidence. Each generated row remains `not_checked` until an authoritative monthly query and import reconciliation have been captured.
+
+## 7. Required post-import checks
 
 - Re-run the downloader: intact files should report `already_present` and a SHA-256.
 - Compare file hashes with the download manifest.
@@ -102,7 +118,7 @@ Do not attempt the largest fragment files until the small batches have been impo
 - Keep an immutable copy of each import report and manifest beside the database backup.
 - Mark a month/year complete only when official chronology counts reconcile with unique imported act identities; an imported dataset alone is not proof of monthly completeness.
 
-## 7. Known limitations
+## 8. Known limitations
 
 - The current 45-file inventory was catalogued earlier; all entries were marked not downloaded at the time of that snapshot.
 - This runbook and scripts do not themselves download data. A download is confirmed only by a local manifest with bytes and SHA-256.
