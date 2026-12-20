@@ -176,3 +176,7 @@ The bulk executor now rejects a plan whose `batches` array is empty. This preven
 ### Execution-state validation hardening
 
 The executor now validates persisted state more strictly before resuming: top-level execution status, batch status and structure, day-result shape, non-negative raw-row counts, terminal/count flags, and zero-import/zero-verification/legal-reuse invariants. It rejects malformed saved day results rather than allowing corrupted values to reach status aggregation. The overall execution status also remains `in_progress` if any batch is not in a completed raw-download state. A regression test alters a saved day result and expects resume to fail closed. Code and test were committed and fetched back; local test execution is still pending.
+
+### Completed-run archive revalidation test
+
+Added an executor integration regression test that first completes a simulated day download, then tampers with an archived page body while leaving the execution state marked complete. A subsequent resume must fail closed during downloader checkpoint verification and must not issue a replacement network request. This verifies that a completed execution-state flag is not accepted as a substitute for rechecking archived bytes and manifests. The test is committed and fetched back; it has not yet been executed locally.
