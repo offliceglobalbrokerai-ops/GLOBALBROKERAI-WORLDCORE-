@@ -128,7 +128,7 @@ def parse_justice_html_document(
     if media_type != "text/html":
         raise JusticeHTMLParserError("content type must be text/html")
     limits = {
-        "max_bytes": (max_bytes, len(raw_body)),
+        "max_bytes": (max_bytes, 1),
         "max_depth": (max_depth, 1),
         "max_nodes": (max_nodes, 1),
         "max_text_chars": (max_text_chars, 1),
