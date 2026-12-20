@@ -40,6 +40,7 @@ class JusticeHttpResponse:
     retrieved_at_utc: str
     raw_body: bytes
     payload: Any
+    response_headers: tuple[tuple[str, str], ...] = ()
 
 
 
@@ -122,6 +123,9 @@ class SafeJusticeJsonTransport:
                     status = response.getcode() if hasattr(response, "getcode") else 200
                     etag = headers.get("ETag")
                     last_modified = headers.get("Last-Modified")
+                    response_headers = tuple(
+                        (str(key), str(value)) for key, value in headers.items()
+                    )
                 try:
                     payload = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -136,6 +140,7 @@ class SafeJusticeJsonTransport:
                     retrieved_at_utc=datetime.now(timezone.utc).isoformat(),
                     raw_body=body,
                     payload=payload,
+                    response_headers=response_headers,
                 )
             except HTTPError as exc:
                 if exc.code not in _RETRYABLE_STATUS or attempt >= self.retries:
