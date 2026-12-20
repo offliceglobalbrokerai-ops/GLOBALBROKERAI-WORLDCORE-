@@ -239,3 +239,6 @@ Persisted execution state is now checked against the exact batch-to-day mapping 
 ### Chronology and target-size enforcement
 
 Executor validation now independently enforces strict chronological order across every day in every batch. It also rejects a batch above the configured target unless it consists of exactly one explicitly flagged oversized publication day. These checks are independent of the batch digest: a caller cannot legitimize reordered dates merely by recalculating the hash. A synthetic regression test deliberately reverses days and recalculates the batch digest and ID; the chronological invariant must still reject it.
+
+
+Additional negative tests recalculate batch hashes after changing the target size to prove that a multi-day batch exceeding the target is rejected independently of its digest, and reverse batch order to verify chronological enforcement across batch boundaries.
