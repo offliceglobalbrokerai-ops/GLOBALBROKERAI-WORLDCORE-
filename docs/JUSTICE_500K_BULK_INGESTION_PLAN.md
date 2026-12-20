@@ -168,3 +168,7 @@ The executor is intentionally single-threaded and sequential. It reports raw dow
 ### Terminal checkpoint consistency hardening
 
 A follow-up review identified a fail-closed gap: a checkpoint could contain an archived empty page while its terminal flag was false. The downloader now rejects that contradictory state instead of attempting to continue pagination. A regression test mutates the terminal flag and expects resume to stop. The downloader and test were fetched back from GitHub after the change. The test has not been executed locally; no live source download was performed.
+
+### Empty-plan rejection
+
+The bulk executor now rejects a plan whose `batches` array is empty. This prevents a zero-work plan from being reported as a completed raw download. A regression test covers the rejection before any fetch or archive work. The executor and test were written and fetched back from GitHub; local execution remains pending.
