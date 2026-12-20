@@ -98,7 +98,9 @@ def test_persist_raw_detail_response_archives_non_json_bytes(tmp_path):
         response, archive_root=tmp_path, batch_id="batch-01", item_id="detail-01"
     )
     assert (tmp_path / result["raw_response_file"]).read_bytes() == body
-    manifest = json.loads((tmp_path / result["manifest_file"]).read_text())
+    manifest_bytes = (tmp_path / result["manifest_file"]).read_bytes()
+    assert manifest_bytes.endswith(b"\\n")
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
     assert manifest["content_type"] == "application/pdf"
     assert manifest["detail_route_contract_verified"] is False
     assert manifest["legal_reuse_approved"] is False
