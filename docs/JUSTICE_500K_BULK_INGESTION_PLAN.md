@@ -211,3 +211,8 @@ Checkpoint persistence now rejects a checkpoint target that is not a regular fil
 ### Executor single-writer and state-file hardening
 
 The bulk executor now acquires an archive-wide exclusive lock in _control/executor.lock before loading or changing execution state. If a lock already exists, execution stops without fetching; it is never auto-deleted as potentially stale, so an operator must verify that no process is active before removing it. Lock creation uses exclusive creation and no-follow where supported, and lock cleanup checks the original device/inode identity. Execution-state paths and files reject symlinks/non-regular objects. Atomic state replacement is followed by a directory fsync. Regression tests cover an existing lock (no network calls) and a symlinked state file. These tests are committed but have not been executed locally. The lock is archive-wide, intentionally preventing simultaneous executor runs against a shared archive root.
+
+
+### Missing archive-root creation regression
+
+A cross-component review found that the new real-directory guards used non-recursive mkdir calls. That would reject a valid first run when the operator-selected archive root or batch directory did not yet exist. Both guards now create missing parent directories before checking the final directory object, and regression tests cover a fresh archive root for both the page downloader and bulk executor. Local execution remains pending.
