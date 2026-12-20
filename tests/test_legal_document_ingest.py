@@ -122,3 +122,24 @@ def test_receipt_pagination_and_status(tmp_path):
     ingest.ingest(LegalIngestRequest(document, auth, b"x"))
     assert len(ingest.list_receipts(jurisdiction_id="CZ")) == 1
     assert ingest.ingest_status()["jurisdiction_count"] == 1
+
+def test_rejects_host_suffix_attack_and_unpermitted_rights(tmp_path):
+    ingest, document, auth, _ = setup(tmp_path)
+    for wrong in (
+        RawLegalDocument(
+            jurisdiction_id="CZ", source_id="cz-law", external_document_id="x",
+            source_url="https://laws.example.cz.attacker.invalid/acts/1",
+            rights_status="permitted",
+        ),
+        RawLegalDocument(
+            jurisdiction_id="CZ", source_id="cz-law", external_document_id="y",
+            source_url="https://laws.example.cz/acts/2",
+            rights_status="unknown",
+        ),
+    ):
+        try:
+            ingest.ingest(LegalIngestRequest(wrong, auth, b"x"))
+        except (ValueError, PermissionError):
+            pass
+        else:
+            raise AssertionError("untrusted source origin or unpermitted rights accepted")
