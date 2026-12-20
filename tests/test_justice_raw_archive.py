@@ -181,3 +181,41 @@ def test_archive_rejects_symlinked_existing_body(tmp_path):
             make_response(), archive_root=tmp_path, batch_id="batch-01",
             item_id="years", record_kind="catalogue",
         )
+
+
+
+def test_archive_detects_broken_symlink_as_existing_entry(tmp_path):
+    response = make_response()
+    digest = hashlib.sha256(response.raw_body).hexdigest()
+    item_dir = tmp_path / "batch-01" / "catalogue"
+    item_dir.mkdir(parents=True)
+    body = item_dir / f"years.{digest}.json"
+    body.symlink_to(item_dir / "missing-target")
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_response(
+            response, archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
+
+
+def test_archive_preserves_body_when_manifest_creation_fails(tmp_path, monkeypatch):
+    import worldcore.justice_raw_archive as archive
+
+    original = archive._atomic_create
+
+    def fail_manifest(path, content):
+        if path.name.endswith(".manifest.json"):
+            raise OSError("simulated manifest write failure")
+        return original(path, content)
+
+    monkeypatch.setattr(archive, "_atomic_create", fail_manifest)
+    with pytest.raises(OSError, match="simulated manifest"):
+        persist_raw_response(
+            make_response(), archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
+    item_dir = tmp_path / "batch-01" / "catalogue"
+    bodies = list(item_dir.glob("*.json"))
+    assert len(bodies) == 1
+    assert bodies[0].read_bytes() == make_response().raw_body
+    assert not list(item_dir.glob("*.manifest.json"))
