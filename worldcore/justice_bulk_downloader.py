@@ -87,7 +87,8 @@ def _verify_archived_page(
             allow_nan=False,
         ).encode("utf-8")
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
-        message = f"archived page {page} is not valid canonicalizable JSON"\n        raise JusticeBulkDownloadError(message) from exc
+        message = f"archived page {page} is not valid canonicalizable JSON"
+        raise JusticeBulkDownloadError(message) from exc
     payload_digest = hashlib.sha256(canonical_payload).hexdigest()
     try:
         archived_records = extract_records(payload)
@@ -95,7 +96,8 @@ def _verify_archived_page(
             int(day_text[:4]), int(day_text[5:7]), int(day_text[8:10]), page
         )
     except (ValueError, TypeError) as exc:
-        message = f"archived page {page} has invalid date or envelope"\n        raise JusticeBulkDownloadError(message) from exc
+        message = f"archived page {page} has invalid date or envelope"
+        raise JusticeBulkDownloadError(message) from exc
     if (digest != entry.get("raw_response_sha256")
             or digest != manifest.get("raw_response_sha256")
             or payload_digest != entry.get("payload_sha256")
@@ -141,7 +143,9 @@ def download_day_pages(
         raise JusticeBulkDownloadError("batch_id contains unsafe characters")
     if type(max_pages) is not int or max_pages < 1:
         raise JusticeBulkDownloadError("max_pages must be positive")
-    if (isinstance(min_interval_seconds, bool)\n            or not isinstance(min_interval_seconds, (int, float))\n            or min_interval_seconds < 0):
+    if (isinstance(min_interval_seconds, bool)
+            or not isinstance(min_interval_seconds, (int, float))
+            or min_interval_seconds < 0):
         raise JusticeBulkDownloadError("min_interval_seconds must be non-negative")
 
     checkpoint_path = archive_root / batch_id / "checkpoints" / f"{day_text}.json"
@@ -155,7 +159,8 @@ def download_day_pages(
             raise JusticeBulkDownloadError("checkpoint page sequence or record count is invalid")
         payload_sha = entry.get("payload_sha256")
         if not isinstance(payload_sha, str) or payload_sha in seen_payloads:
-            message = "checkpoint contains repeated or invalid page fingerprints"\n            raise JusticeBulkDownloadError(message)
+            message = "checkpoint contains repeated or invalid page fingerprints"
+            raise JusticeBulkDownloadError(message)
         if index < len(pages) - 1 and entry["record_count"] == 0:
             raise JusticeBulkDownloadError("empty page appears before the final checkpoint page")
         _verify_archived_page(archive_root, batch_id, day_text, entry)
@@ -215,7 +220,9 @@ def download_day_pages(
     )
 
 
-def _summary(\n    day_text: str, expected: int, pages: list[dict[str, Any]], *, resumed: bool\n) -> dict[str, Any]:
+def _summary(
+    day_text: str, expected: int, pages: list[dict[str, Any]], *, resumed: bool
+) -> dict[str, Any]:
     retrieved = sum(entry["record_count"] for entry in pages)
     return {
         "date": day_text,
