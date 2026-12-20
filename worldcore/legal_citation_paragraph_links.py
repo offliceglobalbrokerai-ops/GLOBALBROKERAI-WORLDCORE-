@@ -215,21 +215,24 @@ class LegalCitationParagraphLinkEngine:
             raise ValueError("origin_record_id is not supported for this node_type")
         table, key = mapping
         with self._lock, self._connect() as db:
-            row = db.execute(
-                f"SELECT jurisdiction_id FROM {table} WHERE {key}=?",
-                (origin_record_id,),
-            ).fetchone()
+            if table == "legal_deadline_determinations":
+                row = db.execute("""
+                    SELECT o.jurisdiction_id, o.act_id
+                    FROM legal_deadline_determinations d
+                    JOIN legal_obligations o ON o.record_id=d.obligation_record_id
+                    WHERE d.determination_id=?
+                """, (origin_record_id,)).fetchone()
+            else:
+                row = db.execute(
+                    f"SELECT jurisdiction_id, act_id FROM {table} WHERE {key}=?",
+                    (origin_record_id,),
+                ).fetchone()
         if row is None:
             raise LookupError("origin record does not exist")
         if row["jurisdiction_id"] != jurisdiction_id:
             raise ValueError("origin record jurisdiction mismatch")
-        if act_id is not None and table != "legal_deadline_determinations":
-            with self._lock, self._connect() as db:
-                act_row = db.execute(
-                    f"SELECT act_id FROM {table} WHERE {key}=?", (origin_record_id,)
-                ).fetchone()
-            if act_row is not None and act_row["act_id"] != act_id:
-                raise ValueError("origin record act_id mismatch")
+        if act_id is not None and row["act_id"] != act_id:
+            raise ValueError("origin record act_id mismatch")
 
     def add_node(self, item: LegalCitationNode) -> dict[str, Any]:
         jurisdiction = self._required(item.jurisdiction_id, "jurisdiction_id", 200)
