@@ -79,8 +79,18 @@ def _verify_archived_page(
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise JusticeBulkDownloadError(f"archived page {page} cannot be read") from exc
     digest = hashlib.sha256(body).hexdigest()
+    try:
+        payload = json.loads(body.decode("utf-8"))
+        canonical_payload = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise JusticeBulkDownloadError(f"archived page {page} is not valid canonicalizable JSON") from exc
+    payload_digest = hashlib.sha256(canonical_payload).hexdigest()
     if (digest != entry.get("raw_response_sha256")
             or digest != manifest.get("raw_response_sha256")
+            or payload_digest != entry.get("payload_sha256")
             or len(body) != manifest.get("raw_response_bytes")
             or manifest.get("requested_uri") != entry.get("requested_uri")
             or manifest.get("raw_response_file") != body_matches[0].name
