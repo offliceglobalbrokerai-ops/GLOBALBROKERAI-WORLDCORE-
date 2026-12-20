@@ -17,7 +17,10 @@ def validate_public_decision_page_uri(uri: str) -> str:
     """Accept the observed official /rozhodnuti/?id=<UUID> page route only."""
     if not isinstance(uri, str) or not uri:
         raise JusticeDetailLinkError("detail URI must be non-empty text")
-    parsed = urlsplit(uri)
+    try:
+        parsed = urlsplit(uri)
+    except ValueError as exc:
+        raise JusticeDetailLinkError("detail URI is malformed") from exc
     try:
         port = parsed.port
     except ValueError as exc:
