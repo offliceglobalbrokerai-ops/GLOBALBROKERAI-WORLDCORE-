@@ -130,3 +130,23 @@ def test_acquisition_audit_is_append_only(tmp_path):
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("UPDATE acq_audit SET action='tampered' WHERE entity_id=?",
                        (campaign["campaign_id"],))
+
+
+
+def test_followup_queue_filters_by_status_and_assignee(tmp_path):
+    _, store, lead = _stores(tmp_path / "worldcore.db")
+    own = store.create_followup(
+        tenant_id="org-a", actor_id="user-a", lead_entity_id=lead["entity_id"],
+        assigned_to="user-a", due_at="2026-12-21T09:00:00Z", task_text="Call prospect",
+    )
+    store.create_followup(
+        tenant_id="org-a", actor_id="user-a", lead_entity_id=lead["entity_id"],
+        assigned_to="user-b", due_at="2026-12-22T09:00:00Z", task_text="Prepare proposal",
+    )
+    store.update_followup(
+        tenant_id="org-a", actor_id="user-a", followup_id=own["followup_id"],
+        expected_version=1, status="done",
+    )
+    assert len(store.list_followups(tenant_id="org-a", status="open")) == 1
+    assert len(store.list_followups(tenant_id="org-a", assigned_to="user-a")) == 1
+    assert store.list_followups(tenant_id="org-b") == []
