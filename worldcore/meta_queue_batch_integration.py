@@ -7,6 +7,7 @@ idempotent at the batch engine's record_id boundary.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Lock
 from typing import Any
 
 from worldcore.meta_parallel_batch import MetaParallelBatchEngine
@@ -90,10 +91,18 @@ class MetaQueueBatchIntegration:
             else {"requeued": 0, "dead_letter": 0}
         )
         outcomes: list[dict[str, Any]] = []
-        # Each worker owns a stable identity; a claim is atomic in SQLite.
+        # A shared reservation counter enforces max_jobs across all workers.
+        budget_lock = Lock()
+        remaining = max_jobs
+
         def worker_loop(worker_number: int) -> list[dict[str, Any]]:
+            nonlocal remaining
             local: list[dict[str, Any]] = []
-            while len(local) < max_jobs:
+            while True:
+                with budget_lock:
+                    if remaining <= 0:
+                        break
+                    remaining -= 1
                 item = self._process_one(worker_number)
                 if item is None:
                     break
