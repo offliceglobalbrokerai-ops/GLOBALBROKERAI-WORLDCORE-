@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "COURT_DECISION_SOURCE_REGISTRY_X",
+  "jurisdiction_scope": [
+    "CZ",
+    "EU",
+    "COE"
+  ],
+  "sources": [
+    {
+      "source_id": "CZ-MOJ-JUSTICE",
+      "institution": "Czech Ministry of Justice",
+      "name": "Public court decision portal",
+      "discovery_uri": "https://rozhodnuti.justice.cz/",
+      "coverage": "Published Czech court decisions",
+      "source_kind": "official_portal",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "CZ-NS",
+      "institution": "Supreme Court of the Czech Republic",
+      "name": "Official portal",
+      "discovery_uri": "https://www.nsoud.cz/",
+      "coverage": "Published Supreme Court decisions and collections",
+      "source_kind": "official_portal",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "CZ-NSS",
+      "institution": "Supreme Administrative Court of the Czech Republic",
+      "name": "Official portal",
+      "discovery_uri": "https://www.nssoud.cz/",
+      "coverage": "Published administrative court decisions",
+      "source_kind": "official_portal",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "CZ-USTAVNI",
+      "institution": "Constitutional Court of the Czech Republic",
+      "name": "NALUS",
+      "discovery_uri": "https://nalus.usoud.cz/",
+      "coverage": "Constitutional Court decisions",
+      "source_kind": "official_database",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "EU-CURIA",
+      "institution": "Court of Justice of the European Union",
+      "name": "CURIA",
+      "discovery_uri": "https://curia.europa.eu/",
+      "coverage": "Court of Justice and General Court decisions and case materials",
+      "source_kind": "official_portal",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "COE-HUDOC",
+      "institution": "European Court of Human Rights",
+      "name": "HUDOC",
+      "discovery_uri": "https://hudoc.echr.coe.int/",
+      "coverage": "ECHR judgments, decisions and related documents",
+      "source_kind": "official_database",
+      "interface_status": "requires_verification",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "CZ-HIST-VAZNY",
+      "institution": "Historical Czech and Czechoslovak courts",
+      "name": "Vážný collection discovery",
+      "discovery_uri": "https://www.digila.cz/",
+      "coverage": "Historical published case law",
+      "source_kind": "secondary_digital_discovery",
+      "interface_status": "item_level_verification_required",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    },
+    {
+      "source_id": "CZ-HIST-BOHUSLAV",
+      "institution": "Historical administrative judiciary",
+      "name": "Bohuslav collection discovery",
+      "discovery_uri": "https://www.digila.cz/",
+      "coverage": "Historical administrative case law",
+      "source_kind": "secondary_digital_discovery",
+      "interface_status": "item_level_verification_required",
+      "licence_status": "requires_item_and_terms_review",
+      "ai_training_permission": "unknown",
+      "redistribution_permission": "unknown"
+    }
+  ],
+  "import_policy": {
+    "require_source_snapshot": true,
+    "require_per_record_provenance": true,
+    "require_rights_review": true,
+    "require_privacy_review": true,
+    "never_infer_ai_training_permission_from_public_access": true,
+    "count_unique_decisions_only": true
+  },
+  "status": {
+    "real_decision_records_imported": 0,
+    "api_endpoints_certified": 0,
+    "licences_certified": 0,
+    "coverage_complete": false
+  }
+}
