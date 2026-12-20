@@ -60,6 +60,7 @@ def test_empty_timeline_does_not_claim_completeness(tmp_path):
     result = LegalHistoricalVersionReconstruction(engine).build_timeline("CZ", "1/1993")
     assert result["timeline_status"] == "no_versions_recorded"
     assert result["temporal_completeness_verified"] is False
+    assert result["source_bytes_integrity_verified"] is False
 
 
 def test_rejects_missing_identifiers(tmp_path):
@@ -110,8 +111,11 @@ def test_archive_tampering_is_detected(tmp_path):
     record = archive.get(version["archive_id"])
     path = archive._object_path(record["content_sha256"])
     path.write_bytes(b"tampered bytes")
-    with pytest.raises(OSError):
-        LegalHistoricalVersionReconstruction(engine).build_timeline("CZ", "1/1993")
+    result = LegalHistoricalVersionReconstruction(engine).build_timeline("CZ", "1/1993")
+    assert "ARCHIVE_READ_OR_INTEGRITY_FAILURE" in {
+        item["code"] for item in result["findings"]
+    }
+    assert result["source_bytes_integrity_verified"] is False
 
 
 def test_open_ended_prior_version_is_flagged_if_later_version_exists(tmp_path):
@@ -130,5 +134,21 @@ def test_open_ended_prior_version_is_flagged_if_later_version_exists(tmp_path):
         )
     result = LegalHistoricalVersionReconstruction(engine).build_timeline("CZ", "1/1993")
     assert "OPEN_ENDED_VERSION_BEFORE_LATER_VERSION" in {
+        item["code"] for item in result["findings"]
+    }
+
+
+
+def test_flags_overlapping_intervals_in_corrupt_legacy_data(tmp_path):
+    _, engine, _, add = setup(tmp_path)
+    add("v1", "2020-01-01", "2021-01-01")
+    add("v2", "2021-01-01")
+    with engine._connect() as db:
+        db.execute(
+            "UPDATE legal_text_versions SET effective_until='2021-06-01' "
+            "WHERE version_id='v1'"
+        )
+    result = LegalHistoricalVersionReconstruction(engine).build_timeline("CZ", "1/1993")
+    assert "OVERLAPPING_VERSION_INTERVALS" in {
         item["code"] for item in result["findings"]
     }
