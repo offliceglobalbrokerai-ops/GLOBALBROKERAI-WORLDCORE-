@@ -9,8 +9,8 @@ Updated: 2026-12-20
 - Its malformed escaped-newline sequence in the SHA-256 streaming block was fixed.
 - A downloader was added:
   `scripts/download_cz_nkod_distributions.py`.
-- The downloader discovers only explicit HTTPS distribution URLs in a locally supplied NKOD DCAT JSON/JSON-LD catalog. It records HTTP status, content type, compressed and decompressed SHA-256 hashes, and local paths.
-- No source distribution bytes have yet been downloaded by this ChatGPT session. No legal records have been imported. No tests are claimed as executed.
+- It now reads the official e-Sbírka directory index directly and discovers every `.jsonld.gz` file, rather than requiring the user to prepare an NKOD catalog export. Optional NKOD DCAT catalog mode remains available. It records HTTP status, content type, compressed and decompressed SHA-256 hashes, and local paths.
+- The official directory index was inspected and lists 45 JSON-LD gzip files, but no source distribution bytes have yet been downloaded by this ChatGPT session. A direct download attempt from the execution container failed at network access. No legal records have been imported. No tests are claimed as executed.
 
 ## Primary official NKOD datasets
 
@@ -31,9 +31,10 @@ Official references:
 
 ## Download and import sequence
 
-1. Obtain a machine-readable NKOD DCAT catalog export and save it locally as `nkod-catalog.jsonld`.
-2. Run:
-   `python scripts/download_cz_nkod_distributions.py --catalog nkod-catalog.jsonld --out data/legal/cz_esbirka_downloads --manifest data/legal/cz_esbirka_download_manifest.json`
+1. The official directory index currently lists 45 JSON-LD gzip dumps (45 corresponding JSON dumps are also listed). The main files include `001PravniAktZneni.jsonld.gz` (172 MB), `003PravniAktZneniFragment.jsonld.gz` (1.2 GB), `004PravniAktFragment.jsonld.gz` (510 MB), `008PravniAktOdkaz.jsonld.gz` (314 MB), and `007PravniAktKonsolidacniVazba.jsonld.gz` (18 MB). The index reports file timestamps of 18 December 2026.
+2. Run the direct bulk downloader (no catalog export required):
+   `python scripts/download_cz_nkod_distributions.py --out data/legal/cz_esbirka_downloads --manifest data/legal/cz_esbirka_download_manifest.json`
+   It downloads all discovered `.jsonld.gz` files and writes decompressed `.jsonld` files alongside them. If only a subset is desired, first copy the index to a controlled local mirror and point `--index-url` to that mirror.
 3. Inspect the manifest. Reject any distribution without HTTPS, successful HTTP status, a valid downloaded file, and both hashes.
 4. Install the optional streaming parser:
    `python -m pip install ijson`
