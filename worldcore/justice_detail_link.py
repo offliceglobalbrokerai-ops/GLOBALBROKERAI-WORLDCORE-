@@ -90,6 +90,7 @@ def classify_daily_detail_link(raw_value: object) -> dict[str, object]:
         and parsed_raw.username is None
         and parsed_raw.password is None
         and parsed_raw.fragment == ""
+        and parsed_raw.query == ""
         and parsed_raw.path.startswith("/api/finaldoc/")
     ):
         candidate_id = parsed_raw.path.removeprefix("/api/finaldoc/")
