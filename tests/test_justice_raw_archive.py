@@ -219,3 +219,36 @@ def test_archive_preserves_body_when_manifest_creation_fails(tmp_path, monkeypat
     assert len(bodies) == 1
     assert bodies[0].read_bytes() == make_response().raw_body
     assert not list(item_dir.glob("*.manifest.json"))
+
+
+
+def test_archive_rejects_tampered_source_identity_metadata(tmp_path):
+    response = make_response()
+    result = persist_raw_response(
+        response, archive_root=tmp_path, batch_id="batch-01",
+        item_id="years", record_kind="catalogue",
+    )
+    manifest_path = tmp_path / result["manifest_file"]
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["requested_uri"] = "https://evil.example/forged"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_response(
+            response, archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
+
+
+def test_archive_rejects_non_object_manifest(tmp_path):
+    response = make_response()
+    result = persist_raw_response(
+        response, archive_root=tmp_path, batch_id="batch-01",
+        item_id="years", record_kind="catalogue",
+    )
+    manifest_path = tmp_path / result["manifest_file"]
+    manifest_path.write_text("[]", encoding="utf-8")
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_response(
+            response, archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
