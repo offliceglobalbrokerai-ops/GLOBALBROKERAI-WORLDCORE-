@@ -33,16 +33,26 @@ host only, sends GET with the runtime API key, and never persists credentials.
 - Detects repeated pages and conflicting payloads for a stable URL.
 - Replays unchanged pages idempotently.
 - Persists run cursor and completion state.
+- Creates an atomic hash-chained checkpoint after each 1,000 unique staged
+  records, separately for each registry type.
+- Verifies checkpoint hashes, predecessor links, and checkpoint counts.
 - Stores metadata only; no legal full text is downloaded or interpreted.
+
+## Synthetic scale test
+
+A test is authored for 10,000 synthetic registry records in 20 pages of 500
+records, followed by an empty page to confirm the end of the listing. It expects
+10 checkpoints for the registry type and verifies the hash chain. The test has
+not been run. These are fixtures, not real Czech legal acts.
 
 ## Important limits
 
 A short page indicates the configured registry endpoint returned fewer than the
 requested page size. It does not certify complete historical coverage. The
 registry types are current-status views; the complete corpus requires the
-chronological registry and/or official Open Data datasets. The module does not
-create 1,000-record checkpoints yet; it stages pages in SQLite and the next
-integration stage will connect verified full-document bytes to the immutable
-legal archive and META batch engine.
+chronological registry and/or official Open Data datasets. The endpoint route
+and response key must be verified against the current API deployment before use.
+The current module stages registry metadata only; it does not fetch full legal
+text bytes, archive documents, or import amendments and historical versions.
 
-No live e-Sbírka requests were made in tests. Tests use an injected mock transport.
+No live e-Sbírka requests were made. Tests use an injected mock transport.
