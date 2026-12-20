@@ -1,0 +1,324 @@
+{
+  "snapshot_date": "2026-12-20",
+  "source_index": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/",
+  "source_index_last_modified": "2026-12-18",
+  "status": "catalogued_not_downloaded",
+  "count": 45,
+  "files": [
+    {
+      "name": "001PravniAktZneni.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/001PravniAktZneni.jsonld.gz",
+      "reported_size": "172M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "002PravniAkt.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/002PravniAkt.jsonld.gz",
+      "reported_size": "5.3M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "003PravniAktZneniFragment.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/003PravniAktZneniFragment.jsonld.gz",
+      "reported_size": "1.2G",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "004PravniAktFragment.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/004PravniAktFragment.jsonld.gz",
+      "reported_size": "510M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "005PravniAktKomentarFragmentu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/005PravniAktKomentarFragmentu.jsonld.gz",
+      "reported_size": "1.1K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "006PravniAktMetadata.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/006PravniAktMetadata.jsonld.gz",
+      "reported_size": "5.8M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "007PravniAktKonsolidacniVazba.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/007PravniAktKonsolidacniVazba.jsonld.gz",
+      "reported_size": "18M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "008PravniAktOdkaz.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/008PravniAktOdkaz.jsonld.gz",
+      "reported_size": "314M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "009PravniAktSouvisejiciDokument.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/009PravniAktSouvisejiciDokument.jsonld.gz",
+      "reported_size": "284K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "010PravniAktBinarniSoubor.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/010PravniAktBinarniSoubor.jsonld.gz",
+      "reported_size": "2.2M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "011PravniAktRocnikSbirky.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/011PravniAktRocnikSbirky.jsonld.gz",
+      "reported_size": "366K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "012CiselnikSbirka.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/012CiselnikSbirka.jsonld.gz",
+      "reported_size": "471",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "013CiselnikTypFragmentu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/013CiselnikTypFragmentu.jsonld.gz",
+      "reported_size": "3.9K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "014CiselnikTypZneni.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/014CiselnikTypZneni.jsonld.gz",
+      "reported_size": "309",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "015CiselnikKategoriePravnichAktu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/015CiselnikKategoriePravnichAktu.jsonld.gz",
+      "reported_size": "483",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "016CiselnikTypPravniAkt.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/016CiselnikTypPravniAkt.jsonld.gz",
+      "reported_size": "362",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "017CiselnikPodtypuPravnichAktu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/017CiselnikPodtypuPravnichAktu.jsonld.gz",
+      "reported_size": "1.2K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "018CiselnikUzemniPlatnost.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/018CiselnikUzemniPlatnost.jsonld.gz",
+      "reported_size": "300",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "019CiselnikTypVazba.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/019CiselnikTypVazba.jsonld.gz",
+      "reported_size": "799",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "020CiselnikSchvalovatel.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/020CiselnikSchvalovatel.jsonld.gz",
+      "reported_size": "15K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "021CiselnikStavVyhlaseniAktu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/021CiselnikStavVyhlaseniAktu.jsonld.gz",
+      "reported_size": "651",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "022CiselnikZobecnenyNazev.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/022CiselnikZobecnenyNazev.jsonld.gz",
+      "reported_size": "223",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "023CiselnikSouvisejiciDokument.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/023CiselnikSouvisejiciDokument.jsonld.gz",
+      "reported_size": "526",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "024CiselnikNovelizacniInstrukce.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/024CiselnikNovelizacniInstrukce.jsonld.gz",
+      "reported_size": "696",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "025CiselnikTypKomentare.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/025CiselnikTypKomentare.jsonld.gz",
+      "reported_size": "568",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "026CiselnikTypDruhuObsahuSouboru.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/026CiselnikTypDruhuObsahuSouboru.jsonld.gz",
+      "reported_size": "356",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "027CiselnikTypExtOdkazu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/027CiselnikTypExtOdkazu.jsonld.gz",
+      "reported_size": "394",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "028CiselnikTypVazbaOdkazu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/028CiselnikTypVazbaOdkazu.jsonld.gz",
+      "reported_size": "1.1K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "029CiselnikTypUsporadaniSbirky.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/029CiselnikTypUsporadaniSbirky.jsonld.gz",
+      "reported_size": "348",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "030CzechVOCKoncept.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/030CzechVOCKoncept.jsonld.gz",
+      "reported_size": "4.8M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "031CzechVOCDefiniceTerminu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/031CzechVOCDefiniceTerminu.jsonld.gz",
+      "reported_size": "5.9M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "032CzechVOCTermin.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/032CzechVOCTermin.jsonld.gz",
+      "reported_size": "283K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "033CzechVOCPoznamkaKonceptu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/033CzechVOCPoznamkaKonceptu.jsonld.gz",
+      "reported_size": "234",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "034CzechVOCVazbaHierarchie.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/034CzechVOCVazbaHierarchie.jsonld.gz",
+      "reported_size": "951K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "035CzechVOCVazbaSouvisejiciTermin.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/035CzechVOCVazbaSouvisejiciTermin.jsonld.gz",
+      "reported_size": "7.2M",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "036CiselnikCzechVocSchemaKonceptu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/036CiselnikCzechVocSchemaKonceptu.jsonld.gz",
+      "reported_size": "355",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "037CiselnikCzechVocStavKonceptu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/037CiselnikCzechVocStavKonceptu.jsonld.gz",
+      "reported_size": "324",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "038CiselnikCzechVocTypVazbySouvisejiciTermin.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/038CiselnikCzechVocTypVazbySouvisejiciTermin.jsonld.gz",
+      "reported_size": "380",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "039CiselnikCzechVocDefiniceTerminu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/039CiselnikCzechVocDefiniceTerminu.jsonld.gz",
+      "reported_size": "373",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "040CiselnikCzechVocTypPoznamky.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/040CiselnikCzechVocTypPoznamky.jsonld.gz",
+      "reported_size": "444",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "041CiselnikDruhAktu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/041CiselnikDruhAktu.jsonld.gz",
+      "reported_size": "1.1K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "042CiselnikKompatibilitaEU.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/042CiselnikKompatibilitaEU.jsonld.gz",
+      "reported_size": "472",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "043PravniAktDigitalniReplika.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/043PravniAktDigitalniReplika.jsonld.gz",
+      "reported_size": "281K",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "044CiselnikDruhPravnihoAktu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/044CiselnikDruhPravnihoAktu.jsonld.gz",
+      "reported_size": "357",
+      "downloaded": false,
+      "sha256": null
+    },
+    {
+      "name": "045CiselnikSablonaObsahu.jsonld.gz",
+      "url": "https://opendata.eselpoint.gov.cz/datove-sady-esbirka/045CiselnikSablonaObsahu.jsonld.gz",
+      "reported_size": "1.1K",
+      "downloaded": false,
+      "sha256": null
+    }
+  ]
+}
