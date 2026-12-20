@@ -184,3 +184,10 @@ Added an executor integration regression test that first completes a simulated d
 ### Strict page-checkpoint field validation
 
 The downloader now requires page numbers to be exact integers (booleans are rejected), record counts and archived byte lengths to be non-negative integers, and both payload and raw-response fingerprints to be 64-character lowercase SHA-256 hex strings. Added a regression test proving that a boolean page number cannot pass as integer page zero. The downloader and test changes were committed; local test execution remains pending.
+
+
+### Raw archive filesystem hardening
+
+The raw archive now rejects symbolic links and non-directory objects at the per-batch and per-record-kind directory paths. Existing body and manifest entries are accepted only when they are regular files without following symlinks. After an immutable hard-link entry is created, the containing directory is fsynced so the directory-entry update is durably requested from the filesystem. Regression tests cover a symlinked batch directory and a symlinked existing body.
+
+The archive root itself remains operator-selected and may be a platform-managed path; this hardening applies to the archive's child directories and archived entries. Local test execution is still pending.
