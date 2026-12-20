@@ -1,0 +1,1427 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction_id": "CZ",
+  "source_law": "zákon č. 6/2002 Sb.",
+  "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+  "source_version": "informative consolidated text as located 2026-12-20",
+  "status": "partial_statute_extraction_pending_record_level_review",
+  "district_courts_count": 75,
+  "district_courts": [
+    {
+      "court_id": "CZ-OS-BENESOV",
+      "official_name": "Okresní soud v Benešov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Benešov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-BEROUN",
+      "official_name": "Okresní soud v Beroun",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Beroun",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KLADNO",
+      "official_name": "Okresní soud v Kladno",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Kladno",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KOLIN",
+      "official_name": "Okresní soud v Kolín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Kolín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KUTNA-HORA",
+      "official_name": "Okresní soud v Kutná Hora",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Kutná Hora",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-MELNIK",
+      "official_name": "Okresní soud v Mělník",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Mělník",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-MLADA-BOLESLAV",
+      "official_name": "Okresní soud v Mladá Boleslav",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Mladá Boleslav",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-NYMBURK",
+      "official_name": "Okresní soud v Nymburk",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Nymburk",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PRAHA-VYCHOD",
+      "official_name": "Okresní soud v Praha-východ",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Praha-východ",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PRAHA-ZAPAD",
+      "official_name": "Okresní soud v Praha-západ",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Praha-západ",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PRIBRAM",
+      "official_name": "Okresní soud v Příbram",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Příbram",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-RAKOVNIK",
+      "official_name": "Okresní soud v Rakovník",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PRAHA",
+      "parent_regional_court_name": "Krajský soud v Praze",
+      "seat_name": "Rakovník",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CESKE-BUDEJOVICE",
+      "official_name": "Okresní soud v České Budějovice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "České Budějovice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CESKY-KRUMLOV",
+      "official_name": "Okresní soud v Český Krumlov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Český Krumlov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-JINDRICHUV-HRADEC",
+      "official_name": "Okresní soud v Jindřichův Hradec",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Jindřichův Hradec",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PELHRIMOV",
+      "official_name": "Okresní soud v Pelhřimov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Pelhřimov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PISEK",
+      "official_name": "Okresní soud v Písek",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Písek",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PRACHATICE",
+      "official_name": "Okresní soud v Prachatice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Prachatice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-STRAKONICE",
+      "official_name": "Okresní soud v Strakonice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Strakonice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-TABOR",
+      "official_name": "Okresní soud v Tábor",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "parent_regional_court_name": "Krajský soud v Českých Budějovicích",
+      "seat_name": "Tábor",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-DOMAZLICE",
+      "official_name": "Okresní soud v Domažlice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Domažlice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CHEB",
+      "official_name": "Okresní soud v Cheb",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Cheb",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KLATOVY",
+      "official_name": "Okresní soud v Klatovy",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Klatovy",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KARLOVY-VARY",
+      "official_name": "Okresní soud v Karlovy Vary",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Karlovy Vary",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PLZEN-MESTO",
+      "official_name": "Okresní soud v Plzeň-město",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Plzeň-město",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PLZEN-JIH",
+      "official_name": "Okresní soud v Plzeň-jih",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Plzeň-jih",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PLZEN-SEVER",
+      "official_name": "Okresní soud v Plzeň-sever",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Plzeň-sever",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-ROKYCANY",
+      "official_name": "Okresní soud v Rokycany",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Rokycany",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-SOKOLOV",
+      "official_name": "Okresní soud v Sokolov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Sokolov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-TACHOV",
+      "official_name": "Okresní soud v Tachov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-PLZEN",
+      "parent_regional_court_name": "Krajský soud v Plzni",
+      "seat_name": "Tachov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CESKA-LIPA",
+      "official_name": "Okresní soud v Česká Lípa",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Česká Lípa",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-DECIN",
+      "official_name": "Okresní soud v Děčín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Děčín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CHOMUTOV",
+      "official_name": "Okresní soud v Chomutov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Chomutov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-JABLONEC-NAD-NISOU",
+      "official_name": "Okresní soud v Jablonec nad Nisou",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Jablonec nad Nisou",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-LIBEREC",
+      "official_name": "Okresní soud v Liberec",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Liberec",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-LITOMERICE",
+      "official_name": "Okresní soud v Litoměřice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Litoměřice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-LOUNY",
+      "official_name": "Okresní soud v Louny",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Louny",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-MOST",
+      "official_name": "Okresní soud v Most",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Most",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-TEPLICE",
+      "official_name": "Okresní soud v Teplice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Teplice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-USTI-NAD-LABEM",
+      "official_name": "Okresní soud v Ústí nad Labem",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "parent_regional_court_name": "Krajský soud v Ústí nad Labem",
+      "seat_name": "Ústí nad Labem",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-HAVLICKUV-BROD",
+      "official_name": "Okresní soud v Havlíčkův Brod",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Havlíčkův Brod",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-HRADEC-KRALOVE",
+      "official_name": "Okresní soud v Hradec Králové",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Hradec Králové",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-CHRUDIM",
+      "official_name": "Okresní soud v Chrudim",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Chrudim",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-JICIN",
+      "official_name": "Okresní soud v Jičín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Jičín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-NACHOD",
+      "official_name": "Okresní soud v Náchod",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Náchod",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PARDUBICE",
+      "official_name": "Okresní soud v Pardubice",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Pardubice",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-RYCHNOV-NAD-KNEZNOU",
+      "official_name": "Okresní soud v Rychnov nad Kněžnou",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Rychnov nad Kněžnou",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-SEMILY",
+      "official_name": "Okresní soud v Semily",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Semily",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-SVITAVY",
+      "official_name": "Okresní soud v Svitavy",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Svitavy",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-TRUTNOV",
+      "official_name": "Okresní soud v Trutnov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Trutnov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-USTI-NAD-ORLICI",
+      "official_name": "Okresní soud v Ústí nad Orlicí",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "parent_regional_court_name": "Krajský soud v Hradci Králové",
+      "seat_name": "Ústí nad Orlicí",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-BLANSKO",
+      "official_name": "Okresní soud v Blansko",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Blansko",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-BRNO-VENKOV",
+      "official_name": "Okresní soud v Brno-venkov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Brno",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-BRECLAV",
+      "official_name": "Okresní soud v Břeclav",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Břeclav",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-HODONIN",
+      "official_name": "Okresní soud v Hodonín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Hodonín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-JIHLAVA",
+      "official_name": "Okresní soud v Jihlava",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Jihlava",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KROMERIZ",
+      "official_name": "Okresní soud v Kroměříž",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Kroměříž",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PROSTEJOV",
+      "official_name": "Okresní soud v Prostějov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Prostějov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-TREBIC",
+      "official_name": "Okresní soud v Třebíč",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Třebíč",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-UHERSKE-HRADISTE",
+      "official_name": "Okresní soud v Uherské Hradiště",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Uherské Hradiště",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-VYSKOV",
+      "official_name": "Okresní soud v Vyškov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Vyškov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-ZLIN",
+      "official_name": "Okresní soud v Zlín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Zlín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-ZNOJMO",
+      "official_name": "Okresní soud v Znojmo",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Znojmo",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-ZDAR-NAD-SAZAVOU",
+      "official_name": "Okresní soud v Žďár nad Sázavou",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "seat_name": "Žďár nad Sázavou",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-BRUNTAL",
+      "official_name": "Okresní soud v Bruntál",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Bruntál",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-FRYDEK-MISTEK",
+      "official_name": "Okresní soud v Frýdek-Místek",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Frýdek-Místek",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-JESENIK",
+      "official_name": "Okresní soud v Jeseník",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Jeseník",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-KARVINA",
+      "official_name": "Okresní soud v Karviná",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Karviná",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-NOVY-JICIN",
+      "official_name": "Okresní soud v Nový Jičín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Nový Jičín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-OLOMOUC",
+      "official_name": "Okresní soud v Olomouc",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Olomouc",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-OPAVA",
+      "official_name": "Okresní soud v Opava",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Opava",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-OSTRAVA",
+      "official_name": "Okresní soud v Ostrava",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Ostrava",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-PREROV",
+      "official_name": "Okresní soud v Přerov",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Přerov",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-SUMPERK",
+      "official_name": "Okresní soud v Šumperk",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Šumperk",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OS-VSETIN",
+      "official_name": "Okresní soud v Vsetín",
+      "entity_type": "district_court",
+      "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
+      "parent_regional_court_name": "Krajský soud v Ostravě",
+      "seat_name": "Vsetín",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "3",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    }
+  ],
+  "special_district_jurisdiction_units": [
+    {
+      "court_id": "CZ-OBVOD-PRAHA-1",
+      "official_name": "Obvodní soud pro Prahu 1",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-2",
+      "official_name": "Obvodní soud pro Prahu 2",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-3",
+      "official_name": "Obvodní soud pro Prahu 3",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-4",
+      "official_name": "Obvodní soud pro Prahu 4",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-5",
+      "official_name": "Obvodní soud pro Prahu 5",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-6",
+      "official_name": "Obvodní soud pro Prahu 6",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-7",
+      "official_name": "Obvodní soud pro Prahu 7",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-8",
+      "official_name": "Obvodní soud pro Prahu 8",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-9",
+      "official_name": "Obvodní soud pro Prahu 9",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-OBVOD-PRAHA-10",
+      "official_name": "Obvodní soud pro Prahu 10",
+      "entity_type": "prague_district_court",
+      "parent_regional_court_id": "CZ-COURT-MS-PRAHA",
+      "parent_regional_court_name": "Městský soud v Praze",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "4",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "not_yet_transcribed",
+      "identity_status": "statute_listed_pending_record_level_review"
+    },
+    {
+      "court_id": "CZ-MS-BRNO",
+      "official_name": "Městský soud v Brně",
+      "entity_type": "municipal_court_exercising_district_jurisdiction",
+      "parent_regional_court_id": "CZ-COURT-KS-BRNO",
+      "parent_regional_court_name": "Krajský soud v Brně",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "paragraph": "§ 9 odst. 2; § 12 odst. 3",
+        "appendix": "2",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      },
+      "territorial_scope_status": "city_of_brno_under_statute",
+      "identity_status": "statute_listed_pending_record_level_review"
+    }
+  ],
+  "listed_district_court_branches": [
+    {
+      "branch_id": "CZ-BRANCH-OS-BRUNTAL-KRNOV",
+      "parent_court_id": "CZ-OS-BRUNTAL",
+      "official_name": "Okresní soud v Bruntále – pobočka v Krnově",
+      "seat": "Krnov",
+      "entity_type": "court_branch",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "7",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      }
+    },
+    {
+      "branch_id": "CZ-BRANCH-OS-KARVINA-HAVIROV",
+      "parent_court_id": "CZ-OS-KARVINA",
+      "official_name": "Okresní soud v Karviné – pobočka v Havířově",
+      "seat": "Havířov",
+      "entity_type": "court_branch",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "7",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      }
+    },
+    {
+      "branch_id": "CZ-BRANCH-OS-VSETIN-VALMEZ",
+      "parent_court_id": "CZ-OS-VSETIN",
+      "official_name": "Okresní soud ve Vsetíně – pobočka ve Valašském Meziříčí",
+      "seat": "Valašské Meziříčí",
+      "entity_type": "court_branch",
+      "legal_basis": {
+        "act": "zákon č. 6/2002 Sb.",
+        "appendix": "7",
+        "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
+        "source_status": "official_consolidated_text_located"
+      }
+    }
+  ],
+  "limitations": [
+    "The 75 district-court names and regional-court assignments are transcribed from Annex 3 and Annex 2; the 10 Prague district courts from Annex 4; the Brno municipal court's district-level role from sections 9 and 12; three district-court branches from Annex 7.",
+    "Municipality-by-municipality territorial boundaries have not yet been transcribed into this dataset.",
+    "The court seat for Brno-venkov is recorded as Brno and must be individually checked against the exact Annex 3 entry before promotion.",
+    "No historical predecessor/successor dates are inferred.",
+    "This dataset is not a decision corpus and contains no case-file numbers or decisions."
+  ]
+}
