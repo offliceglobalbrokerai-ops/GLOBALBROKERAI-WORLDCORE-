@@ -42,6 +42,10 @@ def metadata(**changes):
         "decision_date": "2020-09-22",
         "decision_type": "judgment",
         "source_identifier_classification": "spisova_znacka",
+        "extraction_status": "complete",
+        "extractor_id": "test-parser",
+        "extractor_version": "1.0",
+        "extraction_source_body_sha256": hashlib.sha256(b"%PDF-1.7\\x00raw").hexdigest(),
     }
     result.update(changes)
     return result
@@ -64,6 +68,8 @@ def test_all_exact_identity_fields_allow_next_canonical_mapping_gate():
     assert result["canonical_record_promotion_allowed"] is False
     assert result["checks"]["court_identity"] == "matched"
     assert result["checks"]["source_identifier_identity"] == "matched"
+    assert result["checks"]["extraction_body_binding"] == "matched"
+    assert result["checks"]["detail_extractor_identity"] == "matched"
 
 
 @pytest.mark.parametrize("changes,key", [
@@ -72,6 +78,8 @@ def test_all_exact_identity_fields_allow_next_canonical_mapping_gate():
     ({"decision_date": "2020-09-23"}, "decision_date_identity"),
     ({"decision_type": "unknown"}, "decision_type"),
     ({"source_identifier_classification": "unknown"}, "source_identifier_classification"),
+    ({"extraction_source_body_sha256": "0" * 64}, "extraction_body_binding"),
+    ({"extraction_status": "partial"}, "detail_extraction_status"),
 ])
 def test_any_identity_mismatch_or_unsupported_type_blocks_promotion(changes, key):
     result = verify_detail_identity(
