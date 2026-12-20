@@ -313,3 +313,34 @@ def test_executor_rejects_forged_resume_state_against_plan(tmp_path, mutation):
             plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
             min_interval_seconds=0, sleep=lambda _: None,
         )
+
+
+
+def test_executor_rejects_reordered_days_even_with_valid_batch_digest(tmp_path):
+    import hashlib
+
+    plan = plan_bulk_batches([
+        make_day("2026-12-19", 1), make_day("2026-12-20", 1),
+    ], target_records_per_batch=10)
+    batch = plan["batches"][0]
+    batch["days"].reverse()
+    identity = {
+        "source_id": plan["source_id"],
+        "adapter_version": plan["adapter_version"],
+        "target_records_per_batch": plan["target_records_per_batch"],
+        "days": batch["days"],
+    }
+    encoded = json.dumps(
+        identity, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    digest = hashlib.sha256(encoded).hexdigest()
+    batch["plan_sha256"] = digest
+    batch["batch_id"] = f"justice-bulk-{digest[:20]}"
+    batch["start_date"] = batch["days"][0]["day"]
+    batch["end_date"] = batch["days"][-1]["day"]
+    with pytest.raises(JusticeBulkExecutionError, match="chronological"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
