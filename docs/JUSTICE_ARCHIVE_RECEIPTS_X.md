@@ -17,3 +17,11 @@ Create a reproducible metadata receipt for each successfully retrieved JSON page
 4. Reconcile page record counts with source-declared daily counts and report missing pages, duplicates, quarantines, and verified unique decisions separately.
 
 No live requests, source imports, or legal-rights determinations are performed by this receipt module.
+
+
+## Local audit runner
+The `worldcore-audit-justice` command traverses the selected year catalogue and processes a bounded number of calendar days by default. It writes:
+- one JSONL file containing metadata-only page receipts;
+- one JSON summary with source-declared versus retrieved counts, duplicate fingerprints, and mismatching dates.
+
+The runner does not persist decision texts or raw HTTP bodies. The default limit is 10 calendar days; use `--max-days 0` only for an intentional full traversal. A run is complete only for the selected days that reached a terminal empty page. Counts are source records and raw-record fingerprints, not verified unique judicial decisions. The current record envelope and field mapping remain provisional until checked against live responses.
