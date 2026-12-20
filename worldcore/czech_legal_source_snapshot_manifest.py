@@ -292,16 +292,18 @@ class CzechLegalSourceSnapshotManifest:
                     external_document_id, source_url, retrieved_at, archive_id, raw_sha256,
                     raw_byte_length, artifact_kind, artifact_id, normalized_sha256,
                     transformation_schema_id, transformation_schema_version, importer_id,
-                    temporal_version_id, artifact_review_id, rights_status, rights_basis,
-                    rights_assessed_by, rights_assessed_at, commercial_use_status,
+                    temporal_version_id, artifact_review_id, archive_rights_status,
+                    rights_status, rights_basis, rights_assessed_by, rights_assessed_at,
+                    commercial_use_status,
                     ai_training_use_status, redistribution_status, terms_url, notes, recorded_at
                 ) VALUES (
                     :manifest_id, :schema_id, :schema_version, :jurisdiction_id, :source_id,
                     :external_document_id, :source_url, :retrieved_at, :archive_id, :raw_sha256,
                     :raw_byte_length, :artifact_kind, :artifact_id, :normalized_sha256,
                     :transformation_schema_id, :transformation_schema_version, :importer_id,
-                    :temporal_version_id, :artifact_review_id, :rights_status, :rights_basis,
-                    :rights_assessed_by, :rights_assessed_at, :commercial_use_status,
+                    :temporal_version_id, :artifact_review_id, :archive_rights_status,
+                    :rights_status, :rights_basis, :rights_assessed_by, :rights_assessed_at,
+                    :commercial_use_status,
                     :ai_training_use_status, :redistribution_status, :terms_url, :notes, :recorded_at
                 )
             """, values)
