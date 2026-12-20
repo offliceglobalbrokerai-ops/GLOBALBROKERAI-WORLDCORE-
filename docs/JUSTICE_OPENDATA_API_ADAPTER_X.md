@@ -510,3 +510,23 @@ false, and legal reuse remains false. The new synthetic test file covers
 explicit labels, identifier separation, conflicting labels, missing/ambiguous
 fields, invalid dates, unsupported inputs, size limits and ambiguous decision
 types. Tests and Ruff have not been executed in this operation.
+
+
+## Candidate extraction → identity verification adapter — 20 December 2026
+
+The candidate extractor now exposes `build_identity_verification_metadata()`.
+It maps only explicitly labelled candidate fields into the verifier's input
+contract, preserving the distinction between `case_file_number` and
+`docket_number`. It binds the extraction to the raw response SHA-256 and
+carries the parser ID/version. Incomplete or quarantined candidates are passed
+with `extraction_status=quarantined`; they cannot satisfy the verifier gate.
+
+Two integration tests were added to the existing identity-verification test
+file: one exercises a fully labelled synthetic decision through extraction,
+adaptation and verification; the other proves an incomplete candidate remains
+blocked. Even a matching result only reaches the next canonical-mapping review
+gate. `canonical_record_promotion_allowed` remains false and
+`legal_reuse_approved` remains false.
+
+No PDF/HTML/JSON byte parser is included by this adapter. No live source records
+were fetched. Tests and Ruff have not been executed in this operation.
