@@ -284,3 +284,32 @@ def test_executor_rejects_boolean_import_counters(tmp_path, field):
             plan, fetch_response=lambda _: None, archive_root=tmp_path,
             min_interval_seconds=0,
         )
+
+
+
+@pytest.mark.parametrize("mutation", ["declared_count", "batch_status", "top_status"])
+def test_executor_rejects_forged_resume_state_against_plan(tmp_path, mutation):
+    plan = plan_bulk_batches([make_day("2026-12-20", 1)])
+    pages = {
+        f"{BASE}/2026/12/20": {0: {"items": [{"id": "a"}]}, 1: {"items": []}},
+    }
+    fetcher = Fetcher(pages)
+    execute_bulk_plan(
+        plan, fetch_response=fetcher, archive_root=tmp_path,
+        min_interval_seconds=0, sleep=lambda _: None,
+    )
+    state_path = next((tmp_path / "_control").glob("execution-*.json"))
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    batch_id = plan["batches"][0]["batch_id"]
+    if mutation == "declared_count":
+        state["batches"][batch_id]["days"]["2026-12-20"]["declared_count"] = 99
+    elif mutation == "batch_status":
+        state["batches"][batch_id]["status"] = "downloaded_with_reconciliation_mismatch"
+    else:
+        state["execution_status"] = "in_progress"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    with pytest.raises(JusticeBulkExecutionError):
+        execute_bulk_plan(
+            plan, fetch_response=Fetcher(pages), archive_root=tmp_path,
+            min_interval_seconds=0, sleep=lambda _: None,
+        )
