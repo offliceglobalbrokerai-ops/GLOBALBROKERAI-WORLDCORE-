@@ -204,7 +204,7 @@ def add_provision(
             (version_id, provision_id, start, end, text, digest, source_uri,
              source_snapshot_sha256),
         )
-        db.commit()
+
 
 
 def add_relation(
