@@ -92,6 +92,8 @@ def _existing_archive_matches(body_path: Path, manifest_path: Path, *,
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
+    if not isinstance(manifest, dict):
+        return False
     if not (
         manifest.get("raw_response_sha256") == digest
         and manifest.get("raw_response_bytes") == byte_count
@@ -157,7 +159,8 @@ def persist_raw_response(
 
     if _entry_exists(body_path) or _entry_exists(manifest_path):
         if _existing_archive_matches(
-            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body),
+            expected_manifest=manifest,
         ):
             return {
                 "raw_response_file": str(body_path),
