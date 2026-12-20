@@ -84,10 +84,11 @@ def extract_catalog_entries(payload: Any, *, id_key: str, count_key: str,
         identifier = item.get(id_key)
         count = item.get(count_key)
         link = item.get(link_key)
-        if identifier is None or not isinstance(count, int) or count < 0:
+        if identifier is None or type(count) is not int or count < 0:
             raise JusticeOpenDataError("catalogue entry has invalid identifier or count")
         if not isinstance(link, str) or not link:
             raise JusticeOpenDataError("catalogue entry has no link")
+        validate_api_uri(link)
         entries.append(dict(item))
     return entries
 
@@ -117,7 +118,7 @@ def declared_count(entries: list[Mapping[str, Any]], *, count_key: str) -> int:
     total = 0
     for entry in entries:
         value = entry.get(count_key)
-        if not isinstance(value, int) or value < 0:
+        if type(value) is not int or value < 0:
             raise JusticeOpenDataError("invalid declared count")
         total += value
     return total
