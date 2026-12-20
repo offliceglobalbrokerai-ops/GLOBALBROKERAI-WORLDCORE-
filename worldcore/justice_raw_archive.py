@@ -116,6 +116,7 @@ def persist_raw_response(
 
     digest = hashlib.sha256(response.raw_body).hexdigest()
     archive_root = Path(archive_root)
+    archive_root.mkdir(parents=True, exist_ok=True)
     batch_dir = archive_root / batch_id
     item_dir = batch_dir / record_kind
     _ensure_safe_archive_directory(batch_dir)
@@ -199,6 +200,7 @@ def persist_raw_detail_response(
         raise JusticeRawArchiveError("detail response digest does not match raw bytes")
 
     archive_root = Path(archive_root)
+    archive_root.mkdir(parents=True, exist_ok=True)
     batch_dir = archive_root / batch_id
     item_dir = batch_dir / "decision_detail"
     _ensure_safe_archive_directory(batch_dir)
