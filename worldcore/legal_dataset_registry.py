@@ -28,8 +28,11 @@ def load_catalog(path: Path | str) -> dict[str,Any]:
     return catalog
 
 def register_catalog(db: sqlite3.Connection,catalog: dict[str,Any]) -> int:
-    if catalog.get('dataset_count_documented')!=43: raise ValueError('Catalog is not the documented 43-dataset inventory')
-    for x in catalog['datasets']:
+    items=catalog.get('datasets')
+    if catalog.get('dataset_count_documented')!=43 or not isinstance(items,list): raise ValueError('Catalog is not the documented 43-dataset inventory')
+    numbers=[x.get('dataset_number') for x in items]
+    if sorted(numbers)!=list(range(1,44)) or len(set(numbers))!=43: raise ValueError('Dataset numbers must be unique and cover 1..43')
+    for x in items:
         db.execute('''INSERT INTO legal_dataset VALUES(?,?,?,?,?) ON CONFLICT(dataset_number) DO UPDATE SET title=excluded.title,category=excluded.category,listed_in_manual=excluded.listed_in_manual,field_mapping_reviewed=excluded.field_mapping_reviewed''',(x['dataset_number'],x['title'],x['category'],int(bool(x.get('listed_in_manual'))),int(bool(x.get('field_mapping_reviewed')))))
     db.commit(); return 43
 
@@ -61,6 +64,6 @@ def mark_reconciliation(db: sqlite3.Connection,dataset_number: int,snapshot_sha2
 
 def coverage_report(db: sqlite3.Connection) -> dict[str,Any]:
     total=db.execute('SELECT COUNT(*) FROM legal_dataset').fetchone()[0]
-    row=db.execute('''SELECT COUNT(*),SUM(CASE WHEN import_status='imported' THEN 1 ELSE 0 END),SUM(CASE WHEN reconciliation_status='verified' THEN 1 ELSE 0 END) FROM legal_dataset_snapshot''').fetchone()
-    snaps,imports,reconciled=(row[0] or 0,row[1] or 0,row[2] or 0)
+    row=db.execute('''SELECT COUNT(DISTINCT dataset_number),COUNT(DISTINCT CASE WHEN import_status='imported' THEN dataset_number END),COUNT(DISTINCT CASE WHEN reconciliation_status='verified' THEN dataset_number END) FROM legal_dataset_snapshot''').fetchone()
+    snaps,imports,reconciled=row
     return {'catalog_datasets':total,'registered_snapshots':snaps,'imported_snapshots':imports,'reconciled_snapshots':reconciled,'complete':total==43 and snaps==43 and imports==43 and reconciled==43}
