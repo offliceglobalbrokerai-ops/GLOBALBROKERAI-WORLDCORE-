@@ -1,0 +1,208 @@
+"""Restartable, page-checkpointed local downloader for Justice Open Data.
+
+Only exact JSON page responses are archived. This module does not parse or
+promote individual decisions into canonical records.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+import time
+from datetime import date
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+from worldcore.justice_http_transport import JusticeHttpResponse
+from worldcore.justice_opendata_client import day_page_url, extract_records
+from worldcore.justice_raw_archive import persist_raw_response
+
+
+class JusticeBulkDownloadError(RuntimeError):
+    """Raised when a page sequence or its local checkpoint is unsafe."""
+
+
+def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    fd, temp_name = tempfile.mkstemp(prefix=".checkpoint-", dir=path.parent)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _read_checkpoint(path: Path, *, batch_id: str, day_text: str) -> dict[str, Any]:
+    if not path.exists():
+        return {
+            "checkpoint_version": "1.0.0",
+            "batch_id": batch_id,
+            "date": day_text,
+            "pages": [],
+            "terminal_empty_page_seen": False,
+        }
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise JusticeBulkDownloadError("checkpoint is unreadable; refusing unsafe resume") from exc
+    if (not isinstance(value, dict)
+            or value.get("checkpoint_version") != "1.0.0"
+            or value.get("batch_id") != batch_id
+            or value.get("date") != day_text
+            or not isinstance(value.get("pages"), list)
+            or type(value.get("terminal_empty_page_seen")) is not bool):
+        raise JusticeBulkDownloadError("checkpoint identity or structure mismatch")
+    return value
+
+
+def _verify_archived_page(
+    archive_root: Path, batch_id: str, day_text: str, entry: Mapping[str, Any],
+) -> None:
+    page = entry.get("page_number")
+    if type(page) is not int or page < 0:
+        raise JusticeBulkDownloadError("checkpoint contains invalid page number")
+    item_id = f"{day_text}-page-{page:06d}"
+    item_dir = archive_root / batch_id / "decision_page"
+    body_matches = list(item_dir.glob(f"{item_id}.*.json"))
+    manifest_matches = list(item_dir.glob(f"{item_id}.*.manifest.json"))
+    if len(body_matches) != 1 or len(manifest_matches) != 1:
+        raise JusticeBulkDownloadError(f"archived page {page} is missing or ambiguous")
+    try:
+        manifest = json.loads(manifest_matches[0].read_text(encoding="utf-8"))
+        body = body_matches[0].read_bytes()
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise JusticeBulkDownloadError(f"archived page {page} cannot be read") from exc
+    digest = hashlib.sha256(body).hexdigest()
+    if (digest != entry.get("raw_response_sha256")
+            or digest != manifest.get("raw_response_sha256")
+            or len(body) != manifest.get("raw_response_bytes")
+            or manifest.get("requested_uri") != entry.get("requested_uri")
+            or manifest.get("raw_response_file") != body_matches[0].name
+            or manifest.get("batch_id") != batch_id
+            or manifest.get("item_id") != item_id):
+        raise JusticeBulkDownloadError(f"archived page {page} failed integrity verification")
+
+
+def download_day_pages(
+    day: Mapping[str, Any],
+    *,
+    fetch_response: Callable[[str], JusticeHttpResponse],
+    archive_root: Path,
+    batch_id: str,
+    max_pages: int = 100_000,
+    min_interval_seconds: float = 0.25,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Download one complete day, checkpointing each archived page atomically.
+
+    Requests are deliberately sequential (concurrency=1). Resume validates all
+    prior page bodies and manifests before requesting the next page.
+    """
+    year, month, day_text, expected = (
+        day.get("year"), day.get("month"), day.get("day"), day.get("declared_count")
+    )
+    if type(year) is not int or type(month) is not int or type(expected) is not int or expected < 0:
+        raise JusticeBulkDownloadError("day has invalid year, month or declared count")
+    try:
+        parsed = date.fromisoformat(day_text)
+    except (TypeError, ValueError) as exc:
+        raise JusticeBulkDownloadError("day must be a valid ISO date") from exc
+    if parsed.year != year or parsed.month != month:
+        raise JusticeBulkDownloadError("day does not match year/month")
+    if not isinstance(batch_id, str) or not batch_id or any(
+        c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in batch_id
+    ) or len(batch_id) > 101:
+        raise JusticeBulkDownloadError("batch_id contains unsafe characters")
+    if type(max_pages) is not int or max_pages < 1:
+        raise JusticeBulkDownloadError("max_pages must be positive")
+    if isinstance(min_interval_seconds, bool) or not isinstance(min_interval_seconds, (int, float)) or min_interval_seconds < 0:
+        raise JusticeBulkDownloadError("min_interval_seconds must be non-negative")
+
+    checkpoint_path = archive_root / batch_id / "checkpoints" / f"{day_text}.json"
+    checkpoint = _read_checkpoint(checkpoint_path, batch_id=batch_id, day_text=day_text)
+    pages = checkpoint["pages"]
+    if checkpoint["terminal_empty_page_seen"]:
+        for index, entry in enumerate(pages):
+            if entry.get("page_number") != index:
+                raise JusticeBulkDownloadError("checkpoint page sequence is not contiguous")
+            _verify_archived_page(archive_root, batch_id, day_text, entry)
+        if not pages or pages[-1].get("record_count") != 0:
+            raise JusticeBulkDownloadError("terminal checkpoint has no empty final page")
+        return _summary(day_text, expected, pages, resumed=True)
+
+    seen_payloads: set[str] = set()
+    for index, entry in enumerate(pages):
+        if not isinstance(entry, dict) or entry.get("page_number") != index:
+            raise JusticeBulkDownloadError("checkpoint page sequence is not contiguous")
+        _verify_archived_page(archive_root, batch_id, day_text, entry)
+        seen_payloads.add(entry.get("payload_sha256", ""))
+
+    retrieved = sum(entry.get("record_count", 0) for entry in pages)
+    if any(type(entry.get("record_count")) is not int or entry["record_count"] < 0 for entry in pages):
+        raise JusticeBulkDownloadError("checkpoint has invalid record counts")
+
+    for page_number in range(len(pages), max_pages):
+        uri = day_page_url(year, month, parsed.day, page_number)
+        response = fetch_response(uri)
+        if not isinstance(response, JusticeHttpResponse):
+            raise JusticeBulkDownloadError("fetcher must return JusticeHttpResponse")
+        if response.requested_uri != uri or response.final_uri != uri:
+            raise JusticeBulkDownloadError("response URI does not exactly match requested page")
+        try:
+            records = extract_records(response.payload)
+        except ValueError as exc:
+            raise JusticeBulkDownloadError("page response shape is unknown") from exc
+        payload_sha = hashlib.sha256(response.raw_body).hexdigest()
+        if payload_sha in seen_payloads:
+            raise JusticeBulkDownloadError(f"repeated page payload detected at page {page_number}")
+        item_id = f"{day_text}-page-{page_number:06d}"
+        archived = persist_raw_response(
+            response, archive_root=archive_root, batch_id=batch_id,
+            item_id=item_id, record_kind="decision_page",
+        )
+        entry = {
+            "page_number": page_number,
+            "requested_uri": uri,
+            "record_count": len(records),
+            "payload_sha256": payload_sha,
+            "raw_response_sha256": archived["raw_response_sha256"],
+            "raw_response_bytes": archived["raw_response_bytes"],
+        }
+        pages.append(entry)
+        seen_payloads.add(payload_sha)
+        retrieved += len(records)
+        checkpoint["pages"] = pages
+        checkpoint["terminal_empty_page_seen"] = len(records) == 0
+        _atomic_json(checkpoint_path, checkpoint)
+        if not records:
+            return _summary(day_text, expected, pages, resumed=page_number > 0)
+        if page_number + 1 < max_pages and min_interval_seconds:
+            sleep(float(min_interval_seconds))
+
+    raise JusticeBulkDownloadError(
+        f"page limit reached for {day_text}; terminal empty page not observed"
+    )
+
+
+def _summary(day_text: str, expected: int, pages: list[dict[str, Any]], *, resumed: bool) -> dict[str, Any]:
+    retrieved = sum(entry["record_count"] for entry in pages)
+    return {
+        "date": day_text,
+        "pages_including_terminal_empty_page": len(pages),
+        "retrieved_raw_rows": retrieved,
+        "declared_count": expected,
+        "count_matches_declared": retrieved == expected,
+        "terminal_empty_page_seen": pages[-1]["record_count"] == 0,
+        "resumed_from_checkpoint": resumed,
+        "raw_pages_archived": True,
+        "canonical_decisions_imported": 0,
+        "verified_decisions": 0,
+        "legal_reuse_approved": False,
+        "status": "raw_pages_downloaded_not_canonical_import",
+    }
