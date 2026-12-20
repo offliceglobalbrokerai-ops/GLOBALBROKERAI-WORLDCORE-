@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,35 @@ _SAFE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
 
 class JusticeRawArchiveError(ValueError):
     """Raised when raw source bytes cannot be safely persisted."""
+
+
+def _ensure_safe_archive_directory(path: Path) -> None:
+    """Create one archive directory and reject a symlink or non-directory at that path."""
+    try:
+        path.mkdir(exist_ok=True)
+        mode = path.lstat().st_mode
+    except OSError as exc:
+        raise JusticeRawArchiveError(f"cannot prepare archive directory: {path}") from exc
+    if not stat.S_ISDIR(mode):
+        raise JusticeRawArchiveError(f"archive path is not a real directory: {path}")
+
+
+def _is_regular_file(path: Path) -> bool:
+    """Return true only for a regular file, without following symbolic links."""
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except FileNotFoundError:
+        return False
+
+
+def _fsync_directory(path: Path) -> None:
+    """Persist directory-entry changes where the platform supports directory fsync."""
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    descriptor = os.open(path, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def _atomic_create(path: Path, content: bytes) -> None:
@@ -30,6 +60,7 @@ def _atomic_create(path: Path, content: bytes) -> None:
             os.fsync(stream.fileno())
         try:
             os.link(temporary, path)
+            _fsync_directory(path.parent)
         except FileExistsError as exc:
             raise JusticeRawArchiveError(f"archive item already exists: {path.name}") from exc
     finally:
@@ -43,7 +74,7 @@ def _existing_archive_matches(body_path: Path, manifest_path: Path, *,
                               digest: str, byte_count: int,
                               expected_manifest: dict[str, Any] | None = None) -> bool:
     """Verify an existing immutable archive pair before treating it as resumed."""
-    if not body_path.is_file() or not manifest_path.is_file():
+    if not _is_regular_file(body_path) or not _is_regular_file(manifest_path):
         return False
     body = body_path.read_bytes()
     if len(body) != byte_count or hashlib.sha256(body).hexdigest() != digest:
@@ -84,7 +115,11 @@ def persist_raw_response(
         raise JusticeRawArchiveError("raw response body must be bytes")
 
     digest = hashlib.sha256(response.raw_body).hexdigest()
-    item_dir = Path(archive_root) / batch_id / record_kind
+    archive_root = Path(archive_root)
+    batch_dir = archive_root / batch_id
+    item_dir = batch_dir / record_kind
+    _ensure_safe_archive_directory(batch_dir)
+    _ensure_safe_archive_directory(item_dir)
     body_path = item_dir / f"{item_id}.{digest}.json"
     manifest_path = item_dir / f"{item_id}.{digest}.manifest.json"
     manifest = {
@@ -163,7 +198,11 @@ def persist_raw_detail_response(
     if digest != response.raw_response_sha256:
         raise JusticeRawArchiveError("detail response digest does not match raw bytes")
 
-    item_dir = Path(archive_root) / batch_id / "decision_detail"
+    archive_root = Path(archive_root)
+    batch_dir = archive_root / batch_id
+    item_dir = batch_dir / "decision_detail"
+    _ensure_safe_archive_directory(batch_dir)
+    _ensure_safe_archive_directory(item_dir)
     body_path = item_dir / f"{item_id}.{digest}.body"
     manifest_path = item_dir / f"{item_id}.{digest}.manifest.json"
     manifest = {
