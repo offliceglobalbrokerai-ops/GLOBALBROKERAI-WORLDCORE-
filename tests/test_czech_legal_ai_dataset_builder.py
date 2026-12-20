@@ -82,7 +82,6 @@ def test_unknown_training_rights_are_rejected(tmp_path):
 
 def test_same_group_always_uses_same_split(tmp_path):
     builder, manifest = make_stack(tmp_path)
-    other = dict(manifest)
     # A second manifest can share a family key; use two independently archived records.
     archive = builder.manifests.archive
     now = datetime.now(timezone.utc).isoformat()
