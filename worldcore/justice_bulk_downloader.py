@@ -158,12 +158,20 @@ def download_day_pages(
     pages = checkpoint["pages"]
     seen_payloads: set[str] = set()
     for index, entry in enumerate(pages):
-        if (not isinstance(entry, dict) or entry.get("page_number") != index
+        if (not isinstance(entry, dict) or type(entry.get("page_number")) is not int
+                or entry["page_number"] != index
                 or type(entry.get("record_count")) is not int
-                or entry["record_count"] < 0):
+                or entry["record_count"] < 0
+                or type(entry.get("raw_response_bytes")) is not int
+                or entry["raw_response_bytes"] < 0):
             raise JusticeBulkDownloadError("checkpoint page sequence or record count is invalid")
         payload_sha = entry.get("payload_sha256")
-        if not isinstance(payload_sha, str) or payload_sha in seen_payloads:
+        raw_sha = entry.get("raw_response_sha256")
+        if (not isinstance(payload_sha, str) or len(payload_sha) != 64
+                or any(c not in "0123456789abcdef" for c in payload_sha)
+                or not isinstance(raw_sha, str) or len(raw_sha) != 64
+                or any(c not in "0123456789abcdef" for c in raw_sha)
+                or payload_sha in seen_payloads):
             message = "checkpoint contains repeated or invalid page fingerprints"
             raise JusticeBulkDownloadError(message)
         if index < len(pages) - 1 and entry["record_count"] == 0:
