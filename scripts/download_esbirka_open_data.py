@@ -48,6 +48,13 @@ def validate_source_url(url: str) -> bool:
     return parsed.scheme == "https" and parsed.hostname == ALLOWED_HOST and not parsed.username and not parsed.password
 
 
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not validate_source_url(newurl):
+            raise urllib.error.URLError("Redirect target is outside the approved official data host")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch_one(item: dict[str, Any], output: Path, retries: int) -> dict[str, Any]:
     name = str(item["name"])
     url = str(item["url"])
@@ -77,7 +84,7 @@ def fetch_one(item: dict[str, Any], output: Path, retries: int) -> dict[str, Any
             if offset:
                 headers["Range"] = f"bytes={offset}-"
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=90) as response:
+            with urllib.request.build_opener(SafeRedirectHandler()).open(req, timeout=90) as response:
                 status = getattr(response, "status", 200)
                 if offset and status == 206:
                     content_range = response.headers.get("Content-Range", "")
