@@ -85,3 +85,13 @@ No live decision details were fetched or imported. Tests are authored but not ex
 The client now parses the observed year (`rok`), month (`mesic`) and day (`datum`) catalogues and traverses the documented year → month → day hierarchy through an injected read-only JSON transport. Each source link is checked against the exact official HTTPS host and API path. Day entries are checked against their parent year/month.
 
 The traversal yields publication-day metadata and source-declared counts only. It does not yet request daily decision pages, fetch detail documents, throttle network calls, persist snapshots, or write decision records. A production runner must add those controls and a retrieval receipt before large-scale collection.
+
+
+## Daily-page dry-run accounting
+A new worldcore/justice_ingest_batch.py module provides a deterministic, storage-free batch processor for daily-page records. It computes canonical SHA-256 fingerprints, maps supported metadata, counts exact duplicates, and quarantines invalid rows with a reason.
+
+Every batch reports expected, retrieved, imported, duplicates, rejected, quarantined and verified counters. The verified count deliberately remains zero until source-document verification is implemented.
+
+The processor explicitly reports batch_status=dry_run and persistence_performed=false. A successful mapping is not legal/source verification and is not an import into the durable corpus.
+
+Also fixed a missing datetime.date import in the calendar parser and tightened integer coordinate validation so booleans are not accepted as years, months, days, page numbers or page limits.
