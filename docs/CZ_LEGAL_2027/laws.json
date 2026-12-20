@@ -546,22 +546,83 @@
       "verify": "confirm_final_text_scope_and_amended_provisions"
     },
     {
-      "id": "CZ-CRIMINAL_PROCEDURE-141-1961",
-      "title": "Trestní řád – konsolidované znění od 2027",
-      "citation": "zákon č. 141/1961 Sb., ve znění relevantních novel",
-      "layer": "cz_statute_consolidation",
+      "id": "CZ-CONSUMER-AMENDMENT-271-2026",
+      "title": "Novela zákona o ochraně spotřebitele a občanského zákoníku",
+      "citation": "zákon č. 271/2026 Sb.",
+      "layer": "cz_statute_amendment",
       "status": "applies_from_2027",
       "effective_date": "2027-01-01",
       "topics": [
-        "criminal_procedure",
-        "law_enforcement_requests"
+        "consumer_protection",
+        "civil_code",
+        "consumer_contracts"
       ],
       "platform_modules": [
-        "trust_safety",
-        "legal_requests"
+        "subscriptions",
+        "marketplace",
+        "sales",
+        "digital_services"
       ],
       "official_url": "https://www.e-sbirka.cz/",
-      "verify": "identify_relevant_amendments_and_platform_data_disclosure_process"
+      "verify": "extract_exact_amended_sections_and_transitional_provisions_from_official_text"
+    },
+    {
+      "id": "CZ-E_EVIDENCE-270-2026",
+      "title": "Zákon o určování provozoven a jmenování zástupců některých poskytovatelů služeb za účelem shromažďování elektronických důkazů v trestním řízení",
+      "citation": "zákon č. 270/2026 Sb.",
+      "layer": "cz_statute",
+      "status": "applies_from_2027",
+      "effective_date": "2027-01-02",
+      "topics": [
+        "electronic_evidence",
+        "law_enforcement_requests",
+        "cross_border_service_providers"
+      ],
+      "platform_modules": [
+        "hosting",
+        "cloud",
+        "communications",
+        "trust_safety"
+      ],
+      "official_url": "https://www.e-sbirka.cz/",
+      "verify": "determine_if_provider_categories_and_EU_cross_border_scope_apply"
+    },
+    {
+      "id": "CZ-CONSUMER_CREDIT-AMENDMENT-217-2026",
+      "title": "Novela zákona o spotřebitelském úvěru a souvisejících zákonů",
+      "citation": "zákon č. 217/2026 Sb.",
+      "layer": "cz_statute_amendment",
+      "status": "future",
+      "effective_date": "2027-02-01",
+      "topics": [
+        "consumer_credit",
+        "financial_intermediation"
+      ],
+      "platform_modules": [
+        "financial_services",
+        "marketplace",
+        "checkout"
+      ],
+      "official_url": "https://e-sbirka.gov.cz/sb/2026/217",
+      "verify": "conditional_only_if_platform_offers_or_intermediates_covered_consumer_credit"
+    },
+    {
+      "id": "CZ-DIGITAL-ECONOMY-BILL-69",
+      "title": "Návrh zákona o digitální ekonomice",
+      "citation": "sněmovní tisk 69, 10. volební období",
+      "layer": "draft_legislation",
+      "status": "verification_required",
+      "topics": [
+        "DSA_enforcement",
+        "digital_services_supervision"
+      ],
+      "platform_modules": [
+        "hosting",
+        "marketplace",
+        "user_content"
+      ],
+      "official_url": "https://www.psp.cz/sqw/historie.sqw?o=10&t=69",
+      "verify": "not_law_until_promulgated; check final act number, publication and commencement"
     }
   ],
   "exclusions_and_conditional_regimes": [
