@@ -50,11 +50,11 @@ def validate_public_decision_page_uri(uri: str) -> str:
 
 
 def classify_daily_detail_link(raw_value: object) -> dict[str, object]:
-    """Classify a daily API 'odkaz' without changing or fetching its raw value.
+    """Classify a daily API link without changing or fetching its raw value.
 
-    A valid public-page URI proves only that the value matches the observed
-    HTML route shape. It does not prove that the page belongs to this record,
-    nor does it establish a JSON/PDF endpoint.
+    The community OpenAPI example shows /api/finaldoc/{UUID}; this is treated
+    only as an unverified route-shape candidate, not an official contract.
+    The public HTML page route is classified separately.
     """
     result: dict[str, object] = {
         "detail_link_raw": raw_value,
@@ -62,6 +62,8 @@ def classify_daily_detail_link(raw_value: object) -> dict[str, object]:
         "detail_link_validated_uri": None,
         "detail_link_validation_error": None,
         "source_detail_page_id": None,
+        "detail_link_kind": "unknown",
+        "detail_endpoint_candidate": None,
     }
     if raw_value is None:
         return result
@@ -72,6 +74,38 @@ def classify_daily_detail_link(raw_value: object) -> dict[str, object]:
     if not raw_value:
         return result
     try:
+        parsed_raw = urlsplit(raw_value)
+    except ValueError:
+        result["detail_link_classification_status"] = "rejected"
+        result["detail_link_validation_error"] = "detail URI is malformed"
+        return result
+    try:
+        raw_port = parsed_raw.port
+    except ValueError:
+        raw_port = -1
+    if (
+        parsed_raw.scheme == "https"
+        and parsed_raw.hostname == "rozhodnuti.justice.cz"
+        and raw_port in (None, 443)
+        and parsed_raw.username is None
+        and parsed_raw.password is None
+        and parsed_raw.fragment == ""
+        and parsed_raw.path.startswith("/api/finaldoc/")
+    ):
+        candidate_id = parsed_raw.path.removeprefix("/api/finaldoc/")
+        try:
+            parsed_uuid = UUID(candidate_id)
+        except (ValueError, AttributeError):
+            parsed_uuid = None
+        if parsed_uuid is not None and str(parsed_uuid) == candidate_id.lower():
+            result.update({
+                "detail_link_classification_status": "community_openapi_example_route_shape_unverified",
+                "detail_link_kind": "api_detail_candidate",
+                "detail_endpoint_candidate": raw_value,
+                "source_detail_page_id": candidate_id,
+            })
+            return result
+    try:
         validated = validate_public_decision_page_uri(raw_value)
         parsed = urlsplit(validated)
         query = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True)
@@ -80,7 +114,8 @@ def classify_daily_detail_link(raw_value: object) -> dict[str, object]:
         result["detail_link_validation_error"] = str(exc)
         return result
     result.update({
-        "detail_link_classification_status": "route_shape_validated_source_binding_unverified",
+        "detail_link_classification_status": "public_html_route_shape_validated_source_binding_unverified",
+        "detail_link_kind": "public_html_page",
         "detail_link_validated_uri": validated,
         "source_detail_page_id": query["id"][0],
     })
