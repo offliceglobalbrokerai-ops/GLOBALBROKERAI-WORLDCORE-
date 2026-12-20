@@ -455,7 +455,7 @@ def create_app(
         # account session must not gain global access merely by knowing an ID.
         # Deployment API credentials retain their explicit service-level scope.
         global_admin_prefixes = ("/kernel", "/plugins", "/intelligence", "/tasks")
-        is_global_admin_api = request.url.path == global_admin_prefixes[0] or any(
+        is_global_admin_api = request.url.path in global_admin_prefixes or any(
             request.url.path.startswith(prefix + "/") for prefix in global_admin_prefixes
         )
         if is_global_admin_api and not (admin_match or read_match):
