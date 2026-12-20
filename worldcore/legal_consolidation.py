@@ -196,6 +196,18 @@ class LegalConsolidationEngine:
             """, (jurisdiction_id, act_id, provision_id)).fetchall()
         return [dict(row) for row in rows]
 
+    def list_act_snapshots(
+        self, jurisdiction_id: str, act_id: str
+    ) -> list[dict[str, Any]]:
+        """List every provision snapshot for an act, including unanticipated provisions."""
+        with self._lock, self._connect() as db:
+            rows = db.execute("""
+                SELECT * FROM legal_provision_snapshots
+                WHERE jurisdiction_id=? AND act_id=?
+                ORDER BY provision_id, effective_from, snapshot_id
+            """, (jurisdiction_id, act_id)).fetchall()
+        return [dict(row) for row in rows]
+
     def consolidation_status(self) -> dict[str, Any]:
         with self._lock, self._connect() as db:
             row = db.execute("""
