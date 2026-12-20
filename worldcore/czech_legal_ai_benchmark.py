@@ -77,17 +77,23 @@ class CzechLegalAIBenchmark:
             elif task == "citation_resolution":
                 expected = case.get("expected_citation")
                 if not isinstance(expected, str) or not expected.strip():
-                    raise CzechLegalAIBenchmarkError("citation resolution requires expected_citation")
+                    raise CzechLegalAIBenchmarkError(
+                        "citation resolution requires expected_citation"
+                    )
             elif task == "temporal_version":
                 expected = case.get("expected_version_id")
                 if not isinstance(expected, str) or not expected.strip():
-                    raise CzechLegalAIBenchmarkError("temporal version requires expected_version_id")
+                    raise CzechLegalAIBenchmarkError(
+                        "temporal version requires expected_version_id"
+                    )
             elif task == "amendment_relation":
                 expected = cls._string_set(
                     case.get("expected_relation_ids"), "expected_relation_ids"
                 )
                 if not expected:
-                    raise CzechLegalAIBenchmarkError("amendment task requires expected relation IDs")
+                    raise CzechLegalAIBenchmarkError(
+                        "amendment task requires expected relation IDs"
+                    )
             elif task == "evidence_grounding":
                 expected = cls._string_set(
                     case.get("required_evidence_ids"), "required_evidence_ids"
@@ -168,7 +174,9 @@ class CzechLegalAIBenchmark:
                 task_stats[task]["answered"] += 1
 
             if task == "provision_retrieval":
-                expected = self._string_set(case["expected_provision_ids"], "expected_provision_ids")
+                expected = self._string_set(
+                    case["expected_provision_ids"], "expected_provision_ids"
+                )
                 actual = self._string_set(
                     prediction.get("provision_ids", []), "provision_ids"
                 )
