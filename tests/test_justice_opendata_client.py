@@ -69,8 +69,15 @@ def test_catalogue_rejects_bad_counts_and_non_list_payloads():
         extract_catalog_entries({"rok": 2026}, id_key="rok",
                                 count_key="pocet", link_key="odkaz")
     with pytest.raises(JusticeOpenDataError):
-        extract_catalog_entries([{"rok": 2026, "pocet": -1, "odkaz": "x"}],
+        extract_catalog_entries([{"rok": 2026, "pocet": -1,
+                                  "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026"}],
                                 id_key="rok", count_key="pocet", link_key="odkaz")
+    with pytest.raises(JusticeOpenDataError):
+        extract_catalog_entries([{"rok": 2026, "pocet": 1,
+                                  "odkaz": "https://attacker.example/api/opendata/2026"}],
+                                id_key="rok", count_key="pocet", link_key="odkaz")
+    with pytest.raises(JusticeOpenDataError):
+        declared_count([{"pocet": True}], count_key="pocet")
 
 
 def test_api_uri_validation_blocks_external_and_non_https_links():
