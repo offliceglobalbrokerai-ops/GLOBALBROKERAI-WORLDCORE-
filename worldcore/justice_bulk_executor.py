@@ -6,10 +6,10 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from datetime import date
 from typing import Any, Callable, Mapping
 
 from worldcore.justice_bulk_downloader import (
-    JusticeBulkDownloadError,
     download_day_pages,
 )
 from worldcore.justice_http_transport import JusticeHttpResponse
@@ -98,7 +98,13 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
             )
             if type(year) is not int or type(month) is not int or type(count) is not int or count < 0:
                 raise JusticeBulkExecutionError("day coordinates or declared count are invalid")
-            expected_uri = day_page_url(year, month, int(day_text[-2:]), 0) if isinstance(day_text, str) and len(day_text) >= 10 else ""
+            try:
+                parsed_day = date.fromisoformat(day_text)
+            except (TypeError, ValueError) as exc:
+                raise JusticeBulkExecutionError("day must be a valid ISO date") from exc
+            if parsed_day.year != year or parsed_day.month != month:
+                raise JusticeBulkExecutionError("day does not match year/month")
+            expected_uri = day_page_url(year, month, parsed_day.day, 0)
             if day.get("source_uri") != expected_uri:
                 raise JusticeBulkExecutionError("day source URI does not match canonical page zero URI")
             if day_text in all_dates:
