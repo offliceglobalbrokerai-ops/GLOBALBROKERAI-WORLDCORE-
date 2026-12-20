@@ -61,6 +61,16 @@ def main() -> int:
                     "record_id UNINDEXED, partition_name UNINDEXED, raw_json)"
                 )
                 fts_available = True
+                # Build missing FTS rows lazily. The source JSON remains the
+                # authoritative record; this table is a disposable search index.
+                conn.execute(
+                    "INSERT INTO decision_fts(record_id,partition_name,raw_json) "
+                    "SELECT d.record_id,?,d.raw_json FROM " + table + " d "
+                    "WHERE NOT EXISTS (SELECT 1 FROM decision_fts f "
+                    "WHERE f.record_id=d.record_id)",
+                    (partition,),
+                )
+                conn.commit()
             except sqlite3.OperationalError:
                 fts_available = False
 
