@@ -109,3 +109,13 @@ def test_transport_rejects_invalid_json():
     transport = SafeJusticeJsonTransport(opener=opener, retries=0)
     with pytest.raises(JusticeTransportError):
         transport.fetch_json("https://rozhodnuti.justice.cz/api/opendata")
+
+
+
+def test_transport_preserves_response_headers():
+    response = FakeResponse(b'{"ok": true}')
+    response.headers["X-Source-Revision"] = "rev-7"
+    result = SafeJusticeJsonTransport(
+        opener=FakeOpener(response), retries=0
+    ).fetch_response("https://rozhodnuti.justice.cz/api/opendata")
+    assert ("X-Source-Revision", "rev-7") in result.response_headers
