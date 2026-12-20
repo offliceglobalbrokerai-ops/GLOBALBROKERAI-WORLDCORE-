@@ -20,7 +20,7 @@ from typing import Any, Iterator, TextIO
 from worldcore.legal_ingest import SCHEMA, record_identifier, record_type, sha256
 
 
-ARRAY_START = re.compile(r'"(?:položky|@graph|items|graph)"\\s*:\\s*\\[')
+ARRAY_START = re.compile(r'"(?:položky|@graph|items|graph)"\s*:\s*\[')
 
 
 def _find_array_start(stream: TextIO, chunk_size: int = 65536) -> tuple[str, str]:
