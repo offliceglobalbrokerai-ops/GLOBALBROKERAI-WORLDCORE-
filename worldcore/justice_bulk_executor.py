@@ -152,19 +152,32 @@ def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[s
                 or not isinstance(batch_state.get("days"), dict)):
             raise JusticeBulkExecutionError("execution state contains a malformed batch")
         for day_text, result in batch_state["days"].items():
+            retrieved = result.get("retrieved_raw_rows") if isinstance(result, dict) else None
+            declared = result.get("declared_count") if isinstance(result, dict) else None
+            pages_count = result.get("pages_including_terminal_empty_page") if isinstance(result, dict) else None
+            matches = result.get("count_matches_declared") if isinstance(result, dict) else None
+            expected_status = (
+                "downloaded" if type(retrieved) is int and type(declared) is int
+                and retrieved == declared else "downloaded_count_mismatch"
+            )
             if (not isinstance(day_text, str) or not isinstance(result, dict)
                     or not required_day_fields.issubset(result)
                     or result.get("date") != day_text
-                    or type(result.get("retrieved_raw_rows")) is not int
-                    or result["retrieved_raw_rows"] < 0
+                    or type(retrieved) is not int or retrieved < 0
+                    or type(declared) is not int or declared < 0
+                    or type(pages_count) is not int or pages_count < 1
+                    or type(matches) is not bool or matches is not (retrieved == declared)
                     or type(result.get("terminal_empty_page_seen")) is not bool
-                    or type(result.get("count_matches_declared")) is not bool
+                    or result.get("terminal_empty_page_seen") is not True
+                    or type(result.get("resumed_from_checkpoint")) is not bool
+                    or result.get("raw_pages_archived") is not True
+                    or type(result.get("canonical_decisions_imported")) is not int
                     or result.get("canonical_decisions_imported") != 0
+                    or type(result.get("verified_decisions")) is not int
                     or result.get("verified_decisions") != 0
                     or result.get("legal_reuse_approved") is not False
-                    or result.get("execution_status") not in {
-                        "downloaded", "downloaded_count_mismatch",
-                    }):
+                    or result.get("status") != "raw_pages_downloaded_not_canonical_import"
+                    or result.get("execution_status") != expected_status):
                 raise JusticeBulkExecutionError("execution state contains a malformed day result")
     return state
 
