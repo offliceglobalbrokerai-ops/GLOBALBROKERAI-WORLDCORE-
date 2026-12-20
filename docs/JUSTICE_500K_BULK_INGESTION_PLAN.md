@@ -206,3 +206,8 @@ Resume validation for ordinary JSON archive entries now compares the complete ex
 ### Checkpoint filesystem hardening
 
 Checkpoint persistence now rejects a checkpoint target that is not a regular file and rejects symlinked checkpoint directories. Atomic checkpoint replacement is followed by a directory fsync to improve durability of the directory-entry update. Added regression tests for a symlinked checkpoint file and a symlinked checkpoint directory. These tests are committed but have not been executed locally. This protects against accidental or malicious path redirection; it does not provide a multi-process lock, so the downloader remains single-writer and must not be run concurrently against the same archive batch.
+
+
+### Executor single-writer and state-file hardening
+
+The bulk executor now acquires an archive-wide exclusive lock in _control/executor.lock before loading or changing execution state. If a lock already exists, execution stops without fetching; it is never auto-deleted as potentially stale, so an operator must verify that no process is active before removing it. Lock creation uses exclusive creation and no-follow where supported, and lock cleanup checks the original device/inode identity. Execution-state paths and files reject symlinks/non-regular objects. Atomic state replacement is followed by a directory fsync. Regression tests cover an existing lock (no network calls) and a symlinked state file. These tests are committed but have not been executed locally. The lock is archive-wide, intentionally preventing simultaneous executor runs against a shared archive root.
