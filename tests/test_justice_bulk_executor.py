@@ -190,3 +190,34 @@ def test_executor_rejects_changed_plan_on_resume(tmp_path):
             changed, fetch_response=Fetcher(pages), archive_root=tmp_path,
             min_interval_seconds=0, sleep=lambda _: None,
         )
+
+
+
+def test_executor_refuses_existing_lock_without_fetching(tmp_path):
+    control = tmp_path / "_control"
+    control.mkdir()
+    (control / "executor.lock").write_text('{"pid":123,"plan_sha256":"unknown"}')
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    fetcher = Fetcher({f"{BASE}/2026/12/20": {0: {"items": []}}})
+    with pytest.raises(JusticeBulkExecutionError, match="executor.lock"):
+        execute_bulk_plan(
+            plan, fetch_response=fetcher, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
+    assert fetcher.calls == []
+
+
+def test_executor_rejects_symlinked_state_file(tmp_path):
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    from worldcore.justice_bulk_executor import _canonical_digest
+    digest = _canonical_digest(plan)
+    control = tmp_path / "_control"
+    control.mkdir()
+    outside = tmp_path / "outside-state.json"
+    outside.write_text("{}", encoding="utf-8")
+    (control / f"execution-{digest}.json").symlink_to(outside)
+    with pytest.raises(JusticeBulkExecutionError, match="regular file"):
+        execute_bulk_plan(
+            plan, fetch_response=Fetcher({f"{BASE}/2026/12/20": {0: {"items": []}}}),
+            archive_root=tmp_path, min_interval_seconds=0,
+        )
