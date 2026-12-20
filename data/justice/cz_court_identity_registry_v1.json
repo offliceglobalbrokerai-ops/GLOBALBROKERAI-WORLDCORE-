@@ -1,0 +1,248 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction_id": "CZ",
+  "registry_status": "partial_inventory",
+  "records": [
+    {
+      "court_id": "CZ-COURT-NS",
+      "name_official": "Nejvyšší soud",
+      "court_level": "supreme",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.nsoud.cz/",
+          "source_type": "official_court_website",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-NSS",
+      "name_official": "Nejvyšší správní soud",
+      "court_level": "supreme_administrative",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.nssoud.cz/",
+          "source_type": "official_court_website",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-US",
+      "name_official": "Ústavní soud",
+      "court_level": "constitutional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.usoud.cz/",
+          "source_type": "official_court_website",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-VS-PRAHA",
+      "name_official": "Vrchní soud v Praze",
+      "court_level": "high",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-VS-OLOMOUC",
+      "name_official": "Vrchní soud v Olomouci",
+      "court_level": "high",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-PRAHA",
+      "name_official": "Krajský soud v Praze",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-MS-PRAHA",
+      "name_official": "Městský soud v Praze",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-CESKE-BUDEJOVICE",
+      "name_official": "Krajský soud v Českých Budějovicích",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-PLZEN",
+      "name_official": "Krajský soud v Plzni",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-USTI-NAD-LABEM",
+      "name_official": "Krajský soud v Ústí nad Labem",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-HRADEC-KRALOVE",
+      "name_official": "Krajský soud v Hradci Králové",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-BRNO",
+      "name_official": "Krajský soud v Brně",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    },
+    {
+      "court_id": "CZ-COURT-KS-OSTRAVA",
+      "name_official": "Krajský soud v Ostravě",
+      "court_level": "regional",
+      "identity_status": "provisional",
+      "valid_from": null,
+      "valid_to": null,
+      "predecessor_court_ids": [],
+      "successor_court_ids": [],
+      "sources": [
+        {
+          "uri": "https://www.justice.cz/",
+          "source_type": "other",
+          "verification_status": "discovered"
+        }
+      ],
+      "historical_names": []
+    }
+  ],
+  "notes": [
+    "Partial institutional inventory only; not a complete list of all Czech courts.",
+    "No historical validity dates are asserted until supported by official legal or archival evidence.",
+    "All entries remain provisional; the listed source URIs are discovery references, not proof of each record's full identity or history.",
+    "District courts and court predecessor/successor chains have not yet been enumerated.",
+    "Do not use this registry to infer the court that issued a decision without date-valid identity verification."
+  ]
+}
