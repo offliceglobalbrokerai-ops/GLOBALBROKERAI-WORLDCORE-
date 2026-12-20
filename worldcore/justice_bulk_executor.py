@@ -221,6 +221,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
             raise JusticeBulkExecutionError("batch number is inconsistent")
         if type(batch.get("day_count")) is not int or batch["day_count"] != len(days):
             raise JusticeBulkExecutionError("batch day_count does not match its days")
+        if type(batch.get("source_declared_records")) is not int:
+            raise JusticeBulkExecutionError("batch declared count must be an integer")
         if batch.get("execution_status") != "planned_not_fetched":
             raise JusticeBulkExecutionError("batch is not in planned_not_fetched state")
         clean_days = []
@@ -271,7 +273,8 @@ def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         raise JusticeBulkExecutionError("plan calendar_days does not match its batches")
     if type(plan.get("source_declared_records_total")) is not int or plan["source_declared_records_total"] != total_declared:
         raise JusticeBulkExecutionError("plan declared total does not match its batches")
-    if plan.get("imported_records") != 0 or plan.get("verified_records") != 0:
+    if (type(plan.get("imported_records")) is not int or plan["imported_records"] != 0
+            or type(plan.get("verified_records")) is not int or plan["verified_records"] != 0):
         raise JusticeBulkExecutionError("plan must not claim imported or verified records")
     if plan.get("execution_status") != "plan_only":
         raise JusticeBulkExecutionError("plan is not in plan_only state")
