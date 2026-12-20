@@ -5,7 +5,7 @@ Compare a candidate structured benchmark report with a baseline and block releas
 when measurable regressions or required local checks are missing or unsuccessful.
 
 ## Gate rules
-- Both benchmark reports must pass their canonical report-hash verification.
+- Both benchmark reports must pass their canonical report-hash verification, and their overall and per-task accuracy values must be within 0..1.
 - By default, baseline and candidate must use the same benchmark definition hash.
 - Overall accuracy drop must not exceed the configured maximum (default 0.02).
 - Configured per-task accuracy thresholds must be met.
