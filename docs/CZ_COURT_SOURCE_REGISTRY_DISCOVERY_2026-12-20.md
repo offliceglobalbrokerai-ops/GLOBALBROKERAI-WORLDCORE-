@@ -176,3 +176,17 @@ Sources:
 - Official court contact/seat page: https://msp.gov.cz/en/web/okresni-soud-ve-frydku-mistku/
 
 The dataset status remains pending record-level review. The added test is committed but has not been executed.
+
+
+## Municipality-level territorial scope: Ostrava district court
+
+The catalogue now records the statutory scope of Okresní soud v Ostravě:
+- Act No. 6/2002 Coll., Annex 3, item 42: the territory of the municipality of Ostrava.
+- The record deliberately contains only the municipality “Ostrava”; it does not infer a list of city districts or substitute the wider administrative district.
+- The reviewed official material did not establish a municipality-level internal branch allocation. Operational allocation is therefore left empty and marked not published in the reviewed source.
+
+Sources:
+- Act No. 6/2002 Coll., Annex 3, item 42: https://e-sbirka.gov.cz/sb/2002/6
+- Official court portal, court network/contact information: https://msp.gov.cz/en/web/okresni-soud-v-ostrave/kontakty/-/clanek/okresni-soudy-v-nasi-pusobnosti
+
+The dataset status remains pending record-level review. The added test is committed but has not been executed.
