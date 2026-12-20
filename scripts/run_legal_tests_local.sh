@@ -30,6 +30,7 @@ LEGAL_TESTS=(
   tests/test_legal_instruction_catalog.py
   tests/test_legal_reconstruction_plan.py
   tests/test_legal_metadata_audit.py
+  tests/test_legal_provision_structure_audit.py
   tests/test_esbirka_dataset_catalog.py
   tests/test_legal_dataset_registry.py
 )
