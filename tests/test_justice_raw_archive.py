@@ -51,3 +51,25 @@ def test_archive_rejects_unsafe_identifiers(tmp_path, bad):
     with pytest.raises(JusticeRawArchiveError):
         persist_raw_response(make_response(), archive_root=tmp_path, batch_id=bad,
                              item_id="years", record_kind="catalogue")
+
+
+
+def test_archive_is_idempotent_when_existing_pair_matches(tmp_path):
+    response = make_response()
+    first = persist_raw_response(response, archive_root=tmp_path, batch_id="batch-01",
+                                 item_id="years", record_kind="catalogue")
+    second = persist_raw_response(response, archive_root=tmp_path, batch_id="batch-01",
+                                  item_id="years", record_kind="catalogue")
+    assert first["raw_response_sha256"] == second["raw_response_sha256"]
+    assert second["resumed_existing"] is True
+
+
+def test_archive_detects_tampered_existing_body(tmp_path):
+    response = make_response()
+    first = persist_raw_response(response, archive_root=tmp_path, batch_id="batch-01",
+                                 item_id="years", record_kind="catalogue")
+    body = tmp_path / first["raw_response_file"]
+    body.write_bytes(b"tampered")
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_response(response, archive_root=tmp_path, batch_id="batch-01",
+                             item_id="years", record_kind="catalogue")
