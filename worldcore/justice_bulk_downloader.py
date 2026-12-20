@@ -137,9 +137,9 @@ def download_day_pages(
         raise JusticeBulkDownloadError("day must be a valid ISO date") from exc
     if parsed.year != year or parsed.month != month:
         raise JusticeBulkDownloadError("day does not match year/month")
-    if not isinstance(batch_id, str) or not batch_id or any(
-        c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in batch_id
-    ) or len(batch_id) > 101:
+    safe_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+    if (not isinstance(batch_id, str) or not batch_id
+            or any(c not in safe_chars for c in batch_id) or len(batch_id) > 101):
         raise JusticeBulkDownloadError("batch_id contains unsafe characters")
     if type(max_pages) is not int or max_pages < 1:
         raise JusticeBulkDownloadError("max_pages must be positive")
