@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import datetime, timezone
 
 import pytest
@@ -172,7 +173,7 @@ def test_coverage_never_claims_legal_effectiveness():
 def test_service_record_is_append_only():
     engine = LegalServiceDeliveryEvidenceEngine()
     engine.add_service(service())
-    with pytest.raises(Exception, match="append-only"):
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         with engine._connect() as db:
             db.execute(
                 "UPDATE legal_service_records SET recipient_ref = ? WHERE service_id = ?",
