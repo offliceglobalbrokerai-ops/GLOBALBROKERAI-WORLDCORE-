@@ -39,3 +39,28 @@ The adapter fails closed when the source dataset has not been imported, its rece
 - Real records normalized: 0 until the local import database contains the official source distribution.
 - Schema validation against live e-Sbírka records: pending actual download.
 - Rights review: required before redistribution or commercial use.
+
+
+## Temporal versions from distribution 001
+
+The separate adapter `scripts/normalize_esbirka_versions.py` extracts version records from `001PravniAktZneni.jsonld.gz`. It maps only documented source properties, including:
+
+- `iri` and `akt-iri` — version and parent-act identifiers
+- `znění-id`, `znění-kód`, `znění-eli`
+- `znění-datum-účinnosti-od` and `znění-datum-účinnosti-do`
+- `znění-ročník`
+- `cis-esb-typ-znění-položka`
+- `cis-esb-stav-vyhlášení-aktu-položka`
+- `právní-akt-znění-fragment` references
+
+Run it after importing dataset 001:
+
+```bash
+python scripts/normalize_esbirka_versions.py \
+  --database /storage/07AF-07ED/PICO/pico_legal_staging.sqlite3 \
+  --output /storage/07AF-07ED/PICO/normalized/cz_esbirka_versions.jsonl
+```
+
+The adapter recognizes the documented `KONSOL` code as a consolidated version. Other codes are retained verbatim and mapped to the neutral `other` category until their meaning is confirmed from the official code list. Invalid dates become null and are reported; they are never silently repaired. Missing parent-act IRIs are reported and prevent reliable joining.
+
+The version export is a separate evidence layer. It does not claim that every version has been linked to an act or that the normalized act records are complete.
