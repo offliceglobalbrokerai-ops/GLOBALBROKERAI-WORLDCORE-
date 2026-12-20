@@ -1,0 +1,302 @@
+{
+  "schema_version": "1.0.0",
+  "jurisdiction": "CZ",
+  "baseline_date": "2027-01-01",
+  "services": [
+    {
+      "service": "accounts_identity",
+      "review": [
+        "GDPR",
+        "eIDAS",
+        "consumer_law",
+        "cybersecurity"
+      ],
+      "checks": [
+        "controller_processor_roles",
+        "lawful_basis",
+        "privacy_notice",
+        "retention_and_deletion",
+        "data_subject_rights",
+        "security_controls",
+        "identity_provider_role"
+      ],
+      "evidence": [
+        "records_of_processing",
+        "DPIA_if_required",
+        "processor_agreements",
+        "security_policy"
+      ]
+    },
+    {
+      "service": "AI_PERSONAL_X_and_AI_orchestrator",
+      "review": [
+        "AI Act",
+        "GDPR",
+        "DSA_if_user_content_or_intermediation",
+        "copyright"
+      ],
+      "checks": [
+        "provider_deployer_role",
+        "intended_purpose",
+        "risk_classification",
+        "prohibited_practices",
+        "AI_literacy",
+        "transparency_and_disclosure",
+        "human_oversight_where_required",
+        "training_data_rights",
+        "personal_data_controls"
+      ],
+      "evidence": [
+        "AI_system_inventory",
+        "risk_assessment",
+        "technical_documentation_if_required",
+        "user_information",
+        "human_oversight_procedure"
+      ]
+    },
+    {
+      "service": "SaaS_and_software_distribution",
+      "review": [
+        "CRA",
+        "consumer_law",
+        "copyright",
+        "GDPR"
+      ],
+      "checks": [
+        "manufacturer_or_distributor_role",
+        "product_with_digital_elements_scope",
+        "vulnerability_handling",
+        "security_updates",
+        "support_period",
+        "consumer_conformity"
+      ],
+      "evidence": [
+        "software_bill_of_materials",
+        "vulnerability_process",
+        "release_records",
+        "security_update_policy"
+      ]
+    },
+    {
+      "service": "cloud_hosting_storage",
+      "review": [
+        "GDPR",
+        "Data Act",
+        "NIS2_CZ_Cybersecurity_Act",
+        "DSA_if_hosting_user_content"
+      ],
+      "checks": [
+        "processor_or_controller_role",
+        "data_location_and_transfers",
+        "cloud_switching_terms",
+        "security_obligations",
+        "regulated_service_scope",
+        "subprocessors"
+      ],
+      "evidence": [
+        "DPA",
+        "subprocessor_register",
+        "data_transfer_assessment",
+        "SLA",
+        "incident_plan"
+      ]
+    },
+    {
+      "service": "marketplace_and_creator_marketplace",
+      "review": [
+        "DSA",
+        "consumer_law",
+        "GDPR",
+        "VAT",
+        "DAC7_if_in_scope",
+        "copyright",
+        "Platform Work Directive_if_work_intermediation"
+      ],
+      "checks": [
+        "platform_vs_supplier_role",
+        "trader_traceability",
+        "consumer_information",
+        "notice_action",
+        "ranking_advertising_transparency",
+        "VAT_deemed_supplier_analysis",
+        "seller_reporting",
+        "worker_status_and_algorithmic_control"
+      ],
+      "evidence": [
+        "seller_onboarding",
+        "trader_verification",
+        "marketplace_terms",
+        "complaint_process",
+        "tax_reporting_controls"
+      ]
+    },
+    {
+      "service": "payments_wallet_payouts_commissions",
+      "review": [
+        "Payment Services Act",
+        "PSD2",
+        "AML",
+        "VAT",
+        "consumer_financial_services"
+      ],
+      "checks": [
+        "who_receives_and_holds_funds",
+        "payment_initiation_or_execution",
+        "licensed_provider_or_exemption",
+        "safeguarding",
+        "AML_obliged_entity_status",
+        "payout_and_refund_flow"
+      ],
+      "evidence": [
+        "funds_flow_diagram",
+        "provider_licence_check",
+        "payment_partner_contract",
+        "AML_role_assessment"
+      ]
+    },
+    {
+      "service": "subscriptions_and_billing",
+      "review": [
+        "Civil Code",
+        "Consumer Protection Act",
+        "distance_financial_services_if_financial_product",
+        "VAT",
+        "GDPR"
+      ],
+      "checks": [
+        "precontractual_information",
+        "price_and_renewal_disclosure",
+        "withdrawal_and_cancellation",
+        "digital_content_conformity",
+        "invoice_and_VAT",
+        "dark_pattern_review"
+      ],
+      "evidence": [
+        "checkout_screens",
+        "terms_version",
+        "consent_and_order_log",
+        "refund_policy"
+      ]
+    },
+    {
+      "service": "VPN_and_communications",
+      "review": [
+        "Electronic Communications Act",
+        "GDPR",
+        "cybersecurity",
+        "ePrivacy_rules"
+      ],
+      "checks": [
+        "electronic_communications_service_classification",
+        "telecom_authorisation_or_notification",
+        "traffic_data_retention_and_privacy",
+        "lawful_interception_requests"
+      ],
+      "evidence": [
+        "service_classification_memo",
+        "privacy_and_logging_policy",
+        "provider_contracts"
+      ]
+    },
+    {
+      "service": "education_and_certification",
+      "review": [
+        "consumer_law",
+        "GDPR",
+        "copyright",
+        "education_and_professional_rules_if_applicable",
+        "AI Act_if_AI_used"
+      ],
+      "checks": [
+        "course_vs_regulated_qualification",
+        "marketing_claims",
+        "refund_terms",
+        "learner_data",
+        "certificate_wording"
+      ],
+      "evidence": [
+        "course_terms",
+        "content_licences",
+        "certificate_disclaimer"
+      ]
+    },
+    {
+      "service": "advertising_and_marketing",
+      "review": [
+        "DSA",
+        "GDPR",
+        "ePrivacy",
+        "consumer_law",
+        "electronic_commercial_communications"
+      ],
+      "checks": [
+        "ad_labeling",
+        "targeting_transparency",
+        "consent_where_required",
+        "marketing_opt_out",
+        "sensitive_data_restrictions"
+      ],
+      "evidence": [
+        "consent_logs",
+        "ad_library",
+        "marketing_suppression_list"
+      ]
+    },
+    {
+      "service": "employment_and_AI_workforce",
+      "review": [
+        "Labour Code",
+        "Platform Work Directive",
+        "GDPR",
+        "AI Act"
+      ],
+      "checks": [
+        "employee_or_contractor_classification",
+        "platform_control_test",
+        "algorithmic_management_transparency",
+        "human_review",
+        "workplace_data_protection"
+      ],
+      "evidence": [
+        "worker_contracts",
+        "algorithm_impact_assessment",
+        "worker_information"
+      ]
+    },
+    {
+      "service": "data_licensing_and_training_data",
+      "review": [
+        "GDPR",
+        "Data Act",
+        "Data Governance Act",
+        "copyright",
+        "database_rights",
+        "trade_secrets"
+      ],
+      "checks": [
+        "data_origin_and_rights",
+        "purpose_and_licence",
+        "personal_data_lawful_basis",
+        "third_party_restrictions",
+        "data_subject_or_rightsholder_obligations"
+      ],
+      "evidence": [
+        "data_provenance",
+        "licence_chain",
+        "DPIA_if_required",
+        "rights_clearance"
+      ]
+    }
+  ],
+  "decision_states": [
+    "not_assessed",
+    "assessment_required",
+    "not_applicable_with_reason",
+    "gap_identified",
+    "implementation_in_progress",
+    "legal_review_required",
+    "verified_with_evidence",
+    "blocked"
+  ],
+  "launch_gate": "No service may be marked legally ready solely because a law is listed. Require documented scope assessment, current source verification, controls, evidence, and legal review for regulated or high-risk activities."
+}
