@@ -55,6 +55,10 @@ def main() -> int:
             max_page_chars=policy["max_page_chars"],
             max_total_chars=policy["max_total_chars"],
         )
+        for page in result.get("pages", []):
+            if isinstance(page, dict):
+                page.pop("text", None)
+        result["page_text_included_in_worker_response"] = False
         result["worker_resource_limits_applied"] = limits_applied
         result["network_isolation_enforced"] = False
         result["filesystem_isolation_enforced"] = False
