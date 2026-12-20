@@ -240,3 +240,17 @@ Sources:
 - Ministry of Justice, contacts and Krnov branch: https://msp.gov.cz/en/web/okresni-soud-v-bruntale
 
 The dataset status remains pending record-level review. The added test is committed but has not been executed.
+
+
+## Municipality-level territorial scope: Jeseník district court
+
+The catalogue now records 23 statutory municipalities for Okresní soud v Jeseníku under Act No. 6/2002 Coll., Annex 3, item 20. The controlling e-Sbírka consolidated text includes Žulová.
+
+A source discrepancy is explicitly flagged: the Ministry of Justice court page's displayed municipality list contains 22 names and omits Žulová. The catalogue retains the statutory text as the controlling legal source and marks the discrepancy for record-level review rather than silently dropping the municipality. No separate operational branch allocation was identified in the reviewed sources.
+
+Sources:
+- e-Sbírka Act No. 6/2002 Coll., Annex 3 item 20: https://e-sbirka.gov.cz/sb/2002/6?odkazId=31396863
+- Ministry of Justice, Obvod působnosti Okresního soudu v Jeseníku: https://msp.gov.cz/en/web/okresni-soud-v-jeseniku/zakladni-informace/-/clanek/obvod-pusobnosti-okresniho-soudu-v-jeseni-1
+- Ministry of Justice, court contacts: https://msp.gov.cz/web/Okresni-soud-v-Jeseniku/
+
+The dataset status remains pending record-level review. The added test is committed but has not been executed.
