@@ -9,6 +9,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 from typing import Any
+from uuid import uuid4
 
 from worldcore.meta_parallel_batch import MetaParallelBatchEngine
 from worldcore.meta_parallel_recovery_queue import (
@@ -40,9 +41,10 @@ class MetaQueueBatchIntegration:
         self.batch = batch
         self.workers = workers
         self.lease_seconds = lease_seconds
+        self._run_id = uuid4().hex
 
     def _process_one(self, worker_number: int) -> dict[str, Any] | None:
-        worker_id = f"meta-integrator-{worker_number}"
+        worker_id = f"meta-integrator-{self._run_id}-{worker_number}"
         job = self.queue.claim_next(worker_id, lease_seconds=self.lease_seconds)
         if job is None:
             return None
