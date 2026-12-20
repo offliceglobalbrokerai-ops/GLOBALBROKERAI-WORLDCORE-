@@ -1,0 +1,200 @@
+{
+  "schema_version": "1.0.0",
+  "generated_for": "PICO COURT INTELLIGENCE X",
+  "rule": "Discovery URLs are not asserted bulk endpoints. Exact API/feed/export endpoints must be verified from official documentation before automated retrieval.",
+  "sources": [
+    {
+      "source_id": "CZ-MOJ-JUSTICE",
+      "institution": "Ministerstvo spravedlnosti ČR",
+      "role": [
+        "decision_metadata",
+        "published_decisions"
+      ],
+      "discovery_url": "https://rozhodnuti.justice.cz/",
+      "adapter_status": "discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_per_record_and_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "spisová značka",
+        "court",
+        "decision_date",
+        "decision_type"
+      ],
+      "next_action": "Inspect official portal network/API documentation and terms; test one public record."
+    },
+    {
+      "source_id": "CZ-INFOSOUD",
+      "institution": "InfoSoud",
+      "role": [
+        "public_proceeding_events"
+      ],
+      "discovery_url": "https://infojednani.gov.cz/InfoSoud",
+      "adapter_status": "event_discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "case_number_components",
+        "court",
+        "event_date",
+        "event_label"
+      ],
+      "next_action": "Map publicly exposed event fields; do not treat as judgment text or participant-data source."
+    },
+    {
+      "source_id": "CZ-NS",
+      "institution": "Nejvyšší soud",
+      "role": [
+        "published_decisions",
+        "decision_collections"
+      ],
+      "discovery_url": "https://www.nsoud.cz/",
+      "adapter_status": "discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_per_record_and_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "spisová značka",
+        "decision_date",
+        "decision_type"
+      ],
+      "next_action": "Verify official search/export interface and collection metadata."
+    },
+    {
+      "source_id": "CZ-NSS",
+      "institution": "Nejvyšší správní soud",
+      "role": [
+        "published_decisions",
+        "open_data"
+      ],
+      "discovery_url": "https://www.nssoud.cz/informace-pro-verejnost/otevrena-data-o-soudni-cinnosti",
+      "adapter_status": "open_data_discovery",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_dataset_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "spisová značka",
+        "court",
+        "decision_date",
+        "decision_type"
+      ],
+      "next_action": "Download only from confirmed official open-data distribution; record release date and terms."
+    },
+    {
+      "source_id": "CZ-USTAVNI",
+      "institution": "Ústavní soud — NALUS",
+      "role": [
+        "published_decisions"
+      ],
+      "discovery_url": "https://nalus.usoud.cz/",
+      "adapter_status": "discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_per_record_and_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "spisová značka",
+        "ECLI",
+        "decision_date",
+        "decision_type"
+      ],
+      "next_action": "Verify official search/export and metadata fields."
+    },
+    {
+      "source_id": "EU-CURIA",
+      "institution": "Soudní dvůr Evropské unie",
+      "role": [
+        "eu_decisions",
+        "ecli"
+      ],
+      "discovery_url": "https://curia.europa.eu/",
+      "adapter_status": "discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_official_reuse_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "ECLI",
+        "case_number",
+        "decision_date"
+      ],
+      "next_action": "Verify official data access and reuse terms; preserve EU jurisdiction."
+    },
+    {
+      "source_id": "COE-HUDOC",
+      "institution": "Evropský soud pro lidská práva",
+      "role": [
+        "echr_decisions",
+        "application_numbers"
+      ],
+      "discovery_url": "https://hudoc.echr.coe.int/",
+      "adapter_status": "discovery_only",
+      "bulk_endpoint": null,
+      "authentication": "unknown",
+      "rate_limits": "unknown",
+      "licence": "review_official_reuse_terms",
+      "commercial_reuse": "not_cleared",
+      "identifier_fields": [
+        "application_number",
+        "ECLI",
+        "decision_date"
+      ],
+      "next_action": "Verify official HUDOC API/export documentation and terms."
+    },
+    {
+      "source_id": "HF-CZ-COURT-JUSTICE",
+      "institution": "overthelex/cz-court-decisions — justice configuration",
+      "role": [
+        "bulk_decision_dataset"
+      ],
+      "discovery_url": "https://huggingface.co/datasets/overthelex/cz-court-decisions",
+      "adapter_status": "downloader_prepared_not_run",
+      "bulk_endpoint": "https://huggingface.co/datasets/overthelex/cz-court-decisions",
+      "authentication": "verify_current_access",
+      "rate_limits": "provider_policy",
+      "licence": "CC-BY-4.0_as_declared_in_dataset_card_verify_snapshot",
+      "commercial_reuse": "subject_to_CC_BY_and_dataset_card_review",
+      "identifier_fields": [
+        "source_schema_to_be_inspected"
+      ],
+      "next_action": "Run existing downloader locally, inspect actual Parquet schema and verify licence snapshot."
+    },
+    {
+      "source_id": "HF-CZ-COURT-CZCDC",
+      "institution": "overthelex/cz-court-decisions — czcdc configuration",
+      "role": [
+        "bulk_decision_dataset"
+      ],
+      "discovery_url": "https://huggingface.co/datasets/overthelex/cz-court-decisions",
+      "adapter_status": "downloader_prepared_not_run",
+      "bulk_endpoint": "https://huggingface.co/datasets/overthelex/cz-court-decisions",
+      "authentication": "verify_current_access",
+      "rate_limits": "provider_policy",
+      "licence": "CC-BY-NC-SA-4.0_as_declared_in_dataset_card_verify_snapshot",
+      "commercial_reuse": "not_cleared_noncommercial_sharealike_restriction",
+      "identifier_fields": [
+        "source_schema_to_be_inspected"
+      ],
+      "next_action": "Keep isolated from commercial corpus unless separate permission is obtained."
+    }
+  ],
+  "global_import_rules": [
+    "No automated scraping until endpoint, terms, privacy, and rate limits are reviewed.",
+    "InfoSoud event records are not decision documents.",
+    "Keep source-native identifiers and original case-number strings unchanged.",
+    "Every event and relationship requires source evidence.",
+    "No commercial reuse claim without per-source rights review.",
+    "No record counts as imported until a local receipt and coverage report exist."
+  ]
+}
