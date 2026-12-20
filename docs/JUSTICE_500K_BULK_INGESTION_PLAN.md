@@ -242,3 +242,8 @@ Executor validation now independently enforces strict chronological order across
 
 
 Additional negative tests recalculate batch hashes after changing the target size to prove that a multi-day batch exceeding the target is rejected independently of its digest, and reverse batch order to verify chronological enforcement across batch boundaries.
+
+
+### Synthetic end-to-end pipeline coverage
+
+Added `tests/test_justice_bulk_pipeline_integration.py` to exercise the planner, sequential executor, daily downloader, checkpoint writer, and raw archive together using deterministic in-memory HTTP responses. Scenarios cover multiple batches and pages, terminal empty pages, raw manifest/checkpoint creation, declared-count mismatch quarantine status, interruption and resume without refetching an already archived page, and detection of a modified archived body. These are synthetic offline tests only: they do not call the live Justice API, create canonical decision records, or grant legal reuse rights. They have been committed but not executed in this environment.
