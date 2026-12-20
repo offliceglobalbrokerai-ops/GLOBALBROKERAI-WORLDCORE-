@@ -3,7 +3,8 @@ import pytest
 from worldcore.justice_opendata_client import (
     JusticeOpenDataError, day_page_url, days_url, extract_records,
     extract_catalog_entries, declared_count, iter_day_pages, months_url,
-    record_detail_uri, years_url,
+    record_detail_uri, years_url, parse_year_catalogue, parse_month_catalogue,
+    parse_day_catalogue, iter_calendar_days,
 )
 
 def test_calendar_urls_match_documented_hierarchy():
@@ -96,3 +97,56 @@ def test_declared_count_is_not_claimed_as_unique_count():
     from worldcore.justice_opendata_client import declared_count
     assert declared_count([{"pocet": 10}, {"pocet": 20}],
                           count_key="pocet") == 30
+
+
+
+def test_parse_year_month_day_catalogues_and_parent_validation():
+    years = parse_year_catalogue([{
+        "rok": 2026, "pocet": 12,
+        "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026",
+    }])
+    months = parse_month_catalogue([{
+        "rok": 2026, "mesic": 12, "pocet": 4,
+        "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026/12",
+    }], expected_year=2026)
+    days = parse_day_catalogue([{
+        "datum": "2026-12-01", "pocet": 4,
+        "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026/12/01",
+    }], expected_year=2026, expected_month=12)
+    assert years[0]["rok"] == 2026
+    assert months[0]["mesic"] == 12
+    assert days[0]["datum"] == "2026-12-01"
+    with pytest.raises(JusticeOpenDataError):
+        parse_day_catalogue([{
+            "datum": "2026-11-30", "pocet": 1,
+            "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026/11/30",
+        }], expected_year=2026, expected_month=12)
+
+
+def test_iter_calendar_days_traverses_only_validated_official_links():
+    calls = []
+    def fetch(url):
+        calls.append(url)
+        if url.endswith("/2026"):
+            return [{"rok": 2026, "mesic": 12, "pocet": 1,
+                     "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026/12"}]
+        if url.endswith("/2026/12"):
+            return [{"datum": "2026-12-01", "pocet": 1,
+                     "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026/12/01"}]
+        raise AssertionError("unexpected URL")
+    root = [{"rok": 2026, "pocet": 1,
+             "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026"}]
+    rows = list(iter_calendar_days(fetch, root))
+    assert rows == [{
+        "year": 2026, "month": 12, "day": "2026-12-01",
+        "declared_count": 1,
+        "source_uri": "https://rozhodnuti.justice.cz/api/opendata/2026/12/01",
+    }]
+    assert len(calls) == 2
+
+
+def test_calendar_traversal_rejects_foreign_catalogue_link():
+    root = [{"rok": 2026, "pocet": 1,
+             "odkaz": "https://attacker.example/api/opendata/2026"}]
+    with pytest.raises(JusticeOpenDataError):
+        list(iter_calendar_days(lambda _: [], root))
