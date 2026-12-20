@@ -13,10 +13,11 @@
       "purpose": "Všechna znění právních aktů a vazby na související akty",
       "distribution_filename": "pravni-akt-zneni.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 2,
@@ -24,10 +25,11 @@
       "purpose": "Stručné údaje o právních aktech",
       "distribution_filename": "pravni-akt.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 3,
@@ -35,10 +37,11 @@
       "purpose": "Hierarchie fragmentů jednotlivých znění",
       "distribution_filename": "pravni-akt-zneni-fragment.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 4,
@@ -46,21 +49,23 @@
       "purpose": "Textové fragmenty dokumentů",
       "distribution_filename": "pravni-akt-fragment.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 5,
       "title": "Právní akt – komentář fragmentu",
       "purpose": "Komentáře ke fragmentům strukturovaných dokumentů",
-      "distribution_filename": "pravni-akt-komentar-fragmentu.jsonld",
+      "distribution_filename": null,
       "category": "supporting",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 6,
@@ -68,10 +73,11 @@
       "purpose": "Statická metadata právních aktů",
       "distribution_filename": "pravni-akt-metadata.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 7,
@@ -79,43 +85,47 @@
       "purpose": "Vazby novelizačních instrukcí mezi fragmenty",
       "distribution_filename": "pravni-akt-vazba-konsolidacni.jsonld",
       "category": "core",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": true
     },
     {
       "dataset_number": 8,
       "title": "Právní akt – odkaz",
       "purpose": "Odkazy právních aktů",
-      "distribution_filename": "pravni-akt-odkaz.jsonld",
+      "distribution_filename": null,
       "category": "supporting",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 9,
       "title": "Právní akt – související dokument",
       "purpose": "Související dokumenty a jejich vazby na fragmenty",
-      "distribution_filename": "pravni-akt-souvisejici-dokument.jsonld",
+      "distribution_filename": null,
       "category": "supporting",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 10,
       "title": "Právní akt – binární soubor",
       "purpose": "Binární soubory právních aktů",
-      "distribution_filename": "pravni-akt-binarni-soubor.jsonld",
+      "distribution_filename": null,
       "category": "supporting",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 11,
@@ -123,10 +133,11 @@
       "purpose": "Evidence ročníků sbírky",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 12,
@@ -134,32 +145,35 @@
       "purpose": "Kódy a hodnoty sbírek",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 13,
       "title": "Číselník typ fragmentu",
       "purpose": "Typy textových fragmentů",
-      "distribution_filename": "cis-esb-typ-fragmentu.jsonld",
+      "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 14,
       "title": "Číselník typ znění",
       "purpose": "Typy znění právních aktů",
-      "distribution_filename": "cis-esb-typ-zneni.jsonld",
+      "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 15,
@@ -167,10 +181,11 @@
       "purpose": "Kategorie právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 16,
@@ -178,10 +193,11 @@
       "purpose": "Typy právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 17,
@@ -189,10 +205,11 @@
       "purpose": "Podtypy právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 18,
@@ -200,10 +217,11 @@
       "purpose": "Územní rozsah platnosti",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 19,
@@ -211,10 +229,11 @@
       "purpose": "Typy vazeb mezi právními záznamy",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 20,
@@ -222,10 +241,11 @@
       "purpose": "Schvalovatelé právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 21,
@@ -233,10 +253,11 @@
       "purpose": "Stavy vyhlášení právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 22,
@@ -244,10 +265,11 @@
       "purpose": "Zobecněné názvy právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 23,
@@ -255,10 +277,11 @@
       "purpose": "Typy souvisejících dokumentů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 24,
@@ -266,10 +289,11 @@
       "purpose": "Typy novelizačních instrukcí",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 25,
@@ -277,10 +301,11 @@
       "purpose": "Typy komentářů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 26,
@@ -288,10 +313,11 @@
       "purpose": "Typy souborů a druhy obsahu",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 27,
@@ -299,10 +325,11 @@
       "purpose": "Typy externích odkazů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 28,
@@ -310,10 +337,11 @@
       "purpose": "Typy vazeb odkazů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 29,
@@ -321,10 +349,11 @@
       "purpose": "Typy uspořádání sbírky",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 30,
@@ -332,10 +361,11 @@
       "purpose": "Koncepty terminologického slovníku CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 31,
@@ -343,10 +373,11 @@
       "purpose": "Definice termínů CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 32,
@@ -354,10 +385,11 @@
       "purpose": "Termíny CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 33,
@@ -365,10 +397,11 @@
       "purpose": "Poznámky ke konceptům CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 34,
@@ -376,10 +409,11 @@
       "purpose": "Hierarchické vazby termínů",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 35,
@@ -387,10 +421,11 @@
       "purpose": "Související vazby termínů",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 36,
@@ -398,10 +433,11 @@
       "purpose": "Schémata konceptů CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 37,
@@ -409,10 +445,11 @@
       "purpose": "Stavy konceptů CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 38,
@@ -420,10 +457,11 @@
       "purpose": "Typy souvisejících vazeb termínů",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 39,
@@ -431,10 +469,11 @@
       "purpose": "Číselník definic termínů CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 40,
@@ -442,10 +481,11 @@
       "purpose": "Typy poznámek CzechVOC",
       "distribution_filename": null,
       "category": "terminology",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 41,
@@ -453,10 +493,11 @@
       "purpose": "Druhy právních aktů",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 42,
@@ -464,10 +505,11 @@
       "purpose": "Kódy kompatibility s právem EU",
       "distribution_filename": null,
       "category": "reference",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     },
     {
       "dataset_number": 43,
@@ -475,10 +517,11 @@
       "purpose": "Digitální repliky právních aktů",
       "distribution_filename": null,
       "category": "supporting",
-      "source_schema_verified_in_manual": true,
       "downloaded": false,
       "imported": false,
-      "identifier_reconciled": false
+      "identifier_reconciled": false,
+      "listed_in_manual": true,
+      "field_mapping_reviewed": false
     }
   ]
 }
