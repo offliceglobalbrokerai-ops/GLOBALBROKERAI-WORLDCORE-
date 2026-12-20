@@ -26,6 +26,7 @@ LEGAL_TESTS=(
   tests/test_legal_graph_ingest.py
   tests/test_legal_graph_audit.py
   tests/test_legal_hierarchy_audit.py
+  tests/test_legal_consolidation_audit.py
   tests/test_esbirka_dataset_catalog.py
   tests/test_legal_dataset_registry.py
 )
