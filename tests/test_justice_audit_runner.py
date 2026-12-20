@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from worldcore.justice_audit_runner import audit_day
 from worldcore.justice_http_transport import JusticeHttpResponse
 
