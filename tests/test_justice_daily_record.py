@@ -32,7 +32,11 @@ def test_maps_documented_daily_fields_without_inference():
     assert mapped["judicial_role"] == "unknown"
     assert mapped["case_identity_established"] is False
     assert mapped["detail_fetched"] is False
-    assert mapped["detail_uri_candidate"] == raw["odkaz"]\n    assert mapped["detail_link_raw"] == raw["odkaz"]\n    assert mapped["detail_link_classification_status"] == "rejected"\n    assert mapped["detail_link_validated_uri"] is None\n    assert mapped["source_detail_page_id"] is None
+    assert mapped["detail_uri_candidate"] == raw["odkaz"]
+    assert mapped["detail_link_raw"] == raw["odkaz"]
+    assert mapped["detail_link_classification_status"] == "rejected"
+    assert mapped["detail_link_validated_uri"] is None
+    assert mapped["source_detail_page_id"] is None
 
 
 def test_missing_court_or_docket_is_rejected():
@@ -70,9 +74,11 @@ def test_optional_empty_values_are_normalized_to_null_or_empty_list():
     assert mapped["legal_provisions"] == []
 
 
-
 def test_daily_mapper_preserves_and_classifies_valid_public_page_candidate():
-    uri = "https://rozhodnuti.justice.cz/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
+    uri = (
+        "https://rozhodnuti.justice.cz/rozhodnuti/"
+        "?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
+    )
     mapped = map_daily_record({
         "soud": "Okresní soud v Berouně",
         "jednaciCislo": "18 C 360/2025-29",
