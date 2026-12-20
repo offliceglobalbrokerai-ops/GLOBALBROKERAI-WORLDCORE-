@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/pico_court_decision_relationship.schema.json",
+  "title": "PICO Court Decision Relationship",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "relationship_id",
+    "from_decision_id",
+    "to_decision_id",
+    "relationship_type",
+    "evidence",
+    "verification_status"
+  ],
+  "properties": {
+    "relationship_id": {
+      "type": "string"
+    },
+    "from_decision_id": {
+      "type": "string"
+    },
+    "to_decision_id": {
+      "type": "string"
+    },
+    "relationship_type": {
+      "type": "string",
+      "enum": [
+        "cites",
+        "cited_by",
+        "appeal_of",
+        "appealed_by",
+        "upheld_by",
+        "varied_by",
+        "reversed_by",
+        "quashed_by",
+        "remanded_to",
+        "distinguishes",
+        "follows",
+        "applies",
+        "rejects_reasoning",
+        "related_to",
+        "unknown"
+      ]
+    },
+    "relation_direction_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "source_uri",
+        "locator"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string"
+        },
+        "source_uri": {
+          "type": "string",
+          "format": "uri"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "document_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "machine_detected",
+        "source_checked",
+        "human_verified",
+        "conflict",
+        "rejected"
+      ]
+    },
+    "rights_status": {
+      "type": "string",
+      "enum": [
+        "unknown",
+        "public_access_only",
+        "reuse_permitted",
+        "commercial_reuse_permitted",
+        "noncommercial_only",
+        "permission_required",
+        "restricted"
+      ]
+    }
+  }
+}
