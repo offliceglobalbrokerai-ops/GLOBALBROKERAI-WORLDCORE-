@@ -678,6 +678,10 @@
       "if": {
         "properties": {
           "source_identity": {
+            "required": [
+              "identifier_classification",
+              "identifier_classification_status"
+            ],
             "properties": {
               "identifier_classification": {
                 "const": "spisova_znacka"
@@ -695,9 +699,12 @@
       "then": {
         "properties": {
           "source_identity": {
-            "required": [
-              "case_file_number"
-            ]
+            "properties": {
+              "case_file_number": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         }
       }
@@ -706,6 +713,10 @@
       "if": {
         "properties": {
           "source_identity": {
+            "required": [
+              "identifier_classification",
+              "identifier_classification_status"
+            ],
             "properties": {
               "identifier_classification": {
                 "const": "cislo_jednaci"
@@ -723,9 +734,47 @@
       "then": {
         "properties": {
           "source_identity": {
+            "properties": {
+              "docket_number": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "source_identity": {
             "required": [
-              "docket_number"
-            ]
+              "identifier_classification_status"
+            ],
+            "properties": {
+              "identifier_classification_status": {
+                "enum": [
+                  "unverified",
+                  "machine_classified",
+                  "unknown",
+                  "disputed"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_identity": {
+            "properties": {
+              "case_file_number": {
+                "type": "null"
+              },
+              "docket_number": {
+                "type": "null"
+              }
+            }
           }
         }
       }
