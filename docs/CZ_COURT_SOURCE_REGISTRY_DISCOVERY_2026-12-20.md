@@ -115,3 +115,10 @@ The registry schema requires stable court IDs, court level, identity status,
 temporal validity, predecessor/successor IDs and source evidence. Tests cover
 schema conformance, provisional status, empty unsupported historical claims
 and duplicate IDs. Tests have been committed but not run locally.
+
+
+## Court identity registry runtime validator
+
+`worldcore/court_registry_validator.py` adds Draft 2020-12 schema validation and cross-record checks for unique court IDs, ordered validity intervals and evidence-backed verified identity status. The v1 registry stores predecessor/successor references as bare IDs without evidence attached to each edge; the runtime validator therefore rejects non-empty relationship arrays until a versioned evidence-bearing relationship model is introduced. This is intentionally conservative.
+
+Synthetic tests are in `tests/test_court_registry_validator.py`. They cover the current partial inventory, duplicate IDs, verified identity without a verified source, unsupported relationship edges, reversed validity intervals and the raising API. They have been committed but not executed. Validation is not legal or historical verification and does not authorize assigning decisions to a court.
