@@ -157,3 +157,36 @@ def test_projection_flags_conflicting_terminal_states():
     ))
     result = engine.project("calc-1")
     assert any("Both completion and cancellation" in item for item in result["findings"])
+
+
+
+def test_suspension_cannot_be_resumed_twice():
+    engine = make_engine()
+    engine.add_event(event())
+    engine.add_event(event(
+        "event-2", "resumption",
+        datetime(2026, 12, 21, 10, tzinfo=timezone.utc),
+        date(2026, 12, 21), related="event-1",
+    ))
+    with pytest.raises(DeadlineEventError, match="already has a resumption"):
+        engine.add_event(event(
+            "event-3", "resumption",
+            datetime(2026, 12, 22, 10, tzinfo=timezone.utc),
+            date(2026, 12, 22), related="event-1",
+        ))
+
+
+def test_interruption_is_flagged_for_manual_recalculation():
+    engine = make_engine()
+    engine.add_event(event(kind="interruption"))
+    result = engine.project("calc-1")
+    assert any("separately reviewed recalculation" in item
+               for item in result["findings"])
+
+
+def test_event_hash_verification():
+    engine = make_engine()
+    engine.add_event(event())
+    result = engine.verify_event_hashes("calc-1")
+    assert result["event_hashes_verified"] is True
+    assert result["legal_effect_verified"] is False
