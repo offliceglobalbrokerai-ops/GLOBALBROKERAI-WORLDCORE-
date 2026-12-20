@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from worldcore.legal_instruction_catalog import describe_instruction
+
 
 ENDPOINTS = ("amendment_fragment", "source_fragment", "target_fragment")
 
@@ -78,11 +80,12 @@ def audit_consolidation_relations(records: list[dict[str, Any]]) -> dict[str, An
                 "field": "effective_from",
             })
         instruction = relation.get("instruction_code")
-        if not isinstance(instruction, str) or not instruction.strip():
+        instruction_info = describe_instruction(instruction)
+        if not instruction_info["known"]:
             warnings.append({
                 "source_iri": source_id,
-                "code": "consolidation_instruction_code_missing",
-                "field": "instruction_code",
+                "code": "consolidation_instruction_code_unverified",
+                "field": str(instruction or ""),
             })
 
     return {
