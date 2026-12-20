@@ -530,3 +530,37 @@ gate. `canonical_record_promotion_allowed` remains false and
 
 No PDF/HTML/JSON byte parser is included by this adapter. No live source records
 were fetched. Tests and Ruff have not been executed in this operation.
+
+
+## Quarantine and review ledger — 20 December 2026
+
+Added `worldcore.justice_quarantine` and
+`tests/test_justice_quarantine.py`. Quarantine records use a deterministic
+content-addressed ID over source body/source-row fingerprints, parser identity,
+reasons, evidence references, explicit observation timestamp and structured
+details. The timestamp is an input, not an internally generated wall-clock
+value, so identical evidence and inputs produce the same ID.
+
+Duplicate signals remain separate: exact document-body SHA-256 and exact
+source-record fingerprint. A shared case-file number or docket number is not
+a duplicate criterion and does not merge documents.
+
+Retry scheduling is explicit and bounded (maximum 10 attempts per configured
+policy, default 3); retry delay is bounded. Retry completion requires a prior
+scheduled retry. Audit events are deterministic, content-addressed and
+appended to a local JSONL ledger. Identical event IDs are idempotent; malformed
+ledger lines and conflicting content are rejected. The API does not rewrite
+existing ledger lines. The ledger belongs in the local archive/runtime data
+area, not in Git with raw court documents.
+
+Supported events are `quarantined`, `retry_scheduled`, `retry_completed`,
+and `released_for_review`. There is deliberately no `promoted` event.
+Both quarantine records and audit events enforce
+`canonical_record_promotion_allowed=false` and
+`legal_reuse_approved=false`; release for review means human review only.
+
+Synthetic tests cover deterministic IDs, changed evidence, separate duplicate
+signals, same case number with different document bytes, malformed evidence,
+retry limits, append idempotency, ledger tampering, forged event IDs and the
+non-promotion review gate. These tests and Ruff have not been executed in this
+GitHub-only operation. No live court data was fetched or imported.
