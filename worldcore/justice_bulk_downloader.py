@@ -69,7 +69,7 @@ def _verify_archived_page(
         raise JusticeBulkDownloadError("checkpoint contains invalid page number")
     item_id = f"{day_text}-page-{page:06d}"
     item_dir = archive_root / batch_id / "decision_page"
-    body_matches = list(item_dir.glob(f"{item_id}.*.json"))
+    body_matches = [p for p in item_dir.glob(f"{item_id}.*.json")\n                    if not p.name.endswith(".manifest.json")]
     manifest_matches = list(item_dir.glob(f"{item_id}.*.manifest.json"))
     if len(body_matches) != 1 or len(manifest_matches) != 1:
         raise JusticeBulkDownloadError(f"archived page {page} is missing or ambiguous")
@@ -158,7 +158,7 @@ def download_day_pages(
             records = extract_records(response.payload)
         except ValueError as exc:
             raise JusticeBulkDownloadError("page response shape is unknown") from exc
-        payload_sha = hashlib.sha256(response.raw_body).hexdigest()
+        payload_canonical = json.dumps(\n            response.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),\n            allow_nan=False,\n        ).encode("utf-8")\n        payload_sha = hashlib.sha256(payload_canonical).hexdigest()
         if payload_sha in seen_payloads:
             raise JusticeBulkDownloadError(f"repeated page payload detected at page {page_number}")
         item_id = f"{day_text}-page-{page_number:06d}"
