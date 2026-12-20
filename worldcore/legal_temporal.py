@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 
@@ -92,6 +93,20 @@ def connect(database: str = ":memory:") -> sqlite3.Connection:
     return db
 
 
+@contextmanager
+def _atomic_write(db: sqlite3.Connection):
+    """Make one operation atomic without committing a caller's outer transaction."""
+    db.execute("SAVEPOINT legal_temporal_write")
+    try:
+        yield
+    except BaseException:
+        db.execute("ROLLBACK TO SAVEPOINT legal_temporal_write")
+        db.execute("RELEASE SAVEPOINT legal_temporal_write")
+        raise
+    else:
+        db.execute("RELEASE SAVEPOINT legal_temporal_write")
+
+
 def register_act(
     db: sqlite3.Connection,
     *,
@@ -113,21 +128,21 @@ def register_act(
     payload = json.dumps(source_payload, ensure_ascii=False, sort_keys=True)
     import hashlib
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    db.execute(
-        """INSERT INTO legal_act
-        (act_id, jurisdiction, official_identifier, title, act_type, source_uri,
-         source_authority, publication_date, record_status, source_payload_json,
-         source_payload_sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(act_id) DO UPDATE SET
-          title=excluded.title, act_type=excluded.act_type, source_uri=excluded.source_uri,
-          source_authority=excluded.source_authority, publication_date=excluded.publication_date,
-          record_status=excluded.record_status, source_payload_json=excluded.source_payload_json,
-          source_payload_sha256=excluded.source_payload_sha256""",
-        (act_id, jurisdiction, official_identifier, title, act_type, source_uri,
-         source_authority, publication_date, record_status, payload, digest),
-    )
-    db.commit()
+    with _atomic_write(db):
+        db.execute(
+            """INSERT INTO legal_act
+            (act_id, jurisdiction, official_identifier, title, act_type, source_uri,
+             source_authority, publication_date, record_status, source_payload_json,
+             source_payload_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(act_id) DO UPDATE SET
+              title=excluded.title, act_type=excluded.act_type, source_uri=excluded.source_uri,
+              source_authority=excluded.source_authority, publication_date=excluded.publication_date,
+              record_status=excluded.record_status, source_payload_json=excluded.source_payload_json,
+              source_payload_sha256=excluded.source_payload_sha256""",
+            (act_id, jurisdiction, official_identifier, title, act_type, source_uri,
+             source_authority, publication_date, record_status, payload, digest),
+        )
 
 
 def add_provision(
@@ -155,40 +170,41 @@ def add_provision(
     import hashlib
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-    existing = db.execute(
-        "SELECT act_id FROM provision WHERE provision_id=?", (provision_id,)
-    ).fetchone()
-    if existing is None:
+    with _atomic_write(db):
+        existing = db.execute(
+            "SELECT act_id FROM provision WHERE provision_id=?", (provision_id,)
+        ).fetchone()
+        if existing is None:
+            db.execute(
+                """INSERT INTO provision
+                (provision_id, act_id, parent_provision_id, provision_type, official_label, sequence)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                (provision_id, act_id, parent_provision_id, provision_type, official_label, sequence),
+            )
+        elif existing["act_id"] != act_id:
+            raise ValueError("A provision_id cannot be reassigned to another legal act")
+
+        overlaps = db.execute(
+            """SELECT version_id FROM provision_version
+            WHERE provision_id=? AND NOT (
+              (valid_to IS NOT NULL AND valid_to <= ?)
+              OR (? IS NOT NULL AND valid_from >= ?)
+            )""",
+            (provision_id, start, end, end),
+        ).fetchall()
+        if overlaps:
+            raise ValueError("Provision version overlaps an existing validity interval")
+
+        version_id = f"{provision_id}@{start}"
         db.execute(
-            """INSERT INTO provision
-            (provision_id, act_id, parent_provision_id, provision_type, official_label, sequence)
-            VALUES (?, ?, ?, ?, ?, ?)""",
-            (provision_id, act_id, parent_provision_id, provision_type, official_label, sequence),
+            """INSERT INTO provision_version
+            (version_id, provision_id, valid_from, valid_to, text, content_sha256,
+             source_uri, source_snapshot_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (version_id, provision_id, start, end, text, digest, source_uri,
+             source_snapshot_sha256),
         )
-    elif existing["act_id"] != act_id:
-        raise ValueError("A provision_id cannot be reassigned to another legal act")
-
-    overlaps = db.execute(
-        """SELECT version_id FROM provision_version
-        WHERE provision_id=? AND NOT (
-          (valid_to IS NOT NULL AND valid_to <= ?)
-          OR (? IS NOT NULL AND valid_from >= ?)
-        )""",
-        (provision_id, start, end, end),
-    ).fetchall()
-    if overlaps:
-        raise ValueError("Provision version overlaps an existing validity interval")
-
-    version_id = f"{provision_id}@{start}"
-    db.execute(
-        """INSERT INTO provision_version
-        (version_id, provision_id, valid_from, valid_to, text, content_sha256,
-         source_uri, source_snapshot_sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (version_id, provision_id, start, end, text, digest, source_uri,
-         source_snapshot_sha256),
-    )
-    db.commit()
+        db.commit()
 
 
 def add_relation(
@@ -211,15 +227,16 @@ def add_relation(
     if not all(isinstance(v, str) and v.strip() for v in
                (relation_id, from_id, relation_type, to_id, source_uri)):
         raise ValueError("Relation identifiers, type and source_uri are required")
-    db.execute(
-        """INSERT INTO legal_relation
-        (relation_id, from_id, relation_type, to_id, effective_from, effective_to,
-         source_uri, evidence_text, source_payload_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (relation_id, from_id, relation_type, to_id, start, end, source_uri,
-         evidence_text, json.dumps(source_payload or {}, ensure_ascii=False, sort_keys=True)),
-    )
-    db.commit()
+    payload = json.dumps(source_payload or {}, ensure_ascii=False, sort_keys=True)
+    with _atomic_write(db):
+        db.execute(
+            """INSERT INTO legal_relation
+            (relation_id, from_id, relation_type, to_id, effective_from, effective_to,
+             source_uri, evidence_text, source_payload_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (relation_id, from_id, relation_type, to_id, start, end, source_uri,
+             evidence_text, payload),
+        )
 
 
 def provision_as_of(
