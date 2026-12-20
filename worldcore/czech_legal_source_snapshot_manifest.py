@@ -74,6 +74,7 @@ class CzechLegalSourceSnapshotManifest:
                     importer_id TEXT,
                     temporal_version_id TEXT,
                     artifact_review_id TEXT,
+                    archive_rights_status TEXT NOT NULL,
                     rights_status TEXT NOT NULL,
                     rights_basis TEXT,
                     rights_assessed_by TEXT,
@@ -210,6 +211,15 @@ class CzechLegalSourceSnapshotManifest:
             raise CzechLegalSourceSnapshotManifestError(
                 "rights_basis is required when rights_status is not unknown"
             )
+        usage_assessed = any(value != "unknown" for value in (
+            commercial_use_status, ai_training_use_status, redistribution_status
+        ))
+        if usage_assessed and (
+            not rights_basis or rights_assessed_by is None or rights_assessed_at is None
+        ):
+            raise CzechLegalSourceSnapshotManifestError(
+                "non-unknown usage rights require a basis, assessor, and assessment timestamp"
+            )
         if rights_basis is not None and (not rights_basis.strip() or len(rights_basis) > 4000):
             raise CzechLegalSourceSnapshotManifestError("rights_basis is invalid")
         if rights_assessed_by is not None:
@@ -251,6 +261,7 @@ class CzechLegalSourceSnapshotManifest:
             "artifact_id": artifact,
             "normalized_sha256": normalized_sha256,
             **optional_fields,
+            "archive_rights_status": archived["rights_status"],
             "rights_status": status,
             "rights_basis": rights_basis,
             "rights_assessed_by": rights_assessed_by,
@@ -367,7 +378,7 @@ class CzechLegalSourceSnapshotManifest:
             "raw_sha256", "raw_byte_length", "artifact_kind", "artifact_id",
             "normalized_sha256", "transformation_schema_id",
             "transformation_schema_version", "importer_id", "temporal_version_id",
-            "artifact_review_id", "rights_status", "rights_basis", "rights_assessed_by",
+            "artifact_review_id", "archive_rights_status", "rights_status", "rights_basis", "rights_assessed_by",
             "rights_assessed_at", "commercial_use_status", "ai_training_use_status",
             "redistribution_status", "terms_url", "notes",
         )}
