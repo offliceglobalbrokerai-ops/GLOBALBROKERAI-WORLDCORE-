@@ -151,3 +151,16 @@ Implemented on branch `feature/asia-world-core-x`:
 Added `tests/test_justice_bulk_downloader.py` for terminal-page handling, restart, tamper detection, repeated-page detection, idempotent completion and checkpoint identity mismatch.
 
 **Validation status:** source and test files were written and fetched back from GitHub. Tests have not been executed in a local Python environment. No live Justice API download was run. The downloader is an implementation component, not evidence that any court decisions have been imported or verified.
+
+
+## Sequential bulk executor implementation
+
+Added `worldcore/justice_bulk_executor.py` and `tests/test_justice_bulk_executor.py`.
+
+The executor consumes the deterministic planner output and runs each batch/day sequentially. It writes an atomic execution-state file under the local archive's `_control` directory after starting a batch, after every completed day, and after failures. The plan's canonical SHA-256 binds the state file to the exact plan; a changed plan is not silently resumed.
+
+Before execution, it validates batch identities, duplicate dates, ISO calendar coordinates and the exact canonical page-zero URI for each date. It delegates page-level persistence and resume integrity checks to the downloader. A completed day is revalidated from its archive checkpoint without refetching source pages. Count mismatches remain explicit reconciliation states; they do not stop being raw-source rows and do not become verified decisions.
+
+The executor is intentionally single-threaded and sequential. It reports raw downloaded row counts separately from canonical imports and verified decisions, both of which remain zero.
+
+**Validation status:** executor and tests were committed and fetched back from GitHub. Local pytest/ruff execution and live API execution have not been performed. The executor is not evidence that the planned corpus has been downloaded.
