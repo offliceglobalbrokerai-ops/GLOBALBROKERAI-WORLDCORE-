@@ -564,3 +564,34 @@ signals, same case number with different document bytes, malformed evidence,
 retry limits, append idempotency, ledger tampering, forged event IDs and the
 non-promotion review gate. These tests and Ruff have not been executed in this
 GitHub-only operation. No live court data was fetched or imported.
+
+
+## Daily source → detail identity → quarantine orchestration — 20 December 2026
+
+Added `worldcore.justice_identity_pipeline.evaluate_daily_decision_detail()`
+with synthetic end-to-end tests in
+`tests/test_justice_identity_pipeline.py`. The orchestrator accepts one
+already captured daily source object, one bounded raw detail response,
+parser-produced text, explicit parser identity/version and an explicit
+observation timestamp. It then runs candidate extraction, adapts the fields
+for identity verification, compares source/detail identity, checks duplicate
+signals against the supplied quarantine-record set and creates a quarantine
+record on any failure.
+
+The function performs no network request and no persistence. The caller must
+first preserve the exact response through the raw archive and supply the
+resulting response object; the orchestrator itself does not prove that the
+response was archived. Parser-produced text is not independently validated
+as a faithful rendering of the raw bytes: that remains a responsibility of a
+format-specific parser and its tests.
+
+A complete matching assessment is labelled
+`identity_ready_for_human_review`, not imported or promoted. Duplicate
+checking currently covers only the existing quarantine records explicitly
+passed by the caller; it is not a global index over all archived documents or
+the full decision corpus. Both promotion and legal reuse remain false.
+
+Synthetic tests cover a complete evidence path, incomplete extraction,
+daily/detail URI mismatch, non-200 response, exact-body duplicate and distinct
+body bytes with the same case identifier. Tests and Ruff have not been
+executed; no live source record has been fetched or imported.
