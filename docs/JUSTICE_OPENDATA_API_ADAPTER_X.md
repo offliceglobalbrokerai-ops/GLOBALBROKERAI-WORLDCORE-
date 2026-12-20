@@ -79,3 +79,9 @@ New files:
 - `tests/test_justice_daily_record.py`
 
 No live decision details were fetched or imported. Tests are authored but not executed in this GitHub operation.
+
+
+## Calendar traversal implementation
+The client now parses the observed year (`rok`), month (`mesic`) and day (`datum`) catalogues and traverses the documented year → month → day hierarchy through an injected read-only JSON transport. Each source link is checked against the exact official HTTPS host and API path. Day entries are checked against their parent year/month.
+
+The traversal yields publication-day metadata and source-declared counts only. It does not yet request daily decision pages, fetch detail documents, throttle network calls, persist snapshots, or write decision records. A production runner must add those controls and a retrieval receipt before large-scale collection.
