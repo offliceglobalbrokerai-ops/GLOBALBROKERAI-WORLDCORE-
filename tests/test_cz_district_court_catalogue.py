@@ -60,3 +60,16 @@ def test_karvina_statutory_scope_and_branch_allocation_are_separate():
     assert "Orlová" in scope["operational_allocation"]["branch_havirov"]
     branch = next(x for x in data["listed_district_court_branches"] if x["branch_id"] == "CZ-BRANCH-OS-KARVINA-HAVIROV")
     assert "Orlová" in branch["territorial_scope"]["municipalities"]
+
+
+def test_frydek_mistek_statutory_scope_is_separate_from_unverified_branch_allocation():
+    _, data = load()
+    court = next(x for x in data["district_courts"] if x["court_id"] == "CZ-OS-FRYDEK-MISTEK")
+    assert court["official_name"] == "Okresní soud ve Frýdku-Místku"
+    scope = court["territorial_scope"]
+    assert len(scope["legal_statutory_municipalities"]) == 75
+    assert "Frýdek-Místek" in scope["legal_statutory_municipalities"]
+    assert "Třinec" in scope["legal_statutory_municipalities"]
+    assert scope["operational_allocation"]["main_court"] == []
+    assert scope["operational_allocation"]["branch_havirov"] == []
+    assert scope["operational_allocation"]["status"] == "not_published_in_reviewed_source"
