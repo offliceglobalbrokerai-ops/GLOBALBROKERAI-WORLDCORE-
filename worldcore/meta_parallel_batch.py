@@ -182,9 +182,10 @@ class MetaParallelBatchEngine:
                     (? = 'module' AND module_id = ?) OR
                     (? = 'jurisdiction_module'
                         AND jurisdiction_id || '::' || module_id = ?))
-                ORDER BY rowid LIMIT 1""",
+                ORDER BY rowid LIMIT 1 OFFSET ?""",
                 (scope_type, scope_type, scope_id, scope_type, scope_id,
-                 scope_type, scope_id),
+                 scope_type, scope_id,
+                 (number - 1) * self.checkpoint_interval),
             ).fetchone()
             prior = db.execute(
                 """SELECT checkpoint_hash FROM meta_batch_checkpoints
@@ -237,6 +238,7 @@ class MetaParallelBatchEngine:
         worker_count = workers or self.max_workers
         if not isinstance(worker_count, int) or not 1 <= worker_count <= 64:
             raise MetaBatchError("workers must be between 1 and 64")
+        received_count = 0
         prepared_count = 0
         committed = 0
         duplicates = 0
@@ -257,6 +259,7 @@ class MetaParallelBatchEngine:
 
         with ThreadPoolExecutor(max_workers=worker_count) as pool:
             for incoming in batches(records):
+                received_count += len(incoming)
                 futures = [pool.submit(_prepare, item) for item in incoming]
                 for future in futures:
                     try:
@@ -322,7 +325,7 @@ class MetaParallelBatchEngine:
                         committed += 1
         status = self.status()
         return {
-            "received_records": prepared_count + rejected,
+            "received_records": received_count,
             "prepared_records": prepared_count,
             "committed_unique_records": committed,
             "duplicate_records": duplicates,
