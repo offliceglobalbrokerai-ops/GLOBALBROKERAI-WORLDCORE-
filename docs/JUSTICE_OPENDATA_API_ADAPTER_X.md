@@ -111,3 +111,14 @@ Added `worldcore/justice_http_transport.py` with:
 - explicit User-Agent and GET-only requests.
 
 The transport is injectable for offline tests. Tests use synthetic responses and do not call the live service. The transport does not persist responses or claim source verification; durable raw snapshots, retrieval receipts, and real API integration remain separate steps.
+
+
+## Identifier mapping correction — 20 December 2026
+
+The intermediate daily-record mapper now preserves `jednaciCislo` only as
+`source_identifier_raw`, with the original field name, the published schema
+label (`Spisová značka`), and
+`identifier_classification_status=unverified`. It no longer assigns this
+value to `docket_number_raw`. The canonical spisová značka / číslo jednací
+classification remains blocked pending raw live list + detail + official UI
+comparison. The source value is not parsed or normalized.
