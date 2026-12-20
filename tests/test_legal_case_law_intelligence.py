@@ -117,6 +117,14 @@ def test_component_requires_existing_decision(tmp_path):
         ))
 
 
+def test_decision_excerpt_must_exist_in_archived_source(tmp_path):
+    _, source, engine, _ = setup(tmp_path)
+    with pytest.raises(ValueError, match="source_excerpt"):
+        engine.add_decision(decision(
+            source, source_excerpt="This is not present in the archive."
+        ))
+
+
 def test_component_excerpt_must_exist_in_archived_source(tmp_path):
     _, source, engine, _ = setup(tmp_path)
     record = engine.add_decision(decision(source))
