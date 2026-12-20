@@ -277,8 +277,67 @@ class CzechESbirkaRegistrySync:
             "payload_sha256": payload_hash,
         }
 
+    def _create_checkpoints(self, db: sqlite3.Connection, registry_type: str,
+                            created_at: str) -> int:
+        total = db.execute(
+            "SELECT COUNT(*) FROM cz_esbirka_registry_items WHERE registry_type=?",
+            (registry_type,),
+        ).fetchone()[0]
+        made = 0
+        last = db.execute(
+            "SELECT MAX(committed_unique) FROM cz_esbirka_registry_checkpoints "
+            "WHERE registry_type=?", (registry_type,)
+        ).fetchone()[0] or 0
+        target = total // 1000
+        while last < target:
+            number = last + 1000
+            first_row = db.execute(
+                "SELECT record_id FROM cz_esbirka_registry_items WHERE registry_type=? "
+                "ORDER BY rowid LIMIT 1 OFFSET ?",
+                (registry_type, number - 1000),
+            ).fetchone()
+            last_row = db.execute(
+                "SELECT record_id FROM cz_esbirka_registry_items WHERE registry_type=? "
+                "ORDER BY rowid LIMIT 1 OFFSET ?",
+                (registry_type, number - 1),
+            ).fetchone()
+            if first_row is None or last_row is None:
+                raise CzechESbirkaRegistrySyncError("checkpoint boundary records are missing")
+            previous = db.execute(
+                "SELECT checkpoint_hash FROM cz_esbirka_registry_checkpoints "
+                "WHERE registry_type=? ORDER BY committed_unique DESC LIMIT 1",
+                (registry_type,),
+            ).fetchone()
+            previous_hash = previous["checkpoint_hash"] if previous else None
+            checkpoint_id = f"{registry_type}:{number}"
+            checkpoint_data = {
+                "checkpoint_id": checkpoint_id,
+                "registry_type": registry_type,
+                "committed_unique": number,
+                "first_record_id": first_row["record_id"],
+                "last_record_id": last_row["record_id"],
+                "previous_hash": previous_hash,
+                "created_at": created_at,
+            }
+            digest = hashlib.sha256(_canonical(checkpoint_data).encode("utf-8")).hexdigest()
+            db.execute("""
+                INSERT INTO cz_esbirka_registry_checkpoints(
+                    checkpoint_id, registry_type, committed_unique,
+                    first_record_id, last_record_id, previous_hash,
+                    checkpoint_hash, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                checkpoint_id, registry_type, number,
+                first_row["record_id"], last_row["record_id"],
+                previous_hash, digest, created_at,
+            ))
+            last = number
+            made += 1
+        return made
+
     def stage_page(self, page: RegistryPage) -> dict[str, int]:
         inserted = updated = unchanged = conflicts = 0
+        checkpoints_created = 0
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -312,12 +371,14 @@ class CzechESbirkaRegistrySync:
                     item["payload_json"], item["payload_sha256"], now, now,
                 ))
                 inserted += 1
+            checkpoints_created = self._create_checkpoints(db, page.registry_type, now)
             db.commit()
         return {
             "inserted_unique": inserted,
             "updated": updated,
             "unchanged": unchanged,
             "conflicts": conflicts,
+            "checkpoints_created": checkpoints_created,
         }
 
     def sync_registry(
