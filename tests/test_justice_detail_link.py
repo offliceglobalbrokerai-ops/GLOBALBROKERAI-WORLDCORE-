@@ -72,3 +72,21 @@ def test_rejects_malformed_authority_without_leaking_urlsplit_error():
         validate_public_decision_page_uri(
             "https://[malformed/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2"
         )
+
+
+def test_classifies_community_openapi_finaldoc_example_as_unverified_candidate():
+    from worldcore.justice_detail_link import classify_daily_detail_link
+
+    uri = (
+        "https://rozhodnuti.justice.cz/api/finaldoc/"
+        "1d6380c9-0364-498a-b494-d162a90121cb"
+    )
+    result = classify_daily_detail_link(uri)
+    assert result["detail_link_raw"] == uri
+    assert result["detail_link_kind"] == "api_detail_candidate"
+    assert result["detail_endpoint_candidate"] == uri
+    assert result["source_detail_page_id"] == "1d6380c9-0364-498a-b494-d162a90121cb"
+    assert result["detail_link_classification_status"] == (
+        "community_openapi_example_route_shape_unverified"
+    )
+    assert result["detail_link_validated_uri"] is None
