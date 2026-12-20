@@ -90,3 +90,13 @@ def test_classifies_community_openapi_finaldoc_example_as_unverified_candidate()
         "community_openapi_example_route_shape_unverified"
     )
     assert result["detail_link_validated_uri"] is None
+
+
+def test_rejects_finaldoc_candidate_with_query_or_fragment():
+    from worldcore.justice_detail_link import classify_daily_detail_link
+
+    base = "https://rozhodnuti.justice.cz/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb"
+    for uri in (base + "?next=https://evil.example", base + "#fragment"):
+        result = classify_daily_detail_link(uri)
+        assert result["detail_link_classification_status"] == "rejected"
+        assert result["detail_endpoint_candidate"] is None
