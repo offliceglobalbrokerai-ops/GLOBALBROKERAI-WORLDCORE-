@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import random
 import time
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import (
@@ -24,6 +25,22 @@ class JusticeTransportError(RuntimeError):
 
 
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+@dataclass(frozen=True)
+class JusticeHttpResponse:
+    """Verified transport envelope; raw bytes are retained for local archiving."""
+
+    requested_uri: str
+    final_uri: str
+    status_code: int
+    content_type: str
+    etag: str | None
+    last_modified: str | None
+    retrieved_at_utc: str
+    raw_body: bytes
+    payload: Any
+
 
 
 class _SameHostRedirectHandler(HTTPRedirectHandler):
@@ -65,6 +82,13 @@ class SafeJusticeJsonTransport:
         self.jitter = jitter
 
     def fetch_json(self, uri: str) -> Any:
+        """Compatibility helper returning only the decoded JSON payload."""
+        return self.fetch_response(uri).payload
+
+    def fetch_response(self, uri: str) -> JusticeHttpResponse:
+        """Fetch JSON and retain exact response bytes plus retrieval metadata."""
+        from datetime import datetime, timezone
+
         try:
             validate_api_uri(uri)
         except JusticeOpenDataError as exc:
@@ -72,10 +96,7 @@ class SafeJusticeJsonTransport:
 
         request = Request(
             uri,
-            headers={
-                "Accept": "application/json",
-                "User-Agent": self.user_agent,
-            },
+            headers={"Accept": "application/json", "User-Agent": self.user_agent},
             method="GET",
         )
 
@@ -84,10 +105,11 @@ class SafeJusticeJsonTransport:
                 with self.opener.open(request, timeout=self.timeout) as response:
                     final_uri = response.geturl()
                     validate_api_uri(final_uri)
-                    content_type = response.headers.get("Content-Type", "")
+                    headers = response.headers
+                    content_type = headers.get("Content-Type", "")
                     if "json" not in content_type.lower():
                         raise JusticeTransportError("source response is not JSON")
-                    declared_length = response.headers.get("Content-Length")
+                    declared_length = headers.get("Content-Length")
                     if declared_length is not None:
                         try:
                             if int(declared_length) > self.max_bytes:
@@ -97,10 +119,24 @@ class SafeJusticeJsonTransport:
                     body = response.read(self.max_bytes + 1)
                     if len(body) > self.max_bytes:
                         raise JusticeTransportError("source response exceeds size limit")
+                    status = response.getcode() if hasattr(response, "getcode") else 200
+                    etag = headers.get("ETag")
+                    last_modified = headers.get("Last-Modified")
                 try:
-                    return json.loads(body.decode("utf-8"))
+                    payload = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                     raise JusticeTransportError("source response is not valid UTF-8 JSON") from exc
+                return JusticeHttpResponse(
+                    requested_uri=uri,
+                    final_uri=final_uri,
+                    status_code=status,
+                    content_type=content_type,
+                    etag=etag,
+                    last_modified=last_modified,
+                    retrieved_at_utc=datetime.now(timezone.utc).isoformat(),
+                    raw_body=body,
+                    payload=payload,
+                )
             except HTTPError as exc:
                 if exc.code not in _RETRYABLE_STATUS or attempt >= self.retries:
                     raise JusticeTransportError(f"justice API returned HTTP {exc.code}") from exc
