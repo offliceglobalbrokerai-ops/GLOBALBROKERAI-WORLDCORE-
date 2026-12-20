@@ -180,3 +180,7 @@ The executor now validates persisted state more strictly before resuming: top-le
 ### Completed-run archive revalidation test
 
 Added an executor integration regression test that first completes a simulated day download, then tampers with an archived page body while leaving the execution state marked complete. A subsequent resume must fail closed during downloader checkpoint verification and must not issue a replacement network request. This verifies that a completed execution-state flag is not accepted as a substitute for rechecking archived bytes and manifests. The test is committed and fetched back; it has not yet been executed locally.
+
+### Strict page-checkpoint field validation
+
+The downloader now requires page numbers to be exact integers (booleans are rejected), record counts and archived byte lengths to be non-negative integers, and both payload and raw-response fingerprints to be 64-character lowercase SHA-256 hex strings. Added a regression test proving that a boolean page number cannot pass as integer page zero. The downloader and test changes were committed; local test execution remains pending.
