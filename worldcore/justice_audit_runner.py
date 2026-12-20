@@ -17,6 +17,7 @@ from typing import Any
 from worldcore.justice_archive_receipt import build_page_archive_receipt
 from worldcore.justice_http_transport import (
     JusticeHttpResponse,
+    JusticeTransportError,
     SafeJusticeJsonTransport,
 )
 from worldcore.justice_opendata_client import (
@@ -311,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
             max_pages_per_day=args.max_pages_per_day,
             transport=transport,
         )
-    except (JusticeAuditRunnerError, JusticeOpenDataError, OSError, ValueError) as exc:
+    except (JusticeAuditRunnerError, JusticeOpenDataError, JusticeTransportError, OSError, ValueError) as exc:
         print(f"justice audit failed: {exc}", file=sys.stderr)
         return 2
     print(json.dumps({
