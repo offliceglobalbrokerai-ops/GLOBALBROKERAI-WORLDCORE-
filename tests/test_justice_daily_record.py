@@ -21,7 +21,11 @@ def test_maps_documented_daily_fields_without_inference():
     }
     mapped = map_daily_record(raw)
     assert mapped["court_name_original"] == raw["soud"]
-    assert mapped["docket_number_raw"] == raw["jednaciCislo"]
+    assert mapped["source_identifier_raw"] == raw["jednaciCislo"]
+    assert mapped["source_identifier_field"] == "jednaciCislo"
+    assert mapped["source_identifier_declared_label"] == "Spisová značka"
+    assert mapped["identifier_classification_status"] == "unverified"
+    assert "docket_number_raw" not in mapped
     assert mapped["file_number_raw"] is None
     assert mapped["ecli"] == raw["ecli"]
     assert mapped["decision_type"] == "unknown"
