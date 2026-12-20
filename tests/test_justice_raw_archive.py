@@ -153,3 +153,31 @@ def test_non_200_detail_is_archived_as_evidence_not_importable(tmp_path):
     assert manifest["http_status"] == 404
     assert manifest["detail_response_importable"] is False
     assert manifest["decision_record_promoted"] is False
+
+
+def test_archive_rejects_symlinked_batch_directory(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / "batch-01").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(JusticeRawArchiveError, match="real directory"):
+        persist_raw_response(
+            make_response(), archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
+
+
+def test_archive_rejects_symlinked_existing_body(tmp_path):
+    result = persist_raw_response(
+        make_response(), archive_root=tmp_path, batch_id="batch-01",
+        item_id="years", record_kind="catalogue",
+    )
+    body = tmp_path / result["raw_response_file"]
+    outside = tmp_path / "outside-body"
+    outside.write_bytes(make_response().raw_body)
+    body.unlink()
+    body.symlink_to(outside)
+    with pytest.raises(JusticeRawArchiveError, match="integrity verification"):
+        persist_raw_response(
+            make_response(), archive_root=tmp_path, batch_id="batch-01",
+            item_id="years", record_kind="catalogue",
+        )
