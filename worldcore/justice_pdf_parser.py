@@ -10,6 +10,8 @@ import hashlib
 from io import BytesIO
 from typing import Any
 
+from worldcore.justice_pdf_preflight import preflight_justice_pdf
+
 
 class JusticePDFParserError(ValueError):
     """Raised when a PDF cannot be safely processed within configured limits."""
@@ -49,9 +51,12 @@ def parse_justice_pdf_document(
     if len(raw_body) > max_bytes:
         raise JusticePDFParserError("PDF exceeds byte limit")
 
-    # The shallow preflight remains a separate, required intake stage.
-    if b"%PDF-" not in raw_body[:1024] or b"%%EOF" not in raw_body[-2048:]:
-        raise JusticePDFParserError("PDF container preflight markers are missing")
+    try:
+        container_preflight = preflight_justice_pdf(
+            raw_body, media_type, max_bytes=max_bytes
+        )
+    except ValueError as exc:
+        raise JusticePDFParserError(f"PDF container preflight failed: {exc}") from exc
 
     try:
         from pypdf import PdfReader, __version__ as pypdf_version
@@ -116,6 +121,8 @@ def parse_justice_pdf_document(
         "parser_version": str(pypdf_version),
         "status": "pdf_text_extracted_candidate",
         "content_type": media_type,
+        "container_preflight_status": container_preflight["status"],
+        "pdf_version_marker": container_preflight["pdf_version_marker"],
         "raw_body_bytes": len(raw_body),
         "raw_body_sha256": raw_sha256,
         "extracted_text": extracted_text,
