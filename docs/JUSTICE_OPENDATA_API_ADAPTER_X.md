@@ -58,3 +58,24 @@ The nested year/month/day response envelopes and detail URI shape must be fetche
 - Boolean values are rejected where an integer count is required.
 - The catalogue tests explicitly import the functions under test and include hostile-host/path cases.
 - These changes are committed, but the test suite has not been executed in this operation.
+
+
+## Daily decision record mapping (provisional)
+A separate mapper now translates the daily-list fields described in the public API material into a source-preserving intermediate record:
+- `soud` → `court_name_original`
+- `jednaciCislo` → `docket_number_raw` (the API specification labels it as a file/docket reference; the original field is retained)
+- `autor` → `author_as_published` without assigning a judicial role
+- `ecli` → `ecli`, when present
+- `datumVydani` / `datumZverejneni` → decision/publication dates
+- `predmetRizeni`, `klicovaSlova`, `zminenaUstanoveni` → source-preserving subject, keywords and provisions
+- `odkaz` → untrusted `detail_uri_candidate`; it is not fetched by this mapper
+
+The mapping intentionally leaves decision type and judicial role unknown, does not establish a case identity, and does not claim that a docket number is a separate file number. It is an intermediate object, not yet a canonical decision record.
+
+The field details above are documented in a community-maintained OpenAPI specification in the MSPotevrenadata GitHub organization. The official portal confirms the calendar hierarchy and that daily entries provide basic data plus a detail link, but it does not publish the detail endpoint contract. Therefore the example `/api/finaldoc/{id}` path remains unverified and is not followed by this adapter.
+
+New files:
+- `worldcore/justice_daily_record.py`
+- `tests/test_justice_daily_record.py`
+
+No live decision details were fetched or imported. Tests are authored but not executed in this GitHub operation.
