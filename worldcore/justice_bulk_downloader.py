@@ -9,6 +9,7 @@ import hashlib
 import json
 import tempfile
 import time
+import stat
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -22,8 +23,23 @@ class JusticeBulkDownloadError(RuntimeError):
     """Raised when a page sequence or its local checkpoint is unsafe."""
 
 
+def _ensure_checkpoint_directory(path: Path) -> None:
+    """Create checkpoint directories while refusing symlinked path components."""
+    path.mkdir(exist_ok=True)
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise JusticeBulkDownloadError("checkpoint path is not a real directory")
+
+
 def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_checkpoint_directory(path.parent.parent)
+    _ensure_checkpoint_directory(path.parent)
+    if path.exists() or path.is_symlink():
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            mode = 0
+        if not stat.S_ISREG(mode):
+            raise JusticeBulkDownloadError("checkpoint target is not a regular file")
     data = (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
     fd, temp_name = tempfile.mkstemp(prefix=".checkpoint-", dir=path.parent)
     temp = Path(temp_name)
@@ -33,12 +49,23 @@ def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     finally:
         temp.unlink(missing_ok=True)
 
 
 def _read_checkpoint(path: Path, *, batch_id: str, day_text: str) -> dict[str, Any]:
-    if not path.exists():
+    if path.exists() or path.is_symlink():
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise JusticeBulkDownloadError("checkpoint target is not a regular file")
+        except FileNotFoundError:
+            raise JusticeBulkDownloadError("checkpoint target disappeared during inspection")
+    else:
         return {
             "checkpoint_version": "1.0.0",
             "batch_id": batch_id,
