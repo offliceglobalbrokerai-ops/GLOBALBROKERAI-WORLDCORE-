@@ -107,12 +107,22 @@ def test_rejects_missing_endpoint_node(tmp_path):
 def test_rejects_cross_jurisdiction_link(tmp_path):
     _, source, engine = setup(tmp_path)
     left = engine.add_node(node(source, "left"))
+    foreign_source = engine.archive.archive(
+        RawLegalDocument(
+            jurisdiction_id="SK",
+            source_id="official-sk",
+            external_document_id="law-sk.pdf",
+            source_url="https://example.gov.sk/law.pdf",
+            rights_status="permitted",
+        ),
+        b"Slovak source bytes",
+    )
     foreign = LegalCitationNode(
         jurisdiction_id="SK",
         node_type="legal_provision",
         canonical_id="sk-provision",
         title="Slovak provision",
-        source_archive_id="foreign-source",
+        source_archive_id=foreign_source["archive_id"],
         source_excerpt="Source excerpt.",
         reviewed_by="reviewer",
         reviewed_at=reviewed_at(),
