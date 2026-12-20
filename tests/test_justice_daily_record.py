@@ -36,9 +36,9 @@ def test_maps_documented_daily_fields_without_inference():
     assert mapped["detail_link_raw"] == raw["odkaz"]
     assert mapped["detail_link_classification_status"] == "rejected"
     assert mapped["detail_link_validated_uri"] is None
-    assert mapped["source_detail_page_id"] == "1d6380c9-0364-498a-b494-d162a90121cb"
-    assert mapped["detail_link_kind"] == "api_detail_candidate"
-    assert mapped["detail_endpoint_candidate"] == raw["odkaz"]
+    assert mapped["source_detail_page_id"] is None
+    assert mapped["detail_link_kind"] == "unknown"
+    assert mapped["detail_endpoint_candidate"] is None
 
 
 def test_missing_court_or_docket_is_rejected():
