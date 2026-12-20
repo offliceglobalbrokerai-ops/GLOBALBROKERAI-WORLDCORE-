@@ -206,3 +206,19 @@ Sources:
 - Official court contact persons and address details: https://msp.gov.cz/web/okresni-soud-v-opave/kontakty/-/clanek/kontaktni-osoby-okresniho-soudu-v-opave
 
 The dataset status remains pending record-level review. The added test is committed but has not been executed.
+
+
+## Municipality-level territorial scope: Nový Jičín district court
+
+The catalogue now records the statutory scope of Okresní soud v Novém Jičíně:
+- Act No. 6/2002 Coll., Annex 3, item 38: 57 municipalities.
+- The current statutory list is transcribed from the consolidated text displayed as effective 1 November 2026.
+- The Ministry's historical supplementary document describes local/former judicial districts (including separate areas associated with Frenštát, Fulnek, Nový Jičín and Odry). Those historical divisions are not used as a substitute for the current statutory territorial scope.
+- The official court contact page confirms the court identity and contact point. A current municipality-by-municipality internal branch allocation was not established; it remains marked for separate review.
+
+Sources:
+- Act No. 6/2002 Coll., Annex 3 item 38: https://www.zakonyprolidi.cz/cs/2002-6
+- Ministry of Justice historical supplementary document: https://msp.gov.cz/documents/d/okresni-soud-v-novem-jicine/doplnek-c-3-k-rp-2012#page=4
+- Official court contact page: https://msp.gov.cz/en/web/okresni-soud-v-novem-jicine/kontakty/-/clanek/kontaktni-osoby
+
+The dataset status remains pending record-level review. The added test is committed but has not been executed.
