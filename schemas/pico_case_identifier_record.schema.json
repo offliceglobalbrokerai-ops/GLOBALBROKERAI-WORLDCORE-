@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/pico_case_identifier_record.schema.json",
+  "title": "PICO Court Case Identifier Record",
+  "description": "A source-provenanced case number or decision identifier. The original source value is immutable; normalized values are search aids only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "identifier_record_id",
+    "identifier_type",
+    "original_value",
+    "jurisdiction_id",
+    "source",
+    "verification_status"
+  ],
+  "properties": {
+    "identifier_record_id": {"type": "string", "minLength": 1},
+    "case_id": {"type": ["string", "null"]},
+    "decision_id": {"type": ["string", "null"]},
+    "identifier_type": {
+      "type": "string",
+      "enum": [
+        "case_number",
+        "file_reference",
+        "docket_number",
+        "document_reference",
+        "ecli",
+        "source_native_id",
+        "archive_signature",
+        "other"
+      ]
+    },
+    "original_value": {"type": "string", "minLength": 1},
+    "normalized_search_value": {"type": ["string", "null"]},
+    "normalization_method": {"type": ["string", "null"]},
+    "register_code": {"type": ["string", "null"]},
+    "senate_number": {"type": ["string", "null"]},
+    "sequence_number": {"type": ["string", "null"]},
+    "year_original": {"type": ["string", "null"]},
+    "year_resolved": {"type": ["integer", "null"], "minimum": 1000, "maximum": 3000},
+    "court_id": {"type": ["string", "null"]},
+    "court_name_as_published": {"type": ["string", "null"]},
+    "jurisdiction_id": {"type": "string", "minLength": 1},
+    "country_code": {"type": ["string", "null"], "pattern": "^[A-Z]{2}$"},
+    "language": {"type": ["string", "null"]},
+    "valid_from": {"type": ["string", "null"], "format": "date"},
+    "valid_to": {"type": ["string", "null"], "format": "date"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "source_uri"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "source_uri": {"type": "string", "format": "uri"},
+        "source_record_id": {"type": ["string", "null"]},
+        "retrieved_at": {"type": ["string", "null"], "format": "date-time"},
+        "document_sha256": {"type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$"},
+        "locator": {"type": ["string", "null"]},
+        "source_excerpt": {"type": ["string", "null"]}
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "proceeding_parent_id": {"type": ["string", "null"]},
+        "appeal_from_case_id": {"type": ["string", "null"]},
+        "related_case_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "decision_id": {"type": ["string", "null"]},
+        "relationship_type": {"type": ["string", "null"]}
+      }
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": ["unverified", "machine_parsed", "source_checked", "human_verified", "conflict", "rejected"]
+    },
+    "verification_notes": {"type": ["string", "null"]},
+    "parser_version": {"type": ["string", "null"]},
+    "rights_status": {
+      "type": "string",
+      "enum": ["unknown", "public_access_only", "reuse_permitted", "commercial_reuse_permitted", "noncommercial_only", "permission_required", "restricted"]
+    },
+    "created_at": {"type": "string", "format": "date-time"}
+  }
+}
