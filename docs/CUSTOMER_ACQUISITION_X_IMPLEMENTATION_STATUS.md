@@ -11,7 +11,7 @@
 - [x] Acquisition sources.
 - [x] Lead attribution with tenant ownership checks for CRM lead, source and campaign.
 - [x] Append-only activity timeline records.
-- [x] Follow-up creation and versioned updates.
+- [x] Follow-up creation, filtered queue reads and versioned updates.
 - [x] Integration event idempotency key and duplicate detection.
 - [x] Append-only acquisition audit.
 - [x] Organization-scoped API routes for campaigns, sources, lead attribution, activities and followups.
@@ -19,7 +19,7 @@
 
 ## Not yet implemented
 
-- [ ] Follow-up list API and queue UI.
+- [x] Follow-up list API with tenant and assignee filtering.\n- [ ] Follow-up queue UI.
 - [ ] Acquisition dashboard and funnel/source/campaign reporting.
 - [ ] Lead inbox and lead detail UI integration.
 - [ ] Campaign builder UI and approval invalidation on content changes.
@@ -38,7 +38,7 @@ No local pytest, Ruff, frontend TypeScript build, browser test, migration test o
 
 ## Current authorization limitation
 
-Campaign transitions, source management and follow-up updates are admin-only in the initial API. Member-level draft creation and activity/follow-up creation are enabled. Assignee-only follow-up update authorization is not yet implemented; it must not be widened until membership/assignee checks are added.
+Campaign transitions, source management and follow-up updates are admin-only in the initial API. Member-level draft creation and activity/follow-up creation are enabled; members can read their own follow-up queue. Assignee-only follow-up update authorization is not yet implemented; it must not be widened until membership/assignee checks are added.
 
 ## Next implementation order
 
