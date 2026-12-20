@@ -139,7 +139,11 @@ def import_files(
                 break
             if not path.is_file():
                 raise ImportErrorSafe(f"vstupní soubor neexistuje: {path}")
-            file_digest = hashlib.sha256()\n            with path.open("rb") as source_stream:\n                for block in iter(lambda: source_stream.read(1024 * 1024), b""):\n                    file_digest.update(block)\n            file_hash = file_digest.hexdigest()
+            file_digest = hashlib.sha256()
+            with path.open("rb") as source_stream:
+                for block in iter(lambda: source_stream.read(1024 * 1024), b""):
+                    file_digest.update(block)
+            file_hash = file_digest.hexdigest()
             file_imported = file_duplicates = 0
             batch: list[tuple[str, str, str, str, str, str, str, str]] = []
             for item in _stream_items(path):
