@@ -200,3 +200,28 @@ the field is promoted from candidate to verified detail URI. The existing
 `/api/finaldoc/{id}` example remains unverified and is deliberately rejected.
 
 Test: `tests/test_justice_detail_link.py` (synthetic URI validation only).
+
+
+
+## Daily detail-link classification — 20 December 2026
+
+The daily-record mapper now preserves the exact raw `odkaz` value and classifies
+it separately. A value matching the observed public route
+`/rozhodnuti/?id=<UUID>` is marked
+`route_shape_validated_source_binding_unverified`; the UUID is exposed as
+`source_detail_page_id`, but no claim is made that the page is bound to the
+specific daily row until a live raw daily response and the corresponding page
+are compared. Rejected values remain available in `detail_link_raw`, with a
+validation error. Missing and non-text values are distinguished.
+
+The mapper does not trim, rewrite, fetch, or promote the raw value. A validated
+URI is only a public HTML/UI route candidate. It is not a JSON API or PDF URL,
+and no detail fetch endpoint has been implemented. Official portal
+documentation confirms that daily records include a link to detailed
+information, while the public portal exposes decision pages with UUID IDs.
+Sources: https://rozhodnuti.justice.cz/opendata/ and
+https://rozhodnuti.justice.cz/rozhodnuti/?id=48aaa8f4-a7d9-4a23-816d-61dd6f2cf7d2
+
+Tests are authored for route-shape classification, exact raw-value
+preservation, rejected/missing/non-text values, and daily-record integration.
+They have not been executed in this GitHub operation.
