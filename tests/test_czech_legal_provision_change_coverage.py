@@ -64,9 +64,15 @@ def test_exact_provision_snapshot_match(setup):
 
 
 def test_missing_snapshot_is_error(setup):
-    row = add_snapshot(setup)
+    item = {
+        "provision_id": "§ 1",
+        "effective_from": "2020-01-01",
+        "effective_until": None,
+        "text_sha256": hashlib.sha256(b"Expected text").hexdigest(),
+        "metadata_verified": True,
+    }
     report = setup[2].audit(
-        act_id="1/2020", expected_snapshots=[expected(row)],
+        act_id="1/2020", expected_snapshots=[item],
         source_snapshot_id="inventory-1", source_snapshot_verified=True,
     )
     assert any(item["code"] == "PROVISION_VERSION_MISSING" for item in report["findings"])
