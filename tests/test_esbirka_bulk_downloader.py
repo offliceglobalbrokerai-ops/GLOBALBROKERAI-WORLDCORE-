@@ -112,3 +112,32 @@ def test_month_coverage_generator_creates_all_months_as_unchecked() -> None:
     assert [row["month"] for row in rows[12:]] == list(range(1, 13))
     assert all(row["status"] == "not_checked" for row in rows)
     assert all(row["checked_at"] is None for row in rows)
+
+
+def test_staging_database_validator_accepts_empty_initialized_database(tmp_path: Path) -> None:
+    import sqlite3
+
+    importer_path = MODULE_PATH.with_name("import_esbirka_open_data.py")
+    importer_spec = importlib.util.spec_from_file_location("pico_esbirka_importer_validator", importer_path)
+    assert importer_spec is not None and importer_spec.loader is not None
+    importer = importlib.util.module_from_spec(importer_spec)
+    importer_spec.loader.exec_module(importer)
+
+    validator_path = MODULE_PATH.with_name("validate_legal_staging_db.py")
+    validator_spec = importlib.util.spec_from_file_location("pico_staging_validator", validator_path)
+    assert validator_spec is not None and validator_spec.loader is not None
+    validator = importlib.util.module_from_spec(validator_spec)
+    validator_spec.loader.exec_module(validator)
+
+    database = tmp_path / "pico.sqlite3"
+    connection = sqlite3.connect(database)
+    try:
+        importer.init_db(connection)
+    finally:
+        connection.close()
+
+    result = validator.validate_database(database)
+    assert result["valid"] is True
+    assert result["integrity_check"] == "ok"
+    assert result["foreign_key_errors"] == []
+    assert result["dataset_count"] == 0
