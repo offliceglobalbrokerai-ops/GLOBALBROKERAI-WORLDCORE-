@@ -272,3 +272,15 @@ def test_executor_rejects_inconsistent_planner_aggregates(tmp_path, mutation):
             plan, fetch_response=lambda _: None, archive_root=tmp_path,
             min_interval_seconds=0,
         )
+
+
+
+@pytest.mark.parametrize("field", ["imported_records", "verified_records"])
+def test_executor_rejects_boolean_import_counters(tmp_path, field):
+    plan = plan_bulk_batches([make_day("2026-12-20", 0)])
+    plan[field] = False
+    with pytest.raises(JusticeBulkExecutionError, match="imported or verified"):
+        execute_bulk_plan(
+            plan, fetch_response=lambda _: None, archive_root=tmp_path,
+            min_interval_seconds=0,
+        )
