@@ -15,9 +15,10 @@ function chooseVoice(voices: SpeechSynthesisVoice[], profile: VoiceProfile, loca
   const language = locale.toLowerCase().split("-")[0];
   const localized = voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
   if (!localized.length) return undefined;
+  const candidates = localized;
   const terms = MATCH_TERMS[profile];
-  return localized.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
-    localized.find((voice) => voice.default) ?? localized[0];
+  return candidates.find((voice) => terms.some((term) => voice.name.toLowerCase().includes(term))) ??
+    candidates.find((voice) => voice.default) ?? candidates[0];
 }
 
 export default function AsisVoicePanel() {
@@ -29,6 +30,8 @@ export default function AsisVoicePanel() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [status, setStatus] = useState("Vyber hlas ASIS.");
   const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  // ASIS greeting is Czech; do not accidentally pronounce Czech text with an
+  // unrelated device-language voice.
   const locale = "cs-CZ";
 
   useEffect(() => {
