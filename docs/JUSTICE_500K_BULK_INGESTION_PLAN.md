@@ -216,3 +216,8 @@ The bulk executor now acquires an archive-wide exclusive lock in _control/execut
 ### Missing archive-root creation regression
 
 A cross-component review found that the new real-directory guards used non-recursive mkdir calls. That would reject a valid first run when the operator-selected archive root or batch directory did not yet exist. Both guards now create missing parent directories before checking the final directory object, and regression tests cover a fresh archive root for both the page downloader and bulk executor. Local execution remains pending.
+
+
+### Persisted day-result reconciliation invariants
+
+Execution-state loading now cross-checks each saved day result rather than validating its fields independently. It requires a positive archived-page count, a terminal empty page, exact integer row/declaration counts, a count-match flag consistent with those counts, a raw-archive completion marker, exact zero canonical/verified counts, no legal-reuse approval, and an execution status consistent with reconciliation. A regression test for a forged count-match flag was added. Tests remain unexecuted locally.
