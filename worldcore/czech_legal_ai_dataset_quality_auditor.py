@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import Any, Iterable
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -322,7 +322,9 @@ class CzechLegalAIDatasetQualityAuditor:
             "duplicate_raw_content_count": duplicate_raw_count,
             "duplicate_artifact_count": duplicate_artifact_count,
             "expected_provision_count": len(expected),
-            "observed_provision_count": len(expected & observed_provisions) if expected else len(observed_provisions),
+            "observed_provision_count": (
+                len(expected & observed_provisions) if expected else len(observed_provisions)
+            ),
             "provision_coverage_percent": coverage,
             "missing_provision_ids": missing_provisions,
             "unexpected_provision_ids": unexpected_provisions,
