@@ -45,7 +45,7 @@ def metadata(**changes):
         "extraction_status": "complete",
         "extractor_id": "test-parser",
         "extractor_version": "1.0",
-        "extraction_source_body_sha256": hashlib.sha256(b"%PDF-1.7\\x00raw").hexdigest(),
+        "extraction_source_body_sha256": hashlib.sha256(b"%PDF-1.7\x00raw").hexdigest(),
     }
     result.update(changes)
     return result
