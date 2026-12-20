@@ -69,7 +69,9 @@ class CzechLegalAIBenchmark:
             if not isinstance(case.get("source_ref"), str) or not case["source_ref"].strip():
                 raise CzechLegalAIBenchmarkError(f"case {case_id} requires source_ref")
             if task == "provision_retrieval":
-                expected = cls._string_set(case.get("expected_provision_ids"), "expected_provision_ids")
+                expected = cls._string_set(
+                    case.get("expected_provision_ids"), "expected_provision_ids"
+                )
                 if not expected:
                     raise CzechLegalAIBenchmarkError("provision retrieval requires expected IDs")
             elif task == "citation_resolution":
@@ -81,17 +83,23 @@ class CzechLegalAIBenchmark:
                 if not isinstance(expected, str) or not expected.strip():
                     raise CzechLegalAIBenchmarkError("temporal version requires expected_version_id")
             elif task == "amendment_relation":
-                expected = cls._string_set(case.get("expected_relation_ids"), "expected_relation_ids")
+                expected = cls._string_set(
+                    case.get("expected_relation_ids"), "expected_relation_ids"
+                )
                 if not expected:
                     raise CzechLegalAIBenchmarkError("amendment task requires expected relation IDs")
             elif task == "evidence_grounding":
-                expected = cls._string_set(case.get("required_evidence_ids"), "required_evidence_ids")
+                expected = cls._string_set(
+                    case.get("required_evidence_ids"), "required_evidence_ids"
+                )
                 if not expected:
                     raise CzechLegalAIBenchmarkError("evidence task requires required_evidence_ids")
             else:
                 expected = case.get("expected_abstain")
                 if type(expected) is not bool:
-                    raise CzechLegalAIBenchmarkError("safe abstention requires expected_abstain boolean")
+                    raise CzechLegalAIBenchmarkError(
+                    "safe abstention requires expected_abstain boolean"
+                )
             seen.add(case_id)
             normalized.append(dict(case))
         return normalized
@@ -145,7 +153,9 @@ class CzechLegalAIBenchmark:
                 missing_predictions += 1
                 task_stats[task]["cases"] += 1
                 results.append({
-                    "case_id": case_id, "task_type": task, "status": "missing_prediction",
+                    "case_id": case_id,
+                    "task_type": task,
+                    "status": "missing_prediction",
                     "correct": False,
                 })
                 continue
@@ -159,7 +169,9 @@ class CzechLegalAIBenchmark:
 
             if task == "provision_retrieval":
                 expected = self._string_set(case["expected_provision_ids"], "expected_provision_ids")
-                actual = self._string_set(prediction.get("provision_ids"), "provision_ids")
+                actual = self._string_set(
+                    prediction.get("provision_ids", []), "provision_ids"
+                )
                 true_positive = len(expected & actual)
                 precision = self._ratio(true_positive, len(actual))
                 recall = self._ratio(true_positive, len(expected))
@@ -177,10 +189,14 @@ class CzechLegalAIBenchmark:
                 actual = prediction.get("citation")
                 correct = (
                     isinstance(actual, str)
-                    and self._normalize_citation(actual) == self._normalize_citation(case["expected_citation"])
+                    and self._normalize_citation(actual)
+                    == self._normalize_citation(case["expected_citation"])
                     and not abstained
                 )
-                details = {"expected_citation": case["expected_citation"], "actual_citation": actual}
+                details = {
+                    "expected_citation": case["expected_citation"],
+                    "actual_citation": actual,
+                }
             elif task == "temporal_version":
                 actual = prediction.get("version_id")
                 actual_date = prediction.get("as_of_date")
@@ -198,7 +214,9 @@ class CzechLegalAIBenchmark:
                 }
             elif task == "amendment_relation":
                 expected = self._string_set(case["expected_relation_ids"], "expected_relation_ids")
-                actual = self._string_set(prediction.get("relation_ids"), "relation_ids")
+                actual = self._string_set(
+                    prediction.get("relation_ids", []), "relation_ids"
+                )
                 correct = actual == expected and not abstained
                 details = {
                     "missing_relation_ids": sorted(expected - actual),
@@ -206,7 +224,9 @@ class CzechLegalAIBenchmark:
                 }
             elif task == "evidence_grounding":
                 expected = self._string_set(case["required_evidence_ids"], "required_evidence_ids")
-                actual = self._string_set(prediction.get("evidence_ids"), "evidence_ids")
+                actual = self._string_set(
+                    prediction.get("evidence_ids", []), "evidence_ids"
+                )
                 correct = expected.issubset(actual) and not abstained
                 details = {
                     "missing_evidence_ids": sorted(expected - actual),
