@@ -328,3 +328,28 @@ Tests now exercise a real NUL byte in binary payloads, malformed URI
 validation, manifest tampering, and non-200 evidence capture. These tests are
 committed but have not been executed. No live detail response has been
 captured and no court decision has been imported.
+
+
+## Decision identity verification gate — 20 December 2026
+
+Added `worldcore/justice_identity_verification.py` and its synthetic tests.
+The verifier binds the daily source row to its canonical JSON SHA-256, extracts
+the UUID only from the accepted finaldoc URI shape, compares requested and
+final response URIs with the exact source `odkaz`, verifies the raw response
+body digest, and requires independently extracted detail metadata for exact
+court name, source identifier, decision date, and a supported decision type.
+
+The verifier does not parse document bytes. A future PDF/HTML/JSON parser must
+supply the extracted detail metadata; until then the normal result is
+`blocked_pending_identity_evidence`. Any missing or mismatching identity field,
+non-200 response, URI mismatch, or unsupported decision type blocks canonical
+promotion. The original source identifier remains unclassified as between
+spisová značka and číslo jednací. A successful identity check only marks the
+record ready for a separate canonical mapping gate; it does not grant legal
+reuse or AI-training rights.
+
+Synthetic tests cover blocked missing evidence, exact matching metadata,
+court/identifier/date mismatches, unsupported decision type, HTTP failure,
+source/detail URI mismatch, and invalid daily records. Tests are committed but
+have not been executed. No live detail response or decision record has been
+captured or imported.
