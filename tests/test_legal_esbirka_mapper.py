@@ -66,6 +66,7 @@ def test_maps_consolidation_edges_with_source_target_and_amendment():
         "iri": "urn:relation:1",
         "vazba-konsolidační-id": 1,
         "vazba-konsolidační-účinnost-od": "2027-01-01",
+        "cis-esb-typ-novelizační-instrukce": {"iri": "urn:instruction:ZAMENUJE"},
         "cis-esb-typ-novelizační-instrukce-položka": "ZAMENUJE",
         "znění-fragment-novela": {"iri": "urn:amendment"},
         "znění-fragment-zdroj": {"iri": "urn:source"},
@@ -73,6 +74,7 @@ def test_maps_consolidation_edges_with_source_target_and_amendment():
     })
     assert mapped["record_family"] == "consolidation_relation"
     assert mapped["instruction_code"] == "ZAMENUJE"
+    assert mapped["references"]["instruction_type"][0]["iri"] == "urn:instruction:ZAMENUJE"
     assert mapped["references"]["source_fragment"][0]["iri"] == "urn:source"
     assert mapped["references"]["target_fragment"][0]["iri"] == "urn:target"
 
