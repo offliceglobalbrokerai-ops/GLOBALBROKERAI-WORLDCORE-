@@ -147,25 +147,26 @@ def download_day_pages(
     checkpoint_path = archive_root / batch_id / "checkpoints" / f"{day_text}.json"
     checkpoint = _read_checkpoint(checkpoint_path, batch_id=batch_id, day_text=day_text)
     pages = checkpoint["pages"]
+    seen_payloads: set[str] = set()
+    for index, entry in enumerate(pages):
+        if (not isinstance(entry, dict) or entry.get("page_number") != index
+                or type(entry.get("record_count")) is not int
+                or entry["record_count"] < 0):
+            raise JusticeBulkDownloadError("checkpoint page sequence or record count is invalid")
+        payload_sha = entry.get("payload_sha256")
+        if not isinstance(payload_sha, str) or payload_sha in seen_payloads:
+            raise JusticeBulkDownloadError("checkpoint contains repeated or invalid page fingerprints")
+        if index < len(pages) - 1 and entry["record_count"] == 0:
+            raise JusticeBulkDownloadError("empty page appears before the final checkpoint page")
+        _verify_archived_page(archive_root, batch_id, day_text, entry)
+        seen_payloads.add(payload_sha)
+
     if checkpoint["terminal_empty_page_seen"]:
-        for index, entry in enumerate(pages):
-            if entry.get("page_number") != index:
-                raise JusticeBulkDownloadError("checkpoint page sequence is not contiguous")
-            _verify_archived_page(archive_root, batch_id, day_text, entry)
-        if not pages or pages[-1].get("record_count") != 0:
+        if not pages or pages[-1]["record_count"] != 0:
             raise JusticeBulkDownloadError("terminal checkpoint has no empty final page")
         return _summary(day_text, expected, pages, resumed=True)
 
-    seen_payloads: set[str] = set()
-    for index, entry in enumerate(pages):
-        if not isinstance(entry, dict) or entry.get("page_number") != index:
-            raise JusticeBulkDownloadError("checkpoint page sequence is not contiguous")
-        _verify_archived_page(archive_root, batch_id, day_text, entry)
-        seen_payloads.add(entry.get("payload_sha256", ""))
-
-    retrieved = sum(entry.get("record_count", 0) for entry in pages)
-    if any(type(entry.get("record_count")) is not int or entry["record_count"] < 0 for entry in pages):
-        raise JusticeBulkDownloadError("checkpoint has invalid record counts")
+    retrieved = sum(entry["record_count"] for entry in pages)
 
     for page_number in range(len(pages), max_pages):
         uri = day_page_url(year, month, parsed.day, page_number)
