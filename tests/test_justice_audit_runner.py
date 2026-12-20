@@ -57,3 +57,59 @@ def test_audit_day_fails_if_page_cap_prevents_terminal_empty_page():
             batch_id="test-batch",
             max_pages=1,
         )
+
+
+def test_run_audit_writes_year_month_day_and_page_receipts(tmp_path):
+    import json
+    from worldcore.justice_audit_runner import run_audit
+
+    base = "https://rozhodnuti.justice.cz/api/opendata"
+    year_uri = base
+    month_uri = base + "/2026"
+    day_uri = base + "/2026/12"
+    page0_uri = base + "/2026/12/20?page=0"
+    page1_uri = base + "/2026/12/20?page=1"
+
+    class FakeTransport:
+        def fetch_response(self, uri):
+            payloads = {
+                year_uri: [{"rok": 2026, "pocet": 1, "odkaz": month_uri}],
+                month_uri: [{"mesic": 12, "pocet": 1, "odkaz": day_uri}],
+                day_uri: [{"datum": "2026-12-20", "pocet": 1, "odkaz": page0_uri}],
+                page0_uri: {"items": [{"id": "decision-1"}]},
+                page1_uri: {"items": []},
+            }
+            payload = payloads[uri]
+            raw = json.dumps(payload, separators=(",", ":")).encode()
+            return JusticeHttpResponse(
+                requested_uri=uri,
+                final_uri=uri,
+                status_code=200,
+                content_type="application/json",
+                etag=None,
+                last_modified=None,
+                retrieved_at_utc="2026-12-20T10:00:00+00:00",
+                raw_body=raw,
+                payload=payload,
+            )
+
+        def fetch_json(self, uri):
+            return self.fetch_response(uri).payload
+
+    summary = run_audit(
+        output_dir=tmp_path,
+        start_year=2026,
+        end_year=2026,
+        max_days=1,
+        max_pages_per_day=5,
+        transport=FakeTransport(),
+    )
+    lines = (tmp_path / summary["receipts_file"]).read_text(encoding="utf-8").splitlines()
+    receipts = [json.loads(line) for line in lines]
+    assert [r["calendar_level"] for r in receipts if r["record_kind"] == "calendar_catalogue"] == [
+        "years", "months", "days"
+    ]
+    assert summary["receipts_written"] == 5
+    assert summary["expected_records_from_selected_day_catalogues"] == 1
+    assert summary["retrieved_records"] == 1
+    assert summary["raw_fingerprints_are_verified_unique_decisions"] is False
