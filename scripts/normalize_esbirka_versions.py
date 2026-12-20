@@ -9,21 +9,41 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-PARSER_VERSION = "1.0.0"
+PARSER_VERSION = "1.1.0"
 DATASET = "001PravniAktZneni.jsonld.gz"
 
 
-def text_value(value: Any) -> str | None:
+def text_value(value: Any) -> str | int | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return str(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
     return None
+
+
+def ref_iri(value: Any) -> str | None:
+    if isinstance(value, dict):
+        return text_value(value.get("iri") or value.get("@id")) if isinstance(value.get("iri") or value.get("@id"), str) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def refs(value: Any, id_key: str) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    result = []
+    for item in value:
+        if isinstance(item, dict):
+            row: dict[str, Any] = {"iri": ref_iri(item)}
+            if id_key in item:
+                row[id_key] = item[id_key]
+            if row["iri"] or id_key in item:
+                result.append(row)
+    return result
 
 
 def date_value(value: Any, field: str, warnings: list[str]) -> str | None:
     raw = text_value(value)
-    if raw is None:
+    if not isinstance(raw, str):
         return None
     try:
         date.fromisoformat(raw)
@@ -33,32 +53,25 @@ def date_value(value: Any, field: str, warnings: list[str]) -> str | None:
     return raw
 
 
-def reference_iris(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    result = []
-    for entry in value:
-        if isinstance(entry, dict):
-            iri = text_value(entry.get("iri") or entry.get("@id"))
-            if iri:
-                result.append(iri)
-    return result
-
-
 def normalize_version(item: dict[str, Any], dataset: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
     warnings: list[str] = []
-    version_iri = text_value(item.get("iri") or item.get("@id"))
-    act_iri = text_value(item.get("akt-iri"))
+    version_iri = ref_iri(item.get("iri") or item.get("@id"))
+    act_iri = ref_iri(item.get("akt-iri"))
     if not version_iri:
         return None, ["missing version IRI"]
     if not act_iri:
         warnings.append(f"{version_iri}: missing akt-iri; version cannot yet be joined to an act")
 
-    raw_type = text_value(item.get("cis-esb-typ-znění-položka"))
-    normalized_type = "consolidated" if raw_type == "KONSOL" else "other"
+    type_code = text_value(item.get("cis-esb-typ-znění-položka"))
+    type_iri = ref_iri(item.get("cis-esb-typ-znění"))
+    status_code = text_value(item.get("cis-esb-stav-vyhlášení-aktu-položka"))
+    status_iri = ref_iri(item.get("cis-esb-stav-vyhlášení-aktu"))
+    normalized_type = "consolidated" if type_code == "KONSOL" else ("promulgated" if type_code == "VYHLZNE" else "other")
     effective_from = date_value(item.get("znění-datum-účinnosti-od"), "znění-datum-účinnosti-od", warnings)
     effective_to = date_value(item.get("znění-datum-účinnosti-do"), "znění-datum-účinnosti-do", warnings)
     version_id = text_value(item.get("znění-kód") or item.get("znění-id") or version_iri)
+    amount = item.get("znění-částka") if isinstance(item.get("znění-částka"), dict) else {}
+    textual_effect = item.get("znění-účinnost-textem") if isinstance(item.get("znění-účinnost-textem"), dict) else {}
 
     record = {
         "source_dataset": DATASET,
@@ -68,14 +81,50 @@ def normalize_version(item: dict[str, Any], dataset: dict[str, Any]) -> tuple[di
         "act_citation": text_value(item.get("akt-citace")),
         "promulgated_title": text_value(item.get("akt-název-vyhlášený")),
         "version_type": normalized_type,
-        "source_version_type_code": raw_type,
+        "source_version_type_code": type_code,
+        "source_version_type_iri": type_iri,
+        "publication_status_code": status_code,
+        "publication_status_iri": status_iri,
+        "document_id": text_value(item.get("znění-dokument-id")),
+        "publication_package_id": text_value(item.get("znění-balíček-publikace-id")),
+        "last_modified_at": text_value(item.get("znění-datum-čas-poslední-změny")),
+        "base_version_id": text_value(item.get("znění-base-id")),
         "effective_from": effective_from,
         "effective_to": effective_to,
         "eli_path": text_value(item.get("znění-eli")),
         "collection_year": text_value(item.get("znění-ročník")),
         "collection_code": text_value(item.get("cis-esb-sbírka-položka")),
-        "publication_status_code": text_value(item.get("cis-esb-stav-vyhlášení-aktu-položka")),
-        "fragment_iris": reference_iris(item.get("právní-akt-znění-fragment")),
+        "collection_iri": ref_iri(item.get("cis-esb-sbírka")),
+        "issue": {
+            "number": text_value(amount.get("částka-číslo")),
+            "year": text_value(amount.get("částka-rok")),
+            "citation": text_value(amount.get("částka-citace")),
+            "promulgated_at": text_value(amount.get("částka-datum-čas-vyhlášení")),
+            "pages_from": text_value(amount.get("částka-strana-od")),
+            "pages_to": text_value(amount.get("částka-strana-do")),
+            "arrangement_code": text_value(amount.get("cis-esb-typ-uspořádání-sbírky-položka")),
+            "digital_replicas": refs(amount.get("částka-repliky"), "replika-id")
+        },
+        "version_digital_replica": refs([item["znění-digitální-replika"]], "replika-id") if isinstance(item.get("znění-digitální-replika"), dict) else [],
+        "metadata_iri": ref_iri(item.get("právní-akt-metadata")),
+        "version_fragment_iris": refs(item.get("právní-akt-znění-fragment"), "znění-fragment-id"),
+        "related_documents": refs(item.get("právní-akt-související-dokument"), "související-dokument-id"),
+        "act_relationships": [
+            {
+                "relationship_id": text_value(rel.get("vazba-akt-id")),
+                "base_relationship_id": text_value(rel.get("vazba-akt-base-id")),
+                "target_version_iri": ref_iri(rel.get("právní-akt-znění")),
+                "relationship_type_iri": ref_iri(rel.get("cis-esb-typ-vazby")),
+                "relationship_type_code": text_value(rel.get("cis-esb-typ-vazby položka") or rel.get("cis-esb-typ-vazby-položka"))
+            }
+            for rel in item.get("znění-vazba-akt", []) if isinstance(rel, dict)
+        ] if isinstance(item.get("znění-vazba-akt"), list) else [],
+        "textual_effect": {
+            "text": text_value(textual_effect.get("účinnost-textem")),
+            "name": text_value(textual_effect.get("účinnost-textem-název")),
+            "working_date": text_value(textual_effect.get("účinnost-textem-pracovní-datum")),
+            "actual_date": text_value(textual_effect.get("účinnost-textem-skutečné-datum"))
+        },
         "source_dataset_sha256": dataset["compressed_sha256"],
         "source_retrieved_at": dataset["imported_at"],
         "parser_version": PARSER_VERSION,
