@@ -88,3 +88,35 @@ def build_dry_run_batch(records: Iterable[Any], *, expected_count: int | None = 
         "quarantine_records": quarantined,
         "persistence_performed": False,
     }
+
+
+def build_dry_run_day_batch(
+    pages: Iterable[tuple[int, Any, list[Any]]], *, expected_count: int | None = None
+) -> dict[str, Any]:
+    """Combine iter_day_pages output into one audited in-memory dry-run batch.
+
+    Page numbers must be contiguous from zero. Each raw page payload receives
+    its own SHA-256 fingerprint. The source payload itself remains available
+    in the returned manifest; no disk or network operation is performed.
+    """
+    flattened: list[Any] = []
+    page_manifest: list[dict[str, Any]] = []
+    expected_page = 0
+
+    for page_number, raw_payload, records in pages:
+        if type(page_number) is not int or page_number != expected_page:
+            raise JusticeIngestBatchError("page sequence must be contiguous from zero")
+        if not isinstance(records, list):
+            raise JusticeIngestBatchError("page records must be a list")
+        page_manifest.append({
+            "page": page_number,
+            "record_count": len(records),
+            "payload_sha256": canonical_json_sha256(raw_payload),
+        })
+        flattened.extend(records)
+        expected_page += 1
+
+    batch = build_dry_run_batch(flattened, expected_count=expected_count)
+    batch["pages_retrieved"] = len(page_manifest)
+    batch["page_manifest"] = page_manifest
+    return batch
