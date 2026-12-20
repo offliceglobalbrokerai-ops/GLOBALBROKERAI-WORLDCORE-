@@ -53,6 +53,8 @@ export default function CustomerAcquisitionPanel({
   const [followupText, setFollowupText] = useState("");
   const [followupDue, setFollowupDue] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
+  const [attributionSource, setAttributionSource] = useState("");
+  const [attributionCampaign, setAttributionCampaign] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -75,7 +77,8 @@ export default function CustomerAcquisitionPanel({
       setLeads(leadResult.entities);
       setFollowups(followupResult.followups);
       setCurrentUserId(me.user_id);
-      setAssignedTo(value => value || me.user_id);
+      setAssignedTo(me.user_id);
+      setAttributionSource(value => value || sourceResult.sources[0]?.source_id || "");
       setSelectedLead(value => value && leadResult.entities.some(item => item.entity_id === value)
         ? value : leadResult.entities[0]?.entity_id ?? "");
     } catch (reason) {
@@ -108,6 +111,35 @@ export default function CustomerAcquisitionPanel({
       });
       setCampaignName(""); setNotice("Kampaň byla uložena jako koncept."); await load();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Vytvoření kampaně selhalo"); }
+    finally { setBusy(false); }
+  }
+
+  async function transitionCampaign(item: Campaign, status: "scheduled" | "active" | "paused" | "completed") {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(root + `/campaigns/${encodeURIComponent(item.campaign_id)}/transition`, token, {
+        method: "POST",
+        body: JSON.stringify({ expected_version: item.version, status })
+      });
+      setNotice("Stav kampaně byl změněn."); await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Změna kampaně selhala"); }
+    finally { setBusy(false); }
+  }
+
+  async function submitAttribution(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!selectedLead || !attributionSource) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await call(root + `/leads/${encodeURIComponent(selectedLead)}/attributions`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          source_id: attributionSource,
+          campaign_id: attributionCampaign || null,
+          attribution_model: "manual"
+        })
+      });
+      setNotice("Zdroj obchodní příležitosti byl zaznamenán.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Přiřazení zdroje selhalo"); }
     finally { setBusy(false); }
   }
 
@@ -224,7 +256,13 @@ export default function CustomerAcquisitionPanel({
         <section className="acq-card"><h3>Evidence kampaní</h3>
           {campaigns.length ? campaigns.map(item =>
             <div className="acq-list-row" key={item.campaign_id}>
-              <strong>{item.name}</strong><span>{item.channel} · {item.status} · v{item.version}</span>
+              <div><strong>{item.name}</strong><span>{item.channel} · {item.status} · v{item.version}</span></div>
+              <div>
+                {item.status === "draft" && <button type="button" disabled={busy} onClick={() => void transitionCampaign(item, "scheduled")}>Naplánovat</button>}
+                {item.status === "scheduled" && <button type="button" disabled={busy} onClick={() => void transitionCampaign(item, "active")}>Aktivovat</button>}
+                {item.status === "active" && <button type="button" disabled={busy} onClick={() => void transitionCampaign(item, "paused")}>Pozastavit</button>}
+                {item.status === "paused" && <button type="button" disabled={busy} onClick={() => void transitionCampaign(item, "active")}>Obnovit</button>}
+              </div>
             </div>
           ) : <p className="acq-empty">Žádné kampaně.</p>}
         </section>
@@ -257,6 +295,18 @@ export default function CustomerAcquisitionPanel({
         </section>
         <section className="acq-card"><h3>Aktivity a další krok</h3>
           {selectedLead ? <>
+            <form onSubmit={submitAttribution}>
+              <h4>Přiřadit obchodní zdroj</h4>
+              <label>Zdroj<select value={attributionSource} onChange={event => setAttributionSource(event.target.value)} required>
+                <option value="">Vyberte zdroj</option>
+                {sources.map(item => <option key={item.source_id} value={item.source_id}>{item.name}</option>)}
+              </select></label>
+              <label>Kampaň<select value={attributionCampaign} onChange={event => setAttributionCampaign(event.target.value)}>
+                <option value="">Bez kampaně</option>
+                {campaigns.map(item => <option key={item.campaign_id} value={item.campaign_id}>{item.name}</option>)}
+              </select></label>
+              <button type="submit" disabled={busy || !attributionSource}>Uložit zdroj</button>
+            </form>
             <form onSubmit={submitActivity}>
               <label>Předmět aktivity<input value={activitySubject} onChange={event => setActivitySubject(event.target.value)} maxLength={200} required /></label>
               <label>Poznámka<textarea value={activityBody} onChange={event => setActivityBody(event.target.value)} rows={3} maxLength={10000} /></label>
