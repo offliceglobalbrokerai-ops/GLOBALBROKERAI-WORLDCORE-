@@ -41,29 +41,45 @@ def _find_array_start(stream: TextIO, chunk_size: int = 65536) -> tuple[str, str
 
 
 def iter_jsonld_records(stream: TextIO, chunk_size: int = 65536) -> Iterator[dict[str, Any]]:
-    """Yield records from a JSON-LD graph array with bounded input buffering."""
+    """Yield object records and reject malformed separators or trailing data.
+
+    The supported export shape is a JSON object whose final property is one of
+    the supported graph arrays. Rejecting unparsed suffixes prevents a valid-looking
+    prefix from being accepted as a complete legal dataset.
+    """
+    if chunk_size < 1:
+        raise ValueError('chunk_size must be at least 1')
     buffer, _ = _find_array_start(stream, chunk_size)
     decoder = json.JSONDecoder()
-    ended = False
-
-    while not ended:
+    first = True
+    while True:
         buffer = buffer.lstrip()
-        while not buffer or buffer[0] == ",":
-            if buffer and buffer[0] == ",":
+        while not buffer:
+            chunk = stream.read(chunk_size)
+            if not chunk:
+                raise ValueError('Unexpected end of file inside JSON-LD array')
+            buffer += chunk
+            buffer = buffer.lstrip()
+        if first:
+            if buffer.startswith(']'):
+                buffer = buffer[1:]
+                break
+        else:
+            if buffer.startswith(','):
                 buffer = buffer[1:].lstrip()
+                while not buffer:
+                    chunk = stream.read(chunk_size)
+                    if not chunk:
+                        raise ValueError('Trailing comma or truncated JSON-LD array')
+                    buffer += chunk
+                    buffer = buffer.lstrip()
+                if buffer.startswith(']'):
+                    raise ValueError('Trailing comma in JSON-LD array')
+            elif buffer.startswith(']'):
+                buffer = buffer[1:]
+                break
             else:
-                chunk = stream.read(chunk_size)
-                if not chunk:
-                    raise ValueError("Unexpected end of file inside JSON-LD array")
-                buffer += chunk
-                buffer = buffer.lstrip()
-
-        if buffer.startswith("]"):
-            return
-        if buffer.startswith("}"):
-            # Defensive error: array values must be valid JSON values.
-            raise ValueError("Unexpected object terminator in JSON-LD array")
-
+                raise ValueError('Expected comma or closing bracket between JSON-LD records')
         while True:
             try:
                 value, end = decoder.raw_decode(buffer)
@@ -71,15 +87,18 @@ def iter_jsonld_records(stream: TextIO, chunk_size: int = 65536) -> Iterator[dic
             except json.JSONDecodeError:
                 chunk = stream.read(chunk_size)
                 if not chunk:
-                    raise ValueError("Invalid or truncated JSON-LD record")
+                    raise ValueError('Invalid or truncated JSON-LD record')
                 buffer += chunk
-
+        if not isinstance(value, dict):
+            raise ValueError('JSON-LD graph contains a non-object record')
+        yield value
         buffer = buffer[end:]
-        if isinstance(value, dict):
-            yield value
-        else:
-            raise ValueError("JSON-LD graph contains a non-object record")
-
+        first = False
+    # Current official export shape closes the containing JSON object after the
+    # graph array. Do not silently ignore garbage, another object, or truncation.
+    tail = buffer + stream.read()
+    if not re.fullmatch(r'\\s*}\\s*', tail):
+        raise ValueError('Unexpected or invalid data after JSON-LD graph array')
 
 def _open_text(path: Path) -> TextIO:
     if path.suffix.lower() == ".gz":
