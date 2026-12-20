@@ -171,6 +171,11 @@ def download_day_pages(
         _verify_archived_page(archive_root, batch_id, day_text, entry)
         seen_payloads.add(payload_sha)
 
+    if pages and pages[-1]["record_count"] == 0 and not checkpoint["terminal_empty_page_seen"]:
+        raise JusticeBulkDownloadError(
+            "checkpoint has an empty final page but does not mark it terminal"
+        )
+
     if checkpoint["terminal_empty_page_seen"]:
         if not pages or pages[-1]["record_count"] != 0:
             raise JusticeBulkDownloadError("terminal checkpoint has no empty final page")
