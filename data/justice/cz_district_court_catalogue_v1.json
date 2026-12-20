@@ -1292,7 +1292,7 @@
     },
     {
       "court_id": "CZ-OS-OSTRAVA",
-      "official_name": "Okresní soud v Ostrava",
+      "official_name": "Okresní soud v Ostravě",
       "entity_type": "district_court",
       "parent_regional_court_id": "CZ-COURT-KS-OSTRAVA",
       "parent_regional_court_name": "Krajský soud v Ostravě",
@@ -1303,8 +1303,28 @@
         "source_uri": "https://e-sbirka.gov.cz/sb/2002/6",
         "source_status": "official_consolidated_text_located"
       },
-      "territorial_scope_status": "not_yet_transcribed",
-      "identity_status": "statute_listed_pending_record_level_review"
+      "territorial_scope_status": "transcribed_pending_review",
+      "identity_status": "statute_listed_pending_record_level_review",
+      "territorial_scope": {
+        "legal_statutory_municipalities": [
+          "Ostrava"
+        ],
+        "legal_source": {
+          "uri": "https://e-sbirka.gov.cz/sb/2002/6",
+          "locator": "Annex 3, item 42",
+          "status": "source_text_located"
+        },
+        "operational_allocation": {
+          "main_court": [],
+          "branch_havirov": [],
+          "source": {
+            "uri": "https://msp.gov.cz/en/web/okresni-soud-v-ostrave/kontakty/-/clanek/okresni-soudy-v-nasi-pusobnosti",
+            "status": "official_court_page_located"
+          },
+          "status": "not_published_in_reviewed_source"
+        },
+        "scope_model_note": "The statutory territorial scope is the municipality of Ostrava as stated in Annex 3, item 42. No municipality-level internal branch allocation was identified in the reviewed official source. The empty operational arrays do not assert that the court has no internal departments or organizational units."
+      }
     },
     {
       "court_id": "CZ-OS-PREROV",
