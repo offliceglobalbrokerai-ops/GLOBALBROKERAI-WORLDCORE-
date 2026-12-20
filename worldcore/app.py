@@ -38,6 +38,7 @@ from worldcore.business_supply import BusinessSupplyStore
 from worldcore.business_documents import BusinessDocumentStore
 from worldcore.workflow_engine import WorkflowStore
 from worldcore.crm import CustomerRelationshipStore
+from worldcore.customer_acquisition import CustomerAcquisitionStore
 from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
@@ -479,6 +480,65 @@ class CRMConsentUpdate(BaseModel):
     state: str = Field(pattern="^(unknown|granted|denied|withdrawn)$")
     evidence_reference: str | None = Field(default=None, max_length=1000)
 
+
+class AcquisitionCampaignCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=160)
+    objective: str = Field(default="", max_length=2000)
+    channel: str = Field(default="website", min_length=1, max_length=40)
+    budget_minor: int | None = Field(default=None, ge=0, le=9_000_000_000_000_000, strict=True)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    starts_at: str | None = Field(default=None, max_length=40)
+    ends_at: str | None = Field(default=None, max_length=40)
+
+
+class AcquisitionCampaignTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str = Field(pattern="^(scheduled|active|paused|completed|archived)$")
+
+
+class AcquisitionSourceCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    source_type: str = Field(pattern="^(website|referral|partner|manual|email|advertising|event|import|integration)$")
+    name: str = Field(min_length=1, max_length=160)
+    provider_key: str | None = Field(default=None, max_length=200)
+
+
+class AcquisitionAttributionCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    source_id: str = Field(min_length=1, max_length=100)
+    campaign_id: str | None = Field(default=None, max_length=100)
+    attribution_model: str = Field(default="manual", pattern="^(first_touch|last_touch|manual)$")
+    external_click_id_hash: str | None = Field(default=None, max_length=256)
+    landing_path: str = Field(default="", max_length=500)
+
+
+class AcquisitionActivityCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    activity_type: str = Field(pattern="^(call|email|meeting|note|task|status_change|quote_created|message_draft)$")
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(default="", max_length=10000)
+    occurred_at: str | None = Field(default=None, max_length=40)
+    external_reference: str | None = Field(default=None, max_length=200)
+
+
+class AcquisitionFollowupCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    assigned_to: str = Field(min_length=1, max_length=200)
+    due_at: str = Field(min_length=20, max_length=40)
+    task_text: str = Field(min_length=1, max_length=1000)
+    priority: int = Field(default=2, ge=1, le=3, strict=True)
+
+
+class AcquisitionFollowupUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1, strict=True)
+    status: str | None = Field(default=None, pattern="^(open|snoozed|done|cancelled)$")
+    assigned_to: str | None = Field(default=None, min_length=1, max_length=200)
+    due_at: str | None = Field(default=None, min_length=20, max_length=40)
+
+
 class OrganizationInvite(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     role: str = Field(default="member", pattern="^(admin|member|viewer)$")
@@ -658,6 +718,7 @@ def create_app(
         application.state.workflow_store, orchestrator
     )
     application.state.crm_store = CustomerRelationshipStore(database_path)
+    application.state.customer_acquisition_store = CustomerAcquisitionStore(database_path)
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
@@ -3706,6 +3767,148 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+
+
+    # CUSTOMER ACQUISITION X — organization-scoped acquisition workflows.
+    # CRM remains the canonical owner of lead identity and consent.
+    @application.post("/organizations/{organization_id}/acquisition/campaigns", status_code=201, tags=["customer-acquisition"])
+    def create_acquisition_campaign(organization_id: str, payload: AcquisitionCampaignCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.customer_acquisition_store.create_campaign(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/acquisition/campaigns", tags=["customer-acquisition"])
+    def list_acquisition_campaigns(organization_id: str, request: Request,
+                                   status: str | None = None,
+                                   limit: int = Query(default=100, ge=1, le=200),
+                                   offset: int = Query(default=0, ge=0, le=100000)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"campaigns": application.state.customer_acquisition_store.list_campaigns(
+                tenant_id=ctx.organization_id, status=status, limit=limit, offset=offset)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/acquisition/campaigns/{campaign_id}/transition", tags=["customer-acquisition"])
+    def transition_acquisition_campaign(organization_id: str, campaign_id: str,
+                                        payload: AcquisitionCampaignTransition, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            result = application.state.customer_acquisition_store.transition_campaign(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
+                campaign_id=campaign_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Campaign not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/acquisition/sources", status_code=201, tags=["customer-acquisition"])
+    def create_acquisition_source(organization_id: str, payload: AcquisitionSourceCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            return application.state.customer_acquisition_store.create_source(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]), **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/acquisition/sources", tags=["customer-acquisition"])
+    def list_acquisition_sources(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"sources": application.state.customer_acquisition_store.list_sources(
+                tenant_id=ctx.organization_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/acquisition/leads/{lead_id}/attributions", status_code=201, tags=["customer-acquisition"])
+    def attribute_acquisition_lead(organization_id: str, lead_id: str,
+                                   payload: AcquisitionAttributionCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.customer_acquisition_store.add_attribution(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
+                lead_entity_id=lead_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/acquisition/leads/{lead_id}/activities", status_code=201, tags=["customer-acquisition"])
+    def create_acquisition_activity(organization_id: str, lead_id: str,
+                                    payload: AcquisitionActivityCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.customer_acquisition_store.add_activity(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
+                lead_entity_id=lead_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/acquisition/leads/{lead_id}/activities", tags=["customer-acquisition"])
+    def list_acquisition_activities(organization_id: str, lead_id: str, request: Request,
+                                    limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+            return {"activities": application.state.customer_acquisition_store.list_activities(
+                tenant_id=ctx.organization_id, lead_entity_id=lead_id, limit=limit)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/acquisition/leads/{lead_id}/followups", status_code=201, tags=["customer-acquisition"])
+    def create_acquisition_followup(organization_id: str, lead_id: str,
+                                    payload: AcquisitionFollowupCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            return application.state.customer_acquisition_store.create_followup(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
+                lead_entity_id=lead_id, **payload.model_dump())
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.patch("/organizations/{organization_id}/acquisition/followups/{followup_id}", tags=["customer-acquisition"])
+    def update_acquisition_followup(organization_id: str, followup_id: str,
+                                    payload: AcquisitionFollowupUpdate, request: Request):
+        user, _ = require_account(request)
+        try:
+            # Until assignee-level membership checks are added, edits are admin-only.
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            result = application.state.customer_acquisition_store.update_followup(
+                tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
+                followup_id=followup_id, **payload.model_dump(exclude_none=True))
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Follow-up not found")
+        return result
 
     @application.post("/organizations/{organization_id}/projects", status_code=201, tags=["business-os-projects"])
     def create_business_project(organization_id: str, payload: ProjectCreate, request: Request):
