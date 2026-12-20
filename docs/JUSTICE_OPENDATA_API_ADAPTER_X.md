@@ -762,3 +762,26 @@ Synthetic tests were added for a matching parser result flowing to human
 review, parser/raw-body hash mismatch, and malformed-PDF quarantine. They
 have not been executed. No live court PDF was fetched or parsed. No GitHub
 Actions were used.
+
+
+## Archive read-back gate before PDF parsing — 20 December 2026
+
+Added `archive_and_evaluate_pdf_daily_decision_detail()` as the preferred
+single-entry path for a captured PDF response. It first writes the exact
+detail bytes and source-bound manifest, then reopens both files and checks
+the byte-for-byte body, SHA-256, byte count, response URI/status/media type,
+batch/item identity, daily-record fingerprint and explicit non-promotion and
+legal-reuse flags. Only after all checks pass does it invoke the PDF identity
+adapter.
+
+A failed write, missing file, malformed manifest, body mutation or metadata
+mismatch stops processing. A successful read-back is recorded as
+`persisted_and_read_back_verified`. This is a local archive integrity gate,
+not proof that the upstream detail endpoint is official or that the document
+is authentic. The detail route remains unverified, source authenticity and
+legal reuse remain unapproved, and canonical promotion remains disabled.
+
+Two synthetic tests cover archive read-back followed by parser quarantine for
+malformed fixture bytes, and tampering between archive write and read-back.
+Tests and Ruff have not been executed. No live court document was fetched.
+No GitHub Actions were used.
