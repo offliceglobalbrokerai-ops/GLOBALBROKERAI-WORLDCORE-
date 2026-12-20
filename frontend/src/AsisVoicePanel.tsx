@@ -43,6 +43,10 @@ export default function AsisVoicePanel() {
     if (supported) window.speechSynthesis.cancel();
   }, [supported]);
 
+  function stopSpeech() {
+    if (supported) window.speechSynthesis.cancel();
+  }
+
   function speak(profile: VoiceProfile) {
     if (!supported) {
       setStatus("Toto zařízení nebo prohlížeč nepodporuje hlasový výstup.");
@@ -60,7 +64,7 @@ export default function AsisVoicePanel() {
     utterance.onstart = () => setStatus("ASIS mluví.");
     utterance.onend = () => setStatus("Hlas ASIS je připraven.");
     utterance.onerror = () => setStatus("Přehrávání hlasu se nezdařilo.");
-    window.speechSynthesis.cancel();
+    stopSpeech();
     window.speechSynthesis.speak(utterance);
   }
 
@@ -107,7 +111,7 @@ export default function AsisVoicePanel() {
           </label>
           <button className="asis-cell" type="button" onClick={() => speak(selected)}>PŘEHRÁT HLAS <span aria-hidden="true">▶</span></button>
           <button className="asis-cell" type="button" onClick={() => {
-            window.speechSynthesis.cancel(); setStatus("Přehrávání zastaveno.");
+            stopSpeech(); setStatus("Přehrávání zastaveno.");
           }}>ZASTAVIT</button>
           <button className="asis-cell" type="button" onClick={() => setScreen("voices")}>ZMĚNIT HLAS</button>
         </div>
