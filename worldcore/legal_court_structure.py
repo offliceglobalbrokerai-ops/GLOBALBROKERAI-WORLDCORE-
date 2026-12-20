@@ -219,7 +219,11 @@ class LegalCourtStructureEngine:
         end = _iso_day(relation.valid_until, "valid_until") if relation.valid_until else None
         self._validate_source(relation.source_ref, relation.source_sha256,
                               relation.reviewed_by, relation.reviewed_at)
-        allowed = {\n            "appeal_from", "administrative_supervision", "organizational_parent",\n            "predecessor_of", "merged_into", "split_into", "renamed_as",\n            "reorganized_as",\n        }
+        allowed = {
+            "appeal_from", "administrative_supervision", "organizational_parent",
+            "predecessor_of", "merged_into", "split_into", "renamed_as",
+            "reorganized_as",
+        }
         if relation.relation_type not in allowed:
             raise CourtStructureError("Unsupported court relation type")
         if relation.parent_court_id == relation.child_court_id:
