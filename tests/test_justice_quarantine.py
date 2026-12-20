@@ -135,7 +135,7 @@ def test_event_id_conflict_and_ledger_tampering_are_rejected(tmp_path):
     path = tmp_path / "events.jsonl"
     append_quarantine_event(path, event)
     altered = dict(event, occurred_at_utc="tampered")
-    with pytest.raises(JusticeQuarantineError, match="different content"):
+    with pytest.raises(JusticeQuarantineError, match="event ID"):
         append_quarantine_event(path, altered)
     path.write_text(path.read_text() + "{broken\n")
     with pytest.raises(JusticeQuarantineError, match="malformed"):
@@ -169,3 +169,12 @@ def test_event_timestamp_is_part_of_deterministic_event_identity():
     )
     assert first["event_id"] != second["event_id"]
     assert json.loads(json.dumps(first)) == first
+
+
+def test_forged_event_id_is_rejected_before_append(tmp_path):
+    event = transition_quarantine_record(
+        make_record(), event_type="quarantined", occurred_at_utc="t1"
+    )
+    forged = dict(event, event_id="0" * 64)
+    with pytest.raises(JusticeQuarantineError, match="event ID"):
+        append_quarantine_event(tmp_path / "events.jsonl", forged)
