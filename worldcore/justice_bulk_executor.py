@@ -1,0 +1,215 @@
+"""Sequential resumable executor for planned Justice bulk batches."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+from worldcore.justice_bulk_downloader import (
+    JusticeBulkDownloadError,
+    download_day_pages,
+)
+from worldcore.justice_http_transport import JusticeHttpResponse
+from worldcore.justice_opendata_client import day_page_url
+
+
+class JusticeBulkExecutionError(RuntimeError):
+    """Raised when a bulk plan or execution checkpoint is inconsistent."""
+
+
+def _canonical_digest(value: Any) -> str:
+    try:
+        payload = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise JusticeBulkExecutionError("bulk plan is not canonical JSON") from exc
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _write_state(path: Path, state: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(state, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    fd, temp_name = tempfile.mkstemp(prefix=".bulk-state-", dir=path.parent)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _load_state(path: Path, *, plan_digest: str, batch_ids: list[str]) -> dict[str, Any]:
+    if not path.exists():
+        return {
+            "state_version": "1.0.0",
+            "plan_sha256": plan_digest,
+            "batch_ids": batch_ids,
+            "batches": {},
+            "execution_status": "in_progress",
+        }
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise JusticeBulkExecutionError("execution state is unreadable; refusing resume") from exc
+    if (not isinstance(state, dict)
+            or state.get("state_version") != "1.0.0"
+            or state.get("plan_sha256") != plan_digest
+            or state.get("batch_ids") != batch_ids
+            or not isinstance(state.get("batches"), dict)):
+        raise JusticeBulkExecutionError("execution state belongs to another or changed plan")
+    return state
+
+
+def _validate_plan(plan: Mapping[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    if not isinstance(plan, Mapping) or plan.get("plan_version") != "1.0.0":
+        raise JusticeBulkExecutionError("unsupported bulk plan")
+    batches = plan.get("batches")
+    if not isinstance(batches, list):
+        raise JusticeBulkExecutionError("plan batches must be a list")
+    normalized: list[dict[str, Any]] = []
+    batch_ids: set[str] = set()
+    all_dates: set[str] = set()
+    for batch in batches:
+        if not isinstance(batch, Mapping):
+            raise JusticeBulkExecutionError("batch entry must be an object")
+        batch_id = batch.get("batch_id")
+        days = batch.get("days")
+        if (not isinstance(batch_id, str) or not batch_id
+                or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for c in batch_id)
+                or not isinstance(days, list) or not days):
+            raise JusticeBulkExecutionError("batch identity or day list is invalid")
+        if batch_id in batch_ids:
+            raise JusticeBulkExecutionError("duplicate batch id in plan")
+        batch_ids.add(batch_id)
+        clean_days = []
+        for day in days:
+            if not isinstance(day, Mapping):
+                raise JusticeBulkExecutionError("day entry must be an object")
+            year, month, day_text, count = (
+                day.get("year"), day.get("month"), day.get("day"), day.get("declared_count")
+            )
+            if type(year) is not int or type(month) is not int or type(count) is not int or count < 0:
+                raise JusticeBulkExecutionError("day coordinates or declared count are invalid")
+            expected_uri = day_page_url(year, month, int(day_text[-2:]), 0) if isinstance(day_text, str) and len(day_text) >= 10 else ""
+            if day.get("source_uri") != expected_uri:
+                raise JusticeBulkExecutionError("day source URI does not match canonical page zero URI")
+            if day_text in all_dates:
+                raise JusticeBulkExecutionError("duplicate day across bulk plan")
+            all_dates.add(day_text)
+            clean_days.append(dict(day))
+        normalized.append({"batch_id": batch_id, "days": clean_days})
+    digest = _canonical_digest(plan)
+    return digest, normalized
+
+
+def execute_bulk_plan(
+    plan: Mapping[str, Any],
+    *,
+    fetch_response: Callable[[str], JusticeHttpResponse],
+    archive_root: Path,
+    max_pages_per_day: int = 100_000,
+    min_interval_seconds: float = 0.25,
+    sleep: Callable[[float], None] | None = None,
+) -> dict[str, Any]:
+    """Execute every planned day sequentially and persist state after each day.
+
+    A batch is considered downloaded only when each day has a terminal empty
+    page. Count mismatches remain visible reconciliation issues, not imports.
+    """
+    plan_digest, batches = _validate_plan(plan)
+    batch_ids = [batch["batch_id"] for batch in batches]
+    state_path = Path(archive_root) / "_control" / f"execution-{plan_digest}.json"
+    state = _load_state(state_path, plan_digest=plan_digest, batch_ids=batch_ids)
+
+    for batch in batches:
+        batch_id = batch["batch_id"]
+        saved = state["batches"].setdefault(batch_id, {
+            "status": "pending",
+            "days": {},
+        })
+        if not isinstance(saved, dict) or not isinstance(saved.get("days"), dict):
+            raise JusticeBulkExecutionError("batch execution state is malformed")
+        saved["status"] = "in_progress"
+        _write_state(state_path, state)
+
+        for day in batch["days"]:
+            day_text = day["day"]
+            prior = saved["days"].get(day_text)
+            if isinstance(prior, dict) and prior.get("terminal_empty_page_seen") is True:
+                # The downloader independently verifies the archived checkpoint
+                # before this result is trusted.
+                pass
+            try:
+                kwargs = {
+                    "day": day,
+                    "fetch_response": fetch_response,
+                    "archive_root": Path(archive_root),
+                    "batch_id": batch_id,
+                    "max_pages": max_pages_per_day,
+                    "min_interval_seconds": min_interval_seconds,
+                }
+                if sleep is not None:
+                    kwargs["sleep"] = sleep
+                result = download_day_pages(**kwargs)
+                saved["days"][day_text] = result
+                saved["days"][day_text]["execution_status"] = (
+                    "downloaded" if result["count_matches_declared"]
+                    else "downloaded_count_mismatch"
+                )
+                _write_state(state_path, state)
+            except Exception as exc:
+                saved["status"] = "interrupted_or_failed"
+                saved["last_error_type"] = type(exc).__name__
+                saved["last_error"] = str(exc)[:500]
+                _write_state(state_path, state)
+                raise JusticeBulkExecutionError(
+                    f"batch {batch_id}, day {day_text} stopped: {type(exc).__name__}"
+                ) from exc
+
+        day_results = list(saved["days"].values())
+        if len(day_results) != len(batch["days"]) or any(
+            result.get("terminal_empty_page_seen") is not True for result in day_results
+        ):
+            saved["status"] = "incomplete"
+        elif any(result.get("count_matches_declared") is not True for result in day_results):
+            saved["status"] = "downloaded_with_reconciliation_mismatch"
+        else:
+            saved["status"] = "downloaded_raw_only"
+        _write_state(state_path, state)
+
+    statuses = [state["batches"][batch_id]["status"] for batch_id in batch_ids]
+    state["execution_status"] = (
+        "completed_raw_download_with_reconciliation_issues"
+        if any(s == "downloaded_with_reconciliation_mismatch" for s in statuses)
+        else "completed_raw_download_only"
+    )
+    _write_state(state_path, state)
+    return {
+        "plan_sha256": plan_digest,
+        "execution_state_file": str(state_path),
+        "batch_count": len(batch_ids),
+        "completed_batches": sum(s in {
+            "downloaded_raw_only", "downloaded_with_reconciliation_mismatch"
+        } for s in statuses),
+        "batch_statuses": {
+            batch_id: state["batches"][batch_id]["status"] for batch_id in batch_ids
+        },
+        "source_declared_records": plan.get("source_declared_records_total", 0),
+        "raw_rows_downloaded": sum(
+            result.get("retrieved_raw_rows", 0)
+            for batch_state in state["batches"].values()
+            for result in batch_state.get("days", {}).values()
+        ),
+        "canonical_decisions_imported": 0,
+        "verified_decisions": 0,
+        "legal_reuse_approved": False,
+        "execution_status": state["execution_status"],
+    }
