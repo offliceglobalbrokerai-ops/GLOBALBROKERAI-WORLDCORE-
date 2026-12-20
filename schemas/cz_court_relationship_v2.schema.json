@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:globalbrokerai:schema:cz-court-relationship:2.0.0",
+  "title": "Evidence-backed Czech court succession relationship",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "jurisdiction_id",
+    "relationships"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "jurisdiction_id": {
+      "const": "CZ"
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relationship"
+      }
+    }
+  },
+  "$defs": {
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relationship_id",
+        "predecessor_court_id",
+        "successor_court_id",
+        "relationship_type",
+        "valid_from",
+        "valid_to",
+        "legal_basis",
+        "evidence_status"
+      ],
+      "properties": {
+        "relationship_id": {
+          "type": "string",
+          "pattern": "^CZ-REL-[A-Z0-9-]+$"
+        },
+        "predecessor_court_id": {
+          "type": "string",
+          "pattern": "^CZ-COURT-[A-Z0-9-]+$"
+        },
+        "successor_court_id": {
+          "type": "string",
+          "pattern": "^CZ-COURT-[A-Z0-9-]+$"
+        },
+        "relationship_type": {
+          "enum": [
+            "legal_successor",
+            "renamed_as",
+            "merged_into",
+            "split_into",
+            "jurisdiction_transferred_to",
+            "abolished_without_successor"
+          ]
+        },
+        "valid_from": {
+          "type": "string",
+          "format": "date"
+        },
+        "valid_to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "legal_basis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "act_title",
+            "citation",
+            "effective_date",
+            "source_uri",
+            "source_sha256",
+            "verification_status"
+          ],
+          "properties": {
+            "act_title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "citation": {
+              "type": "string",
+              "minLength": 1
+            },
+            "effective_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "source_uri": {
+              "type": "string",
+              "format": "uri"
+            },
+            "source_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "verification_status": {
+              "enum": [
+                "unverified",
+                "reviewed",
+                "verified"
+              ]
+            }
+          }
+        },
+        "evidence_status": {
+          "enum": [
+            "unverified",
+            "reviewed",
+            "verified"
+          ]
+        }
+      }
+    }
+  }
+}
