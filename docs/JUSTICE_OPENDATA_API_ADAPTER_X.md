@@ -99,3 +99,15 @@ Also fixed a missing datetime.date import in the calendar parser and tightened i
 
 ## Paginated day batch integration
 The dry-run processor now accepts the page tuples yielded by the existing day-page iterator. It verifies contiguous page numbering, records a SHA-256 fingerprint and record count for each raw page payload, and combines all page records into the same deduplication/quarantine counters. This is still in-memory only: it does not fetch the pages itself or persist the page payloads.
+
+
+## Bounded HTTPS JSON transport
+Added `worldcore/justice_http_transport.py` with:
+- HTTPS and exact-host/API-path validation before requests;
+- redirects restricted to the same official API namespace;
+- finite request timeout and response byte cap;
+- JSON content-type and UTF-8 JSON validation;
+- bounded retries with exponential backoff for transient network failures and selected HTTP statuses;
+- explicit User-Agent and GET-only requests.
+
+The transport is injectable for offline tests. Tests use synthetic responses and do not call the live service. The transport does not persist responses or claim source verification; durable raw snapshots, retrieval receipts, and real API integration remain separate steps.
