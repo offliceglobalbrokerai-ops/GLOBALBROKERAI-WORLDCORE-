@@ -115,3 +115,33 @@ def test_invalid_pointer_escape_and_array_index_are_rejected():
     with pytest.raises(JusticeJSONParserError):
         parse_justice_json_document(body, "application/json",
                                     field_paths={"court_name_original": "/a~1b/01"})
+
+
+def test_parser_output_flows_into_existing_candidate_extractor():
+    from worldcore.justice_identity_candidate_extractor import (
+        build_identity_verification_metadata,
+        extract_identity_candidates,
+    )
+
+    parsed = parse_justice_json_document(BODY, "application/json", field_paths=PATHS)
+    candidate = extract_identity_candidates(
+        raw_body=BODY,
+        content_type=parsed["content_type"],
+        extracted_text=parsed["extracted_text"],
+        extractor_id="justice-json-parser",
+        extractor_version="1.0",
+    )
+    metadata = build_identity_verification_metadata(candidate)
+    assert candidate["extraction_status"] == "candidate_complete"
+    assert metadata["source_identifier_classification"] == "cislo_jednaci"
+    assert metadata["extraction_source_body_sha256"] == parsed["raw_body_sha256"]
+    assert metadata["extraction_status"] == "complete"
+
+
+def test_invalid_limit_configuration_is_rejected():
+    with pytest.raises(JusticeJSONParserError):
+        parse_justice_json_document(BODY, "application/json", field_paths=PATHS,
+                                    max_depth=True)
+    with pytest.raises(JusticeJSONParserError):
+        parse_justice_json_document(BODY, "application/json", field_paths=PATHS,
+                                    max_nodes=0)
