@@ -119,6 +119,24 @@ def test_checkpoint_cannot_hide_an_empty_terminal_page(tmp_path):
         )
 
 
+def test_checkpoint_rejects_boolean_page_number(tmp_path):
+    fetcher = Fetcher({0: {"items": [{"id": 1}]}})
+    with pytest.raises(JusticeBulkDownloadError, match="page limit"):
+        download_day_pages(
+            DAY, fetch_response=fetcher, archive_root=tmp_path, batch_id="batch-08",
+            max_pages=1, min_interval_seconds=0,
+        )
+    checkpoint = tmp_path / "batch-08" / "checkpoints" / "2026-12-20.json"
+    value = json.loads(checkpoint.read_text())
+    value["pages"][0]["page_number"] = False
+    checkpoint.write_text(json.dumps(value))
+    with pytest.raises(JusticeBulkDownloadError, match="page sequence"):
+        download_day_pages(
+            DAY, fetch_response=Fetcher({1: {"items": []}}), archive_root=tmp_path,
+            batch_id="batch-08", max_pages=3, min_interval_seconds=0,
+        )
+
+
 def test_checkpoint_identity_mismatch_is_rejected(tmp_path):
     fetcher = Fetcher({0: {"items": []}})
     download_day_pages(
