@@ -1,0 +1,65 @@
+# Czech court decision source registry — discovery batch 2026-12-20
+
+Status: source discovery only; no bulk download or record import is claimed.
+Branch: feature/asia-world-core-x
+
+## Registry rules
+
+Each source is an independent adapter. Preserve source-specific identifiers, terms, retrieval receipts, raw bytes and hashes. Do not combine source counts or reuse permissions. Do not infer missing file numbers. A decision count is not a case count or a unique file-number count.
+
+## Verified source entries
+
+| Source ID | Court scope | Official entry point | Verified searchable fields / coverage | Acquisition state |
+|---|---|---|---|---|
+| CZ-MSP-JUSTICE | District, regional and high courts, as described by the Ministry portal | https://rozhodnuti.justice.cz/opendata/ | Publication-year → month → day → decision list; day list paginated 100 records/page, first page page=0; each list record links to detail | API hierarchy documented; year catalogue captured; month/day/detail payload schema not yet captured |
+| CZ-NS | Supreme Court | https://www.nsoud.cz/Judikatura/ns_web.nsf/?lng=&opendatabase= | Ministry's official open-data page links to this Supreme Court decision collection; direct page fetch was unavailable during this discovery pass | Entry point verified from Ministry link; schema and terms not yet reviewed |
+| CZ-NSS | Supreme Administrative Court | https://sbirka.nssoud.cz/ | Search form exposes full-text query, file number, collection number, relation to legislation, subject index, court, decision date range; archive by year/volume | Search fields and archive visible; record export/detail schema and terms not yet reviewed |
+| CZ-US-NALUS | Constitutional Court | https://nalus.usoud.cz/Search/Search.aspx | Search form exposes ECLI, citation (sp. zn., Sb., SbNU), decision form, judge-rapporteur, dissenting judge, proceedings type, dates, challenged act, operative part, legislation and subject | Search fields and reuse notice visible; automated acquisition schema not yet reviewed |
+
+## Source-specific constraints
+
+### CZ-MSP-JUSTICE
+
+The Ministry documents four API levels:
+1. `/api/opendata` — years and source-declared annual counts.
+2. `/api/opendata/{year}` — months and source-declared monthly counts.
+3. `/api/opendata/{year}/{month}` — days and source-declared daily counts.
+4. `/api/opendata/{year}/{month}/{day}?page=0` — decision list, 100 records per page, with detail links.
+
+The year catalogue snapshot is stored at `data/source_snapshots/justice_year_catalogue_2026-12-20.json`. Its 622,514 figure is a sum of source-declared annual counts, not a verified number of unique decisions, cases or file numbers.
+
+### CZ-NSS
+
+Keep `spisová značka` separate from `sbírkové číslo`. The search page visibly exposes both as separate fields. Preserve exact values and source labels.
+
+### CZ-US-NALUS
+
+Keep ECLI separate from the citation field. NALUS explicitly states that online electronic versions are informational and that authentic versions are signed originals/copies. Its reuse notice requires source attribution, stating that access is free, and warning that electronic versions are not authentic. Store this condition with every NALUS-derived record.
+
+## Mandatory next acquisition gate
+
+For each source independently:
+1. Capture one real search/list response and one detail record from the official site.
+2. Save exact response bytes, retrieval timestamp, HTTP status and response headers; compute SHA-256.
+3. Document the actual field names and identifier labels from the captured payload.
+4. Review source terms and permitted reuse before storing documents or using data for AI training.
+5. Build a versioned parser with sanitized fixtures and pagination tests.
+6. Only then begin paginated harvesting; report retrieved, parsed, rejected, quarantined and rights-reviewed records separately.
+
+## Current measured counters
+
+- Annual Justice.cz catalogue entries: 7.
+- Justice.cz source-declared annual total: 622,514.
+- Monthly/day/list/detail payloads captured in this acquisition pass: 0.
+- Supreme Court decision records imported in this pass: 0.
+- Supreme Administrative Court decision records imported in this pass: 0.
+- Constitutional Court decision records imported in this pass: 0.
+- Exact file numbers extracted in this pass: 0.
+- Rights-cleared records for reuse or AI training in this pass: 0.
+
+## Official verification pages
+
+- Ministry open-data documentation: https://rozhodnuti.justice.cz/opendata/
+- Supreme Administrative Court decision collection: https://sbirka.nssoud.cz/
+- Constitutional Court NALUS search: https://nalus.usoud.cz/Search/Search.aspx
+- Supreme Court collection linked by the Ministry: https://www.nsoud.cz/Judikatura/ns_web.nsf/?lng=&opendatabase=
