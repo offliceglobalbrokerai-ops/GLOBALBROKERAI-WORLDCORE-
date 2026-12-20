@@ -20,10 +20,10 @@ def setup(tmp_path):
         ), payload)
     source_a = add_source("a", b"official source version A")
     source_b = add_source("b", b"official source version B")
-    def add(text, start, source):
+    def add(text, start, source, end=None):
         return engine.add_snapshot(ProvisionSnapshot(
             jurisdiction_id="CZ", act_id="1/1993", provision_id="§1",
-            text=text, effective_from=start, effective_until=None,
+            text=text, effective_from=start, effective_until=end,
             source_archive_id=source["archive_id"], source_excerpt="reviewed excerpt",
             extraction_method="manual_review", reviewed_by="reviewer",
             reviewed_at="2026-12-19T10:00:00+01:00",
@@ -37,7 +37,7 @@ def compare(engine, old, new):
 
 def test_added_text_segment(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("Alpha", "2020-01-01", a)
+    old = add("Alpha", "2020-01-01", a, "2021-01-01")
     new = add("Alpha beta", "2021-01-01", b)
     result = compare(engine, old, new)
     assert result["changed"] is True
@@ -46,7 +46,7 @@ def test_added_text_segment(tmp_path):
 
 def test_removed_text_segment(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("Alpha beta", "2020-01-01", a)
+    old = add("Alpha beta", "2020-01-01", a, "2021-01-01")
     new = add("Alpha", "2021-01-01", b)
     assert any(x["change_type"] == "removed"
                for x in compare(engine, old, new)["changes"])
@@ -54,7 +54,7 @@ def test_removed_text_segment(tmp_path):
 
 def test_replaced_text_segment(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("Alpha beta", "2020-01-01", a)
+    old = add("Alpha beta", "2020-01-01", a, "2021-01-01")
     new = add("Alpha gamma", "2021-01-01", b)
     assert any(x["change_type"] == "changed"
                for x in compare(engine, old, new)["changes"])
@@ -62,7 +62,7 @@ def test_replaced_text_segment(tmp_path):
 
 def test_identical_text_is_reported(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("Stejný text", "2020-01-01", a)
+    old = add("Stejný text", "2020-01-01", a, "2021-01-01")
     new = add("Stejný text", "2021-01-01", b)
     result = compare(engine, old, new)
     assert result["comparison_status"] == "identical"
@@ -71,7 +71,7 @@ def test_identical_text_is_reported(tmp_path):
 
 def test_whitespace_only_difference_is_separated(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("Jedna  dvě", "2020-01-01", a)
+    old = add("Jedna  dvě", "2020-01-01", a, "2021-01-01")
     new = add("Jedna dvě", "2021-01-01", b)
     result = compare(engine, old, new)
     assert result["comparison_status"] == "whitespace_only"
@@ -80,7 +80,7 @@ def test_whitespace_only_difference_is_separated(tmp_path):
 
 def test_offsets_reconstruct_changed_spans(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("abc", "2020-01-01", a)
+    old = add("abc", "2020-01-01", a, "2021-01-01")
     new = add("aXYZc", "2021-01-01", b)
     result = compare(engine, old, new)
     change = result["changes"][0]
@@ -90,7 +90,7 @@ def test_offsets_reconstruct_changed_spans(tmp_path):
 
 def test_cross_jurisdiction_snapshots_rejected(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2020-01-01", a)
+    old = add("A", "2020-01-01", a, "2021-01-01")
     # A second stored record is not silently accepted as the same provision.
     from worldcore.legal_consolidation import ProvisionSnapshot
     sk_source = engine.archive.archive(RawLegalDocument(
@@ -112,7 +112,7 @@ def test_cross_jurisdiction_snapshots_rejected(tmp_path):
 
 def test_missing_snapshot_rejected(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2020-01-01", a)
+    old = add("A", "2020-01-01", a, "2021-01-01")
     new = add("B", "2021-01-01", b)
     altered = dict(new, snapshot_id="not-stored")
     with pytest.raises(LookupError, match="not stored"):
@@ -121,7 +121,7 @@ def test_missing_snapshot_rejected(tmp_path):
 
 def test_out_of_order_dates_rejected(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2022-01-01", a)
+    old = add("A", "2020-01-01", a, "2022-01-01")
     new = add("B", "2021-01-01", b)
     with pytest.raises(ValueError, match="later"):
         compare(engine, old, new)
@@ -129,7 +129,7 @@ def test_out_of_order_dates_rejected(tmp_path):
 
 def test_source_archive_hash_and_rights_are_checked(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2020-01-01", a)
+    old = add("A", "2020-01-01", a, "2021-01-01")
     new = add("B", "2021-01-01", b)
     engine.archive.read_content = lambda _archive_id: b"tampered"
     with pytest.raises(ValueError, match="source content hash"):
@@ -138,7 +138,7 @@ def test_source_archive_hash_and_rights_are_checked(tmp_path):
 
 def test_no_legal_interpretation_is_claimed(tmp_path):
     engine, a, b, add = setup(tmp_path)
-    old = add("A", "2020-01-01", a)
+    old = add("A", "2020-01-01", a, "2021-01-01")
     new = add("B", "2021-01-01", b)
     result = compare(engine, old, new)
     assert result["semantic_legal_effect_verified"] is False
