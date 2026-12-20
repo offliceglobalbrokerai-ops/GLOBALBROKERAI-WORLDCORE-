@@ -305,3 +305,26 @@ decision records. This probe is not yet wired into bulk ingestion.
 No live finaldoc response has been captured by this change. Unit tests were
 added but have not been executed in this environment. A successful local test
 run and a real HTTP capture are separate acceptance gates.
+
+
+## Detail-probe safety hardening — 20 December 2026
+
+The candidate finaldoc URI validator now evaluates the parsed hostname inside
+its guarded authority-parsing block, so malformed bracketed authorities and
+invalid ports fail with the domain-specific validation error rather than
+leaking a raw parser exception. Synthetic cases cover malformed authorities,
+invalid ports, and credential/host spoofing.
+
+The raw detail archive now verifies the complete expected manifest metadata
+when reusing an existing detail object, not only its byte digest and filename.
+It records `detail_response_importable=false` and
+`decision_record_promoted=false` for every captured detail response. This is
+intentional: even an HTTP 200 response with a PDF content type is only raw
+source evidence until route identity, source binding, and document semantics
+are independently verified. Non-200 responses can also be retained as
+negative evidence and are never importable decision records.
+
+Tests now exercise a real NUL byte in binary payloads, malformed URI
+validation, manifest tampering, and non-200 evidence capture. These tests are
+committed but have not been executed. No live detail response has been
+captured and no court decision has been imported.
