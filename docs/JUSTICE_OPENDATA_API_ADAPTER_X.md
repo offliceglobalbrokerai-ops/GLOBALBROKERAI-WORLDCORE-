@@ -122,3 +122,18 @@ label (`Spisová značka`), and
 value to `docket_number_raw`. The canonical spisová značka / číslo jednací
 classification remains blocked pending raw live list + detail + official UI
 comparison. The source value is not parsed or normalized.
+
+
+## Pagination integrity guard — 20 December 2026
+
+The local audit runner now fingerprints each decoded page payload while
+traversing a publication day. If a non-empty or terminal page payload repeats,
+the run fails closed rather than continuing through a potentially looping or
+misconfigured pagination sequence. The configured page cap is also validated
+as a positive integer before any request. A successfully exhausted day reports
+`pagination_integrity_status=passed_no_repeated_page_payloads`.
+
+This guard detects exact repeated JSON payloads; it does not prove that the
+source omitted no records, that distinct payloads contain distinct decisions,
+or that the declared daily count is correct. Raw response bodies are still not
+persisted by this runner. Receipts contain byte length and SHA-256 only.
