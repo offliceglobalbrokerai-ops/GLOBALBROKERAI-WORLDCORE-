@@ -45,6 +45,9 @@ def test_accepts_exact_finaldoc_uuid_candidate():
     URI + "?x=1",
     URI + "#frag",
     "https://rozhodnuti.justice.cz/api/finaldoc/not-a-uuid",
+    "https://[bad/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+    "https://rozhodnuti.justice.cz:bad/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
+    "https://rozhodnuti.justice.cz@evil.example/api/finaldoc/1d6380c9-0364-498a-b494-d162a90121cb",
 ])
 def test_rejects_unsafe_candidate(uri):
     with pytest.raises(JusticeDetailProbeError):
