@@ -247,3 +247,8 @@ Additional negative tests recalculate batch hashes after changing the target siz
 ### Synthetic end-to-end pipeline coverage
 
 Added `tests/test_justice_bulk_pipeline_integration.py` to exercise the planner, sequential executor, daily downloader, checkpoint writer, and raw archive together using deterministic in-memory HTTP responses. Scenarios cover multiple batches and pages, terminal empty pages, raw manifest/checkpoint creation, declared-count mismatch quarantine status, interruption and resume without refetching an already archived page, and detection of a modified archived body. These are synthetic offline tests only: they do not call the live Justice API, create canonical decision records, or grant legal reuse rights. They have been committed but not executed in this environment.
+
+
+### 500,000-declaration planning-scale regression
+
+A synthetic planning test constructs 1,000 consecutive publication days with 500 declared rows each and a 5,000-row target. It verifies a deterministic 100-batch plan totaling 500,000 declared source rows, with ten complete days per batch. This validates planner-scale arithmetic and deterministic grouping only; it does not fetch or prove the existence of 500,000 decisions.
