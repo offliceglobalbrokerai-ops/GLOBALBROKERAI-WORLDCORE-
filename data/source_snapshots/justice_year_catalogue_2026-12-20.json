@@ -1,0 +1,25 @@
+{
+  "snapshot_type": "source_catalogue_snapshot",
+  "source_system": "justice.cz",
+  "source_uri": "https://rozhodnuti.justice.cz/api/opendata",
+  "retrieved_date": "2026-12-20",
+  "retrieval_method": "official endpoint opened and JSON response inspected",
+  "http_status_independently_recorded": false,
+  "response_headers_recorded": false,
+  "source_schema_verified": false,
+  "legal_reuse_approved": false,
+  "ai_training_rights_approved": false,
+  "records_are_source_declared_counts": true,
+  "records": [
+    {"rok": 2020, "pocet": 797, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2020"},
+    {"rok": 2021, "pocet": 150939, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2021"},
+    {"rok": 2022, "pocet": 181861, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2022"},
+    {"rok": 2023, "pocet": 85462, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2023"},
+    {"rok": 2024, "pocet": 61203, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2024"},
+    {"rok": 2025, "pocet": 71514, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2025"},
+    {"rok": 2026, "pocet": 70738, "odkaz": "https://rozhodnuti.justice.cz/api/opendata/2026"}
+  ],
+  "declared_total": 622514,
+  "unique_decision_count_certified": false,
+  "coverage_note": "This is the year catalogue exposed by the justice.cz open-data endpoint; it is not a complete catalogue of all Czech courts."
+}
