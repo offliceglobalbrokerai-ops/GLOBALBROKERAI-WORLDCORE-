@@ -1,6 +1,6 @@
 # CUSTOMER ACQUISITION X — implementation status
 
-**Last recorded repository revision:** `worldcore-development` after commit `beb7cca65b2bea2d7fbdea4365529d18343e4255`.
+**Last recorded repository revision:** `worldcore-development`; see the live branch head for the current SHA.
 **Branch policy:** development only; `main` unchanged. No GitHub Actions added or required.
 
 ## Implemented in source (not yet runtime-verified)
@@ -19,10 +19,10 @@
 
 ## Not yet implemented
 
-- [x] Follow-up list API with tenant and assignee filtering.\n- [ ] Follow-up queue UI.
+- [x] Follow-up list API with tenant and assignee filtering.\n- [x] Follow-up queue UI with member-scoped reads and assignee/admin completion.
 - [ ] Acquisition dashboard and funnel/source/campaign reporting.
-- [ ] Lead inbox and lead detail UI integration.
-- [ ] Campaign builder UI and approval invalidation on content changes.
+- [x] Initial lead inbox, activity timeline and follow-up UI integrated into Business OS.\n- [ ] Full lead detail view with attribution history, consent display and CRM audit.
+- [x] Initial campaign/source UI, draft creation and guarded status controls.\n- [ ] Full campaign builder, content versioning and approval invalidation.
 - [ ] Public intake forms, signed form tokens, rate limiting, honeypot and spam controls.
 - [ ] CSV import/export with consent and source mapping.
 - [ ] OAuth provider connections and credential lifecycle through the existing plugin boundary.
@@ -38,7 +38,7 @@ No local pytest, Ruff, frontend TypeScript build, browser test, migration test o
 
 ## Current authorization limitation
 
-Campaign transitions, source management and follow-up updates are admin-only in the initial API. Member-level draft creation and activity/follow-up creation are enabled; members can read their own follow-up queue. Assignee-only follow-up update authorization is not yet implemented; it must not be widened until membership/assignee checks are added.
+Campaign transitions and source management are admin-only. Members can create campaign drafts, activities and followups; members read their own follow-up queue and may update only tasks assigned to them. Admins can read and update the team queue. Follow-up assignees are validated against organization membership.
 
 ## Next implementation order
 
