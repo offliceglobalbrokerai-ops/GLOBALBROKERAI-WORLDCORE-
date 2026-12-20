@@ -18,12 +18,12 @@ class CzechLegalAIContinuousValidationError(ValueError):
 class CzechLegalAIContinuousValidator:
     SCHEMA_ID = "GLOBALBROKERAI-CZ-LEGAL-AI-CONTINUOUS-VALIDATION"
     SCHEMA_VERSION = "1.0.0"
-    MAX_BATCH_SIZE = 30000
+    MAX_BATCH_SIZE = 100000
     STATUSES = {"received", "validated", "quarantined"}
 
     def __init__(self, database: str | Path = ":memory:", batch_size: int = 1000):
         if type(batch_size) is not int or not 1 <= batch_size <= self.MAX_BATCH_SIZE:
-            raise CzechLegalAIContinuousValidationError("batch_size must be 1..30000")
+            raise CzechLegalAIContinuousValidationError("batch_size must be 1..100000")
         self.database = str(database)
         self.batch_size = batch_size
         self._initialize()
