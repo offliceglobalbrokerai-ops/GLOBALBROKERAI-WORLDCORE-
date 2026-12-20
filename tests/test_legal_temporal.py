@@ -54,3 +54,44 @@ def test_stores_source_backed_amendment_relation():
         source_uri="https://example.test/amendment", evidence_text="Čl. II",
     )
     assert relations_from(db, "cz:2/2024", "amends")[0]["to_id"] == "cz:1/2020"
+
+
+def test_failed_version_insert_rolls_back_new_provision_row():
+    db = connect()
+    setup_act(db)
+    db.execute("""
+        CREATE TRIGGER reject_test_version BEFORE INSERT ON provision_version
+        BEGIN SELECT RAISE(ABORT, 'simulated version write failure'); END
+    """)
+    with pytest.raises(Exception, match="simulated version write failure"):
+        add_provision(
+            db, provision_id="cz:1/2020#rollback", act_id="cz:1/2020",
+            provision_type="paragraph", official_label="§ 9", text="Text",
+            valid_from="2020-01-01", source_uri="https://example.test/act#p9",
+        )
+    assert db.execute(
+        "SELECT 1 FROM provision WHERE provision_id=?",
+        ("cz:1/2020#rollback",),
+    ).fetchone() is None
+
+
+def test_temporal_write_does_not_commit_callers_outer_transaction():
+    db = connect()
+    setup_act(db)
+    db.execute("INSERT INTO legal_act VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+               ("pending", "CZ", "pending/1", "Pending", "law", "https://example.test/pending",
+                None, None, "draft", "{}", "hash"))
+    assert db.in_transaction
+    add_relation(
+        db, relation_id="pending-relation", from_id="pending",
+        relation_type="related-to", to_id="cz:1/2020",
+        source_uri="https://example.test/relation",
+    )
+    assert db.in_transaction
+    db.rollback()
+    assert db.execute(
+        "SELECT 1 FROM legal_act WHERE act_id='pending'"
+    ).fetchone() is None
+    assert db.execute(
+        "SELECT 1 FROM legal_relation WHERE relation_id='pending-relation'"
+    ).fetchone() is None
