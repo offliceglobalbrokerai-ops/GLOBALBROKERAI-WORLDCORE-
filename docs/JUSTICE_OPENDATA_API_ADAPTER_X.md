@@ -648,3 +648,22 @@ candidate finaldoc route returns HTML. This parser is a format adapter only;
 no live endpoint contract or production HTML field map is claimed. No live
 court decision was fetched or imported. Canonical promotion and legal reuse
 remain false. No GitHub Actions were used.
+
+
+### Parser-to-identity pipeline boundary
+
+Additional synthetic integration cases exercise the JSON parser through the
+existing daily-source/detail identity orchestrator. A matching JSON fixture
+can reach `identity_ready_for_human_review` only; it is not promoted or
+approved for reuse.
+
+The HTML parser is also exercised through the orchestrator, but the current
+identity verifier deliberately rejects `text/html` detail media as an
+unsupported/potential error or login page. Therefore an HTML-derived candidate
+is quarantined by the present end-to-end gate. This is intentional fail-closed
+behavior until the official detail response contract and a reliable HTML
+document-type/authenticity check are established. The HTML parser's standalone
+text extraction does not override that identity gate.
+
+Both cases are synthetic tests, not evidence that the official detail route
+returns either JSON or HTML. They have been committed but not executed.
