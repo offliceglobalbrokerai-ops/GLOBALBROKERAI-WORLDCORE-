@@ -66,14 +66,14 @@ def test_add_rule_and_find_by_date():
 
 
 def test_identical_rule_import_is_idempotent():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     engine.add_rule(rule())
     assert engine.coverage_status()["rule_records"] == 1
 
 
 def test_conflicting_rule_duplicate_rejected():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     item = rule()
     changed = ServiceEffectRule(
@@ -88,7 +88,7 @@ def test_conflicting_rule_duplicate_rejected():
 
 
 def test_empty_qualifying_events_rejected():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     item = rule()
     bad = ServiceEffectRule(
         item.rule_id, item.jurisdiction_id, item.delivery_channel,
@@ -101,42 +101,42 @@ def test_empty_qualifying_events_rejected():
 
 
 def test_assessment_requires_existing_rule():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     with pytest.raises(ServiceEffectError):
         engine.add_assessment(assessment())
 
 
 def test_effective_assessment_requires_effective_timestamp():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     with pytest.raises(ServiceEffectError):
         engine.add_assessment(assessment(effective_at=None))
 
 
 def test_non_effective_assessment_cannot_set_trigger():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     with pytest.raises(ServiceEffectError):
         engine.add_assessment(assessment(status="not_effective"))
 
 
 def test_undetermined_assessment_cannot_set_dates():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     with pytest.raises(ServiceEffectError):
         engine.add_assessment(assessment(status="undetermined"))
 
 
 def test_trigger_cannot_precede_effective_service():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
-    later = datetime(2026, 12, 21, tzinfo=timezone.utc)
+    earlier = datetime(2026, 12, 19, tzinfo=timezone.utc)
     with pytest.raises(ServiceEffectError):
-        engine.add_assessment(assessment(trigger_at=later, effective_at=NOW))
+        engine.add_assessment(assessment(trigger_at=earlier, effective_at=NOW))
 
 
 def test_valid_reviewed_assessment_is_readable():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     engine.add_assessment(assessment())
     result = engine.get_assessment("assessment-1")
@@ -145,7 +145,7 @@ def test_valid_reviewed_assessment_is_readable():
 
 
 def test_rule_must_be_valid_on_assessed_date():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     item = rule()
     old = ServiceEffectRule(
         item.rule_id, item.jurisdiction_id, item.delivery_channel,
@@ -160,7 +160,7 @@ def test_rule_must_be_valid_on_assessed_date():
 
 
 def test_append_only_assessment_records():
-    engine = LegalServiceEffectAndDeadlineTriggerEngine()
+    engine = make_engine()
     engine.add_rule(rule())
     engine.add_assessment(assessment())
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
@@ -172,6 +172,37 @@ def test_append_only_assessment_records():
 
 
 def test_coverage_never_claims_verified_legal_effect():
-    status = LegalServiceEffectAndDeadlineTriggerEngine().coverage_status()
+    status = make_engine().coverage_status()
     assert status["legal_effect_verified"] is False
     assert status["jurisdictional_coverage_complete"] is False
+
+
+def test_service_jurisdiction_must_match_rule():
+    engine = make_engine()
+    item = rule()
+    foreign = ServiceEffectRule(
+        item.rule_id, "SK", item.delivery_channel, item.proceeding_type,
+        item.qualifying_event_types, item.act_id, item.provision_id,
+        item.version_id, item.valid_from, item.valid_until, item.source_ref,
+        item.source_sha256, item.source_excerpt, item.reviewed_by, item.reviewed_at,
+    )
+    engine.add_rule(foreign)
+    with pytest.raises(ServiceEffectError, match="jurisdictions"):
+        engine.add_assessment(assessment())
+
+
+def test_non_qualifying_delivery_event_rejected():
+    evidence = LegalServiceDeliveryEvidenceEngine()
+    evidence.add_service(ServiceRecord(
+        "service-1", "CZ", "case-1", "decision-1", HASH, "recipient-1",
+        "data_box", "court-1", "service-proof", HASH, "service excerpt",
+        "reviewer", NOW,
+    ))
+    evidence.add_event(ServiceEvent(
+        "event-1", "service-1", "opened", NOW, NOW, "message-1",
+        "event-proof", HASH, "opened excerpt", "reviewer", NOW,
+    ))
+    engine = LegalServiceEffectAndDeadlineTriggerEngine(evidence)
+    engine.add_rule(rule())
+    with pytest.raises(ServiceEffectError, match="qualifying"):
+        engine.add_assessment(assessment())
