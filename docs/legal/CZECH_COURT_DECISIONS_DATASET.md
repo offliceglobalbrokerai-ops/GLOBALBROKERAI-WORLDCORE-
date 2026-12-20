@@ -1,40 +1,84 @@
-# Czech court decisions — local acquisition
+# Czech court decisions — ingestion, audit and legal-data boundaries
 
-This directory contains a downloader for the public dataset `overthelex/cz-court-decisions`.
+## Dataset and partitions
 
-## Run in Termux
+Upstream: https://huggingface.co/datasets/overthelex/cz-court-decisions
 
-From the repository root:
+The upstream dataset card currently describes 871,171 records split into two independently licensed configurations:
+
+| Partition | Expected rows | Declared license | GLOBALBROKERAI handling |
+|---|---:|---|---|
+| `justice` | 539,622 | CC BY 4.0 | Separate commercial-review candidate; attribution and source terms must be preserved |
+| `czcdc` | 331,549 | CC BY-NC-SA 4.0 | Non-commercial only unless separate written permission is obtained |
+
+Do not merge the partitions into a single commercial product or imply that the entire 871,171-record corpus is commercially cleared. The Hugging Face repository's top-level metadata says CC BY-NC-SA 4.0; inspect the dataset card and partition-level notices at retrieval time.
+
+## Download
+
+From the repository root in Termux:
 
 ```bash
 bash scripts/legal/download_czech_court_decisions.sh
 ```
 
-Or provide a destination directory (for example a mounted USB path):
+Keep downloaded data out of Git commits; the repository stores acquisition and audit tooling only.
+
+## Verify the download
+
+Install the Parquet reader:
 
 ```bash
-bash scripts/legal/download_czech_court_decisions.sh "/storage/XXXX-XXXX/GLOBALBROKERAI/judikatura"
+python -m pip install pyarrow
 ```
 
-The downloader uses the Hugging Face Hub client and stores the complete dataset snapshot locally. The upstream dataset card currently reports 871,171 decisions and approximately 2.05 GB; confirm the actual downloaded file inventory and row counts after retrieval.
+Run:
 
-## License boundary — mandatory
+```bash
+python scripts/legal/audit_czech_court_decisions.py
+```
 
-The upstream dataset card describes two subsets:
-- `justice`: 539,622 records, CC BY 4.0.
-- `czcdc`: 331,549 records, CC BY-NC-SA 4.0.
+Or specify another directory, including a mounted USB destination:
 
-The second subset is marked non-commercial. Therefore the combined dataset must **not** be treated as cleared for commercial licensing, resale, or unrestricted redistribution. Preserve attribution and license notices, keep the subsets separated in the legal-data registry, and obtain legal review before commercial use. The official Ministry API publishes anonymized decisions through a REST API, but the API page itself does not display a clear blanket commercial license.
+```bash
+python scripts/legal/audit_czech_court_decisions.py "/storage/XXXX-XXXX/GLOBALBROKERAI/judikatura"
+```
 
-## Data handling
+The audit creates:
+- `sha256-manifest.json`: per-file relative path, partition, row count, byte size and SHA-256.
+- `audit-report.json`: observed counts compared with the upstream card's expected counts, missing partitions and errors.
 
-- Keep source files immutable.
-- Generate SHA-256 checksums after download.
-- Record retrieval date, upstream revision, source URL, subset, license, and verification state.
-- Import into WORLDCORE only after validation and deduplication.
-- Do not commit the multi-gigabyte data files to GitHub; keep data on local storage / USB and version the downloader and metadata only.
+An audit passes only when both partitions are present and their row counts match the declared expectations. A failed audit does not delete or rewrite downloaded source data.
 
-Sources:
-- https://huggingface.co/datasets/overthelex/cz-court-decisions
-- https://rozhodnuti.justice.cz/opendata/
-- https://github.com/MSPotevrenadata/soudnirozhonduti_api
+## Normalized record requirements
+
+Preserve each original row and add normalized metadata without overwriting source values:
+- stable internal record ID; source dataset, source file and source row identity
+- jurisdiction (CZ), court and court level
+- case number / spisová značka; ECLI
+- decision type, decision date and publication date
+- judge / rapporteur where present
+- subject, keywords and cited provisions
+- full text and original source URL
+- partition, license identifier and attribution text
+- retrieval timestamp, upstream revision and SHA-256
+- verification state, duplicate group and normalization version
+
+Missing values must remain null; do not infer a case number, court, date or legal provision from unverified text.
+
+## Official Ministry of Justice open data
+
+The Ministry documents a REST API organized by publication year, month and day. Day results are paginated in pages of 100; detailed records are fetched through links returned by the API. This is a separate acquisition stream and should be stored separately from the Hugging Face snapshot until deduplication and license review are complete.
+
+Documentation: https://rozhodnuti.justice.cz/opendata/
+
+The public API page describes anonymized decisions and download endpoints but does not, by itself, establish a blanket commercial license. Obtain and preserve applicable reuse terms before commercial distribution.
+
+## Release gate
+
+No data package may be labeled "complete", "verified" or "commercially licensed" until:
+1. the actual files are present;
+2. both partitions pass row-count and checksum audit;
+3. source revision and retrieval date are recorded;
+4. provenance and license notices are retained per record;
+5. duplicate and schema checks are completed;
+6. commercial review clears the exact partition and intended use.
