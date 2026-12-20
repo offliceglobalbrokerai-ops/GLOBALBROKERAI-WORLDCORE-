@@ -11,14 +11,16 @@ references, plus separately tracked usage-rights assessments.
 - `tests/test_czech_legal_source_snapshot_manifest.py`
 
 ## Rights model
-The archive's general `rights_status` is recorded separately from:
+The immutable archive's original `archive_rights_status` is recorded separately
+from the manifest's reviewed `rights_status`, and both are kept separate from:
 - `commercial_use_status`
 - `ai_training_use_status`
 - `redistribution_status`
 
 Each usage status is one of `unknown`, `permitted`, `restricted`, or
 `prohibited`. A general permission does not imply permission for AI training or
-redistribution. A non-unknown general rights status requires a recorded basis;
+redistribution. Any non-unknown usage permission requires a stated basis, assessor
+and assessment timestamp. A non-unknown general rights status requires a recorded basis;
 assessor identity and timestamp are stored together when supplied.
 
 The manifest records an assessment supplied by the caller. It does not independently
