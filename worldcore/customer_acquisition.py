@@ -381,6 +381,26 @@ class CustomerAcquisitionStore:
             return dict(db.execute("SELECT * FROM acq_followups WHERE tenant_id=? AND followup_id=?",
                                    (tenant_id,followup_id)).fetchone())
 
+    def list_followups(self, *, tenant_id: str, status: str | None = None,
+                       assigned_to: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("Invalid follow-up limit")
+        if status is not None and status not in _FOLLOWUP_STATES:
+            raise ValueError("Invalid follow-up status")
+        sql = "SELECT * FROM acq_followups WHERE tenant_id=?"
+        params: list[Any] = [tenant_id]
+        if status is not None:
+            sql += " AND status=?"
+            params.append(status)
+        if assigned_to is not None:
+            sql += " AND assigned_to=?"
+            params.append(assigned_to)
+        sql += " ORDER BY due_at ASC LIMIT ?"
+        params.append(limit)
+        with self._connect() as db:
+            rows = db.execute(sql, params).fetchall()
+            return [dict(row) for row in rows]
+
     def update_followup(self, *, tenant_id: str, actor_id: str, followup_id: str,
                         expected_version: int, status: str | None = None,
                         assigned_to: str | None = None, due_at: str | None = None) -> dict[str, Any] | None:
