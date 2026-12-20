@@ -3884,6 +3884,12 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            member_ids = {
+                str(member["user_id"])
+                for member in application.state.organization_store.list_members(ctx.organization_id)
+            }
+            if payload.assigned_to not in member_ids:
+                raise HTTPException(status_code=422, detail="Follow-up assignee must belong to this organization")
             return application.state.customer_acquisition_store.create_followup(
                 tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
                 lead_entity_id=lead_id, **payload.model_dump())
@@ -3914,8 +3920,13 @@ def create_app(
                                     payload: AcquisitionFollowupUpdate, request: Request):
         user, _ = require_account(request)
         try:
-            # Until assignee-level membership checks are added, edits are admin-only.
-            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+            ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+            existing = application.state.customer_acquisition_store.get_followup(
+                tenant_id=ctx.organization_id, followup_id=followup_id)
+            if existing is None:
+                raise HTTPException(status_code=404, detail="Follow-up not found")
+            if ctx.role not in {"owner", "admin"} and existing["assigned_to"] != str(user["user_id"]):
+                raise HTTPException(status_code=403, detail="Only the assignee or an organization admin may update this follow-up")
             result = application.state.customer_acquisition_store.update_followup(
                 tenant_id=ctx.organization_id, actor_id=str(user["user_id"]),
                 followup_id=followup_id, **payload.model_dump(exclude_none=True))
