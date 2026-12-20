@@ -104,6 +104,10 @@ def _verify_archived_page(
             or entry.get("requested_uri") != expected_uri
             or len(body) != manifest.get("raw_response_bytes")
             or manifest.get("requested_uri") != entry.get("requested_uri")
+            or manifest.get("final_uri") != expected_uri
+            or manifest.get("http_status") != 200
+            or "json" not in str(manifest.get("content_type", "")).lower()
+            or manifest.get("record_kind") != "decision_page"
             or manifest.get("raw_response_file") != body_matches[0].name
             or manifest.get("batch_id") != batch_id
             or manifest.get("item_id") != item_id):
@@ -184,10 +188,20 @@ def download_day_pages(
             records = extract_records(response.payload)
         except ValueError as exc:
             raise JusticeBulkDownloadError("page response shape is unknown") from exc
-        payload_canonical = json.dumps(
-            response.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
+        try:
+            raw_payload = json.loads(response.raw_body.decode("utf-8"))
+            raw_canonical = json.dumps(
+                raw_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+            payload_canonical = json.dumps(
+                response.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise JusticeBulkDownloadError("response body is not canonicalizable JSON") from exc
+        if raw_canonical != payload_canonical:
+            raise JusticeBulkDownloadError("decoded payload does not match exact raw response body")
         payload_sha = hashlib.sha256(payload_canonical).hexdigest()
         if payload_sha in seen_payloads:
             raise JusticeBulkDownloadError(f"repeated page payload detected at page {page_number}")
