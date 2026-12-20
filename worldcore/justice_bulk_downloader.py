@@ -103,6 +103,7 @@ def _verify_archived_page(
             or len(archived_records) != entry.get("record_count")
             or entry.get("requested_uri") != expected_uri
             or len(body) != manifest.get("raw_response_bytes")
+            or len(body) != entry.get("raw_response_bytes")
             or manifest.get("requested_uri") != entry.get("requested_uri")
             or manifest.get("final_uri") != expected_uri
             or manifest.get("http_status") != 200
