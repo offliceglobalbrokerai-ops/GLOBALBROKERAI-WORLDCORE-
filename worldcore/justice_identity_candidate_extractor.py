@@ -172,3 +172,45 @@ def extract_identity_candidates(
         "canonical_record_promotion_allowed": False,
         "legal_reuse_approved": False,
     }
+
+
+def build_identity_verification_metadata(candidate_result: dict[str, Any]) -> dict[str, str]:
+    """Adapt extractor output to the identity verifier's explicit input contract.
+
+    This is a field-name adapter only. It does not validate the source, approve
+    reuse, or promote a record. Incomplete candidates are passed as incomplete
+    so the verifier remains fail-closed.
+    """
+    if not isinstance(candidate_result, dict):
+        raise JusticeIdentityCandidateExtractionError("candidate_result must be an object")
+    if candidate_result.get("candidate_schema") != "justice_identity_candidates_v1":
+        raise JusticeIdentityCandidateExtractionError("unsupported candidate schema")
+    candidates = candidate_result.get("candidates")
+    if not isinstance(candidates, dict):
+        raise JusticeIdentityCandidateExtractionError("candidate fields must be an object")
+
+    identifier_kind = candidates.get("source_identifier_classification")
+    identifier_field = {
+        "spisova_znacka": "case_file_number",
+        "cislo_jednaci": "docket_number",
+    }.get(identifier_kind)
+    source_identifier = candidates.get(identifier_field) if identifier_field else None
+    required_values = {
+        "court_name_original": candidates.get("court_name_original"),
+        "source_identifier_raw": source_identifier,
+        "decision_date": candidates.get("decision_date"),
+        "decision_type": candidates.get("decision_type"),
+        "source_identifier_classification": identifier_kind,
+        "extractor_id": candidate_result.get("extractor_id"),
+        "extractor_version": candidate_result.get("extractor_version"),
+        "extraction_source_body_sha256": candidate_result.get("raw_body_sha256"),
+    }
+    adapted = {
+        key: value for key, value in required_values.items()
+        if isinstance(value, str) and value.strip()
+    }
+    adapted["extraction_status"] = (
+        "complete" if candidate_result.get("extraction_status") == "candidate_complete"
+        and len(adapted) == len(required_values) else "quarantined"
+    )
+    return adapted
