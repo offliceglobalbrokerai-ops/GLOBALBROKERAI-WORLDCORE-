@@ -99,10 +99,15 @@ def validate_api_uri(uri: str) -> str:
     if not isinstance(uri, str):
         raise JusticeOpenDataError("API URI must be text")
     parsed = urlsplit(uri)
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise JusticeOpenDataError("URI has an invalid port") from exc
+    valid_api_path = (parsed.path == "/api/opendata"
+                      or parsed.path.startswith("/api/opendata/"))
     if (parsed.scheme != "https" or parsed.hostname != "rozhodnuti.justice.cz"
-            or parsed.port not in (None, 443) or parsed.username or parsed.password
-            or not parsed.path.startswith("/api/opendata")
-            or parsed.fragment):
+            or port not in (None, 443) or parsed.username or parsed.password
+            or not valid_api_path or parsed.fragment):
         raise JusticeOpenDataError("URI is outside the official HTTPS API scope")
     return uri
 
