@@ -202,16 +202,43 @@ class CzechLegalProvisionStructureRegistry:
         prepared = [self._prepare(node) for node in nodes]
         if not prepared:
             raise LegalProvisionStructureError("at least one node is required")
+        identities = {
+            (item["jurisdiction_id"], item["act_id"], item["version_id"])
+            for item in prepared
+        }
+        if len(identities) != 1:
+            raise LegalProvisionStructureError("one batch must target one act version")
         keys = [(x["jurisdiction_id"], x["act_id"], x["version_id"], x["node_id"])
                 for x in prepared]
         if len(set(keys)) != len(keys):
             raise LegalProvisionStructureError("duplicate node_id in batch")
+        sibling_keys = [(item["parent_node_id"], item["ordinal"]) for item in prepared]
+        if len(set(sibling_keys)) != len(sibling_keys):
+            raise LegalProvisionStructureError("duplicate sibling ordinal in batch")
         by_key = {item["node_id"]: item for item in prepared}
         now_keys = set(by_key)
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
                 for item in prepared:
+                    if item["parent_node_id"] is None:
+                        sibling = db.execute("""
+                            SELECT node_id FROM legal_structure_nodes
+                            WHERE jurisdiction_id=? AND act_id=? AND version_id=?
+                              AND parent_node_id IS NULL AND ordinal=?
+                            LIMIT 1
+                        """, (item["jurisdiction_id"], item["act_id"], item["version_id"],
+                              item["ordinal"])).fetchone()
+                    else:
+                        sibling = db.execute("""
+                            SELECT node_id FROM legal_structure_nodes
+                            WHERE jurisdiction_id=? AND act_id=? AND version_id=?
+                              AND parent_node_id=? AND ordinal=?
+                            LIMIT 1
+                        """, (item["jurisdiction_id"], item["act_id"], item["version_id"],
+                              item["parent_node_id"], item["ordinal"])).fetchone()
+                    if sibling is not None:
+                        raise LegalProvisionStructureError("sibling ordinal already exists")
                     parent_id = item["parent_node_id"]
                     if parent_id is None:
                         continue
