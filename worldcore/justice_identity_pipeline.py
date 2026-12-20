@@ -6,6 +6,7 @@ text. Successful identity checks only produce a review-ready assessment.
 """
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping
 from typing import Any
 
@@ -51,13 +52,17 @@ def evaluate_daily_decision_detail(
         raise JusticeIdentityPipelineError("parser_text is required")
     if not isinstance(observed_at_utc, str) or not observed_at_utc.strip():
         raise JusticeIdentityPipelineError("observed_at_utc is required")
+    for value, label in ((parser_id, "parser_id"), (parser_version, "parser_version")):
+        if not isinstance(value, str) or not value.strip() or len(value) > 100:
+            raise JusticeIdentityPipelineError(f"{label} is required and limited to 100 chars")
+    if existing_quarantine_records is not None and not isinstance(existing_quarantine_records, list):
+        raise JusticeIdentityPipelineError("existing_quarantine_records must be a list")
 
     source_fingerprint = canonical_json_sha256(daily_source_record)
     body = getattr(detail_response, "raw_body", None)
     body_hash = getattr(detail_response, "raw_response_sha256", None)
     if not isinstance(body, bytes) or not body:
         raise JusticeIdentityPipelineError("detail response must contain non-empty raw bytes")
-    import hashlib
     actual_body_hash = hashlib.sha256(body).hexdigest()
     if body_hash != actual_body_hash:
         raise JusticeIdentityPipelineError("detail response body digest mismatch")
