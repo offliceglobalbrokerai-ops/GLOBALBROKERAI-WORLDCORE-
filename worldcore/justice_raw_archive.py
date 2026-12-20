@@ -39,6 +39,25 @@ def _atomic_create(path: Path, content: bytes) -> None:
             pass
 
 
+def _existing_archive_matches(body_path: Path, manifest_path: Path, *,
+                              digest: str, byte_count: int) -> bool:
+    """Verify an existing immutable archive pair before treating it as resumed."""
+    if not body_path.is_file() or not manifest_path.is_file():
+        return False
+    body = body_path.read_bytes()
+    if len(body) != byte_count or hashlib.sha256(body).hexdigest() != digest:
+        return False
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    return (
+        manifest.get("raw_response_sha256") == digest
+        and manifest.get("raw_response_bytes") == byte_count
+        and manifest.get("raw_response_file") == body_path.name
+    )
+
+
 def persist_raw_response(
     response: JusticeHttpResponse,
     *,
@@ -86,6 +105,22 @@ def persist_raw_response(
         manifest, ensure_ascii=False, sort_keys=True, indent=2
     ) + "\n").encode("utf-8")
 
+    if body_path.exists() or manifest_path.exists():
+        if _existing_archive_matches(
+            body_path, manifest_path, digest=digest, byte_count=len(response.raw_body)
+        ):
+            return {
+                "raw_response_file": str(body_path),
+                "manifest_file": str(manifest_path),
+                "raw_response_sha256": digest,
+                "raw_response_bytes": len(response.raw_body),
+                "persisted": True,
+                "resumed_existing": True,
+            }
+        raise JusticeRawArchiveError(
+            f"existing archive item failed integrity verification: {item_id}"
+        )
+
     _atomic_create(body_path, response.raw_body)
     try:
         _atomic_create(manifest_path, manifest_bytes)
@@ -98,4 +133,5 @@ def persist_raw_response(
         "raw_response_sha256": digest,
         "raw_response_bytes": len(response.raw_body),
         "persisted": True,
+        "resumed_existing": False,
     }
