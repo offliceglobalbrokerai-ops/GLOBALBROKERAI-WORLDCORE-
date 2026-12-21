@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/resource_budget_contract.schema.json",
+  "title": "RESOURCE BUDGET CONTRACT",
+  "description": "A5 reservation and usage contract for bounded execution and tenant-aware cost attribution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "resource_request_id",
+    "tenant_id",
+    "workspace_id",
+    "task_id",
+    "resource_class",
+    "requested_capacity",
+    "budget_limit",
+    "unit",
+    "created_at",
+    "decision"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "resource_request_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "task_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "execution_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "resource_class": {
+      "type": "string",
+      "enum": [
+        "cpu",
+        "memory",
+        "gpu",
+        "storage",
+        "network",
+        "model_tokens",
+        "external_api",
+        "concurrency",
+        "custom"
+      ]
+    },
+    "requested_capacity": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "maximum_concurrency": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "budget_limit": {
+      "type": "number",
+      "minimum": 0
+    },
+    "unit": {
+      "$ref": "./common.schema.json#/$defs/currencyOrUnit"
+    },
+    "priority_class": {
+      "type": "string",
+      "enum": [
+        "background",
+        "normal",
+        "high",
+        "critical"
+      ]
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "deadline": {
+      "$ref": "./common.schema.json#/$defs/deadline"
+    },
+    "reservation_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "reservation_expires_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "measured_usage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "usage_attribution_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "RESERVED",
+        "APPROVED",
+        "DEFERRED",
+        "REJECTED",
+        "EXHAUSTED",
+        "EXPIRED"
+      ]
+    },
+    "rejection_reason": {
+      "type": "string",
+      "maxLength": 1000
+    }
+  }
+}
