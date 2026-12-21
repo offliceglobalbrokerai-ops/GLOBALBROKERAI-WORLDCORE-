@@ -153,6 +153,41 @@ class OrganizationStore:
             ).fetchone()
         return dict(row)
 
+
+    def transfer_ownership(self, organization_id: str, current_owner_id: str, new_owner_id: str) -> dict[str, Any]:
+        """Atomically transfer ownership and demote the previous owner to admin."""
+        current_owner = current_owner_id.strip()
+        new_owner = new_owner_id.strip()
+        if not current_owner or not new_owner or current_owner == new_owner:
+            raise ValueError("A different existing member must receive ownership")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            owner_row = connection.execute(
+                "SELECT role FROM organization_members WHERE organization_id=? AND user_id=?",
+                (organization_id, current_owner),
+            ).fetchone()
+            target_row = connection.execute(
+                "SELECT role FROM organization_members WHERE organization_id=? AND user_id=?",
+                (organization_id, new_owner),
+            ).fetchone()
+            if owner_row is None or owner_row["role"] != "owner":
+                raise PermissionError("Only the current owner may transfer ownership")
+            if target_row is None:
+                raise KeyError("Target organization membership not found")
+            connection.execute(
+                "UPDATE organization_members SET role='admin' WHERE organization_id=? AND user_id=?",
+                (organization_id, current_owner),
+            )
+            connection.execute(
+                "UPDATE organization_members SET role='owner' WHERE organization_id=? AND user_id=?",
+                (organization_id, new_owner),
+            )
+            row = connection.execute(
+                "SELECT organization_id, user_id, role, created_at FROM organization_members WHERE organization_id=? AND user_id=?",
+                (organization_id, new_owner),
+            ).fetchone()
+        return dict(row)
+
     def remove_member(self, organization_id: str, user_id: str) -> bool:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
