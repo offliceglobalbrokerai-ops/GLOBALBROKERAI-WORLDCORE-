@@ -285,3 +285,14 @@ New tests cover chunked service uploads, size-limit failure, raw HTTP upload, ov
 Remaining gaps: object-level ACLs; robust startup orphan reconciliation; bounded streaming downloads; export jobs; encryption/key provider; backup manifest; isolated restore and explicit promotion. The current service uses synchronous filesystem writes while consuming the async request iterator, so large uploads may block the event loop; production hardening should move disk I/O to an appropriate worker/thread boundary and validate deployment concurrency.
 
 Verification status: GitHub files were fetched back and source-level wiring was checked. No pytest, ruff, compileall or runtime API test was executed.
+
+
+## 14. Implementation checkpoint – verified streaming downloads
+
+The organization object download endpoint now returns a FastAPI streaming response rather than a fully buffered byte response. The storage service opens the object through a no-follow file descriptor, checks that it is a regular file, verifies the recorded size and performs a complete SHA-256 preflight before yielding response bytes. It then streams bounded chunks from the same descriptor and checks device/inode/size/mtime/ctime identity during transfer. The descriptor is closed when the iterator completes or is closed.
+
+The response includes the stored media type, exact content length, SHA-256 ETag, `X-Content-Type-Options: nosniff`, and a sanitized ASCII filename fallback plus RFC 5987 UTF-8 filename parameter. Tenant scope is resolved before opening the object.
+
+Added regression definitions cover bounded chunk sizes, empty-file reads, cross-tenant denial, tampered content rejection, and API response metadata.
+
+Limitations: the SHA-256 preflight reads the complete file once before sending it, so memory use is bounded but download latency includes a full verification pass. Filesystem metadata checks reduce the risk of mutation during transfer but do not replace immutable storage or OS-level write isolation. A failure detected after response headers have been sent terminates the stream; it cannot reliably be converted into a new HTTP error response. Tests have been committed but have not been executed.
