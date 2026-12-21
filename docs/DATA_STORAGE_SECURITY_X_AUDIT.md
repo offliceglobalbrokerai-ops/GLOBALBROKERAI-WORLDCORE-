@@ -72,3 +72,18 @@ This finding is limited to the inspected files and routes; it is not a claim tha
 Storage security is not complete until the implementation exists, all required tests pass in a real local run, the legacy global export authorization is verified, migrations preserve existing data, and a reviewer has examined the filesystem and key-management boundaries.
 
 No GitHub Actions run, local test run, production deployment or independent security certification is claimed by this audit.
+
+
+## 5. Implementation progress after audit
+
+The following code has since been committed on the same security branch:
+- worldcore/storage.py – local tenant-scoped object storage service and metadata/audit tables.
+- worldcore/app.py – organization-scoped object API with account authentication and role checks.
+- tests/test_storage.py – service regression tests.
+- tests/test_storage_api.py – API regression tests.
+
+The service enforces exact tenant predicates for local and organization scopes, generates opaque object keys, applies a configured maximum object size, stores a SHA-256 digest, rejects path-like client filenames, rejects symlinked storage directories/files, and retains deleted metadata as a tombstone.
+
+The API currently supports create/list/read/delete. It does not yet support replace, object-level ACLs, durable exports, backup or restore. The JSON Base64 upload is not streaming and must not be described as a production streaming upload.
+
+The files were fetched back from GitHub after commits and their presence/wiring was checked. Tests remain unexecuted; no PASS claim is made.
