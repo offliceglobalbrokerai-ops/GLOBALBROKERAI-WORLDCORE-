@@ -267,3 +267,21 @@ Committed components:
 Not yet implemented: streaming request bodies, object-level ACLs, replace/CAS, durable export jobs, backup encryption, backup manifests, isolated restore and explicit restore promotion. The current Base64 JSON endpoint is bounded by the request schema and service limit, but the framework parses the request body before the service enforces the decoded byte limit; it is not a streaming upload implementation.
 
 Verification status: files were read back from the target branch and route wiring was statically checked. No pytest, ruff, compileall or runtime API test was executed in this work session.
+
+
+## 13. Implementation checkpoint – streaming and versioned replacement
+
+The initial Base64 JSON upload endpoint has been replaced by a raw request-body streaming upload. The API passes the request's async byte iterator directly to the storage service; the service writes chunks incrementally, enforces the configured byte ceiling during the stream, hashes the bytes while writing, fsyncs the file, and only then transitions the metadata record from staging to active. Failed or oversized streams are marked failed and are not listed or downloadable.
+
+A compare-and-swap replacement operation is also implemented. The caller supplies the previously observed SHA-256 digest using the HTTP If-Match header. New bytes are written to a new opaque object key first; the metadata pointer is changed only if the stored digest still matches the expected version. A stale version is rejected, preventing a lost-update overwrite. The old file is cleaned up after the metadata switch; cleanup failure can leave an orphan for a future reconciliation job.
+
+New API:
+- PUT /organizations/{organization_id}/storage/objects/{object_id}
+- Requires member role and a valid If-Match SHA-256 digest.
+- Uses the same streamed body, filename and media-type headers as create.
+
+New tests cover chunked service uploads, size-limit failure, raw HTTP upload, oversized HTTP body rejection, successful replacement and stale-version rejection.
+
+Remaining gaps: object-level ACLs; robust startup orphan reconciliation; bounded streaming downloads; export jobs; encryption/key provider; backup manifest; isolated restore and explicit promotion. The current service uses synchronous filesystem writes while consuming the async request iterator, so large uploads may block the event loop; production hardening should move disk I/O to an appropriate worker/thread boundary and validate deployment concurrency.
+
+Verification status: GitHub files were fetched back and source-level wiring was checked. No pytest, ruff, compileall or runtime API test was executed.
