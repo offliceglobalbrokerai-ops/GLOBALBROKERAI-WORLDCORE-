@@ -101,3 +101,48 @@ def test_storage_api_rejects_oversized_stream(tmp_path, monkeypatch):
         headers={"X-File-Name": "large.bin", "Content-Type": "application/octet-stream"},
     )
     assert response.status_code == 413
+
+
+
+def test_storage_api_replace_uses_compare_and_swap_version(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "Storage Replace")
+    created = client.post(
+        f"/organizations/{organization_id}/storage/objects",
+        content=b"original version",
+        headers={"X-File-Name": "version.txt", "Content-Type": "text/plain"},
+    )
+    assert created.status_code == 201
+    object_id = created.json()["object_id"]
+    original_digest = created.json()["sha256"]
+
+    replaced = client.put(
+        f"/organizations/{organization_id}/storage/objects/{object_id}",
+        content=b"replacement version",
+        headers={
+            "If-Match": f'"{original_digest}"',
+            "X-File-Name": "version-2.txt",
+            "Content-Type": "text/plain",
+        },
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["sha256"] != original_digest
+
+    downloaded = client.get(
+        f"/organizations/{organization_id}/storage/objects/{object_id}"
+    )
+    assert downloaded.content == b"replacement version"
+
+    stale = client.put(
+        f"/organizations/{organization_id}/storage/objects/{object_id}",
+        content=b"stale overwrite",
+        headers={
+            "If-Match": f'"{original_digest}"',
+            "X-File-Name": "stale.txt",
+            "Content-Type": "text/plain",
+        },
+    )
+    assert stale.status_code == 404
+    assert client.get(
+        f"/organizations/{organization_id}/storage/objects/{object_id}"
+    ).content == b"replacement version"
