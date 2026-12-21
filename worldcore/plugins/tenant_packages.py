@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -170,14 +172,53 @@ class TenantPluginPackageManager:
 
     @staticmethod
     def _tree_sha256(root: Path) -> str:
+        """Hash a package tree while rejecting symlinks and unstable file reads."""
+        root = Path(root)
+        root_info = root.lstat()
+        if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+            raise PermissionError("package tree root must be a real directory")
+
         digest = hashlib.sha256()
-        for path in sorted(item for item in root.rglob("*") if item.is_file()):
+        for path in sorted(root.rglob("*")):
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                raise PermissionError("package tree must not contain symbolic links")
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise PermissionError("package tree contains a non-regular file")
+
             relative = path.relative_to(root).as_posix().encode("utf-8")
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(path, flags)
+            try:
+                opened = os.fstat(descriptor)
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)
+                ):
+                    raise PermissionError("package file changed while being verified")
+                chunks = bytearray()
+                while True:
+                    chunk = os.read(descriptor, 1024 * 1024)
+                    if not chunk:
+                        break
+                    chunks.extend(chunk)
+                final = os.fstat(descriptor)
+                if (
+                    (final.st_dev, final.st_ino) != (opened.st_dev, opened.st_ino)
+                    or final.st_size != opened.st_size
+                    or final.st_mtime_ns != opened.st_mtime_ns
+                    or len(chunks) != opened.st_size
+                ):
+                    raise PermissionError("package file changed while being verified")
+            finally:
+                os.close(descriptor)
+
             digest.update(len(relative).to_bytes(4, "big"))
             digest.update(relative)
-            content = path.read_bytes()
-            digest.update(len(content).to_bytes(8, "big"))
-            digest.update(content)
+            digest.update(len(chunks).to_bytes(8, "big"))
+            digest.update(chunks)
         return digest.hexdigest()
 
 
