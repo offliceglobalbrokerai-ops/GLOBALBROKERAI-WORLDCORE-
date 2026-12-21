@@ -140,8 +140,8 @@ function Core1Explorer() {
   const [path, setPath] = useState<string[]>([]);
   const selected = useMemo(() => {
     if (!path.length) return null;
-    let current: Node | undefined = a1Nodes.find((node) => node.id === path[0]);
-    for (const id of path.slice(1)) current = current?.children.find((node) => node.id === id);
+    let current: Node | undefined = path.length > 1 ? a1Nodes.find((node) => node.id === path[1]) : undefined;
+    for (const id of path.slice(2)) current = current?.children.find((node) => node.id === id);
     return current ?? null;
   }, [path]);
   const rootId = path[0];
