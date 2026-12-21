@@ -113,3 +113,19 @@ Implemented on the audit branch:
 The preflight verification pass trades additional disk reads/latency for integrity validation without buffering the object in memory. A mutation detected after HTTP headers are sent will terminate the response stream; the server cannot reliably replace it with a new HTTP error. Metadata checks are defense-in-depth, not a substitute for immutable storage or filesystem access isolation.
 
 Verification status: changes were fetched back from GitHub and inspected at source level. No local pytest, compileall, ruff or runtime API test was executed. No GitHub Actions workflow was run.
+
+
+## 8. Implementation checkpoint – object ACL
+
+The security branch now includes an additive `object_permissions` table and tenant-bound object permission enforcement:
+- Owner account access is preserved for objects it created.
+- Organization admin/owner roles retain tenant-wide access.
+- Other members/viewers have no implicit access to another account's objects.
+- Explicit `read`, `write` and `delete` grants control read/download, replacement and deletion respectively.
+- List results are filtered to objects owned by the account, explicitly readable, or visible to an admin/owner.
+- Grant and revoke are audited. Grant endpoints require an organization admin and validate that the target principal is currently a member of the same organization.
+- Revocation is checked on each request; no ACL cache is used.
+
+The ACL is a narrowing control and cannot add organization membership or cross tenant boundaries. Local unassigned objects remain owner-only.
+
+Regression definitions were added for default denial, explicit read/delete grants, tenant-bound grants and revocation. API-level multi-account regression tests and runtime tests remain outstanding. Files were fetched back and source-level wiring was inspected; no pytest, compileall, ruff or live API test was run.
