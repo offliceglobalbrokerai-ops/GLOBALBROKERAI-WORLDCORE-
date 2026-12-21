@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/policy_decision_contract.schema.json",
+  "title": "POLICY DECISION CONTRACT",
+  "description": "A4 enforcement decision using A8 policy version and explicit obligations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "decision_id",
+    "policy_id",
+    "policy_version",
+    "actor",
+    "tenant_id",
+    "workspace_id",
+    "requested_action",
+    "decision",
+    "evaluated_at",
+    "evaluator_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "decision_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "policy_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "requested_action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "resource_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "requested_scopes": {
+      "$ref": "./common.schema.json#/$defs/scopeList"
+    },
+    "jurisdiction": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 128
+    },
+    "classification": {
+      "$ref": "./common.schema.json#/$defs/classification"
+    },
+    "residency_region": {
+      "$ref": "./common.schema.json#/$defs/residencyRegion"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "ALLOW",
+        "DENY",
+        "REQUIRE_APPROVAL",
+        "DEFER"
+      ]
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "reason_codes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "evaluated_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "evaluator_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "policy_input_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "audit_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    }
+  }
+}
