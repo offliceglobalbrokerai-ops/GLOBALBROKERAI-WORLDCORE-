@@ -180,6 +180,16 @@ class TenantPluginPackageManager:
             digest.update(content)
         return digest.hexdigest()
 
+
+    def runtime_location(self, tenant_id: str, plugin_id: str, version: str) -> str:
+        """Return the verified installation directory recorded for this tenant package."""
+        row = self._record(tenant_id, plugin_id, version)
+        tenant_root = self._tenant_root(tenant_id).resolve()
+        install_root = Path(row["install_path"]).resolve(strict=True)
+        if tenant_root not in install_root.parents or not install_root.is_dir():
+            raise PermissionError("runtime denied: installed package directory is outside tenant storage")
+        return str(install_root)
+
     def verify_for_runtime(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, Any]:
         """Re-check retained signed archive and extracted files immediately before execution."""
         row = self._record(tenant_id, plugin_id, version)
