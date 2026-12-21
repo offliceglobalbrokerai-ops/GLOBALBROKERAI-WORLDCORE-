@@ -11,7 +11,7 @@ import re
 import sqlite3
 import stat
 from pathlib import Path
-from typing import Any, AsyncIterable
+from typing import Any, AsyncIterable, Iterator
 from uuid import uuid4
 
 
@@ -552,6 +552,114 @@ class LocalObjectStorage:
             "state": row["state"],
         }
         return metadata, content
+
+    def open_object_stream(
+        self, *, tenant_id: str | None, actor_id: str, object_id: str,
+        chunk_size: int = 64 * 1024,
+    ) -> tuple[dict[str, Any], Iterator[bytes]]:
+        """Open a verified object as a bounded-memory iterator.
+
+        A complete SHA-256 preflight is performed on the same no-follow file
+        descriptor before any response bytes are yielded. The descriptor stays
+        open for the response lifetime and its identity/metadata are checked
+        while streaming to detect replacement or mutation.
+        """
+        self._validate_scope(tenant_id, actor_id)
+        if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or not 1 <= chunk_size <= 1024 * 1024:
+            raise ValueError("chunk_size must be between 1 byte and 1 MiB")
+        with self._connect() as connection:
+            if tenant_id is None:
+                row = connection.execute(
+                    """SELECT * FROM stored_objects
+                       WHERE object_id=? AND tenant_id IS NULL AND state='active'""",
+                    (object_id,),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    """SELECT * FROM stored_objects
+                       WHERE object_id=? AND tenant_id=? AND state='active'""",
+                    (object_id, tenant_id),
+                ).fetchone()
+        if row is None:
+            raise ObjectNotFound("Object not found")
+
+        path = self._object_path(row["storage_key"])
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags)
+        except OSError as exc:
+            raise StorageIntegrityError("Stored object is unavailable or unsafe") from exc
+
+        stream = os.fdopen(fd, "rb", closefd=True)
+        try:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise StorageIntegrityError("Stored object is not a regular file")
+            if before.st_size != row["size_bytes"] or before.st_size > self.max_object_bytes:
+                raise StorageIntegrityError("Stored object size does not match metadata")
+
+            digest = hashlib.sha256()
+            total = 0
+            while True:
+                block = stream.read(chunk_size)
+                if not block:
+                    break
+                total += len(block)
+                if total > self.max_object_bytes:
+                    raise StorageIntegrityError("Stored object exceeds configured size limit")
+                digest.update(block)
+            after_hash = os.fstat(stream.fileno())
+            identity = (before.st_dev, before.st_ino, before.st_size,
+                        before.st_mtime_ns, before.st_ctime_ns)
+            current_identity = (after_hash.st_dev, after_hash.st_ino, after_hash.st_size,
+                                after_hash.st_mtime_ns, after_hash.st_ctime_ns)
+            if identity != current_identity or total != row["size_bytes"]:
+                raise StorageIntegrityError("Stored object changed during integrity verification")
+            if digest.hexdigest() != row["sha256"]:
+                raise StorageIntegrityError("Stored object digest does not match metadata")
+            stream.seek(0)
+        except Exception:
+            stream.close()
+            raise
+
+        metadata = {
+            "object_id": row["object_id"],
+            "tenant_id": row["tenant_id"],
+            "filename": row["original_filename"],
+            "media_type": row["media_type"],
+            "size_bytes": row["size_bytes"],
+            "sha256": row["sha256"],
+            "classification": row["classification"],
+            "state": row["state"],
+        }
+
+        def generate() -> Iterator[bytes]:
+            sent = 0
+            try:
+                while True:
+                    current = os.fstat(stream.fileno())
+                    current_identity = (current.st_dev, current.st_ino, current.st_size,
+                                        current.st_mtime_ns, current.st_ctime_ns)
+                    if current_identity != identity:
+                        raise StorageIntegrityError("Stored object changed during download")
+                    block = stream.read(chunk_size)
+                    if not block:
+                        break
+                    sent += len(block)
+                    if sent > row["size_bytes"]:
+                        raise StorageIntegrityError("Stored object grew during download")
+                    yield block
+                if sent != row["size_bytes"]:
+                    raise StorageIntegrityError("Stored object was truncated during download")
+                final = os.fstat(stream.fileno())
+                final_identity = (final.st_dev, final.st_ino, final.st_size,
+                                  final.st_mtime_ns, final.st_ctime_ns)
+                if final_identity != identity:
+                    raise StorageIntegrityError("Stored object changed during download")
+            finally:
+                stream.close()
+
+        return metadata, generate()
 
     def delete_object(
         self, *, tenant_id: str | None, actor_id: str, object_id: str,
