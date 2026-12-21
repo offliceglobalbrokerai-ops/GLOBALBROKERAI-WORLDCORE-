@@ -54,46 +54,59 @@ class TaskStore:
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
-    def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
-        """Atomically claim one queued task, optionally by ID."""
+    def claim_task(
+        self, task_id: str | None = None, *, tenant_id: str | None = None
+    ) -> dict[str, Any] | None:
+        """Atomically claim a task only inside the requested tenant scope.
+
+        A missing tenant ID selects only local Free Core rows with SQL NULL.
+        """
+        tenant_clause = "tenant_id IS NULL" if tenant_id is None else "tenant_id = ?"
+        tenant_params: tuple[str, ...] = () if tenant_id is None else (tenant_id,)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             if task_id is None:
                 row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE status = 'queued' "
-                    "ORDER BY created_at, task_id LIMIT 1"
+                    f"SELECT task_id FROM tasks WHERE status = 'queued' AND {tenant_clause} "
+                    "ORDER BY created_at, task_id LIMIT 1",
+                    tenant_params,
                 ).fetchone()
             else:
                 row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
-                    (task_id,),
+                    f"SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued' AND {tenant_clause}",
+                    (task_id, *tenant_params),
                 ).fetchone()
             if row is None:
                 return None
             claimed = connection.execute(
-                """UPDATE tasks SET status = 'running',
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = 'queued'""",
-                (row["task_id"],),
+                f"""UPDATE tasks SET status = 'running',
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE task_id = ? AND status = 'queued' AND {tenant_clause}""",
+                (row["task_id"], *tenant_params),
             )
             if claimed.rowcount != 1:
                 return None
             task = connection.execute(
-                "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
+                f"SELECT * FROM tasks WHERE task_id = ? AND {tenant_clause}",
+                (row["task_id"], *tenant_params),
             ).fetchone()
-        return dict(task)
+        return dict(task) if task is not None else None
 
     def set_task_state(
-        self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
+        self, task_id: str, status: str, *, result: str | None = None,
+        error: str | None = None, tenant_id: str | None = None,
     ) -> dict[str, Any] | None:
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
             raise ValueError("Only succeeded or failed are valid completion states")
         expected = transitions[status]
+        tenant_clause = "tenant_id IS NULL" if tenant_id is None else "tenant_id = ?"
+        tenant_params: tuple[str, ...] = () if tenant_id is None else (tenant_id,)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
-                "SELECT status FROM tasks WHERE task_id = ?", (task_id,)
+                f"SELECT status FROM tasks WHERE task_id = ? AND {tenant_clause}",
+                (task_id, *tenant_params),
             ).fetchone()
             if current is None:
                 return None
@@ -102,20 +115,23 @@ class TaskStore:
             if current["status"] != expected:
                 return None
             cursor = connection.execute(
-                """UPDATE tasks SET status = ?, result = ?, error = ?,
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ?""",
-                (status, result, error, task_id, expected),
+                f"""UPDATE tasks SET status = ?, result = ?, error = ?,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE task_id = ? AND status = ? AND {tenant_clause}""",
+                (status, result, error, task_id, expected, *tenant_params),
             )
             if cursor.rowcount != 1:
                 return None
-            row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+            row = connection.execute(
+                f"SELECT * FROM tasks WHERE task_id = ? AND {tenant_clause}",
+                (task_id, *tenant_params),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             if tenant_id is None:
-                rows = connection.execute("SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
+                rows = connection.execute("SELECT * FROM tasks WHERE tenant_id IS NULL ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
             else:
                 rows = connection.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?", (tenant_id, limit)).fetchall()
         return [dict(row) for row in rows]
@@ -123,7 +139,7 @@ class TaskStore:
     def get_task(self, task_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
             if tenant_id is None:
-                row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+                row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id IS NULL", (task_id,)).fetchone()
             else:
                 row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?", (task_id, tenant_id)).fetchone()
         return dict(row) if row else None
