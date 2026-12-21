@@ -1,7 +1,18 @@
 """Kernel façade coordinating lifecycle, policy, persistence and events."""
 
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
+from threading import RLock
+
+
+def _synchronized(method):
+    """Serialize compound in-memory and persistent kernel mutations."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._mutation_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
@@ -23,6 +34,7 @@ class Kernel:
     """Local kernel service; module registration remains declarative and inert."""
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+        self._mutation_lock = RLock()
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
@@ -32,38 +44,60 @@ class Kernel:
         self.health = KernelHealthMonitor(self)
         self._restore()
 
+    @_synchronized
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
     ) -> RegisteredModule:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
-        self.store.save_module(
-            entry.module_id, entry.version, entry.state.value, entry.dependencies
-        )
+        try:
+            self.store.save_module(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            )
+        except Exception:
+            self.registry.unregister(module_id)
+            raise
         self._emit(
             Event("kernel.module.registered", {"module_id": module_id, "version": version})
         )
         return entry
 
+    @_synchronized
     def enable_module(self, module_id: str) -> RegisteredModule:
+        previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
-        self._persist(entry)
+        try:
+            self._persist(entry)
+        except Exception:
+            self.registry.restore(module_id, previous.state)
+            raise
         self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
         return entry
 
+    @_synchronized
     def disable_module(self, module_id: str) -> RegisteredModule:
+        previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
-        self._persist(entry)
+        try:
+            self._persist(entry)
+        except Exception:
+            self.registry.restore(module_id, previous.state)
+            raise
         self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
 
+    @_synchronized
     def grant_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
         if changed:
-            self.store.save_grant(module_id, capability)
+            try:
+                self.store.save_grant(module_id, capability)
+            except Exception:
+                self.policy.revoke(module_id, capability)
+                raise
             self._emit(
                 Event(
                     "kernel.capability.granted",
@@ -72,12 +106,17 @@ class Kernel:
             )
         return changed
 
+    @_synchronized
     def revoke_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
         if changed:
-            self.store.delete_grant(module_id, capability)
+            try:
+                self.store.delete_grant(module_id, capability)
+            except Exception:
+                self.policy.grant(module_id, capability)
+                raise
             self._emit(
                 Event(
                     "kernel.capability.revoked",
@@ -86,17 +125,29 @@ class Kernel:
             )
         return changed
 
+    @_synchronized
     def unregister_module(self, module_id: str) -> RegisteredModule:
         if any(
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
         ):
             raise ValueError("unregister plugin modules through the Plugin Engine")
+        grants = self.policy.revoke_all(module_id)
         entry = self.registry.unregister(module_id)
-        self.policy.revoke_all(module_id)
-        self.store.delete_module(module_id)
+        try:
+            self.store.delete_module(module_id)
+        except Exception:
+            self.registry.register(
+                ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
+                dependencies=entry.dependencies,
+            )
+            self.registry.restore(module_id, entry.state)
+            for capability in grants:
+                self.policy.grant(module_id, capability)
+            raise
         self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
         return entry
 
+    @_synchronized
     def require_capability(self, module_id: str, capability: str) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
         entry = self.registry.get(module_id)
@@ -137,6 +188,7 @@ class Kernel:
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
+    @_synchronized
     def record_event(self, name: str, payload: dict[str, object], *,
                      actor_id: str = "system", event_id: str | None = None) -> None:
         """Append an attributed, optionally idempotent event to the kernel audit chain."""
