@@ -316,3 +316,10 @@ API:
 The object ACL is an additional narrowing layer. It does not grant organization membership, cannot cross tenant boundaries, and cannot elevate a member's organization role. Local unassigned objects remain owner-only.
 
 Remaining review items: add API-level multi-account regression coverage, verify migration behavior against existing databases, and test role changes/revocation during concurrent requests. Source and test definitions are committed; runtime verification has not been performed.
+
+
+## 16. Source correction – ACL revoke signature
+
+A duplicate `actor_role` parameter was found in `LocalObjectStorage.revoke_permission()`. It caused a Python syntax error in the storage module. The duplicate parameter was removed in commit `78b9997117888e35e2e2460e4380468aaa49da0d` and the corrected source was fetched back from the target branch. This does not establish runtime correctness: compile, unit, API and static-analysis checks remain pending.
+
+Next implementation gate: durable tenant-bound export jobs with per-object ACL revalidation, bounded archive generation, expiry, download-time membership and ACL revalidation, artifact digest verification, and audit events for creation, failure, expiry and every download.
