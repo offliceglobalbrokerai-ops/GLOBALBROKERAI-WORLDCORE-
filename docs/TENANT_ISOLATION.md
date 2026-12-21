@@ -67,4 +67,6 @@ The new ownership endpoint and authorization boundaries have regression tests co
 
 The tenant runtime authorization policy now binds the execution directory to the installation path recorded for the requested tenant, plugin and version. A caller-supplied package directory that differs from that recorded path is rejected. Entrypoints must be relative, traversal-free files contained within that verified installation directory. Regression tests cover path substitution and traversal attempts.
 
-The application currently constructs the tenant runtime policy, but this audit did not find a customer-facing route that invokes it. Package upload remains metadata-only and does not execute plugin code. The policy's path binding is not a substitute for OS-level sandbox isolation, protection against concurrent filesystem mutation, or an independent security review.
+The package integrity verifier rejects symbolic links and non-regular files in the installed tree. It opens regular files without following symlinks where the platform supports `O_NOFOLLOW`, checks file identity and metadata around reads, and fails closed if a file changes during hashing.
+
+The application currently constructs the tenant runtime policy, but this audit did not find a customer-facing route that invokes it. Package upload remains metadata-only and does not execute plugin code. These checks reduce filesystem path-substitution risks but are not a substitute for OS-level sandbox isolation, protection against every concurrent directory mutation, or an independent security review.
