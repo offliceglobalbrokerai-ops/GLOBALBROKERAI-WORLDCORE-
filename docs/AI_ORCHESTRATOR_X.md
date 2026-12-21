@@ -26,7 +26,7 @@ The task API requires an authenticated WORLD CORE account session. Personal task
 
 - `TaskWorker`: atomically claims task rows and renews the lease while a provider call is active.
 - `worldcore-worker`: explicit local supervisor process; supports one-shot and polling modes.
-- `AIWorkflowExecutor`: executes only `ai.generate`, `ai.analyze`, and `ai.summarize` workflow steps, subject to tenant capability grants, leases, sequence and human approval.
+- `AIWorkflowExecutor`: executes only `ai.generate`, `ai.analyze`, and `ai.summarize` workflow steps through the authenticated organization route `/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/run-ai`, subject to tenant capability grants, leases, sequence and human approval.
 - `AI_WORKFORCE`: multi-specialist planning/execution layer, distinct from the low-level provider orchestrator.
 
 ## Known limitations / release gates
