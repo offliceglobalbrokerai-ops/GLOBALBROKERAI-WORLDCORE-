@@ -2,14 +2,16 @@
 
 ## Implemented
 
-- `worldcore.auth.passwords`: salted PBKDF2-HMAC-SHA256 password hashes and constant-time comparison.
+- `worldcore.auth.passwords`: salted PBKDF2-HMAC-SHA256 password hashes and constant-time digest comparison.
 - `worldcore.auth.tokens`: cryptographically random opaque secrets; only SHA-256 fingerprints are stored.
 - `worldcore.auth.store`: SQLite users, sessions and one-time-token persistence.
 - `worldcore.auth.users`: email normalization, unique registration and public profile operations.
 - `worldcore.auth.sessions`: persistent bearer sessions, expiry and revocation.
-- `worldcore.auth.email_verification`: expiring single-use email verification.
-- `worldcore.auth.password_reset`: expiring single-use password recovery; password change revokes existing sessions.
+- `worldcore.auth.email_verification`: expiring single-use email-verification token primitive.
+- `worldcore.auth.password_reset`: expiring single-use password-recovery token primitive; password change revokes existing sessions.
 - `worldcore.auth.service`: registration, login, authentication, logout, profile, verification and recovery facade.
+- HTTP routes: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, and `PATCH /auth/profile`.
+- `AuthRateLimiter`: process-local sliding-window limit applied to registration and login requests (10 attempts per client key per 60 seconds by default).
 
 ## Security properties
 
@@ -17,11 +19,13 @@ Passwords are not stored in plaintext. PBKDF2-HMAC-SHA256 uses a per-password ra
 
 Password policy: 12–1,024 characters. Session lifetime: 5 minutes to 30 days. Verification lifetime: 5 minutes to 7 days. Password-reset lifetime: 5 minutes to 24 hours.
 
-## Integration boundary — not yet production-ready
+## Integration boundary — not production-ready
 
-This milestone provides the account service and persistence primitives, not public HTTP registration/login routes. It does not yet include browser cookie handling, rate limiting, MFA, account lockout, email/SMS delivery, OAuth, or organization authorization. Raw verification/reset tokens are returned to trusted internal callers and must only be sent through a configured delivery adapter; never expose them in public API responses or logs. No email is sent automatically.
+The HTTP account routes currently cover registration, login, current profile, logout and display-name update. Email-verification and password-reset token primitives exist in the internal service, but public HTTP issue/consume routes and a delivery adapter are not yet implemented. Raw verification/reset tokens must never be exposed in public API responses or logs.
 
-The existing WORLDCORE operator API bearer token remains separate from end-user identity. Organization memberships are not yet bound to authenticated user IDs and existing application data is not tenant-isolated.
+The rate limiter is process-local and in-memory. It protects a single application process but does not coordinate across multiple workers or replicas; production multi-worker deployments require a shared gateway or shared rate-limit store. The limiter currently keys on the ASGI client's peer address. Reverse-proxy deployments must configure trusted proxy handling at the server boundary rather than trusting arbitrary forwarded headers.
+
+Browser cookie/CSRF handling, MFA, account lockout, email/SMS delivery, OAuth and complete organization-membership authorization are not established by this account milestone. The existing WORLDCORE operator API bearer token remains separate from end-user identity. Do not treat account authentication alone as proof of organization membership or authorization to access organization data.
 
 ## Local use
 
@@ -36,4 +40,4 @@ if logged_in:
     current_user = auth.authenticate(session_token)
 ```
 
-Only Python's standard library and SQLite are required. No paid identity provider is required.
+Only Python's standard library and SQLite are required for the account persistence primitives. The HTTP application additionally uses the repository's FastAPI dependencies.
