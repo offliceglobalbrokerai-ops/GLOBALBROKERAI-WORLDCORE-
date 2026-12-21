@@ -124,7 +124,8 @@ class OrganizationAccessService:
     def remove(self,org,actor,target):
         actor_role=self.require(org,actor,"admin"); target_role=self.role(org,target)
         if target_role is None: return False
-        if actor_role!="owner" and target_role=="owner": raise PermissionError("Only owner may remove an owner")
+        if actor_role != "owner" and target_role in {"owner", "admin"}:
+            raise PermissionError("Only owner may remove administrators")
         done=self.store.remove_member(org,target)
         if done: self.audit(org,actor,"member.removed",subject=target)
         return done
