@@ -172,3 +172,19 @@ def test_storage_api_streaming_download_returns_safe_filename_and_etag(tmp_path,
     assert "filename*=UTF-8''report%20%C4%8Derven%C3%BD.txt" in response.headers["content-disposition"]
     assert response.headers["x-content-type-options"] == "nosniff"
 
+
+
+def test_storage_acl_api_rejects_non_member_grantee(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "ACL Grant Boundary")
+    created = client.post(
+        f"/organizations/{organization_id}/storage/objects",
+        content=b"private",
+        headers={"X-File-Name": "private.txt", "Content-Type": "text/plain"},
+    )
+    assert created.status_code == 201
+    response = client.post(
+        f"/organizations/{organization_id}/storage/objects/{created.json()['object_id']}/permissions",
+        json={"principal_id": "not-a-member", "permission": "read"},
+    )
+    assert response.status_code == 403
