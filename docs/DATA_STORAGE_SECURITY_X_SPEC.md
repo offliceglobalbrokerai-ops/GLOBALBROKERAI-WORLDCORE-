@@ -296,3 +296,23 @@ The response includes the stored media type, exact content length, SHA-256 ETag,
 Added regression definitions cover bounded chunk sizes, empty-file reads, cross-tenant denial, tampered content rejection, and API response metadata.
 
 Limitations: the SHA-256 preflight reads the complete file once before sending it, so memory use is bounded but download latency includes a full verification pass. Filesystem metadata checks reduce the risk of mutation during transfer but do not replace immutable storage or OS-level write isolation. A failure detected after response headers have been sent terminates the stream; it cannot reliably be converted into a new HTTP error response. Tests have been committed but have not been executed.
+
+
+## 15. Implementation checkpoint – tenant object permissions (ACL)
+
+Implemented:
+- Additive SQLite table `object_permissions`, keyed by tenant, object, account principal and permission. Supported grants are `read`, `write` and `delete`; duplicate grants are idempotent.
+- Object owners retain access to their own objects. Organization administrators and owners can access tenant objects. Other organization members/viewers are denied by default and need an explicit per-object grant.
+- Listing returns only objects owned by the account, explicitly readable by it, or visible through its current organization admin/owner role.
+- Read/download checks `read`; replacement checks `write`; deletion checks `delete`. ACL checks are made after exact tenant-scoped object lookup.
+- Grant/revoke endpoints require current organization admin membership. Grant/revoke operations write storage audit events in the same database transaction.
+- Revocation takes effect on the next request; no long-lived ACL cache is used.
+
+API:
+- `POST /organizations/{organization_id}/storage/objects/{object_id}/permissions`
+- `DELETE /organizations/{organization_id}/storage/objects/{object_id}/permissions`
+- JSON fields: `principal_id`, `permission` (`read` | `write` | `delete`).
+
+The object ACL is an additional narrowing layer. It does not grant organization membership, cannot cross tenant boundaries, and cannot elevate a member's organization role. Local unassigned objects remain owner-only.
+
+Remaining review items: add API-level multi-account regression coverage, verify migration behavior against existing databases, and test role changes/revocation during concurrent requests. Source and test definitions are committed; runtime verification has not been performed.
