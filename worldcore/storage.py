@@ -42,10 +42,21 @@ class LocalObjectStorage:
         if not 1 <= max_object_bytes <= 1024 * 1024 * 1024:
             raise ValueError("max_object_bytes must be between 1 byte and 1 GiB")
         self.database_path = str(database_path)
+        self._database_target = self.database_path
+        self._database_uri = False
+        self._memory_keeper: sqlite3.Connection | None = None
+        if self.database_path == ":memory:":
+            self._database_target = (
+                f"file:worldcore-storage-{uuid4().hex}?mode=memory&cache=shared"
+            )
+            self._database_uri = True
+            self._memory_keeper = sqlite3.connect(
+                self._database_target, uri=True, timeout=10, check_same_thread=False
+            )
+        else:
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self.root = Path(root).expanduser().absolute()
         self.max_object_bytes = max_object_bytes
-        if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._prepare_root()
         self._initialize()
 
@@ -59,7 +70,9 @@ class LocalObjectStorage:
                 raise ValueError("Storage root path must contain only real directories")
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection = sqlite3.connect(
+            self._database_target, timeout=10, uri=self._database_uri
+        )
         connection.row_factory = sqlite3.Row
         return connection
 
