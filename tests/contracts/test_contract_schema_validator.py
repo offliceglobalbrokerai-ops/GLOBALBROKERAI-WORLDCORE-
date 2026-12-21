@@ -114,6 +114,11 @@ def minimal_instances():
 def test_registry_loads_and_all_contract_schemas_pass_meta_schema():
     bundle = ContractBundle(BUNDLE_DIR)
     assert len(bundle.entries) == 11
+    jsonschema.Draft202012Validator.check_schema(bundle.common_schema)
+    registry_schema = json.loads((BUNDLE_DIR / "registry.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(registry_schema)
+    manifest = json.loads((BUNDLE_DIR / "registry.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(registry_schema).validate(manifest)
     for contract_id in bundle.entries:
         jsonschema.Draft202012Validator.check_schema(bundle.schema_for(contract_id))
 
@@ -182,3 +187,12 @@ def test_registry_manifest_matches_schema_files():
         assert entry["status"] == "proposed"
         assert entry["version"] == "1.0.0"
         assert bundle.schema_for(contract_id)["$schema"].endswith("/2020-12/schema")
+
+
+def test_format_checker_rejects_invalid_timestamp():
+    bundle = ContractBundle(BUNDLE_DIR)
+    instance = minimal_instances()["global_request_envelope"]
+    instance["submitted_at"] = "not-a-date"
+    report = validate_contract(bundle, "global_request_envelope", instance)
+    assert report["valid"] is False
+    assert any(item["keyword"] == "format" for item in report["findings"])
