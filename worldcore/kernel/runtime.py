@@ -5,6 +5,14 @@ from functools import wraps
 from pathlib import Path
 from threading import RLock
 
+from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.config import KernelConfigManager
+from worldcore.kernel.health import KernelHealthMonitor
+from worldcore.kernel.events import Event, EventBus
+from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
+from worldcore.kernel.store import KernelStore
+from worldcore.kernel.resources import ResourceManager
+
 
 def _synchronized(method):
     """Serialize compound in-memory and persistent kernel mutations."""
@@ -13,14 +21,6 @@ def _synchronized(method):
         with self._mutation_lock:
             return method(self, *args, **kwargs)
     return wrapped
-
-from worldcore.kernel.capabilities import CapabilityPolicy
-from worldcore.kernel.config import KernelConfigManager
-from worldcore.kernel.health import KernelHealthMonitor
-from worldcore.kernel.events import Event, EventBus
-from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
-from worldcore.kernel.store import KernelStore
-from worldcore.kernel.resources import ResourceManager
 
 
 @dataclass(frozen=True)
