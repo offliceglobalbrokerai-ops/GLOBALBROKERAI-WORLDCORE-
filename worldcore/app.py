@@ -321,6 +321,12 @@ class PicoAnalyzeRequest(BaseModel):
     values: list[float] = Field(min_length=1, max_length=10_000)
 
 
+class StoragePermissionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    principal_id: str = Field(min_length=1, max_length=200)
+    permission: Literal["read", "write", "delete"]
+
+
 class StorageObjectCreate(BaseModel):
     model_config = {"extra": "forbid"}
     filename: str = Field(min_length=1, max_length=255)
@@ -1870,7 +1876,8 @@ def create_app(
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "viewer")
             return {"objects": application.state.object_storage.list_objects(
-                tenant_id=ctx.organization_id, actor_id=actor_id, limit=limit
+                tenant_id=ctx.organization_id, actor_id=actor_id, limit=limit,
+                actor_role=ctx.role
             )}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -1882,7 +1889,7 @@ def create_app(
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "viewer")
             metadata, content_iterator = application.state.object_storage.open_object_stream(
-                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id, actor_role=ctx.role
             )
             filename = metadata["filename"]
             ascii_fallback = "".join(
@@ -1917,7 +1924,8 @@ def create_app(
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "admin")
             application.state.object_storage.delete_object(
-                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id,
+                actor_role=ctx.role
             )
             return {"object_id": object_id, "deleted": True}
         except PermissionError as exc:
@@ -1926,6 +1934,44 @@ def create_app(
             raise HTTPException(status_code=404, detail="Object not found") from exc
         except StorageIntegrityError as exc:
             raise HTTPException(status_code=503, detail="Object deletion requires recovery") from exc
+
+    @application.post("/organizations/{organization_id}/storage/objects/{object_id}/permissions", tags=["tenant-storage"])
+    def grant_tenant_storage_permission(organization_id: str, object_id: str, payload: StoragePermissionRequest, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "admin")
+            return application.state.object_storage.grant_permission(
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id,
+                principal_id=payload.principal_id, permission=payload.permission,
+                actor_role=ctx.role,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ObjectNotFound as exc:
+            raise HTTPException(status_code=404, detail="Object not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/organizations/{organization_id}/storage/objects/{object_id}/permissions", tags=["tenant-storage"])
+    def revoke_tenant_storage_permission(organization_id: str, object_id: str, payload: StoragePermissionRequest, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "admin")
+            removed = application.state.object_storage.revoke_permission(
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id,
+                principal_id=payload.principal_id, permission=payload.permission,
+                actor_role=ctx.role,
+            )
+            return {"object_id": object_id, "principal_id": payload.principal_id,
+                    "permission": payload.permission, "revoked": removed}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ObjectNotFound as exc:
+            raise HTTPException(status_code=404, detail="Object not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/organizations/{organization_id}/intelligence/import/csv", status_code=201, tags=["tenant-intelligence"])
     def import_tenant_intelligence_csv(organization_id: str, payload: IntelligenceCSVImport, request: Request):
