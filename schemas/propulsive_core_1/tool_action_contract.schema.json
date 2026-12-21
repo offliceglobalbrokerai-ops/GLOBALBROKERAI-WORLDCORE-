@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/tool_action_contract.schema.json",
+  "title": "TOOL ACTION CONTRACT",
+  "description": "A3 action request bound to connector capability and A4 authorization decision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "action_id",
+    "connector_id",
+    "connector_version",
+    "capability_id",
+    "operation",
+    "tenant_id",
+    "workspace_id",
+    "actor",
+    "authorization_decision_ref",
+    "idempotency_key",
+    "side_effect_class",
+    "input_hash",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "action_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "connector_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "connector_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "capability_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "delegated_scopes": {
+      "$ref": "./common.schema.json#/$defs/scopeList"
+    },
+    "authorization_decision_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "approval_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 256
+    },
+    "side_effect_class": {
+      "type": "string",
+      "enum": [
+        "read_only",
+        "reversible",
+        "externally_visible",
+        "financial",
+        "destructive",
+        "irreversible"
+      ]
+    },
+    "input_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "deadline": {
+      "$ref": "./common.schema.json#/$defs/deadline"
+    },
+    "retry_class": {
+      "type": "string",
+      "enum": [
+        "never",
+        "idempotent_only",
+        "deduplicated",
+        "safe_retry"
+      ]
+    },
+    "execution_state": {
+      "type": "string",
+      "enum": [
+        "requested",
+        "authorized",
+        "running",
+        "succeeded",
+        "failed",
+        "denied",
+        "cancelled",
+        "unknown_outcome"
+      ]
+    },
+    "output_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "external_receipt_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "audit_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    }
+  }
+}
