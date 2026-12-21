@@ -147,7 +147,7 @@ function Core1Explorer() {
   const rootId = path[0];
   const root = coreParts.find((part) => part[0] === rootId);
   const children = selected ? selected.children : rootId === "A1" ? a1Nodes : [];
-  const depth = path.length + 1;
+  const depth = path.length;
 
   return (
     <section className="panel core1-explorer" aria-labelledby="core1-heading">
