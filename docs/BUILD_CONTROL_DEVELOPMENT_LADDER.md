@@ -194,3 +194,20 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Commit: `146fe72185cbc4a69190ef824a03692267c40eca`.
 - Post-write verification: document content fetched from the target branch. This ladder update must be fetched after commit.
 - Next: continue A1.10 Output Validation Engine; separately implement A1.9 components and run local tests through CORE 0 when the gate is operational.
+
+
+### CORE1-A1.10 — Output Validation Engine extended specification bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed path: `docs/PROPULSIVE_CORE_1_A1_10_OUTPUT_VALIDATION_ENGINE_SPEC.md`
+- Purpose: specify independent output validation across intake, schemas, factual claims, completeness, consistency, source evidence, security, scoring, remediation, approval and release; includes domain profiles, canonical contracts, APIs, error taxonomy, adversarial tests, commercial dimensions and competitive evidence requirements.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 pre-write gate is not operational.
+- Specification stage: L2 — detailed architecture and acceptance requirements documented.
+- Implementation: NOT VERIFIED by this document; no runtime validators, API endpoints, database migrations or production UI are claimed.
+- Tests/build/lint/security/license scans: NOT RUN for this documentation change. No claim of 100% testing.
+- Document verification: file fetched after write; title, acceptance checklist, adversarial test section, status declarations and closing marker confirmed. Blob SHA: `b4abe9ca583db7ef693a42ef7055aee738d88abb`.
+- GitHub Actions: not invoked; no workflow files changed.
+- Commit: `caa1080e9ba8f2fd8c598814b586f61ba44bfae1`.
+- Post-write verification: document content fetched from the target branch. This ladder update must be fetched after commit.
+- Next: connect A1.6–A1.10 through shared contracts, then specify the cross-cutting validation and evidence flows before implementation.
