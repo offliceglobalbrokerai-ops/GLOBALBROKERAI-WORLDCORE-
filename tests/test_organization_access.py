@@ -38,3 +38,20 @@ def test_last_owner_protection_is_preserved(tmp_path):
     org=access.create("Acme",owner["user_id"]); oid=org["organization_id"]
     with pytest.raises(ValueError):
         access.change_role(oid,owner["user_id"],owner["user_id"],"member")
+
+def test_failed_invitation_acceptance_rolls_back_token_consumption(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    org_id = org["organization_id"]
+    store.add_member(org_id, member["user_id"], "member")
+    invite = access.invite(org_id, owner["user_id"], member["email"], "viewer")
+
+    with pytest.raises(ValueError, match="already a member"):
+        access.accept(invite["invitation_token"], member["user_id"], member["email"])
+
+    # The failed membership insert must not burn the invitation token.
+    assert store.remove_member(org_id, member["user_id"])
+    accepted = access.accept(invite["invitation_token"], member["user_id"], member["email"])
+    assert accepted["role"] == "viewer"
+    events = access.history(org_id)
+    assert any(event["event_type"] == "member.invitation_accepted" for event in events)
