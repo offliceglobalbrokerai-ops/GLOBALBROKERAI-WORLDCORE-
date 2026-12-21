@@ -312,7 +312,7 @@ class LocalObjectStorage:
                         continue
                     total += len(chunk)
                     if total > self.max_object_bytes:
-                        raise ValueError("Object exceeds configured size limit")
+                        raise StorageLimitExceeded("Object exceeds configured size limit")
                     digest.update(chunk)
                     stream.write(chunk)
                 if total == 0:
@@ -364,6 +364,115 @@ class LocalObjectStorage:
                     connection, tenant_id, actor_id, object_id, "object.upload_failed",
                     "failure", correlation,
                 )
+            raise
+
+    async def replace_object_stream(
+        self,
+        *,
+        tenant_id: str,
+        actor_id: str,
+        object_id: str,
+        expected_sha256: str,
+        filename: str,
+        media_type: str,
+        chunks: AsyncIterable[bytes],
+        classification: str = "internal",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Replace an object using compare-and-swap and an atomic metadata pointer change."""
+        self._validate_scope(tenant_id, actor_id)
+        if not isinstance(expected_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
+            raise ValueError("A valid expected SHA-256 digest is required")
+        clean_filename, clean_media_type = self._safe_metadata(filename, media_type)
+        if classification not in {"public", "internal", "confidential", "restricted"}:
+            raise ValueError("Invalid data classification")
+
+        new_id = uuid4().hex
+        new_key = f"{new_id[:2]}/{new_id}"
+        new_path = self._object_path(new_key)
+        digest = hashlib.sha256()
+        total = 0
+        fd: int | None = None
+        correlation = correlation_id or uuid4().hex
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(new_path, flags, 0o600)
+            with os.fdopen(fd, "wb", closefd=True) as stream:
+                fd = None
+                async for chunk in chunks:
+                    if not isinstance(chunk, bytes):
+                        raise TypeError("Upload stream must yield bytes")
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > self.max_object_bytes:
+                        raise StorageLimitExceeded("Object exceeds configured size limit")
+                    digest.update(chunk)
+                    stream.write(chunk)
+                if total == 0:
+                    raise ValueError("Empty objects are not accepted")
+                stream.flush()
+                os.fsync(stream.fileno())
+
+            new_digest = digest.hexdigest()
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if tenant_id is None:
+                    old = connection.execute(
+                        """SELECT storage_key FROM stored_objects
+                           WHERE object_id=? AND tenant_id IS NULL AND state='active'
+                             AND sha256=?""",
+                        (object_id, expected_sha256),
+                    ).fetchone()
+                else:
+                    old = connection.execute(
+                        """SELECT storage_key FROM stored_objects
+                           WHERE object_id=? AND tenant_id=? AND state='active'
+                             AND sha256=?""",
+                        (object_id, tenant_id, expected_sha256),
+                    ).fetchone()
+                if old is None:
+                    raise ObjectNotFound("Object not found or version conflict")
+                changed = connection.execute(
+                    """UPDATE stored_objects SET storage_key=?, original_filename=?,
+                       media_type=?, size_bytes=?, sha256=?, classification=?,
+                       schema_version=schema_version+1,
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE object_id=? AND tenant_id=? AND state='active' AND sha256=?""",
+                    (new_key, clean_filename, clean_media_type, total, new_digest,
+                     classification, object_id, tenant_id, expected_sha256),
+                ).rowcount
+                if changed != 1:
+                    raise ObjectNotFound("Object not found or version conflict")
+                self._audit(
+                    connection, tenant_id, actor_id, object_id, "object.replaced",
+                    "success", correlation,
+                )
+                old_key = old["storage_key"]
+
+            old_path = self._object_path(old_key)
+            try:
+                old_path.unlink(missing_ok=True)
+            except OSError:
+                # The new version is committed; orphan cleanup is a separate recovery task.
+                pass
+            return {
+                "object_id": object_id,
+                "tenant_id": tenant_id,
+                "filename": clean_filename,
+                "media_type": clean_media_type,
+                "size_bytes": total,
+                "sha256": new_digest,
+                "classification": classification,
+                "state": "active",
+            }
+        except Exception:
+            if fd is not None:
+                os.close(fd)
+            try:
+                new_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             raise
 
     def list_objects(
