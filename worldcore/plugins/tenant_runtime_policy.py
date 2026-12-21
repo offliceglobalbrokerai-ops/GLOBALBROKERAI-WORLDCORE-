@@ -7,6 +7,7 @@ external sandbox launcher. It does not itself provide OS isolation.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from worldcore.plugins.sandbox import (
@@ -104,6 +105,20 @@ class TenantPluginRuntimePolicy:
             version=version,
             permission=permission,
         )
+        location_resolver = getattr(self.package_store, "runtime_location", None)
+        if not callable(location_resolver):
+            raise PermissionError("runtime denied: package store cannot bind execution to an installed tenant path")
+        installed_root = Path(location_resolver(tenant_id, plugin_id, version)).resolve(strict=True)
+        requested_root = Path(package_root).resolve(strict=True)
+        if requested_root != installed_root or not requested_root.is_dir():
+            raise PermissionError("runtime denied: requested package path does not match the tenant's installed package")
+        relative_entrypoint = Path(entrypoint)
+        if (relative_entrypoint.is_absolute() or not relative_entrypoint.parts
+                or any(part in {"", ".", ".."} for part in relative_entrypoint.parts)):
+            raise PermissionError("runtime denied: unsafe plugin entrypoint")
+        resolved_entrypoint = (installed_root / relative_entrypoint).resolve(strict=True)
+        if not resolved_entrypoint.is_file() or not resolved_entrypoint.is_relative_to(installed_root):
+            raise PermissionError("runtime denied: entrypoint is outside the verified installed package")
         if not isinstance(payload, dict):
             raise ValueError("plugin payload must be a JSON object")
         # Tenant context is explicit in the process protocol; the external
