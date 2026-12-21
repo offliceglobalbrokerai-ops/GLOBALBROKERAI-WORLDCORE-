@@ -1816,6 +1816,49 @@ def create_app(
         except StorageIntegrityError as exc:
             raise HTTPException(status_code=503, detail="Storage integrity failure") from exc
 
+    @application.put("/organizations/{organization_id}/storage/objects/{object_id}", tags=["tenant-storage"])
+    async def replace_tenant_storage_object(
+        organization_id: str, object_id: str, request: Request
+    ):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "member")
+            expected_sha256 = request.headers.get("if-match", "").strip().strip('"')
+            filename = request.headers.get("x-file-name", "")
+            media_type = request.headers.get("content-type", "").split(";", 1)[0].strip()
+            classification = request.headers.get("x-data-classification", "internal")
+            content_length = request.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    declared_length = int(content_length)
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+                if declared_length < 0:
+                    raise HTTPException(status_code=400, detail="Invalid Content-Length")
+                if declared_length > application.state.object_storage.max_object_bytes:
+                    raise HTTPException(status_code=413, detail="Object exceeds configured size limit")
+            return await application.state.object_storage.replace_object_stream(
+                tenant_id=ctx.organization_id,
+                actor_id=actor_id,
+                object_id=object_id,
+                expected_sha256=expected_sha256,
+                filename=filename,
+                media_type=media_type,
+                chunks=request.stream(),
+                classification=classification,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except StorageLimitExceeded as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except ObjectNotFound as exc:
+            raise HTTPException(status_code=404, detail="Object not found or version conflict") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except StorageIntegrityError as exc:
+            raise HTTPException(status_code=503, detail="Storage integrity failure") from exc
+
     @application.get("/organizations/{organization_id}/storage/objects", tags=["tenant-storage"])
     def list_tenant_storage_objects(
         organization_id: str, request: Request,
