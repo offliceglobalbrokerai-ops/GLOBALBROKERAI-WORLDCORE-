@@ -70,6 +70,8 @@ def test_only_owner_can_manage_admin_and_transfer_ownership(tmp_path):
 
     with pytest.raises(PermissionError, match="administrator roles"):
         access.change_role(oid, member["user_id"], other_admin["user_id"], "viewer")
+    with pytest.raises(PermissionError, match="remove administrators"):
+        access.remove(oid, member["user_id"], other_admin["user_id"])
     with pytest.raises(PermissionError):
         access.transfer_ownership(oid, member["user_id"], other_admin["user_id"])
 
