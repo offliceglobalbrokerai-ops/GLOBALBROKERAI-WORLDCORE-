@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/model_invocation_contract.schema.json",
+  "title": "MODEL INVOCATION CONTRACT",
+  "description": "A1 record of an exact model route and invocation, including data processing constraints.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "invocation_id",
+    "task_id",
+    "route_decision_id",
+    "provider_id",
+    "model_id",
+    "model_version",
+    "input_hash",
+    "tenant_id",
+    "workspace_id",
+    "created_at",
+    "privacy_mode"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "invocation_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "task_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "route_decision_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "provider_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "model_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "capability_requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "selected_region": {
+      "$ref": "./common.schema.json#/$defs/residencyRegion"
+    },
+    "input_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "context_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "prompt_version_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "privacy_mode": {
+      "type": "string",
+      "enum": [
+        "local_only",
+        "approved_private_endpoint",
+        "approved_external_provider",
+        "no_sensitive_data"
+      ]
+    },
+    "data_processing_constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "deadline": {
+      "$ref": "./common.schema.json#/$defs/deadline"
+    },
+    "budget_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "output_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "provider_request_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "usage_record_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    }
+  }
+}
