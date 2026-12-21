@@ -1,5 +1,3 @@
-import os
-
 import pytest
 
 from worldcore.storage import (
@@ -75,7 +73,6 @@ def test_object_detects_tampered_bytes(tmp_path):
         tenant_id="org-a", owner_account_id="user-a", actor_id="user-a",
         filename="data.bin", media_type="application/octet-stream", data=b"original",
     )
-    object_row = store.list_objects(tenant_id="org-a", actor_id="user-a")[0]
     storage_key = None
     with store._connect() as connection:
         storage_key = connection.execute(
