@@ -128,3 +128,17 @@ def test_delete_keeps_tombstone_and_hides_object(tmp_path):
             (created["object_id"],),
         ).fetchone()
     assert row["state"] == "deleted"
+
+
+
+def test_in_memory_database_keeps_metadata_between_operations(tmp_path):
+    store = LocalObjectStorage(":memory:", tmp_path / "memory-objects")
+    created = store.create_object(
+        tenant_id="org-memory", owner_account_id="user-memory", actor_id="user-memory",
+        filename="memory.txt", media_type="text/plain", data=b"memory payload",
+    )
+    metadata, payload = store.read_object(
+        tenant_id="org-memory", actor_id="user-memory", object_id=created["object_id"]
+    )
+    assert metadata["object_id"] == created["object_id"]
+    assert payload == b"memory payload"
