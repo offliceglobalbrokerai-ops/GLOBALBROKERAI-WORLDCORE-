@@ -172,11 +172,33 @@ class Kernel:
 
     def _restore(self) -> None:
         saved = self.store.list_modules()
-        for item in saved:
-            self.registry.register(
-                ModuleDescriptor(item["module_id"], item["version"], item["dependencies"]),
-                dependencies=item["dependencies"],
-            )
+        pending_registration = {item["module_id"]: item for item in saved}
+        registered: set[str] = set()
+        while pending_registration:
+            progressed = False
+            for module_id, item in tuple(pending_registration.items()):
+                dependencies = set(item["dependencies"])
+                missing = dependencies - pending_registration.keys() - registered
+                if missing:
+                    raise RuntimeError(
+                        "Persisted kernel module has unknown dependencies: "
+                        + ", ".join(sorted(missing))
+                    )
+                if not dependencies.issubset(registered):
+                    continue
+                self.registry.register(
+                    ModuleDescriptor(module_id, item["version"], item["dependencies"]),
+                    dependencies=item["dependencies"],
+                )
+                registered.add(module_id)
+                pending_registration.pop(module_id)
+                progressed = True
+            if not progressed:
+                unresolved = ", ".join(sorted(pending_registration))
+                raise RuntimeError(
+                    "Persisted kernel module dependencies contain a cycle: " + unresolved
+                )
+
         pending = {item["module_id"]: item for item in saved}
         while pending:
             progressed = False
