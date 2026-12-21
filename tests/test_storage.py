@@ -194,3 +194,53 @@ def test_streamed_upload_over_limit_is_failed_and_not_visible(tmp_path):
             ("org-stream",),
         ).fetchone()
     assert row["state"] == "failed"
+
+def test_open_object_stream_yields_bounded_chunks_and_supports_empty_file(tmp_path):
+    store = make_storage(tmp_path, max_bytes=256 * 1024)
+    payload = b"0123456789" * 20000
+    created = store.create_object(
+        tenant_id="org-stream-download", owner_account_id="user-a", actor_id="user-a",
+        filename="large.bin", media_type="application/octet-stream", data=payload,
+    )
+    metadata, chunks = store.open_object_stream(
+        tenant_id="org-stream-download", actor_id="user-a",
+        object_id=created["object_id"], chunk_size=4096,
+    )
+    blocks = list(chunks)
+    assert metadata["size_bytes"] == len(payload)
+    assert all(0 < len(block) <= 4096 for block in blocks)
+    assert b"".join(blocks) == payload
+
+    empty = store.create_object(
+        tenant_id="org-stream-download", owner_account_id="user-a", actor_id="user-a",
+        filename="empty.bin", media_type="application/octet-stream", data=b"",
+    )
+    empty_metadata, empty_chunks = store.open_object_stream(
+        tenant_id="org-stream-download", actor_id="user-a",
+        object_id=empty["object_id"],
+    )
+    assert empty_metadata["size_bytes"] == 0
+    assert list(empty_chunks) == []
+
+
+def test_open_object_stream_rejects_tampered_content_and_cross_tenant(tmp_path):
+    store = make_storage(tmp_path)
+    created = store.create_object(
+        tenant_id="org-owner", owner_account_id="user-a", actor_id="user-a",
+        filename="private.bin", media_type="application/octet-stream", data=b"verified",
+    )
+    with pytest.raises(ObjectNotFound):
+        store.open_object_stream(
+            tenant_id="org-other", actor_id="user-b", object_id=created["object_id"],
+        )
+    with store._connect() as connection:
+        key = connection.execute(
+            "SELECT storage_key FROM stored_objects WHERE object_id=?",
+            (created["object_id"],),
+        ).fetchone()["storage_key"]
+    store._object_path(key).write_bytes(b"tampered")
+    with pytest.raises(StorageIntegrityError):
+        store.open_object_stream(
+            tenant_id="org-owner", actor_id="user-a", object_id=created["object_id"],
+        )
+
