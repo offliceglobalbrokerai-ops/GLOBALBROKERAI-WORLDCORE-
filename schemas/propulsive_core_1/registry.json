@@ -1,0 +1,178 @@
+{
+  "registry_version": "1.0.0",
+  "schema_dialect": "2020-12",
+  "status": "bootstrap",
+  "contracts": [
+    {
+      "contract_id": "global_request_envelope",
+      "owner": "A2",
+      "schema_path": "schemas/propulsive_core_1/global_request_envelope.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A4",
+        "A8"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "task_execution_contract",
+      "owner": "A1",
+      "schema_path": "schemas/propulsive_core_1/task_execution_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A2",
+        "A6",
+        "A10"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "context_reference_contract",
+      "owner": "A9",
+      "schema_path": "schemas/propulsive_core_1/context_reference_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A4",
+        "A9"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "workflow_run_contract",
+      "owner": "A1",
+      "schema_path": "schemas/propulsive_core_1/workflow_run_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A10"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "model_invocation_contract",
+      "owner": "A1",
+      "schema_path": "schemas/propulsive_core_1/model_invocation_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A4",
+        "A5",
+        "A6",
+        "A9"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "tool_action_contract",
+      "owner": "A3",
+      "schema_path": "schemas/propulsive_core_1/tool_action_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A4",
+        "A5",
+        "A6",
+        "A10"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "validation_attestation_contract",
+      "owner": "A1",
+      "schema_path": "schemas/propulsive_core_1/validation_attestation_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A2",
+        "A6",
+        "A8"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "event_envelope",
+      "owner": "A10",
+      "schema_path": "schemas/propulsive_core_1/event_envelope.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "A9"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "resource_budget_contract",
+      "owner": "A5",
+      "schema_path": "schemas/propulsive_core_1/resource_budget_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A3",
+        "A6"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "policy_decision_contract",
+      "owner": "A8",
+      "schema_path": "schemas/propulsive_core_1/policy_decision_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A2",
+        "A3",
+        "A7",
+        "A9"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    },
+    {
+      "contract_id": "error_recovery_contract",
+      "owner": "A1",
+      "schema_path": "schemas/propulsive_core_1/error_recovery_contract.schema.json",
+      "version": "1.0.0",
+      "compatibility": "strict_additive",
+      "status": "proposed",
+      "consumers": [
+        "A1",
+        "A2",
+        "A3",
+        "A5",
+        "A6",
+        "A10"
+      ],
+      "notes": "Bootstrap schema; validate against implementation and contract tests before promotion."
+    }
+  ]
+}
