@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/task_execution_contract.schema.json",
+  "title": "TASK EXECUTION CONTRACT",
+  "description": "A1 authoritative task and execution state contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "request_id",
+    "execution_id",
+    "state",
+    "state_version",
+    "goal",
+    "created_at",
+    "tenant_id",
+    "workspace_id",
+    "actor"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "task_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "request_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "parent_task_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "execution_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "planned",
+        "queued",
+        "running",
+        "waiting_approval",
+        "paused",
+        "partially_completed",
+        "completed",
+        "failed",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "plan_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "workflow_run_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "dependency_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "artifact_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "updated_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "actor": {
+      "$ref": "./common.schema.json#/$defs/actor"
+    },
+    "deadline": {
+      "$ref": "./common.schema.json#/$defs/deadline"
+    },
+    "resource_budget_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "policy_decision_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/opaqueId"
+      }
+    },
+    "retry_policy_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "cancellation_requested": {
+      "type": "boolean"
+    },
+    "result_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    }
+  }
+}
