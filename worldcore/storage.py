@@ -27,6 +27,10 @@ class StorageIntegrityError(StorageError):
     """Stored bytes do not match their metadata."""
 
 
+class StorageLimitExceeded(StorageError):
+    """Upload exceeds the configured byte limit."""
+
+
 class LocalObjectStorage:
     """SQLite metadata plus an opaque-key local filesystem object store."""
 
@@ -200,7 +204,7 @@ class LocalObjectStorage:
         if not isinstance(data, bytes):
             raise TypeError("data must be bytes")
         if len(data) > self.max_object_bytes:
-            raise ValueError("Object exceeds configured size limit")
+            raise StorageLimitExceeded("Object exceeds configured size limit")
         if classification not in {"public", "internal", "confidential", "restricted"}:
             raise ValueError("Invalid data classification")
         clean_filename, clean_media_type = self._safe_metadata(filename, media_type)
