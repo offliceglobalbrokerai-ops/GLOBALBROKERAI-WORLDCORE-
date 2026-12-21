@@ -1,5 +1,7 @@
 """Local-first WORLDCORE HTTP API."""
 
+import base64
+import binascii
 import hmac
 import os
 import sqlite3
@@ -17,6 +19,7 @@ from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_wor
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
+from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegrityError
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -317,6 +320,14 @@ class PicoAnalyzeRequest(BaseModel):
     values: list[float] = Field(min_length=1, max_length=10_000)
 
 
+class StorageObjectCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    filename: str = Field(min_length=1, max_length=255)
+    media_type: str = Field(min_length=3, max_length=127)
+    data_base64: str = Field(min_length=1, max_length=14_000_000)
+    classification: str = Field(default="internal", pattern="^(public|internal|confidential|restricted)$")
+
+
 class IntelligenceCSVImport(BaseModel):
     source_id: str = Field(min_length=1, max_length=200)
     csv_text: str = Field(min_length=1, max_length=1_000_000)
@@ -506,6 +517,12 @@ def create_app(
     application.state.currency_registry = CurrencyRegistry(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
+    storage_max_bytes = int(os.environ.get("WORLDCORE_STORAGE_MAX_OBJECT_BYTES", str(10 * 1024 * 1024)))
+    application.state.object_storage = LocalObjectStorage(
+        database_path,
+        os.environ.get("WORLDCORE_STORAGE_ROOT", "data/objects"),
+        max_object_bytes=storage_max_bytes,
+    )
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
     application.state.workforce_store = WorkforceStore(database_path)
@@ -1761,6 +1778,82 @@ def create_app(
             return {"events": application.state.intelligence_store.list_tenant_events(ctx.organization_id, limit)}
         except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/storage/objects", status_code=201, tags=["tenant-storage"])
+    def create_tenant_storage_object(
+        organization_id: str, payload: StorageObjectCreate, request: Request
+    ):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "member")
+            raw = base64.b64decode(payload.data_base64, validate=True)
+            return application.state.object_storage.create_object(
+                tenant_id=ctx.organization_id,
+                owner_account_id=actor_id,
+                actor_id=actor_id,
+                filename=payload.filename,
+                media_type=payload.media_type,
+                data=raw,
+                classification=payload.classification,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/storage/objects", tags=["tenant-storage"])
+    def list_tenant_storage_objects(
+        organization_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "viewer")
+            return {"objects": application.state.object_storage.list_objects(
+                tenant_id=ctx.organization_id, actor_id=actor_id, limit=limit
+            )}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/storage/objects/{object_id}", tags=["tenant-storage"])
+    def read_tenant_storage_object(organization_id: str, object_id: str, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "viewer")
+            metadata, content = application.state.object_storage.read_object(
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id
+            )
+            return Response(
+                content=content,
+                media_type=metadata["media_type"],
+                headers={"Content-Disposition": 'attachment; filename="download"'},
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ObjectNotFound as exc:
+            raise HTTPException(status_code=404, detail="Object not found") from exc
+        except StorageIntegrityError as exc:
+            raise HTTPException(status_code=503, detail="Stored object failed integrity validation") from exc
+
+    @application.delete("/organizations/{organization_id}/storage/objects/{object_id}", tags=["tenant-storage"])
+    def delete_tenant_storage_object(organization_id: str, object_id: str, request: Request):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(organization_id, actor_id, "admin")
+            application.state.object_storage.delete_object(
+                tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id
+            )
+            return {"object_id": object_id, "deleted": True}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ObjectNotFound as exc:
+            raise HTTPException(status_code=404, detail="Object not found") from exc
+        except StorageIntegrityError as exc:
+            raise HTTPException(status_code=503, detail="Object deletion requires recovery") from exc
 
     @application.post("/organizations/{organization_id}/intelligence/import/csv", status_code=201, tags=["tenant-intelligence"])
     def import_tenant_intelligence_csv(organization_id: str, payload: IntelligenceCSVImport, request: Request):
