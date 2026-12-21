@@ -62,3 +62,9 @@ The API package upload is bounded by the request model and decoded package limit
 - Ownership transfer and membership changes create organization audit events.
 
 The new ownership endpoint and authorization boundaries have regression tests committed, but those tests have not yet been executed in a local test environment. This is not a production security certification.
+
+## Tenant plugin runtime path binding
+
+The tenant runtime authorization policy now binds the execution directory to the installation path recorded for the requested tenant, plugin and version. A caller-supplied package directory that differs from that recorded path is rejected. Entrypoints must be relative, traversal-free files contained within that verified installation directory. Regression tests cover path substitution and traversal attempts.
+
+The application currently constructs the tenant runtime policy, but this audit did not find a customer-facing route that invokes it. Package upload remains metadata-only and does not execute plugin code. The policy's path binding is not a substitute for OS-level sandbox isolation, protection against concurrent filesystem mutation, or an independent security review.
