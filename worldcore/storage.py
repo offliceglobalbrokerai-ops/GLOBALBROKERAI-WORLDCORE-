@@ -369,7 +369,7 @@ class LocalObjectStorage:
     async def replace_object_stream(
         self,
         *,
-        tenant_id: str,
+        tenant_id: str | None,
         actor_id: str,
         object_id: str,
         expected_sha256: str,
@@ -433,15 +433,26 @@ class LocalObjectStorage:
                     ).fetchone()
                 if old is None:
                     raise ObjectNotFound("Object not found or version conflict")
-                changed = connection.execute(
-                    """UPDATE stored_objects SET storage_key=?, original_filename=?,
-                       media_type=?, size_bytes=?, sha256=?, classification=?,
-                       schema_version=schema_version+1,
-                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                       WHERE object_id=? AND tenant_id=? AND state='active' AND sha256=?""",
-                    (new_key, clean_filename, clean_media_type, total, new_digest,
-                     classification, object_id, tenant_id, expected_sha256),
-                ).rowcount
+                if tenant_id is None:
+                    changed = connection.execute(
+                        """UPDATE stored_objects SET storage_key=?, original_filename=?,
+                           media_type=?, size_bytes=?, sha256=?, classification=?,
+                           schema_version=schema_version+1,
+                           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                           WHERE object_id=? AND tenant_id IS NULL AND state='active' AND sha256=?""",
+                        (new_key, clean_filename, clean_media_type, total, new_digest,
+                         classification, object_id, expected_sha256),
+                    ).rowcount
+                else:
+                    changed = connection.execute(
+                        """UPDATE stored_objects SET storage_key=?, original_filename=?,
+                           media_type=?, size_bytes=?, sha256=?, classification=?,
+                           schema_version=schema_version+1,
+                           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                           WHERE object_id=? AND tenant_id=? AND state='active' AND sha256=?""",
+                        (new_key, clean_filename, clean_media_type, total, new_digest,
+                         classification, object_id, tenant_id, expected_sha256),
+                    ).rowcount
                 if changed != 1:
                     raise ObjectNotFound("Object not found or version conflict")
                 self._audit(
