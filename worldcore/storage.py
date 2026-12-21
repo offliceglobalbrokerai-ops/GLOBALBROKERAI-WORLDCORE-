@@ -788,7 +788,7 @@ class LocalObjectStorage:
 
     def delete_object(
         self, *, tenant_id: str | None, actor_id: str, object_id: str,
-        correlation_id: str | None = None,
+        correlation_id: str | None = None, actor_role: str = "member",
     ) -> bool:
         self._validate_scope(tenant_id, actor_id)
         with self._connect() as connection:
