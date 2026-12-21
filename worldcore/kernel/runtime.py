@@ -51,40 +51,48 @@ class Kernel:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
+        event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
         try:
-            self.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            self.store.save_module_and_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event.event_id, event.name, event.payload, event.occurred_at.isoformat(),
             )
         except Exception:
             self.registry.unregister(module_id)
             raise
-        self._emit(
-            Event("kernel.module.registered", {"module_id": module_id, "version": version})
-        )
+        self.events.publish(event)
         return entry
 
     @_synchronized
     def enable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
+        event = Event("kernel.module.enabled", {"module_id": module_id})
         try:
-            self._persist(entry)
+            self.store.save_module_and_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event.event_id, event.name, event.payload, event.occurred_at.isoformat(),
+            )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
+        self.events.publish(event)
         return entry
 
     @_synchronized
     def disable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
+        event = Event("kernel.module.disabled", {"module_id": module_id})
         try:
-            self._persist(entry)
+            self.store.save_module_and_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event.event_id, event.name, event.payload, event.occurred_at.isoformat(),
+            )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
+        self.events.publish(event)
         return entry
 
     @_synchronized
