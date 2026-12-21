@@ -129,3 +129,10 @@ The security branch now includes an additive `object_permissions` table and tena
 The ACL is a narrowing control and cannot add organization membership or cross tenant boundaries. Local unassigned objects remain owner-only.
 
 Regression definitions were added for default denial, explicit read/delete grants, tenant-bound grants and revocation. API-level multi-account regression tests and runtime tests remain outstanding. Files were fetched back and source-level wiring was inspected; no pytest, compileall, ruff or live API test was run.
+
+
+## 9. Source correction – ACL revoke signature
+
+A source re-read found a duplicate `actor_role` parameter in `LocalObjectStorage.revoke_permission()`, which made `worldcore/storage.py` syntactically invalid and prevented importing the storage module. The duplicate parameter was removed in commit `78b9997117888e35e2e2460e4380468aaa49da0d`. The corrected file was fetched back and its new blob SHA is `3d8213a60bfb07e214ebc791239b364c446dee0f`.
+
+This is a source-level correction only. `compileall`, pytest, ruff and runtime API checks have not yet been executed. The export-job implementation remains outstanding; no durable export capability is claimed.
