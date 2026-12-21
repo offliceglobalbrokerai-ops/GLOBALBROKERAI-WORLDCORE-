@@ -131,8 +131,8 @@ class Kernel:
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
         ):
             raise ValueError("unregister plugin modules through the Plugin Engine")
-        grants = self.policy.revoke_all(module_id)
         entry = self.registry.unregister(module_id)
+        grants = self.policy.revoke_all(module_id)
         try:
             self.store.delete_module(module_id)
         except Exception:
