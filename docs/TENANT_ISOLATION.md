@@ -52,3 +52,13 @@ This is a metadata and authorization catalogue only. It does not install ZIP pac
 - DELETE `.../{version}` removes only the selected organization-owned version; admin role required.
 
 The API package upload is bounded by the request model and decoded package limit. Installation requires a previously registered organization plugin declaration. The package's identifier, version and declared permissions must match that declaration. Package installation does not activate or execute the plugin.
+
+## Organization membership administration
+
+- Organization owners can transfer ownership to an existing member through `POST /organizations/{organization_id}/ownership/transfer`.
+- Ownership transfer is performed atomically: the new owner receives `owner` and the previous owner is demoted to `admin`.
+- Administrators may manage ordinary members but cannot change or remove peer administrators or owners.
+- Only the current owner can manage administrator roles and transfer ownership.
+- Ownership transfer and membership changes create organization audit events.
+
+The new ownership endpoint and authorization boundaries have regression tests committed, but those tests have not yet been executed in a local test environment. This is not a production security certification.
