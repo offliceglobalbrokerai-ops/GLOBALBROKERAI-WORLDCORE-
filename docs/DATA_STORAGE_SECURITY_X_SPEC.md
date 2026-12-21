@@ -2,7 +2,7 @@
 
 Work package: GBAI-SEC-STORAGE-001
 Parent architecture: docs/TECHNOLOGY_MANUFACTURING_CONCEPT.md
-Status: specification baseline; implementation and test evidence are pending.
+Status: partial implementation. Local object service and organization API are committed; runtime test evidence is pending.
 Security posture: deny by default; local-first; tenant isolation is mandatory for customer-facing use.
 
 ## 1. Purpose and boundaries
@@ -254,3 +254,16 @@ A stage is not complete until source code, tests, migration tests, security revi
 ## 11. Open engineering decisions
 
 Before implementation, inspect the repository's actual account and organization schema, database connection ownership, migration conventions, API error format, audit store, configuration system and supported filesystem environments. Reuse existing primitives where safe. Do not duplicate identity, audit or tenant authorization logic. Choose upload limits and retention defaults only after product requirements and target-device constraints are confirmed.
+
+
+## 12. Implementation checkpoint – first slice
+
+Committed components:
+- worldcore/storage.py: bounded-bytes local object creation, tenant-scoped listing and reading, exact-tenant deletion, SHA-256 integrity verification, opaque keys, restrictive file creation, symlink rejection and lifecycle audit records.
+- worldcore/app.py: authenticated organization object create/list/read/delete routes. Create requires member role, list/read require viewer, delete requires admin or owner.
+- tests/test_storage.py: service-level regression cases.
+- tests/test_storage_api.py: authenticated API lifecycle, cross-tenant read denial and invalid Base64 rejection.
+
+Not yet implemented: streaming request bodies, object-level ACLs, replace/CAS, durable export jobs, backup encryption, backup manifests, isolated restore and explicit restore promotion. The current Base64 JSON endpoint is bounded by the request schema and service limit, but the framework parses the request body before the service enforces the decoded byte limit; it is not a streaming upload implementation.
+
+Verification status: files were read back from the target branch and route wiring was statically checked. No pytest, ruff, compileall or runtime API test was executed in this work session.
