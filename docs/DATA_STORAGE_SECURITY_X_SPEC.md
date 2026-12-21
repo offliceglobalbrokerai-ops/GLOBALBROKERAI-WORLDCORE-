@@ -1,0 +1,256 @@
+# DATA STORAGE SECURITY X – Technical Manufacturing Specification
+
+Work package: GBAI-SEC-STORAGE-001
+Parent architecture: docs/TECHNOLOGY_MANUFACTURING_CONCEPT.md
+Status: specification baseline; implementation and test evidence are pending.
+Security posture: deny by default; local-first; tenant isolation is mandatory for customer-facing use.
+
+## 1. Purpose and boundaries
+
+Provide one controlled storage boundary for customer files, exports and backup artifacts. Business modules must not construct storage paths, open tenant files directly, or authorize downloads themselves. They call the storage service with an authenticated principal and an explicit tenant context.
+
+The initial implementation is local filesystem plus SQLite metadata. The interface must permit a later object-storage adapter without changing authorization semantics. Free Core must work offline and must not require billing, hosted storage, remote licensing or a cloud account.
+
+This component does not execute uploaded content. It does not claim antivirus scanning, content safety, legal compliance, immutable/WORM storage or production disaster-recovery readiness unless those capabilities are separately implemented and verified.
+
+## 2. Trust boundaries
+
+- Client: untrusted filenames, media types, sizes, tenant identifiers and object identifiers.
+- API authentication: establishes account identity; never accepts actor identity from request JSON.
+- Tenant authorization: resolves organization membership and role from server-side records.
+- Storage service: owns object keys, path resolution, streaming, integrity and lifecycle.
+- Metadata database: records tenant ownership, state, hashes and audit events.
+- Filesystem adapter: stores opaque-key files under a service-controlled root.
+- Export/backup worker: receives a scoped job and must re-check authorization at execution and download.
+
+No client-provided path, storage key, tenant_id or actor_id is authoritative.
+
+## 3. Data model
+
+### stored_objects
+- object_id TEXT PRIMARY KEY; opaque random identifier.
+- tenant_id TEXT NULL; NULL means local/unassigned only and is never visible to tenant APIs.
+- owner_account_id TEXT NOT NULL.
+- storage_key TEXT NOT NULL UNIQUE; server-generated opaque relative key.
+- original_filename TEXT NOT NULL; display metadata only, never used as a path.
+- media_type TEXT NOT NULL; untrusted hint, normalized and validated.
+- size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0).
+- sha256 TEXT NOT NULL; lowercase 64-character digest.
+- classification TEXT NOT NULL; e.g. public, internal, confidential, restricted.
+- schema_version INTEGER NOT NULL.
+- state TEXT NOT NULL; staging, active, quarantined, deleting, deleted, failed.
+- created_at TEXT NOT NULL; updated_at TEXT NOT NULL.
+- retention_until TEXT NULL.
+- deleted_at TEXT NULL.
+
+Indexes: (tenant_id, created_at), (tenant_id, owner_account_id), (tenant_id, state). Unique storage_key. Foreign keys to account/tenant tables only if those tables share the same database and stable identifiers; do not invent cross-database referential guarantees.
+
+### object_permissions
+- permission_id TEXT PRIMARY KEY.
+- object_id TEXT NOT NULL.
+- principal_type TEXT NOT NULL; account or organization_role.
+- principal_id TEXT NOT NULL.
+- permission TEXT NOT NULL; read, replace, export, delete.
+- granted_by TEXT NOT NULL.
+- created_at TEXT NOT NULL.
+- UNIQUE(object_id, principal_type, principal_id, permission).
+
+### export_jobs
+- export_id TEXT PRIMARY KEY.
+- tenant_id TEXT NULL.
+- requested_by TEXT NOT NULL.
+- scope_json TEXT NOT NULL; validated allowlisted export scope, not SQL or filesystem paths.
+- state TEXT NOT NULL; queued, running, ready, expired, failed, revoked.
+- created_at TEXT NOT NULL.
+- expires_at TEXT NOT NULL.
+- artifact_object_id TEXT NULL.
+- artifact_sha256 TEXT NULL.
+- failure_code TEXT NULL.
+
+### backup_manifests
+- backup_id TEXT PRIMARY KEY.
+- tenant_id TEXT NULL.
+- created_by TEXT NOT NULL.
+- created_at TEXT NOT NULL.
+- format_version INTEGER NOT NULL.
+- encryption_algorithm TEXT NOT NULL.
+- key_reference TEXT NOT NULL; reference only, never raw key material.
+- artifact_storage_key TEXT NOT NULL.
+- artifact_sha256 TEXT NOT NULL.
+- state TEXT NOT NULL; staging, verified, retained, restore_staging, failed, expired.
+- source_snapshot_id TEXT NOT NULL.
+
+### storage_audit_events
+- event_id TEXT PRIMARY KEY.
+- tenant_id TEXT NULL.
+- actor_id TEXT NOT NULL.
+- object_id TEXT NULL.
+- operation_id TEXT NOT NULL.
+- action TEXT NOT NULL.
+- result TEXT NOT NULL.
+- reason_code TEXT NULL.
+- occurred_at TEXT NOT NULL.
+- correlation_id TEXT NOT NULL.
+- metadata_json TEXT NOT NULL; allowlisted, no secrets or file contents.
+
+Audit writes for a state-changing operation must be committed in the same database transaction as the metadata state change. Filesystem operations need a staging protocol and compensating cleanup because SQLite and filesystem changes cannot share one atomic transaction.
+
+## 4. Storage layout and path rules
+
+- Root directory is configured by the operator and created with restrictive permissions.
+- Tenant directory names are derived from a cryptographic digest of tenant identifiers, not raw tenant names.
+- Object filenames are generated by the service from random identifiers; client filenames are metadata only.
+- Resolve and validate every server-generated key beneath the configured root.
+- Reject absolute paths, parent traversal, NUL bytes, symlinks and non-regular files.
+- Use exclusive creation for staging files; never overwrite an existing object key.
+- Use no-follow file opening where supported; verify file identity using file descriptors.
+- Do not follow symlinks while walking or deleting trees.
+- Apply platform-specific permission controls and document unsupported guarantees on Android/Termux or other filesystems.
+- Do not expose physical paths in API responses or logs.
+
+## 5. Service contract
+
+All methods receive a server-created authorization context, not a client-supplied tenant argument alone.
+
+### create_upload(context, filename, declared_media_type, stream)
+- authorize object:create for the tenant;
+- enforce byte limit while streaming, not after buffering;
+- write to an exclusive staging key;
+- calculate SHA-256 during streaming;
+- validate filename length and media type as metadata;
+- reject empty or oversized content according to policy;
+- fsync where supported;
+- transactionally create metadata and audit event as staging;
+- promote staging file and mark active; cleanup on failure;
+- return object_id, size, digest and state, never storage_key.
+
+### read_object(context, object_id)
+- load object by object_id and exact tenant scope;
+- authorize read on every request;
+- require active state;
+- open through safe storage adapter;
+- verify regular file and expected size; optionally verify full digest according to integrity policy;
+- return a bounded stream and safe content-disposition metadata;
+- never disclose whether an object in another tenant exists.
+
+### replace_object(context, object_id, stream, expected_version)
+- require replace permission;
+- compare-and-swap expected version/hash;
+- write new staging object; do not mutate the existing bytes in place;
+- atomically switch metadata pointer after verified write;
+- retain old object only under retention policy, then securely schedule cleanup;
+- audit success or failure.
+
+### delete_object(context, object_id)
+- require delete permission;
+- transition active to deleting with audit record;
+- remove storage bytes using safe adapter;
+- mark deleted and retain tombstone metadata according to retention rules;
+- retry incomplete deletion safely; never delete a path outside configured root.
+
+### create_export(context, scope)
+- validate scope against explicit export schemas;
+- query only authorized tenant rows;
+- apply field-level redaction and data classification;
+- create a short-lived artifact object bound to tenant and requester;
+- record export scope, digest, expiry and audit event.
+
+### download_export(context, export_id)
+- authenticate and re-authorize tenant membership and requester/role policy;
+- require ready state and unexpired token/job;
+- require artifact object tenant to equal export tenant;
+- deny replay after expiry/revocation;
+- audit each download attempt.
+
+### create_backup(context, scope)
+- snapshot only the selected tenant or explicitly local scope;
+- serialize a versioned manifest;
+- encrypt using an approved adapter and externally managed key reference;
+- store integrity digest for the encrypted artifact;
+- never store raw encryption keys in SQLite, environment logs or repository;
+- mark verified only after read-back integrity validation.
+
+### restore_backup(context, backup_id, target)
+- authorize restore role;
+- verify manifest, format, digest, key availability and tenant binding;
+- restore into an isolated staging namespace;
+- validate schema, tenant identifiers, record counts and integrity;
+- require explicit commit to promote staged data;
+- never overwrite live data during validation;
+- audit start, validation, commit, rollback and failure.
+
+## 6. API surface (proposed)
+
+- POST /organizations/{organization_id}/storage/objects
+- GET /organizations/{organization_id}/storage/objects
+- GET /organizations/{organization_id}/storage/objects/{object_id}
+- PUT /organizations/{organization_id}/storage/objects/{object_id}
+- DELETE /organizations/{organization_id}/storage/objects/{object_id}
+- POST /organizations/{organization_id}/storage/exports
+- GET /organizations/{organization_id}/storage/exports/{export_id}
+- GET /organizations/{organization_id}/storage/exports/{export_id}/download
+- POST /organizations/{organization_id}/storage/backups
+- GET /organizations/{organization_id}/storage/backups
+- POST /organizations/{organization_id}/storage/backups/{backup_id}/restore
+- POST /organizations/{organization_id}/storage/restores/{restore_id}/commit
+- POST /organizations/{organization_id}/storage/restores/{restore_id}/rollback
+
+API contracts must use request/response schemas with explicit limits, stable error codes, pagination, correlation IDs and idempotency keys for job creation. Do not expose local/unassigned scope through organization routes.
+
+## 7. Authorization matrix
+
+| Operation | Viewer | Member | Admin | Owner |
+|---|---:|---:|---:|---:|
+| List/read permitted objects | Yes | Yes | Yes | Yes |
+| Create/replace own permitted objects | No | Yes | Yes | Yes |
+| Delete own permitted objects | No | Yes | Yes | Yes |
+| Export tenant data | No | Policy-gated | Yes | Yes |
+| Create tenant backup | No | No | Yes | Yes |
+| Restore tenant backup | No | No | No | Yes |
+| Change retention/legal hold policy | No | No | Policy-gated | Yes |
+
+Object-level grants may narrow this matrix, never widen a role's tenant boundary. Every request re-resolves membership and role; cached authorization must have a bounded lifetime and revocation strategy.
+
+## 8. Failure and recovery protocol
+
+- Upload: staging file without metadata is an orphan candidate; metadata without promoted file remains non-active and is reconciled.
+- Replace: old object remains active until new bytes are verified and metadata pointer changes.
+- Delete: deleting state is retryable; tombstone remains for audit.
+- Export: incomplete artifacts are never downloadable; expired artifacts are revoked before cleanup.
+- Backup: only verified manifests can be restored.
+- Restore: staging namespace is isolated; failed validation triggers rollback and cleanup.
+- Startup reconciliation scans metadata and staging records, not arbitrary filesystem paths; all cleanup is constrained beneath the configured root.
+
+## 9. Security and acceptance tests
+
+Required tests:
+1. tenant A cannot list, read, replace, export, restore or delete tenant B objects.
+2. missing tenant context is denied.
+3. forged tenant_id, actor_id, storage_key and filename path are ignored or rejected.
+4. traversal, absolute paths, NULs, symlinks and special files are rejected.
+5. oversized and interrupted uploads leave no active partial object.
+6. duplicate idempotency key does not create duplicate jobs.
+7. concurrent replace uses compare-and-swap and has one winner.
+8. export download is denied after expiry, revocation or membership removal.
+9. export artifact cannot be reassigned to another tenant.
+10. backup tampering and wrong-key restore are rejected.
+11. restore cannot change live data before explicit commit.
+12. crash recovery reconciles staging files and metadata safely.
+13. audit event records actor, tenant, action, result and correlation ID without secrets.
+14. legacy local/unassigned records are not visible to organization routes.
+
+## 10. Implementation sequence and gates
+
+Storage-1: schema, migration, repository and safe filesystem adapter.
+Storage-2: upload, list, read, replace and delete service.
+Storage-3: organization API routes and authorization tests.
+Storage-4: export jobs, expiry, revocation and download tests.
+Storage-5: encrypted backup adapter and manifest verification.
+Storage-6: isolated restore, explicit commit and rollback tests.
+Storage-7: offline full-suite verification, static analysis and operational runbook.
+
+A stage is not complete until source code, tests, migration tests, security review and evidence are recorded against an exact commit SHA. No production-ready or compliant claim is permitted before independent review and deployment testing.
+
+## 11. Open engineering decisions
+
+Before implementation, inspect the repository's actual account and organization schema, database connection ownership, migration conventions, API error format, audit store, configuration system and supported filesystem environments. Reuse existing primitives where safe. Do not duplicate identity, audit or tenant authorization logic. Choose upload limits and retention defaults only after product requirements and target-device constraints are confirmed.
