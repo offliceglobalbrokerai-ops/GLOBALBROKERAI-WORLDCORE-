@@ -245,7 +245,7 @@ def test_kernel_registration_rolls_back_registry_when_store_write_fails(tmp_path
     def fail(*_args, **_kwargs):
         raise OSError("simulated database failure")
 
-    monkeypatch.setattr(kernel.store, "save_module", fail)
+    monkeypatch.setattr(kernel.store, "save_module_and_event", fail)
     with pytest.raises(OSError, match="simulated database failure"):
         kernel.register_module("rollback", "1.0.0")
 
@@ -273,7 +273,7 @@ def test_kernel_grant_rolls_back_policy_when_store_write_fails(tmp_path, monkeyp
     def fail(*_args, **_kwargs):
         raise OSError("simulated database failure")
 
-    monkeypatch.setattr(kernel.store, "save_grant", fail)
+    monkeypatch.setattr(kernel.store, "save_grant_and_event", fail)
     with pytest.raises(OSError, match="simulated database failure"):
         kernel.grant_capability("rollback", "storage.read")
 
@@ -288,7 +288,7 @@ def test_kernel_revoke_restores_policy_when_store_write_fails(tmp_path, monkeypa
     def fail(*_args, **_kwargs):
         raise OSError("simulated database failure")
 
-    monkeypatch.setattr(kernel.store, "delete_grant", fail)
+    monkeypatch.setattr(kernel.store, "delete_grant_and_event", fail)
     with pytest.raises(OSError, match="simulated database failure"):
         kernel.revoke_capability("rollback", "storage.read")
 
@@ -305,7 +305,7 @@ def test_kernel_unregister_restores_registry_and_grants_when_store_write_fails(
     def fail(*_args, **_kwargs):
         raise OSError("simulated database failure")
 
-    monkeypatch.setattr(kernel.store, "delete_module", fail)
+    monkeypatch.setattr(kernel.store, "delete_module_and_event", fail)
     with pytest.raises(OSError, match="simulated database failure"):
         kernel.unregister_module("rollback")
 
