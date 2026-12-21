@@ -225,6 +225,6 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Tests/build/lint/security/license scans: NOT RUN for this documentation change. No claim of 100% testing.
 - GitHub Actions: not invoked; no workflow files changed.
 - Commit: `f6a4c56590d1c04c2f791c5312c888871e46ae63`.
-- Post-write verification: pending fetch of the exact integration document and updated ladder.
+- Post-write verification: integration document fetched from the target branch; title, all eleven contract sections, adversarial scenarios, acceptance checklist and truthful status declarations confirmed. Blob SHA: `f700f743def7d263e42673225e46abd7f50b5cba`. Updated ladder fetched and checked for the integration entry and document path; ladder blob SHA at verification: `d7133ca2d1925f42ecbf0a65783e6fbbf21eb6d4`.
 - Limitation: this document is a logical architecture specification. Contract schemas, module adapters, integration tests and performance measurements remain implementation work.
 - Next: define and freeze the machine-readable shared contract schemas, then implement the boundary adapters and contract tests through the CORE 0 local quality gate.
