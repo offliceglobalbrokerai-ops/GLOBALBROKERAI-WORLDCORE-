@@ -24,7 +24,7 @@ A work item may have multiple status dimensions. For example, a specification ca
 
 | Workstream | Current stage | Evidence / limitation | Next step |
 |---|---|---|---|
-| CORE 0 — Build & Test Studio | L2 — Specified (initial policy + UNIQ-X governance) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/UNIQ_X_STANDARD.md`; no gate implementation yet | C0.1 repository inventory, then local gate implementation |
+| CORE 0 — Build & Test Studio | L2 — Specified (initial policy + UNIQ-X governance) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/UNIQ_X_STANDARD.md`; `docs/BUILD_CONTROL_REPOSITORY_INVENTORY.md`; no gate implementation yet | C0.2 policy/configuration schema, then strict local gate implementation |
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
@@ -140,3 +140,22 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - GitHub Actions: not invoked; no workflow files changed.
 - Limitations: no automated UNIQ-X enforcement, no competitive research or measurements completed, no claim of global superiority.
 - Next: C0.1 repository/environment inventory, then integrate UNIQ-X rules into the CORE 0 policy engine and begin benchmark research for active components.
+
+
+### BC-0004 — CORE 0 repository inventory bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed path: `docs/BUILD_CONTROL_REPOSITORY_INVENTORY.md`
+- Purpose: record observed repository stack, validation entry points, known fail-open behavior, dependency/reproducibility gaps and C0.1 acceptance criteria.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 has no working pre-write gate yet.
+- Stages before: C0.1 design L1; specification, implementation and all verification stages L0.
+- Stages after: C0.1 design remains L1; the inventory artifact exists, but C0.1 specification acceptance is not yet claimed; implementation and all test/security/licensing stages remain L0.
+- Checks actually performed: read-only fetches of `scripts/validate_offline.sh`, `staging/sprint31/run_ubuntu_tests.sh`, `pyproject.toml`, `frontend/package.json`, `frontend/tsconfig.json`, `docs/WORLDCORE_IDE.md`, `README.md`, `requirements-legal-ingest.txt`, and this ladder.
+- Document verification: new inventory file fetched after write; required title, key finding, NOT RUN labels, bootstrap label and next-step checks all passed.
+- Product tests/build/lint/security/license scans: NOT RUN. No claim of 100% testing.
+- GitHub Actions: not invoked; no workflow files changed.
+- Commit: `94b7693a91ba5de27de125bb4d93b3d3d4c17161`.
+- Post-write verification: inventory content fetched and checked; ladder update is this follow-up record and must be fetched after commit.
+- Limitation: inventory is a read-only snapshot; branch head and workflow state must be rechecked before later writes. Direct GitHub writes are not yet guarded by CORE 0.
+- Next: C0.2 policy/configuration schema, then strict local runner, snapshot hashing, report generation and guarded writer.
