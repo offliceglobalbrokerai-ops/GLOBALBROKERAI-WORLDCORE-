@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/common.schema.json",
+  "title": "CORE 1 shared primitive definitions",
+  "description": "Shared primitives for CORE 1 cross-module contracts. Example-domain identifier is a reserved placeholder; production registry URI must be assigned before external publication.",
+  "$defs": {
+    "opaqueId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "locale": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35
+    },
+    "countryCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted",
+        "highly_restricted"
+      ]
+    },
+    "residencyRegion": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_id",
+        "actor_type"
+      ],
+      "properties": {
+        "actor_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "actor_type": {
+          "type": "string",
+          "enum": [
+            "human",
+            "service",
+            "agent",
+            "system"
+          ]
+        },
+        "service_identity": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "delegation_ref": {
+          "$ref": "#/$defs/opaqueId"
+        }
+      }
+    },
+    "scopeList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "uniqueItems": true
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref_id",
+        "ref_type"
+      ],
+      "properties": {
+        "ref_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "ref_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "content_hash": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "policyRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/opaqueId"
+      },
+      "uniqueItems": true
+    },
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{2,127}$"
+    },
+    "currencyOrUnit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "positiveInt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "nonNegativeInt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deadline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "deadline_at"
+      ],
+      "properties": {
+        "deadline_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000
+        }
+      }
+    },
+    "commonMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant_id",
+        "workspace_id",
+        "actor",
+        "created_at",
+        "locale",
+        "jurisdiction",
+        "data_classification"
+      ],
+      "properties": {
+        "tenant_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "actor": {
+          "$ref": "#/$defs/actor"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "locale": {
+          "$ref": "#/$defs/locale"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "jurisdiction": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "data_classification": {
+          "$ref": "#/$defs/classification"
+        },
+        "residency_region": {
+          "$ref": "#/$defs/residencyRegion"
+        },
+        "trace_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "causation_id": {
+          "$ref": "#/$defs/opaqueId"
+        }
+      }
+    }
+  }
+}
