@@ -24,7 +24,7 @@ A work item may have multiple status dimensions. For example, a specification ca
 
 | Workstream | Current stage | Evidence / limitation | Next step |
 |---|---|---|---|
-| CORE 0 — Build & Test Studio | L2 — Specified (initial policy + UNIQ-X governance) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/UNIQ_X_STANDARD.md`; `docs/BUILD_CONTROL_REPOSITORY_INVENTORY.md`; no gate implementation yet | C0.2 policy/configuration schema, then strict local gate implementation |
+| CORE 0 — Build & Test Studio | L2 — Specified (quality policy, UNIQ-X, inventory and C0.2 schema) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/UNIQ_X_STANDARD.md`; `docs/BUILD_CONTROL_REPOSITORY_INVENTORY.md`; `docs/BUILD_CONTROL_C0_2_POLICY_CONFIGURATION_SCHEMA.md`; no gate implementation yet | Implement and test C0.2 policy loader/validator, then C0.3 snapshot hashing |
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
@@ -159,3 +159,21 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Post-write verification: inventory content fetched and checked; ladder update is this follow-up record and must be fetched after commit.
 - Limitation: inventory is a read-only snapshot; branch head and workflow state must be rechecked before later writes. Direct GitHub writes are not yet guarded by CORE 0.
 - Next: C0.2 policy/configuration schema, then strict local runner, snapshot hashing, report generation and guarded writer.
+
+
+### BC-0005 — CORE 0 C0.2 policy/configuration schema bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed path: `docs/BUILD_CONTROL_C0_2_POLICY_CONFIGURATION_SCHEMA.md`
+- Purpose: define the versioned fail-closed policy contract, mandatory check catalogue, risk profiles, decision states, command safety, evidence report contract, guarded-write contract and 20 acceptance scenarios.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; policy engine and guarded writer are not implemented.
+- Stages before: C0.2 design L1, specification L2; implementation and all verification stages L0.
+- Stages after: C0.2 specification remains L2 with the detailed schema document; implementation, local tests, integration, security/licensing and verified release remain L0.
+- Document verification: new file fetched after write; title, fail-closed rule, hash equality, acceptance tests, implementation status and Actions safety checks passed.
+- Product tests/build/lint/security/license scans: NOT RUN. The 20 acceptance scenarios are specified, not executed.
+- GitHub Actions: not invoked; no workflow files changed.
+- Commit: `154504ff0ebd23c1e3f7f3e9473f73fc58593d33`.
+- Post-write verification: policy specification fetched and checked. This ladder update must be fetched after commit.
+- Limitation: this document is a design contract only; it does not yet prevent direct GitHub writes or execute any test.
+- Next: implement the JSON schema and strict policy loader/validator with negative tests; then implement candidate snapshot hashing before building the test runner.
