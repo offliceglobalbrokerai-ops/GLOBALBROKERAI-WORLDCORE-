@@ -55,3 +55,39 @@ def test_failed_invitation_acceptance_rolls_back_token_consumption(tmp_path):
     assert accepted["role"] == "viewer"
     events = access.history(org_id)
     assert any(event["event_type"] == "member.invitation_accepted" for event in events)
+
+def test_only_owner_can_manage_admin_and_transfer_ownership(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    auth = AuthService(tmp_path / "org.sqlite3")
+    other_admin = auth.register(
+        email="admin@example.com", display_name="Admin",
+        password="long-admin-password-123",
+    )
+    org = access.create("Acme", owner["user_id"])
+    oid = org["organization_id"]
+    store.add_member(oid, member["user_id"], "admin")
+    store.add_member(oid, other_admin["user_id"], "admin")
+
+    with pytest.raises(PermissionError, match="administrator roles"):
+        access.change_role(oid, member["user_id"], other_admin["user_id"], "viewer")
+    with pytest.raises(PermissionError):
+        access.transfer_ownership(oid, member["user_id"], other_admin["user_id"])
+
+    result = access.transfer_ownership(oid, owner["user_id"], member["user_id"])
+    assert result["role"] == "owner"
+    roles = {item["user_id"]: item["role"] for item in store.list_members(oid)}
+    assert roles[owner["user_id"]] == "admin"
+    assert roles[member["user_id"]] == "owner"
+    assert roles[other_admin["user_id"]] == "admin"
+    assert access.history(oid)[0]["event_type"] == "organization.ownership_transferred"
+
+
+def test_ownership_transfer_requires_existing_different_member(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    oid = org["organization_id"]
+    with pytest.raises(ValueError):
+        access.transfer_ownership(oid, owner["user_id"], owner["user_id"])
+    with pytest.raises(KeyError):
+        access.transfer_ownership(oid, owner["user_id"], member["user_id"])
+    assert access.role(oid, owner["user_id"]) == "owner"
