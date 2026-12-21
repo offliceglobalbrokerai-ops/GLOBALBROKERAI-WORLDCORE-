@@ -29,3 +29,22 @@ def test_integrity_check_reports_foreign_key_status(tmp_path):
     assert result["ok"] is True
     assert result["integrity"] == "ok"
     assert result["foreign_key_violations"] == []
+
+
+
+def test_module_and_audit_event_commit_atomically(tmp_path):
+    store = KernelStore(tmp_path / "atomic-module-event.sqlite3")
+    store.append_event(
+        "fixed-event-id", "kernel.module.registered",
+        {"module_id": "original"}, "2026-01-01T00:00:00+00:00",
+    )
+
+    with pytest.raises(ValueError, match="different audit content"):
+        store.save_module_and_event(
+            "must-rollback", "1.0.0", "registered", (),
+            "fixed-event-id", "kernel.module.registered",
+            {"module_id": "conflicting"}, "2026-01-01T00:00:01+00:00",
+        )
+
+    assert store.list_modules() == []
+    assert store.audit_integrity()["ok"] is True
