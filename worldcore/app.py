@@ -1942,6 +1942,10 @@ def create_app(
         actor_id = str(user["user_id"])
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "admin")
+            # A grant principal must be an active member of this same organization.
+            application.state.tenant_access.resolve(
+                organization_id, payload.principal_id, "viewer"
+            )
             return application.state.object_storage.grant_permission(
                 tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id,
                 principal_id=payload.principal_id, permission=payload.permission,
