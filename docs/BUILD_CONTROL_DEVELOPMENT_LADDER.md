@@ -1,0 +1,113 @@
+# GLOBALBROKERAI — BUILD & CORE DEVELOPMENT LADDER
+Status date: 2026-12-21
+Branch: `feature/asia-world-core-x`
+Purpose: persistent, evidence-based progress register. Update this file with every project write.
+
+## 1. How to read this ladder
+
+Each work item is tracked through distinct evidence stages. One stage must not be presented as another.
+
+| Stage | Meaning |
+|---|---|
+| L0 — Not started | No recorded work. |
+| L1 — Designed | Purpose and behavior agreed; design evidence exists. |
+| L2 — Specified | Inputs, outputs, contracts, permissions, errors and acceptance criteria documented. |
+| L3 — Implemented | Source code exists in the repository. |
+| L4 — Locally tested | Required local tests actually executed and passed. |
+| L5 — Integrated | Relevant integration and regression checks passed. |
+| L6 — Security/licensing reviewed | Required security and component-license checks have evidence. |
+| L7 — Verified release | Exact tested tree was written, fetched back and verified; report and ladder identify the same commit. |
+
+A work item may have multiple status dimensions. For example, a specification can be L2 while its implementation remains L0. Do not assign an overall percentage by averaging unlike stages.
+
+## 2. Overall program ladder
+
+| Workstream | Current stage | Evidence / limitation | Next step |
+|---|---|---|---|
+| CORE 0 — Build & Test Studio | L2 — Specified (initial policy) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; no gate implementation yet | Repository inventory, then local gate implementation |
+| CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
+| CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
+| CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
+| CORE 1 — PROPULSIVE CORE 1 | L2 — Partially specified | A1–A10 and A1 branch names recorded; see CORE 1 status register | Continue A1.8 Context Management; preserve previous decisions |
+| CORE 1 — Five-level explorer | L3 — Implementation reported in repository | `docs/PROPULSIVE_CORE_1_STATUS.md` lists files; production build and UI tests not verified here | Run local build and UI tests |
+| CORE 2+ | L0 — Paused | CORE 1 is the active priority | Do not start until priority changes |
+
+## 3. CORE 0 implementation ladder
+
+| ID | Deliverable | Design | Specification | Implementation | Local tests | Integration | Security/licensing | Verified |
+|---|---|---|---|---|---|---|---|---|
+| C0.1 | Repository and environment inventory | L1 | L0 | L0 | L0 | L0 | L0 | L0 |
+| C0.2 | Policy/configuration schema | L1 | L2 | L0 | L0 | L0 | L0 | L0 |
+| C0.3 | Change snapshot and content hashing | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.4 | Local test runner and result parser | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.5 | Security and secret scanning integration | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.6 | Dependency inventory and license gate | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.7 | Architecture and contract validation | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.8 | JSON/Markdown quality report generator | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.9 | Development ladder updater | L1 | L2 | L0 | L0 | L0 | L0 | L0 |
+| C0.10 | Guarded GitHub writer and post-write verifier | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+| C0.11 | Gate self-tests and adversarial acceptance suite | L1 | L1 | L0 | L0 | L0 | L0 | L0 |
+
+## 4. CORE 1 position
+
+The active product core is CORE 1. The ten agreed top-level areas remain:
+
+- A1 — AI ORCHESTRATOR TECHNOLOGY
+- A2 — CORE API
+- A3 — MODULE CONNECT
+- A4 — CORE SECURITY
+- A5 — RESOURCE ENGINE
+- A6 — CORE MONITOR
+- A7 — DEVELOPER INTERFACE
+- A8 — CORE GOVERNANCE
+- A9 — CORE DATA ENGINE
+- A10 — CORE EVENT ENGINE
+
+A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. The next planned design step is A1.8 — CONTEXT MANAGEMENT ENGINE. This is a roadmap entry, not a claim that A1.8 is implemented.
+
+## 5. Per-write record
+
+Append one entry for every repository write. Required fields:
+
+- sequence number;
+- timestamp;
+- repository and branch;
+- changed paths;
+- purpose and core/module/level;
+- development stage before and after;
+- test report path and report ID;
+- exact tested tree/commit hash;
+- test results and checks not run;
+- license/security decision;
+- resulting Git commit;
+- post-write fetch/verification result;
+- known limitations and next step.
+
+If a write is a bootstrap exception before CORE 0 is operational, explicitly label it **BOOTSTRAP — NOT GATE-VERIFIED**. Never invent test evidence.
+
+## 6. Write history
+
+### BC-0001 — Quality standard bootstrap
+- Date: 2026-12-21
+- Path: `docs/BUILD_CONTROL_QUALITY_STANDARD.md`
+- Purpose: define the local-first pre-write gate and evidence requirements.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED** (the gate does not yet exist).
+- Commit: `ca4a75e0a08907304f741b18a57ef6792f87e32b`
+- Local code tests: not applicable to this documentation-only bootstrap; Markdown lint was not run.
+- GitHub Actions: not invoked.
+- Next: build and independently test CORE 0 before treating the gate as enforced.
+
+### BC-0002 — Development ladder bootstrap
+- Date: 2026-12-21
+- Path: `docs/BUILD_CONTROL_DEVELOPMENT_LADDER.md`
+- Purpose: establish evidence-based progress tracking for every future write.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED** (the gate does not yet exist).
+- Local code tests: not applicable to this documentation-only bootstrap; Markdown lint was not run.
+- GitHub Actions: not invoked.
+- Commit: pending verification at time of initial authoring.
+
+## 7. Current truthful status
+
+The quality standard and development ladder have been written as design documentation. **CORE 0 is not yet a working program, and the repository is not yet technically protected from writes that bypass it.** Until CORE 0 is implemented, locally tested, independently acceptance-tested and connected to the guarded GitHub writer, do not claim that every commit is automatically tested or blocked.
+
+The next engineering task is C0.1: inspect the actual repository, languages, existing tests, dependency manifests, scripts, branch state and current GitHub workflow files without changing or triggering them. Then implement the local gate in small, testable increments.
