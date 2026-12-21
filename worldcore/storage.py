@@ -11,7 +11,7 @@ import re
 import sqlite3
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterable
 from uuid import uuid4
 
 
@@ -248,6 +248,119 @@ class LocalObjectStorage:
             "classification": classification,
             "state": "active",
         }
+
+    async def create_object_stream(
+        self,
+        *,
+        tenant_id: str | None,
+        owner_account_id: str,
+        actor_id: str,
+        filename: str,
+        media_type: str,
+        chunks: AsyncIterable[bytes],
+        classification: str = "internal",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist an async byte stream without buffering the complete object."""
+        self._validate_scope(tenant_id, actor_id)
+        if not isinstance(owner_account_id, str) or not owner_account_id.strip():
+            raise ValueError("owner_account_id is required")
+        clean_filename, clean_media_type = self._safe_metadata(filename, media_type)
+        if classification not in {"public", "internal", "confidential", "restricted"}:
+            raise ValueError("Invalid data classification")
+
+        object_id = uuid4().hex
+        storage_key = f"{object_id[:2]}/{object_id}"
+        path = self._object_path(storage_key)
+        correlation = correlation_id or uuid4().hex
+        empty_digest = hashlib.sha256(b"").hexdigest()
+
+        # Commit a non-readable staging row before touching the filesystem.
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """INSERT INTO stored_objects
+                   (object_id, tenant_id, owner_account_id, storage_key,
+                    original_filename, media_type, size_bytes, sha256,
+                    classification, schema_version, state)
+                   VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 1, 'staging')""",
+                (object_id, tenant_id, owner_account_id, storage_key,
+                 clean_filename, clean_media_type, empty_digest, classification),
+            )
+            self._audit(
+                connection, tenant_id, actor_id, object_id, "object.upload_started",
+                "success", correlation,
+            )
+
+        digest = hashlib.sha256()
+        total = 0
+        fd: int | None = None
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            flags |= getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(path, flags, 0o600)
+            with os.fdopen(fd, "wb", closefd=True) as stream:
+                fd = None
+                async for chunk in chunks:
+                    if not isinstance(chunk, bytes):
+                        raise TypeError("Upload stream must yield bytes")
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > self.max_object_bytes:
+                        raise ValueError("Object exceeds configured size limit")
+                    digest.update(chunk)
+                    stream.write(chunk)
+                if total == 0:
+                    raise ValueError("Empty objects are not accepted")
+                stream.flush()
+                os.fsync(stream.fileno())
+
+            final_digest = digest.hexdigest()
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                changed = connection.execute(
+                    """UPDATE stored_objects SET size_bytes=?, sha256=?, state='active',
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE object_id=? AND tenant_id IS ? AND state='staging'""",
+                    (total, final_digest, object_id, tenant_id),
+                ).rowcount
+                if changed != 1:
+                    raise StorageIntegrityError("Upload staging record changed unexpectedly")
+                self._audit(
+                    connection, tenant_id, actor_id, object_id, "object.upload_completed",
+                    "success", correlation,
+                )
+            return {
+                "object_id": object_id,
+                "tenant_id": tenant_id,
+                "filename": clean_filename,
+                "media_type": clean_media_type,
+                "size_bytes": total,
+                "sha256": final_digest,
+                "classification": classification,
+                "state": "active",
+            }
+        except Exception:
+            if fd is not None:
+                os.close(fd)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """UPDATE stored_objects SET state='failed',
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE object_id=? AND state='staging'""",
+                    (object_id,),
+                )
+                self._audit(
+                    connection, tenant_id, actor_id, object_id, "object.upload_failed",
+                    "failure", correlation,
+                )
+            raise
 
     def list_objects(
         self, *, tenant_id: str | None, actor_id: str, limit: int = 100
