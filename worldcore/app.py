@@ -285,6 +285,9 @@ class OrganizationInvite(BaseModel):
 class OrganizationRoleUpdate(BaseModel):
     role: str = Field(pattern="^(owner|admin|member|viewer)$")
 
+class OrganizationOwnershipTransfer(BaseModel):
+    target_user_id: str = Field(min_length=1, max_length=200)
+
 class InvitationAccept(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
@@ -2595,6 +2598,22 @@ def create_app(
             return {"removed": application.state.organization_access.remove(organization_id, str(user["user_id"]), target_user_id)}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/ownership/transfer", tags=["organizations"])
+    def transfer_organization_ownership(
+        organization_id: str, payload: OrganizationOwnershipTransfer, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            return application.state.organization_access.transfer_ownership(
+                organization_id, str(user["user_id"]), payload.target_user_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
