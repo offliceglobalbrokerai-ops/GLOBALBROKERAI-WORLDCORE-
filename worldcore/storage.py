@@ -259,7 +259,7 @@ class LocalObjectStorage:
     def revoke_permission(
         self, *, tenant_id: str, actor_id: str, object_id: str,
         principal_id: str, permission: str, actor_role: str = "member",
-        correlation_id: str | None = None, actor_role: str = "member",
+        correlation_id: str | None = None,
     ) -> bool:
         self._validate_scope(tenant_id, actor_id)
         if actor_role not in {"admin", "owner"}:
