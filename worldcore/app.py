@@ -6,9 +6,10 @@ import hmac
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from worldcore.auth import AuthService
@@ -1880,13 +1881,27 @@ def create_app(
         actor_id = str(user["user_id"])
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "viewer")
-            metadata, content = application.state.object_storage.read_object(
+            metadata, content_iterator = application.state.object_storage.open_object_stream(
                 tenant_id=ctx.organization_id, actor_id=actor_id, object_id=object_id
             )
-            return Response(
-                content=content,
+            filename = metadata["filename"]
+            ascii_fallback = "".join(
+                char if 32 <= ord(char) < 127 and char not in {'"', "\\\\"} else "_"
+                for char in filename
+            ) or "download"
+            disposition = (
+                f'attachment; filename="{ascii_fallback}"; '
+                f"filename*=UTF-8''{quote(filename, safe='')}"
+            )
+            return StreamingResponse(
+                content_iterator,
                 media_type=metadata["media_type"],
-                headers={"Content-Disposition": 'attachment; filename="download"'},
+                headers={
+                    "Content-Disposition": disposition,
+                    "Content-Length": str(metadata["size_bytes"]),
+                    "ETag": f'"{metadata["sha256"]}"',
+                    "X-Content-Type-Options": "nosniff",
+                },
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
