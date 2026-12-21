@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/validation_attestation_contract.schema.json",
+  "title": "VALIDATION ATTESTATION CONTRACT",
+  "description": "A1.10 attestation bound to exact artifact hash, validation profile and validator manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "validation_request_id",
+    "validation_run_id",
+    "subject_id",
+    "subject_hash",
+    "intended_use",
+    "profile_id",
+    "profile_version",
+    "ruleset_version",
+    "validator_manifest_hash",
+    "decision",
+    "issued_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "validation_request_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "validation_run_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "subject_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "subject_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "intended_use": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "profile_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "profile_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "ruleset_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "validator_manifest_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "findings_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "check_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pass": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fail": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_run": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inconclusive": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_applicable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "PASS_WITH_WARNINGS",
+        "BLOCKED",
+        "NEEDS_HUMAN_REVIEW",
+        "NOT_VERIFIED",
+        "REVOKED"
+      ]
+    },
+    "blocking_findings": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/opaqueId"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/opaqueId"
+      }
+    },
+    "approval_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "attestation_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "issued_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "revoked_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "revocation_reason": {
+      "type": "string",
+      "maxLength": 1000
+    }
+  }
+}
