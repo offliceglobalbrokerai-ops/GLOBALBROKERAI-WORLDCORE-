@@ -1,0 +1,74 @@
+# DATA STORAGE SECURITY X – Repository Audit
+
+Work package: GBAI-SEC-STORAGE-001
+Audit branch: security/p0-hardening-20261221
+Status: source inspection completed for the paths listed below; no runtime tests were run for this audit.
+Scope: identify existing storage, upload, export and backup capabilities before implementation.
+
+## 1. Audited source
+
+- worldcore/app.py
+- worldcore/database.py
+- worldcore/organizations.py
+- docs/TENANT_ISOLATION.md
+- docs/DATA_STORAGE_SECURITY_X_SPEC.md
+
+## 2. Findings
+
+### F-01 – No general tenant file storage service found
+The inspected application module imports and initializes task, organization, intelligence, PICO, plugin and business stores. The inspected routes include Intelligence CSV import/export. No general customer file upload/download/object storage service or tenant file metadata repository was found in the inspected source.
+
+Impact: customer modules must not claim that generic file storage, object permissions or customer backup/restore are available. A dedicated storage service is required.
+
+Severity: P1 for a future multi-customer release; not evidence of an exploitable existing upload route.
+
+### F-02 – Tenant Intelligence CSV export is synchronous
+Route: GET /organizations/{organization_id}/intelligence/export.csv.
+The route authenticates an account, resolves viewer membership for the requested organization, lists records for that organization and returns CSV directly as an attachment.
+
+Positive control: tenant membership is resolved before tenant-scoped record selection.
+
+Gaps relative to the storage work package: no export job record, artifact lifecycle, expiry/revocation, per-download audit evidence or re-authorization of a retained artifact is visible in this route. The route returns the generated CSV immediately and does not create a durable tenant-bound export object.
+
+Impact: acceptable as a bounded synchronous feature only if its data scope and response size remain constrained; it is not the export-job and artifact model specified in DATA_STORAGE_SECURITY_X_SPEC.md.
+
+### F-03 – Legacy global Intelligence CSV export exists
+Route: GET /intelligence/export.csv.
+It reads the global IntelligenceStore listing and returns CSV. The route body itself does not resolve an account or tenant context. The application has a separate global control-plane middleware, so this audit does not conclude that the route is publicly reachable. Its exposure depends on that middleware and deployment configuration.
+
+Required action: preserve the control-plane authorization boundary, add a regression test that an ordinary account cannot invoke the global export, and ensure the route is not published as a customer multi-tenant export.
+
+### F-04 – Existing SQLite stores are module-specific
+worldcore/database.py implements TaskStore with nullable tenant_id and exact tenant filtering. worldcore/organizations.py owns organization and membership tables. Neither inspected file implements stored object metadata, export jobs, backup manifests or restore staging.
+
+Impact: reuse the existing database path and migration conventions where appropriate, but do not add file-storage behavior to TaskStore or duplicate organization membership logic.
+
+### F-05 – Storage API and lifecycle remain unimplemented
+No evidence was found in the inspected source for:
+- object-level read/replace/delete permissions;
+- bounded streaming uploads;
+- tenant-bound durable export artifacts;
+- backup encryption/key references;
+- backup manifest verification;
+- isolated restore staging and explicit promotion;
+- storage audit events covering all object lifecycle operations.
+
+This finding is limited to the inspected files and routes; it is not a claim that no related code exists anywhere in the repository.
+
+## 3. Required implementation order
+
+1. Inspect app factory database path wiring, auth/tenant resolver interfaces, audit conventions and migration tests.
+2. Add a dedicated storage repository and additive schema migration.
+3. Add a safe local filesystem adapter with server-generated keys, bounded streaming, symlink/path defenses and staging cleanup.
+4. Implement object lifecycle methods and tenant authorization tests.
+5. Add tenant export jobs and expiry/revocation; retain existing synchronous Intelligence CSV endpoint only as a documented bounded legacy path until safely migrated.
+6. Add encrypted backup manifests and integrity verification through a key-provider interface; never store raw keys.
+7. Add isolated restore staging, validation, explicit commit and rollback.
+8. Add tests for cross-tenant access, traversal, symlinks, oversized/interrupted writes, concurrent replace, export expiry, backup tampering and restore isolation.
+9. Run the offline suite locally and attach exact commit/runtime/command/exit evidence.
+
+## 4. Release gate
+
+Storage security is not complete until the implementation exists, all required tests pass in a real local run, the legacy global export authorization is verified, migrations preserve existing data, and a reviewer has examined the filesystem and key-management boundaries.
+
+No GitHub Actions run, local test run, production deployment or independent security certification is claimed by this audit.
