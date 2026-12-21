@@ -154,3 +154,16 @@ A branch is complete only when all applicable items below are documented and ver
 8. Update this register with verified files, test commands, results and remaining blockers.
 
 **No claim of completion, percentage, production readiness or TOP-1 quality is valid without corresponding implementation evidence and tests.**
+
+
+## 9. Five-level explorer baseline — 2026-12-21
+
+Committed on `feature/asia-world-core-x`:
+- `docs/PROPULSIVE_CORE_1_LEVEL_5_SPEC.md` — hierarchy contract, preserved A1 names, settings/detail requirements and UI acceptance criteria.
+- `frontend/src/Core1Explorer.tsx` — React navigation for CORE 1 → A1–A10 and the A1 tree; A1.1 expands through the fifth identifier level.
+- `frontend/src/App.tsx` — mounts the explorer in the IDE dashboard.
+- `frontend/src/styles.css` — responsive explorer styling.
+
+The A1.1 branch retains the fourteen recorded functional-area names. Lower-level operational labels and settings are a first implementation proposal. A2–A10 display their preserved top-level identities but do not yet expose invented child names.
+
+**Verification status:** GitHub file writes succeeded. A local TypeScript production build and UI interaction tests have not been run in this tool session. Do not mark the explorer production-verified until those local checks pass. No GitHub Actions workflow was intentionally triggered.
