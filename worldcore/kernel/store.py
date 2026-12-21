@@ -237,6 +237,52 @@ class KernelStore:
             )
         return cursor.rowcount == 1
 
+    def save_grant_and_event(
+        self, module_id: str, capability: str, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str,
+    ) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT OR IGNORE INTO kernel_grants(module_id, capability) VALUES (?, ?)",
+                (module_id, capability),
+            )
+            self._append_event_in_transaction(
+                connection, event_id, event_name, payload, occurred_at
+            )
+
+    def delete_grant_and_event(
+        self, module_id: str, capability: str, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str,
+    ) -> bool:
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM kernel_grants WHERE module_id=? AND capability=?",
+                (module_id, capability),
+            )
+            if cursor.rowcount:
+                self._append_event_in_transaction(
+                    connection, event_id, event_name, payload, occurred_at
+                )
+            return cursor.rowcount == 1
+
+    def delete_module_and_event(
+        self, module_id: str, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str,
+    ) -> bool:
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DELETE FROM kernel_grants WHERE module_id=?", (module_id,))
+            cursor = connection.execute(
+                "DELETE FROM kernel_modules WHERE module_id=?", (module_id,)
+            )
+            if cursor.rowcount:
+                self._append_event_in_transaction(
+                    connection, event_id, event_name, payload, occurred_at
+                )
+            return cursor.rowcount == 1
+
     def list_grants(self) -> list[tuple[str, str]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
