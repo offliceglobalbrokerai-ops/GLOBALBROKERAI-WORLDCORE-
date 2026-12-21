@@ -7,6 +7,7 @@ import ConsumerEcosystem from "./ConsumerEcosystem";
 import GlobalEntry from "./GlobalEntry";
 import WorkforcePanel from "./WorkforcePanel";
 import BusinessOSPanel from "./BusinessOSPanel";
+import Core1Explorer from "./Core1Explorer";
 
 type Snapshot = {
   healthy: boolean;
@@ -127,6 +128,7 @@ function Dashboard() {
         <Metric label="Failed" value={counts.failed} />
       </section>
 
+      <Core1Explorer />
       <WorkforcePanel />
       <BusinessOSPanel />
 
