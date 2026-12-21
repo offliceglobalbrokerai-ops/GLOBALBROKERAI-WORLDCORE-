@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/registry.schema.json",
+  "title": "CORE 1 Contract Registry Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "registry_version",
+    "schema_dialect",
+    "status",
+    "contracts"
+  ],
+  "properties": {
+    "registry_version": {
+      "const": "1.0.0"
+    },
+    "schema_dialect": {
+      "const": "2020-12"
+    },
+    "status": {
+      "enum": [
+        "bootstrap",
+        "validated",
+        "approved",
+        "deprecated"
+      ]
+    },
+    "contracts": {
+      "type": "array",
+      "minItems": 11,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract_id",
+          "owner",
+          "schema_path",
+          "version",
+          "compatibility",
+          "status"
+        ],
+        "properties": {
+          "contract_id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "A1",
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7",
+              "A8",
+              "A9",
+              "A10"
+            ]
+          },
+          "schema_path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "compatibility": {
+            "enum": [
+              "strict_additive",
+              "major_breaking",
+              "internal_only"
+            ]
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "implemented",
+              "validated",
+              "approved",
+              "deprecated"
+            ]
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
