@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/event_envelope.schema.json",
+  "title": "EVENT ENVELOPE",
+  "description": "A10 minimal event envelope. Sensitive payloads should be referenced, not copied into broad event streams.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_type",
+    "event_version",
+    "producer_module",
+    "aggregate_type",
+    "aggregate_id",
+    "aggregate_version",
+    "tenant_id",
+    "workspace_id",
+    "occurred_at",
+    "published_at",
+    "classification",
+    "payload_schema_ref"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "event_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{2,160}$"
+    },
+    "event_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "producer_module": {
+      "type": "string",
+      "pattern": "^A(1|2|3|4|5|6|7|8|9|10)$"
+    },
+    "aggregate_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "aggregate_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "aggregate_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "occurred_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "published_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "correlation_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "causation_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 256
+    },
+    "sequence_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "classification": {
+      "$ref": "./common.schema.json#/$defs/classification"
+    },
+    "payload_schema_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "payload": {
+      "type": "object"
+    },
+    "payload_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "retention_class": {
+      "type": "string",
+      "enum": [
+        "ephemeral",
+        "operational",
+        "audit",
+        "regulated"
+      ]
+    },
+    "delivery_constraints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    }
+  }
+}
