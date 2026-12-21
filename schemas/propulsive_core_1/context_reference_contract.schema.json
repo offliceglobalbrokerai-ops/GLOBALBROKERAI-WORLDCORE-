@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/context_reference_contract.schema.json",
+  "title": "CONTEXT REFERENCE CONTRACT",
+  "description": "A9-owned reference to context data. Reference existence never grants read permission.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "context_ref_id",
+    "object_id",
+    "object_version",
+    "content_hash",
+    "tenant_id",
+    "workspace_id",
+    "owner_id",
+    "context_type",
+    "classification",
+    "trust_status",
+    "verification_status",
+    "purpose_of_use",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "context_ref_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "object_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "object_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "content_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "owner_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "context_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "classification": {
+      "$ref": "./common.schema.json#/$defs/classification"
+    },
+    "trust_status": {
+      "type": "string",
+      "enum": [
+        "untrusted",
+        "source_asserted",
+        "reviewed",
+        "trusted",
+        "disputed"
+      ]
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": [
+        "not_verified",
+        "machine_checked",
+        "human_reviewed",
+        "verified",
+        "failed",
+        "unknown"
+      ]
+    },
+    "purpose_of_use": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "provenance_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "permission_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "retention_policy_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "retrieved_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    }
+  }
+}
