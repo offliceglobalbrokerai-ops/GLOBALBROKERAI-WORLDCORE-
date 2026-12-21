@@ -142,3 +142,55 @@ def test_in_memory_database_keeps_metadata_between_operations(tmp_path):
     )
     assert metadata["object_id"] == created["object_id"]
     assert payload == b"memory payload"
+
+
+
+def test_streamed_object_upload_is_chunked_and_verifiable(tmp_path):
+    import asyncio
+
+    store = make_storage(tmp_path, max_bytes=32)
+
+    async def chunks():
+        yield b"first-"
+        yield b"second-"
+        yield b"third"
+
+    created = asyncio.run(store.create_object_stream(
+        tenant_id="org-stream", owner_account_id="user-stream", actor_id="user-stream",
+        filename="stream.txt", media_type="text/plain", chunks=chunks(),
+    ))
+    metadata, payload = store.read_object(
+        tenant_id="org-stream", actor_id="user-stream", object_id=created["object_id"]
+    )
+    assert metadata["size_bytes"] == len(b"first-second-third")
+    assert payload == b"first-second-third"
+
+
+def test_streamed_upload_over_limit_is_failed_and_not_visible(tmp_path):
+    import asyncio
+
+    from worldcore.storage import StorageLimitExceeded
+
+    store = make_storage(tmp_path, max_bytes=4)
+
+    async def chunks():
+        yield b"123"
+        yield b"456"
+
+    try:
+        asyncio.run(store.create_object_stream(
+            tenant_id="org-stream", owner_account_id="user-stream", actor_id="user-stream",
+            filename="too-large.txt", media_type="text/plain", chunks=chunks(),
+        ))
+    except StorageLimitExceeded:
+        pass
+    else:
+        raise AssertionError("Oversized upload should fail")
+
+    assert store.list_objects(tenant_id="org-stream", actor_id="user-stream") == []
+    with store._connect() as connection:
+        row = connection.execute(
+            "SELECT state FROM stored_objects WHERE tenant_id=?",
+            ("org-stream",),
+        ).fetchone()
+    assert row["state"] == "failed"
