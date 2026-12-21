@@ -43,6 +43,7 @@ def test_invalid_requests_are_rejected() -> None:
         GenerationRequest("  ", "local-test", "tiny"),
         GenerationRequest("hello", "local-test", "tiny", timeout=0),
         GenerationRequest("hello", "local-test", "tiny", timeout=float("inf")),
+        GenerationRequest("hello", "local-test", "tiny", timeout=float("nan")),
         GenerationRequest("hello", " local-test", "tiny"),
         GenerationRequest("hello", "local-test", "tiny\n"),
     ):
