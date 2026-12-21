@@ -1814,6 +1814,7 @@ def create_app(
                 media_type=media_type,
                 chunks=request.stream(),
                 classification=classification,
+                actor_role=ctx.role,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
