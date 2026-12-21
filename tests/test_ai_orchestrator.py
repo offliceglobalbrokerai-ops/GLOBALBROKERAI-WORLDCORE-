@@ -104,3 +104,17 @@ def test_concurrency_limit_configuration_is_bounded() -> None:
         AIOrchestrator(max_concurrent_generations=0)
     with pytest.raises(ValueError):
         AIOrchestrator(max_concurrent_generations=33)
+
+def test_provider_response_size_is_bounded() -> None:
+    class OversizedProvider:
+        name = "oversized"
+
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            return ProviderResponse(
+                "x" * (AIOrchestrator.MAX_RESULT_BYTES + 1), self.name, model
+            )
+
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(OversizedProvider())
+    with pytest.raises(ProviderUnavailable, match="byte limit"):
+        orchestrator.generate(GenerationRequest("hello", "oversized", "tiny"))
