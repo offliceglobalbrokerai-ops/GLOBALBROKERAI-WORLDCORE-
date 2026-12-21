@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/error_recovery_contract.schema.json",
+  "title": "ERROR RECOVERY CONTRACT",
+  "description": "Shared safe error and recovery record. Diagnostic details are referenced and access-controlled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "error_id",
+    "error_code",
+    "category",
+    "severity",
+    "originating_module",
+    "operation",
+    "retryability",
+    "occurred_at",
+    "terminal_state"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "error_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "error_code": {
+      "$ref": "./common.schema.json#/$defs/errorCode"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "validation",
+        "authentication",
+        "authorization",
+        "policy",
+        "resource",
+        "dependency",
+        "timeout",
+        "conflict",
+        "integrity",
+        "internal",
+        "cancellation",
+        "partial_completion"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "error",
+        "critical"
+      ]
+    },
+    "originating_module": {
+      "type": "string",
+      "pattern": "^A(1|2|3|4|5|6|7|8|9|10)$"
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "retryability": {
+      "type": "string",
+      "enum": [
+        "never",
+        "safe",
+        "idempotency_required",
+        "manual_review"
+      ]
+    },
+    "request_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "task_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "execution_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "trace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "safe_message": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "restricted_diagnostic_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "occurred_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "attempt_number": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "retry_after": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "recovery_action": {
+      "type": "string",
+      "enum": [
+        "none",
+        "retry",
+        "resume",
+        "compensate",
+        "escalate",
+        "cancel"
+      ]
+    },
+    "checkpoint_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "compensation_ref": {
+      "$ref": "./common.schema.json#/$defs/ref"
+    },
+    "terminal_state": {
+      "type": "string",
+      "enum": [
+        "open",
+        "recovering",
+        "resolved",
+        "failed_terminal",
+        "cancelled"
+      ]
+    }
+  }
+}
