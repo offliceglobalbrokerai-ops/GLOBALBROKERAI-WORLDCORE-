@@ -1,7 +1,8 @@
 """Tenant-scoped local object storage for the Free Core.
 
-This first implementation is a bounded-bytes service primitive. HTTP streaming,
-export jobs, backups and restore are deliberately separate follow-up stages.
+The service provides bounded streaming uploads and verified streaming reads.
+Object-level permissions, durable exports, encrypted backups and restore are
+separate follow-up stages.
 """
 from __future__ import annotations
 
