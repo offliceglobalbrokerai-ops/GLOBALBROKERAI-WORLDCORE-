@@ -252,49 +252,73 @@ class KernelStore:
             )
         return cursor.rowcount == 1
 
+    @staticmethod
+    def _append_event_in_transaction(
+        connection: sqlite3.Connection, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str, actor_id: str = "system",
+    ) -> bool:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        existing = connection.execute(
+            """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
+               JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
+            (event_id,),
+        ).fetchone()
+        if existing is not None:
+            if (existing["event_name"] != event_name or existing["payload"] != encoded
+                    or existing["actor_id"] != actor_id):
+                raise ValueError("event_id already exists with different audit content")
+            return False
+        connection.execute(
+            """INSERT INTO kernel_events(event_id,event_name,payload,occurred_at)
+               VALUES (?,?,?,?)""",
+            (event_id, event_name, encoded, occurred_at),
+        )
+        previous = connection.execute(
+            "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+        audit_body = {
+            "event_id": event_id, "actor_id": actor_id, "action": event_name,
+            "payload": json.loads(encoded), "occurred_at": occurred_at,
+            "previous_hash": previous_hash,
+        }
+        canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+        entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        connection.execute(
+            """INSERT INTO kernel_audit_log
+               (event_id,actor_id,action,payload,occurred_at,previous_hash,entry_hash)
+               VALUES (?,?,?,?,?,?,?)""",
+            (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
+        )
+        return True
+
     def append_event(
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            existing = connection.execute(
-                """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
-                   JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
-                (event_id,),
-            ).fetchone()
-            if existing is not None:
-                if (existing["event_name"] != event_name or existing["payload"] != encoded
-                        or existing["actor_id"] != actor_id):
-                    raise ValueError("event_id already exists with different audit content")
-                return False
-            connection.execute(
-                """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
-                   VALUES (?, ?, ?, ?)""",
-                (event_id, event_name, encoded, occurred_at),
+            return self._append_event_in_transaction(
+                connection, event_id, event_name, payload, occurred_at, actor_id
             )
-            previous = connection.execute(
-                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
-            ).fetchone()
-            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
-            audit_body = {
-                "event_id": event_id,
-                "actor_id": actor_id,
-                "action": event_name,
-                "payload": json.loads(encoded),
-                "occurred_at": occurred_at,
-                "previous_hash": previous_hash,
-            }
-            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
-            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def save_module_and_event(
+        self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
+        event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
+    ) -> None:
+        encoded = json.dumps(dependencies, separators=(",", ":"))
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                """INSERT INTO kernel_audit_log
-                   (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
+                """INSERT INTO kernel_modules(module_id,version,state,dependencies)
+                   VALUES (?,?,?,?)
+                   ON CONFLICT(module_id) DO UPDATE SET version=excluded.version,
+                   state=excluded.state,dependencies=excluded.dependencies""",
+                (module_id, version, state, encoded),
             )
-            return True
+            self._append_event_in_transaction(
+                connection, event_id, event_name, payload, occurred_at
+            )
 
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
