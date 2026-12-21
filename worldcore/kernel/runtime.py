@@ -101,17 +101,19 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
         if changed:
+            event = Event(
+                "kernel.capability.granted",
+                {"module_id": module_id, "capability": capability},
+            )
             try:
-                self.store.save_grant(module_id, capability)
+                self.store.save_grant_and_event(
+                    module_id, capability, event.event_id, event.name,
+                    event.payload, event.occurred_at.isoformat(),
+                )
             except Exception:
                 self.policy.revoke(module_id, capability)
                 raise
-            self._emit(
-                Event(
-                    "kernel.capability.granted",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
+            self.events.publish(event)
         return changed
 
     @_synchronized
@@ -120,17 +122,21 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
         if changed:
+            event = Event(
+                "kernel.capability.revoked",
+                {"module_id": module_id, "capability": capability},
+            )
             try:
-                self.store.delete_grant(module_id, capability)
+                persisted = self.store.delete_grant_and_event(
+                    module_id, capability, event.event_id, event.name,
+                    event.payload, event.occurred_at.isoformat(),
+                )
+                if not persisted:
+                    raise RuntimeError("persisted capability grant was missing")
             except Exception:
                 self.policy.grant(module_id, capability)
                 raise
-            self._emit(
-                Event(
-                    "kernel.capability.revoked",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
+            self.events.publish(event)
         return changed
 
     @_synchronized
@@ -141,8 +147,14 @@ class Kernel:
             raise ValueError("unregister plugin modules through the Plugin Engine")
         entry = self.registry.unregister(module_id)
         grants = self.policy.revoke_all(module_id)
+        event = Event("kernel.module.unregistered", {"module_id": module_id})
         try:
-            self.store.delete_module(module_id)
+            persisted = self.store.delete_module_and_event(
+                module_id, event.event_id, event.name, event.payload,
+                event.occurred_at.isoformat(),
+            )
+            if not persisted:
+                raise RuntimeError("persisted module was missing")
         except Exception:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
@@ -152,7 +164,7 @@ class Kernel:
             for capability in grants:
                 self.policy.grant(module_id, capability)
             raise
-        self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
+        self.events.publish(event)
         return entry
 
     @_synchronized
