@@ -244,3 +244,54 @@ def test_open_object_stream_rejects_tampered_content_and_cross_tenant(tmp_path):
             tenant_id="org-owner", actor_id="user-a", object_id=created["object_id"],
         )
 
+
+
+def test_object_acl_grants_and_revokes_read_write_delete(tmp_path):
+    store = make_storage(tmp_path)
+    created = store.create_object(
+        tenant_id="org-acl", owner_account_id="owner", actor_id="owner",
+        filename="acl.txt", media_type="text/plain", data=b"v1",
+    )
+    oid = created["object_id"]
+    with pytest.raises(ObjectNotFound):
+        store.read_object(tenant_id="org-acl", actor_id="guest", object_id=oid)
+
+    store.grant_permission(
+        tenant_id="org-acl", actor_id="owner", actor_role="admin",
+        object_id=oid, principal_id="guest", permission="read",
+    )
+    _, payload = store.read_object(
+        tenant_id="org-acl", actor_id="guest", object_id=oid,
+    )
+    assert payload == b"v1"
+    with pytest.raises(ObjectNotFound):
+        store.delete_object(tenant_id="org-acl", actor_id="guest", object_id=oid)
+
+    store.grant_permission(
+        tenant_id="org-acl", actor_id="owner", actor_role="admin",
+        object_id=oid, principal_id="guest", permission="delete",
+    )
+    assert store.delete_object(
+        tenant_id="org-acl", actor_id="guest", object_id=oid,
+    )
+
+
+def test_object_acl_is_tenant_bound_and_revoke_takes_effect(tmp_path):
+    store = make_storage(tmp_path)
+    created = store.create_object(
+        tenant_id="org-acl-a", owner_account_id="owner", actor_id="owner",
+        filename="acl.txt", media_type="text/plain", data=b"v1",
+    )
+    oid = created["object_id"]
+    store.grant_permission(
+        tenant_id="org-acl-a", actor_id="owner", actor_role="admin",
+        object_id=oid, principal_id="guest", permission="read",
+    )
+    with pytest.raises(ObjectNotFound):
+        store.read_object(tenant_id="org-acl-b", actor_id="guest", object_id=oid)
+    assert store.revoke_permission(
+        tenant_id="org-acl-a", actor_id="owner", actor_role="admin",
+        object_id=oid, principal_id="guest", permission="read",
+    )
+    with pytest.raises(ObjectNotFound):
+        store.read_object(tenant_id="org-acl-a", actor_id="guest", object_id=oid)
