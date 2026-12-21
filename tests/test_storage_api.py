@@ -146,3 +146,29 @@ def test_storage_api_replace_uses_compare_and_swap_version(tmp_path, monkeypatch
     assert client.get(
         f"/organizations/{organization_id}/storage/objects/{object_id}"
     ).content == b"replacement version"
+
+def test_storage_api_streaming_download_returns_safe_filename_and_etag(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "Storage Streaming Download")
+    payload = b"streamed response body" * 1000
+    created = client.post(
+        f"/organizations/{organization_id}/storage/objects",
+        content=payload,
+        headers={
+            "X-File-Name": "report červený.txt",
+            "Content-Type": "text/plain; charset=utf-8",
+        },
+    )
+    assert created.status_code == 201
+    object_id = created.json()["object_id"]
+
+    response = client.get(
+        f"/organizations/{organization_id}/storage/objects/{object_id}"
+    )
+    assert response.status_code == 200
+    assert response.content == payload
+    assert response.headers["content-length"] == str(len(payload))
+    assert response.headers["etag"] == f'"{created.json()["sha256"]}"'
+    assert "filename*=UTF-8''report%20%C4%8Derven%C3%BD.txt" in response.headers["content-disposition"]
+    assert response.headers["x-content-type-options"] == "nosniff"
+
