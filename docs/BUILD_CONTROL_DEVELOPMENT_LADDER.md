@@ -104,7 +104,7 @@ If a write is a bootstrap exception before CORE 0 is operational, explicitly lab
 - Classification: **BOOTSTRAP — NOT GATE-VERIFIED** (the gate does not yet exist).
 - Local code tests: not applicable to this documentation-only bootstrap; Markdown lint was not run.
 - GitHub Actions: not invoked.
-- Commit: pending verification at time of initial authoring.
+- Commit: `569d9e5dbb5bcd0a7a364ba066c1cdb4bbc5b4a8`.
 
 ## 7. Current truthful status
 
