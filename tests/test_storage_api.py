@@ -1,5 +1,3 @@
-import base64
-
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
@@ -34,15 +32,16 @@ def create_org(client, name):
 def test_storage_api_upload_list_download_delete(tmp_path, monkeypatch):
     client = setup_client(tmp_path, monkeypatch)
     organization_id = create_org(client, "Storage Test Org")
-    payload = {
-        "filename": "notes.txt",
-        "media_type": "text/plain",
-        "data_base64": base64.b64encode(b"storage api content").decode("ascii"),
-        "classification": "confidential",
-    }
+    payload = b"storage api content"
 
     created = client.post(
-        f"/organizations/{organization_id}/storage/objects", json=payload
+        f"/organizations/{organization_id}/storage/objects",
+        content=payload,
+        headers={
+            "X-File-Name": "notes.txt",
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-Data-Classification": "confidential",
+        },
     )
     assert created.status_code == 201
     object_id = created.json()["object_id"]
@@ -70,11 +69,8 @@ def test_storage_api_cannot_read_object_through_another_tenant(tmp_path, monkeyp
     organization_b = create_org(client, "Storage Org B")
     created = client.post(
         f"/organizations/{organization_b}/storage/objects",
-        json={
-            "filename": "private.txt",
-            "media_type": "text/plain",
-            "data_base64": base64.b64encode(b"private tenant bytes").decode("ascii"),
-        },
+        content=b"private tenant bytes",
+        headers={"X-File-Name": "private.txt", "Content-Type": "text/plain"},
     )
     assert created.status_code == 201
     object_id = created.json()["object_id"]
@@ -85,15 +81,23 @@ def test_storage_api_cannot_read_object_through_another_tenant(tmp_path, monkeyp
     assert denied.status_code == 404
 
 
-def test_storage_api_rejects_invalid_base64(tmp_path, monkeypatch):
+def test_storage_api_rejects_missing_filename_header(tmp_path, monkeypatch):
     client = setup_client(tmp_path, monkeypatch)
-    organization_id = create_org(client, "Storage Invalid Base64")
+    organization_id = create_org(client, "Storage Missing Filename")
     response = client.post(
         f"/organizations/{organization_id}/storage/objects",
-        json={
-            "filename": "bad.txt",
-            "media_type": "text/plain",
-            "data_base64": "%%%not-base64%%%",
-        },
+        content=b"some bytes",
+        headers={"Content-Type": "text/plain"},
     )
     assert response.status_code == 422
+
+
+def test_storage_api_rejects_oversized_stream(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "Storage Oversized")
+    response = client.post(
+        f"/organizations/{organization_id}/storage/objects",
+        content=b"x" * 4097,
+        headers={"X-File-Name": "large.bin", "Content-Type": "application/octet-stream"},
+    )
+    assert response.status_code == 413
