@@ -362,6 +362,12 @@ class WorkflowApproval(BaseModel):
     approval_reference: str = Field(min_length=1, max_length=1000)
 
 
+class AIWorkflowStepRun(BaseModel):
+    model_config = {"extra": "forbid"}
+    provider: str = Field(min_length=1, max_length=100)
+    model: str = Field(min_length=1, max_length=200)
+
+
 class WorkflowStepOutcome(BaseModel):
     model_config = {"extra": "forbid"}
     expected_version: int = Field(ge=1, strict=True)
@@ -3427,6 +3433,55 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         if result is None:
             raise HTTPException(status_code=404, detail="Workflow step not found")
+        return result
+
+    @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/run-ai",
+                      tags=["business-os-workflows"])
+    def run_ai_workflow_step(organization_id: str, run_id: str, step_key: str,
+                             payload: AIWorkflowStepRun, request: Request):
+        """Execute one approved, tenant-capability-gated AI-only workflow step."""
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, actor_id, "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if payload.provider not in application.state.ai_orchestrator.available_providers():
+            raise HTTPException(
+                status_code=422, detail="Select an explicitly registered AI provider"
+            )
+        try:
+            kernel.require_capability(
+                application.state.ai_runtime_module_id,
+                application.state.ai_runtime_capability,
+            )
+            result = application.state.workflow_executor.run_step(
+                tenant_id=context.organization_id,
+                run_id=run_id,
+                step_key=step_key,
+                worker_ref=actor_id,
+                provider=payload.provider,
+                model=payload.model,
+            )
+        except PermissionError as exc:
+            raise HTTPException(
+                status_code=403, detail="AI workflow capability is not authorized"
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=409, detail="AI workflow step is not available")
+        kernel.record_event("ai.workflow_step.execution_finished", {
+            "organization_id": context.organization_id,
+            "run_id": run_id,
+            "step_key": step_key,
+            "actor_id": actor_id,
+            "provider": payload.provider,
+            "model": payload.model,
+            "run_status": result["status"],
+        })
         return result
 
     @application.post("/organizations/{organization_id}/workflow-runs/{run_id}/steps/{step_key}/claim",
