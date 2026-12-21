@@ -41,6 +41,9 @@ class KernelStore:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
         connection.execute("PRAGMA busy_timeout = 10000")
+        # SQLite foreign-key enforcement is connection-local and disabled by default.
+        # Enable it on every connection before any transaction begins.
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -806,6 +809,9 @@ class KernelStore:
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
             result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            foreign_key_violations = [
+                dict(row) for row in connection.execute("PRAGMA foreign_key_check").fetchall()
+            ]
             counts = {
                 "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
                 "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
@@ -815,7 +821,12 @@ class KernelStore:
                 "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
-        return {"ok": result == "ok", "integrity": result, "counts": counts}
+        return {
+            "ok": result == "ok" and not foreign_key_violations,
+            "integrity": result,
+            "foreign_key_violations": foreign_key_violations,
+            "counts": counts,
+        }
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
