@@ -11,6 +11,8 @@ try:
 except ImportError as exc:  # pragma: no cover - depends on installation
     raise RuntimeError("CORE 1 contract validation requires the jsonschema dependency") from exc
 
+from referencing.exceptions import Unresolvable
+
 from .loader import ContractBundle, ContractBundleError
 
 
@@ -58,7 +60,7 @@ def validate_contract(
             }
             for error in errors
         ]
-    except (ContractBundleError, jsonschema.SchemaError, TypeError, ValueError) as exc:
+    except (ContractBundleError, jsonschema.SchemaError, Unresolvable, TypeError, ValueError) as exc:
         raise ContractValidationError(str(exc)) from exc
 
     return {
