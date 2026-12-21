@@ -28,7 +28,7 @@ A work item may have multiple status dimensions. For example, a specification ca
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
-| CORE 1 — PROPULSIVE CORE 1 | L2 — Architecture, shared schemas and semantic validation rules specified; runtime integration NOT VERIFIED | A1.8–A1.10 specifications, A1–A10 integration architecture, 11 JSON Schemas, shared primitives, registry manifest and semantic validation specification are documented; schemas have not been executed through a validator | Implement offline schema bundle loader, strict JSON Schema validator, semantic validation interfaces and positive/negative fixtures; run local checks through CORE 0 when available |
+| CORE 1 — PROPULSIVE CORE 1 | Mixed evidence: architecture/contracts L2; initial offline structural validator source L3; execution and integration NOT VERIFIED | A1–A10 integration design, 11 JSON Schemas, registry and semantic rules are documented; loader, structural validator, CLI and conformance test source are committed; tests have NOT been run | Execute and repair local schema/contract tests; then implement semantic validators, compatibility checks and CORE 0 gate integration |
 | CORE 1 — Five-level explorer | L3 — Implementation reported in repository | `docs/PROPULSIVE_CORE_1_STATUS.md` lists files; production build and UI tests not verified here | Run local build and UI tests |
 | CORE 2+ | L0 — Paused | CORE 1 is the active priority | Do not start until priority changes |
 
@@ -63,7 +63,7 @@ The active product core is CORE 1. The ten agreed top-level areas remain:
 - A9 — CORE DATA ENGINE
 - A10 — CORE EVENT ENGINE
 
-A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. A1.8 — CONTEXT MANAGEMENT ENGINE, A1.9 — AI WORKFLOW ENGINE and A1.10 — OUTPUT VALIDATION ENGINE have specification documents. The shared A1–A10 integration architecture, eleven machine-readable JSON Schema contract definitions, shared primitives, registry manifest and semantic validation/compatibility specification are now documented. These remain L2/bootstrap artifacts only; schema meta-validation, runtime implementation and integration remain unverified.
+A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. A1.8 — CONTEXT MANAGEMENT ENGINE, A1.9 — AI WORKFLOW ENGINE and A1.10 — OUTPUT VALIDATION ENGINE have specification documents. The shared A1–A10 integration architecture, eleven machine-readable JSON Schema contracts, shared primitives, registry and semantic validation specification are documented. An initial offline structural validator, CLI and conformance test source have also been committed (L3 source stage); they have not been executed. Semantic enforcement, authorization integration and runtime integration remain unverified.
 
 ## 5. Per-write record
 
@@ -260,3 +260,28 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - GitHub Actions: not invoked; no workflow files changed.
 - Important limitation: schema IDs use a reserved example-domain placeholder and must be assigned a controlled production URI before external publication. Offline validators must resolve the pinned local schema bundle rather than fetch remote references.
 - Next: implement the offline contract registry/loader and strict Draft 2020-12 validator, then semantic validation interfaces and conformance fixtures; run all checks locally and only then promote registry entries from proposed.
+
+
+### CORE1-CONTRACT-VALIDATOR — Initial offline schema validator implementation bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed paths:
+  - `worldcore/contracts/__init__.py`
+  - `worldcore/contracts/loader.py`
+  - `worldcore/contracts/schema_validator.py`
+  - `worldcore/contracts/cli.py`
+  - `tests/contracts/test_contract_schema_validator.py`
+  - Updated `schemas/propulsive_core_1/README.md`
+- Purpose: introduce a local-only contract bundle loader, strict JSON parsing, duplicate-key and non-finite-number rejection, path containment, deterministic schema-bundle digest, Draft 2020-12 validation, format checking, remote-reference denial, CLI and positive/negative conformance test source.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 pre-write gate is not operational.
+- Source stage: L3 — implementation source and test source are present in the repository.
+- Local tests: NOT RUN. The test file includes minimal positive instances for all eleven contracts, schema/meta-schema checks, registry checks, format validation and negative cases, but no execution result is claimed.
+- Integration: NOT VERIFIED. No A1–A10 production caller is wired to this validator.
+- Semantic validation: NOT IMPLEMENTED. The current validator explicitly reports semantic_validation_performed=false, authorization_verified=false and release_authorized=false.
+- Security limitations: the offline loader denies unresolved remote schema retrieval and constrains schema paths to the bundle directory. The validator is not an authorization service and must not be used as a release approval gate yet.
+- Build/lint/security/license scans: NOT RUN. No claim of 100% testing.
+- GitHub Actions: not invoked; no workflow files changed.
+- Source commits: loader `6eacda63bb7b74187d0c1ab91727a6fa2c7ed5f4`; validator initial `97019bf9a6f56ae42f824dfef1853dd056b22f02`; unresolved-reference fail-closed fix `0c5dd6feba5d008bb6c8cf0b77d618f3d486fdb7`; CLI `65b55a51ada86ba0fb2827c0dec7b751ae58f481`; tests initial `ba94bd9c323ee8e5b176ae2872586437241f8ac5`, expanded `88be6a142eb61b5ac618a9130501d9397357cd10`; README `1f91da2a2096c0b4d1313452e2aa6c5c11466f0f`.
+- Post-write verification: pending fetch of exact source/test/README paths and ladder after this update.
+- Next: run the test suite in the target local environment; fix all failures; add semantic validation interfaces only after the structural validator passes. Then wire CORE 0 to block writes on missing/skipped/inconclusive checks.
