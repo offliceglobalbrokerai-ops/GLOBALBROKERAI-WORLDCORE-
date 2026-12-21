@@ -19,7 +19,7 @@ from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_wor
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
-from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegrityError
+from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegrityError, StorageLimitExceeded
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -1780,27 +1780,41 @@ def create_app(
         except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/organizations/{organization_id}/storage/objects", status_code=201, tags=["tenant-storage"])
-    def create_tenant_storage_object(
-        organization_id: str, payload: StorageObjectCreate, request: Request
-    ):
+    async def create_tenant_storage_object(organization_id: str, request: Request):
         user, _ = require_account(request)
         actor_id = str(user["user_id"])
         try:
             ctx = application.state.tenant_access.resolve(organization_id, actor_id, "member")
-            raw = base64.b64decode(payload.data_base64, validate=True)
-            return application.state.object_storage.create_object(
+            filename = request.headers.get("x-file-name", "")
+            media_type = request.headers.get("content-type", "").split(";", 1)[0].strip()
+            classification = request.headers.get("x-data-classification", "internal")
+            content_length = request.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    declared_length = int(content_length)
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail="Invalid Content-Length") from exc
+                if declared_length < 0:
+                    raise HTTPException(status_code=400, detail="Invalid Content-Length")
+                if declared_length > application.state.object_storage.max_object_bytes:
+                    raise HTTPException(status_code=413, detail="Object exceeds configured size limit")
+            return await application.state.object_storage.create_object_stream(
                 tenant_id=ctx.organization_id,
                 owner_account_id=actor_id,
                 actor_id=actor_id,
-                filename=payload.filename,
-                media_type=payload.media_type,
-                data=raw,
-                classification=payload.classification,
+                filename=filename,
+                media_type=media_type,
+                chunks=request.stream(),
+                classification=classification,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except (binascii.Error, ValueError) as exc:
+        except StorageLimitExceeded as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except StorageIntegrityError as exc:
+            raise HTTPException(status_code=503, detail="Storage integrity failure") from exc
 
     @application.get("/organizations/{organization_id}/storage/objects", tags=["tenant-storage"])
     def list_tenant_storage_objects(
