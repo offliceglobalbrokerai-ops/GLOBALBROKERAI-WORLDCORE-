@@ -37,3 +37,39 @@ def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
     assert store.claim_task(task["task_id"])["status"] == "running"
     assert store.set_task_state(task["task_id"], "succeeded", result="ok")["status"] == "succeeded"
     assert store.claim_task(task["task_id"]) is None
+
+
+def test_local_free_core_scope_cannot_read_claim_or_complete_tenant_tasks(tmp_path):
+    store = TaskStore(tmp_path / "scoped-tasks.db")
+    local = store.create_task(prompt="local", provider="local", model="test")
+    tenant = store.create_task(
+        prompt="private tenant", provider="local", model="test", tenant_id="org-a"
+    )
+
+    assert [row["task_id"] for row in store.list_tasks()] == [local["task_id"]]
+    assert store.get_task(tenant["task_id"]) is None
+    assert store.claim_task(tenant["task_id"]) is None
+
+    claimed_tenant = store.claim_task(tenant["task_id"], tenant_id="org-a")
+    assert claimed_tenant is not None
+    assert claimed_tenant["tenant_id"] == "org-a"
+    assert store.set_task_state(tenant["task_id"], "succeeded", result="wrong-scope") is None
+    completed = store.set_task_state(
+        tenant["task_id"], "succeeded", result="tenant-result", tenant_id="org-a"
+    )
+    assert completed is not None
+    assert completed["result"] == "tenant-result"
+
+
+def test_local_worker_claims_only_unassigned_tasks(tmp_path):
+    store = TaskStore(tmp_path / "scoped-worker.db")
+    local = store.create_task(prompt="local", provider="local", model="test")
+    store.create_task(
+        prompt="tenant", provider="local", model="test", tenant_id="org-a"
+    )
+
+    claimed = store.claim_task()
+    assert claimed is not None
+    assert claimed["task_id"] == local["task_id"]
+    assert claimed["tenant_id"] is None
+    assert store.claim_task() is None
