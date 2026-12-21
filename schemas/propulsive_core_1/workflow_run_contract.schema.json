@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.globalbrokerai.example/propulsive-core-1/workflow_run_contract.schema.json",
+  "title": "WORKFLOW RUN CONTRACT",
+  "description": "A1 immutable workflow version and graph hash bound to a concrete execution run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workflow_id",
+    "workflow_version",
+    "graph_hash",
+    "run_id",
+    "run_state",
+    "tenant_id",
+    "workspace_id",
+    "created_at",
+    "nodes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "workflow_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workflow_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "graph_hash": {
+      "$ref": "./common.schema.json#/$defs/sha256"
+    },
+    "run_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "run_state": {
+      "type": "string",
+      "enum": [
+        "created",
+        "validated",
+        "queued",
+        "running",
+        "waiting_approval",
+        "paused",
+        "completed",
+        "failed",
+        "cancelled",
+        "expired"
+      ]
+    },
+    "tenant_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "workspace_id": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "created_at": {
+      "$ref": "./common.schema.json#/$defs/timestamp"
+    },
+    "created_by": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "published_by": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "approval_ref": {
+      "$ref": "./common.schema.json#/$defs/opaqueId"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node_id",
+          "node_type",
+          "node_version",
+          "state"
+        ],
+        "properties": {
+          "node_id": {
+            "$ref": "./common.schema.json#/$defs/opaqueId"
+          },
+          "node_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "node_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "skipped",
+              "cancelled"
+            ]
+          },
+          "input_ref": {
+            "$ref": "./common.schema.json#/$defs/ref"
+          },
+          "output_ref": {
+            "$ref": "./common.schema.json#/$defs/ref"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_node",
+          "to_node",
+          "edge_type"
+        ],
+        "properties": {
+          "from_node": {
+            "$ref": "./common.schema.json#/$defs/opaqueId"
+          },
+          "to_node": {
+            "$ref": "./common.schema.json#/$defs/opaqueId"
+          },
+          "edge_type": {
+            "type": "string",
+            "enum": [
+              "dependency",
+              "conditional",
+              "data",
+              "compensation"
+            ]
+          }
+        }
+      }
+    },
+    "concurrency_limit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "deadline": {
+      "$ref": "./common.schema.json#/$defs/deadline"
+    },
+    "checkpoint_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    },
+    "compensation_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "./common.schema.json#/$defs/ref"
+      }
+    }
+  }
+}
