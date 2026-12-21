@@ -311,3 +311,19 @@ def test_kernel_unregister_restores_registry_and_grants_when_store_write_fails(
 
     assert kernel.registry.get("rollback") is not None
     assert kernel.policy.is_allowed("rollback", "storage.read")
+
+
+
+def test_kernel_disable_rolls_back_registry_when_store_write_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "rollback-disable.sqlite3")
+    kernel.register_module("rollback", "1.0.0")
+    kernel.enable_module("rollback")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("simulated database failure")
+
+    monkeypatch.setattr(kernel.store, "save_module", fail)
+    with pytest.raises(OSError, match="simulated database failure"):
+        kernel.disable_module("rollback")
+
+    assert kernel.registry.get("rollback").state is ModuleState.ENABLED
