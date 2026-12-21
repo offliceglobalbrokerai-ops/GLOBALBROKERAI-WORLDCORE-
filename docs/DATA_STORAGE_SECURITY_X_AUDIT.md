@@ -100,3 +100,16 @@ Regression tests were added for chunked upload, oversize stream failure, raw API
 Important limitations: filesystem writes currently occur synchronously while the async request stream is consumed; downloads still buffer the object into memory; object-level ACLs, export jobs, backup encryption and restore remain unimplemented. These limitations must be addressed before production claims.
 
 The source files and test definitions were fetched back from GitHub and statically inspected. Tests have not been run.
+
+
+## 7. Implementation checkpoint – verified streaming downloads
+
+Implemented on the audit branch:
+- `LocalObjectStorage.open_object_stream()` performs tenant-scoped metadata lookup, no-follow descriptor opening, regular-file and size checks, a complete SHA-256 preflight, and bounded chunk iteration from the same open descriptor.
+- The iterator checks file identity metadata during transfer and closes the descriptor in a `finally` block.
+- The organization download route now uses `StreamingResponse`, returns Content-Length and SHA-256 ETag, adds `nosniff`, and encodes the stored filename with a safe ASCII fallback and RFC 5987 UTF-8 parameter.
+- Service and API regression tests were added for chunk bounds, empty files, cross-tenant denial, tampering, filename handling and response headers.
+
+The preflight verification pass trades additional disk reads/latency for integrity validation without buffering the object in memory. A mutation detected after HTTP headers are sent will terminate the response stream; the server cannot reliably replace it with a new HTTP error. Metadata checks are defense-in-depth, not a substitute for immutable storage or filesystem access isolation.
+
+Verification status: changes were fetched back from GitHub and inspected at source level. No local pytest, compileall, ruff or runtime API test was executed. No GitHub Actions workflow was run.
