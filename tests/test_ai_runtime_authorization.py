@@ -16,7 +16,20 @@ def _client(tmp_path):
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
     app = create_app(tmp_path / "runtime.db", ai_orchestrator=orchestrator)
-    return app, TestClient(app)
+    client = TestClient(app)
+    payload = {
+        "email": "runtime-user@example.com",
+        "display_name": "Runtime User",
+        "password": "a-long-secure-password",
+    }
+    assert client.post("/auth/register", json=payload).status_code == 201
+    login = client.post(
+        "/auth/login",
+        json={"email": payload["email"], "password": payload["password"]},
+    )
+    assert login.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+    return app, client
 
 
 def test_task_execution_requires_kernel_runtime_capability(tmp_path):
