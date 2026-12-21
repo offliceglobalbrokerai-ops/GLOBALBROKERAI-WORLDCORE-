@@ -109,10 +109,18 @@ class OrganizationAccessService:
     def change_role(self,org,actor,target,role):
         actor_role=self.require(org,actor,"admin"); target_role=self.role(org,target)
         if target_role is None: raise KeyError("Membership not found")
-        if actor_role!="owner" and (target_role=="owner" or role=="owner"):
-            raise PermissionError("Only owner may manage ownership")
+        if actor_role != "owner" and target_role in {"owner", "admin"}:
+            raise PermissionError("Only owner may manage administrator roles")
+        if role == "owner":
+            raise ValueError("Use the explicit ownership transfer operation")
         result=self.store.set_member_role(org,target,role)
         self.audit(org,actor,"member.role_changed",subject=target,details={"role":role}); return result
+
+    def transfer_ownership(self,org,actor,target):
+        self.require(org,actor,"owner")
+        result=self.store.transfer_ownership(org,actor,target)
+        self.audit(org,actor,"organization.ownership_transferred",subject=target)
+        return result
     def remove(self,org,actor,target):
         actor_role=self.require(org,actor,"admin"); target_role=self.role(org,target)
         if target_role is None: return False
