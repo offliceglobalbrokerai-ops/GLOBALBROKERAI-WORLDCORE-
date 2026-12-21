@@ -139,3 +139,10 @@ The gate is ready only when tests prove that it:
 - creates a truthful development-ladder update for every write.
 
 **Current implementation status:** specification only. The gate is not yet installed, running, or enforcing repository writes. No source-code implementation or test execution is claimed by this document.
+
+
+## 12. UNIQ-X originality and competitive advantage gate
+
+All cores, modules, services and user-facing offers are also governed by `docs/UNIQ_X_STANDARD.md`. A component must document its distinct purpose, differentiation, architecture boundaries, provenance, competitive benchmark plan and evidence labels. A claim of superiority requires fair, reproducible, like-for-like measurements against named alternatives. Design goals and hypotheses are not achieved results. Missing mandatory evidence is NOT VERIFIED and blocks acceptance at the relevant stage. The benchmark record format and initial deferred entries are maintained in `docs/COMPETITIVE_BENCHMARK_REGISTER.md`.
+
+**Current status:** governance documentation only; UNIQ-X enforcement is not implemented. This bootstrap write is not gate-verified and makes no claim that any component is currently the world's best.

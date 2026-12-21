@@ -24,11 +24,11 @@ A work item may have multiple status dimensions. For example, a specification ca
 
 | Workstream | Current stage | Evidence / limitation | Next step |
 |---|---|---|---|
-| CORE 0 — Build & Test Studio | L2 — Specified (initial policy) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; no gate implementation yet | Repository inventory, then local gate implementation |
+| CORE 0 — Build & Test Studio | L2 — Specified (initial policy + UNIQ-X governance) | `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/UNIQ_X_STANDARD.md`; no gate implementation yet | C0.1 repository inventory, then local gate implementation |
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
-| CORE 1 — PROPULSIVE CORE 1 | L2 — Partially specified | A1–A10 and A1 branch names recorded; see CORE 1 status register | Continue A1.8 Context Management; preserve previous decisions |
+| CORE 1 — PROPULSIVE CORE 1 | L2 — Partially specified; UNIQ-X applies to all components | A1–A10 and A1 branch names recorded; individual specifications require benchmark evidence before superiority claims | Continue A1.8 Context Management under UNIQ-X |
 | CORE 1 — Five-level explorer | L3 — Implementation reported in repository | `docs/PROPULSIVE_CORE_1_STATUS.md` lists files; production build and UI tests not verified here | Run local build and UI tests |
 | CORE 2+ | L0 — Paused | CORE 1 is the active priority | Do not start until priority changes |
 
@@ -111,3 +111,32 @@ If a write is a bootstrap exception before CORE 0 is operational, explicitly lab
 The quality standard and development ladder have been written as design documentation. **CORE 0 is not yet a working program, and the repository is not yet technically protected from writes that bypass it.** Until CORE 0 is implemented, locally tested, independently acceptance-tested and connected to the guarded GitHub writer, do not claim that every commit is automatically tested or blocked.
 
 The next engineering task is C0.1: inspect the actual repository, languages, existing tests, dependency manifests, scripts, branch state and current GitHub workflow files without changing or triggering them. Then implement the local gate in small, testable increments.
+
+
+## 8. UNIQ-X rollout status
+
+| Governance item | Design/specification | Implementation | Tests/enforcement | Current truth |
+|---|---|---|---|---|
+| UNIQ-X originality and technical advantage standard | L2 | L0 | L0 | Standard documented; not automated |
+| Competitive benchmark register | L2 | L0 | L0 | Schema and planned entries documented; no benchmark executed |
+| UNIQ-X quality gate integration | L1 | L0 | L0 | Planned; CORE 0 gate does not yet enforce it |
+
+## 9. Write history
+
+### BC-0003 — UNIQ-X first mass governance bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed paths: `docs/UNIQ_X_STANDARD.md`; `docs/COMPETITIVE_BENCHMARK_REGISTER.md`; `docs/BUILD_CONTROL_QUALITY_STANDARD.md`; `docs/BUILD_CONTROL_DEVELOPMENT_LADDER.md`.
+- Purpose: establish originality, measurable competitive benchmarking, evidence labels and integration with the existing write-quality policy.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 gate is not implemented.
+- Stages before: UNIQ-X L0; benchmark register L0; quality policy L2; ladder L2.
+- Stages after: UNIQ-X L2 specified; benchmark register L2 specified; quality policy L2 updated; ladder L2 updated. Implementation, execution and enforcement remain L0.
+- Tests: no code tests apply to these Markdown-only governance documents; Markdown lint/link validation not run. No claim of 100% testing.
+- Security/licensing: documentation-only change; no new software dependency or third-party code introduced. Full repository security/license audit not performed.
+- Test report: none; this is an explicitly unprotected bootstrap write.
+- Resulting commit: recorded in Git commit metadata for this atomic multi-file change.
+- Post-write verification: exact changed files and commit must be fetched and checked before marking this record verified.
+- GitHub Actions: not invoked; no workflow files changed.
+- Limitations: no automated UNIQ-X enforcement, no competitive research or measurements completed, no claim of global superiority.
+- Next: C0.1 repository/environment inventory, then integrate UNIQ-X rules into the CORE 0 policy engine and begin benchmark research for active components.
