@@ -129,6 +129,23 @@ class LocalObjectStorage:
                 CREATE INDEX IF NOT EXISTS idx_storage_audit_scope
                 ON storage_audit_events(tenant_id, occurred_at)
             """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS object_permissions (
+                    permission_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL,
+                    object_id TEXT NOT NULL REFERENCES stored_objects(object_id) ON DELETE CASCADE,
+                    principal_id TEXT NOT NULL,
+                    permission TEXT NOT NULL CHECK(permission IN ('read', 'write', 'delete')),
+                    granted_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT
+                        (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    UNIQUE(tenant_id, object_id, principal_id, permission)
+                )
+            """)
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS idx_object_permissions_principal
+                ON object_permissions(tenant_id, principal_id, permission, object_id)
+            """)
 
     @staticmethod
     def _validate_scope(tenant_id: str | None, actor_id: str) -> None:
@@ -186,6 +203,89 @@ class LocalObjectStorage:
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (uuid4().hex, tenant_id, actor_id, object_id, action, result, correlation_id),
         )
+
+    @staticmethod
+    def _assert_object_permission(
+        connection: sqlite3.Connection, row: sqlite3.Row, *,
+        tenant_id: str | None, actor_id: str, permission: str,
+        actor_role: str = "member",
+    ) -> None:
+        if tenant_id is None:
+            if row["owner_account_id"] == actor_id:
+                return
+            raise ObjectNotFound("Object not found")
+        if actor_role in {"admin", "owner"} or row["owner_account_id"] == actor_id:
+            return
+        grant = connection.execute(
+            """SELECT 1 FROM object_permissions
+               WHERE tenant_id=? AND object_id=? AND principal_id=? AND permission=?""",
+            (tenant_id, row["object_id"], actor_id, permission),
+        ).fetchone()
+        if grant is None:
+            raise ObjectNotFound("Object not found")
+
+    def grant_permission(
+        self, *, tenant_id: str, actor_id: str, object_id: str,
+        principal_id: str, permission: str, actor_role: str = "member",
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        self._validate_scope(tenant_id, actor_id)
+        if actor_role not in {"admin", "owner"}:
+            raise PermissionError("Organization administrator role required")
+        if not isinstance(principal_id, str) or not principal_id.strip() or len(principal_id) > 200:
+            raise ValueError("principal_id must contain 1 to 200 characters")
+        if permission not in {"read", "write", "delete"}:
+            raise ValueError("permission must be read, write or delete")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT object_id FROM stored_objects
+                   WHERE object_id=? AND tenant_id=? AND state='active'""",
+                (object_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise ObjectNotFound("Object not found")
+            connection.execute(
+                """INSERT INTO object_permissions
+                   (permission_id, tenant_id, object_id, principal_id, permission, granted_by)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(tenant_id, object_id, principal_id, permission) DO NOTHING""",
+                (uuid4().hex, tenant_id, object_id, principal_id.strip(), permission, actor_id),
+            )
+            self._audit(connection, tenant_id, actor_id, object_id, "permission.granted",
+                        "success", correlation_id or uuid4().hex)
+        return {"object_id": object_id, "principal_id": principal_id.strip(),
+                "permission": permission, "granted": True}
+
+    def revoke_permission(
+        self, *, tenant_id: str, actor_id: str, object_id: str,
+        principal_id: str, permission: str, actor_role: str = "member",
+        correlation_id: str | None = None, actor_role: str = "member",
+    ) -> bool:
+        self._validate_scope(tenant_id, actor_id)
+        if actor_role not in {"admin", "owner"}:
+            raise PermissionError("Organization administrator role required")
+        if not isinstance(principal_id, str) or not principal_id.strip() or len(principal_id) > 200:
+            raise ValueError("principal_id must contain 1 to 200 characters")
+        if permission not in {"read", "write", "delete"}:
+            raise ValueError("permission must be read, write or delete")
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT object_id FROM stored_objects
+                   WHERE object_id=? AND tenant_id=? AND state='active'""",
+                (object_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                raise ObjectNotFound("Object not found")
+            removed = connection.execute(
+                """DELETE FROM object_permissions
+                   WHERE tenant_id=? AND object_id=? AND principal_id=? AND permission=?""",
+                (tenant_id, object_id, principal_id.strip(), permission),
+            ).rowcount
+            self._audit(connection, tenant_id, actor_id, object_id, "permission.revoked",
+                        "success" if removed else "no_change", correlation_id or uuid4().hex)
+        return removed == 1
 
     def create_object(
         self,
@@ -378,7 +478,7 @@ class LocalObjectStorage:
         media_type: str,
         chunks: AsyncIterable[bytes],
         classification: str = "internal",
-        correlation_id: str | None = None,
+        correlation_id: str | None = None, actor_role: str = "member",
     ) -> dict[str, Any]:
         """Replace an object using compare-and-swap and an atomic metadata pointer change."""
         self._validate_scope(tenant_id, actor_id)
@@ -434,6 +534,13 @@ class LocalObjectStorage:
                     ).fetchone()
                 if old is None:
                     raise ObjectNotFound("Object not found or version conflict")
+                current = connection.execute(
+                    "SELECT * FROM stored_objects WHERE object_id=? AND tenant_id IS ?",
+                    (object_id, tenant_id),
+                ).fetchone()
+                self._assert_object_permission(connection, current, tenant_id=tenant_id,
+                                               actor_id=actor_id, permission="write",
+                                               actor_role=actor_role)
                 if tenant_id is None:
                     changed = connection.execute(
                         """UPDATE stored_objects SET storage_key=?, original_filename=?,
@@ -488,7 +595,8 @@ class LocalObjectStorage:
             raise
 
     def list_objects(
-        self, *, tenant_id: str | None, actor_id: str, limit: int = 100
+        self, *, tenant_id: str | None, actor_id: str, limit: int = 100,
+        actor_role: str = "member",
     ) -> list[dict[str, Any]]:
         self._validate_scope(tenant_id, actor_id)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
@@ -498,20 +606,28 @@ class LocalObjectStorage:
                 rows = connection.execute(
                     """SELECT object_id, tenant_id, owner_account_id, original_filename,
                               media_type, size_bytes, sha256, classification, state, created_at
-                       FROM stored_objects WHERE tenant_id IS NULL AND state='active'
-                       ORDER BY created_at DESC, object_id DESC LIMIT ?""", (limit,)
+                       FROM stored_objects WHERE tenant_id IS NULL AND owner_account_id=?
+                         AND state='active'
+                       ORDER BY created_at DESC, object_id DESC LIMIT ?""",
+                    (actor_id, limit),
                 ).fetchall()
             else:
                 rows = connection.execute(
-                    """SELECT object_id, tenant_id, owner_account_id, original_filename,
-                              media_type, size_bytes, sha256, classification, state, created_at
-                       FROM stored_objects WHERE tenant_id=? AND state='active'
-                       ORDER BY created_at DESC, object_id DESC LIMIT ?""", (tenant_id, limit)
+                    """SELECT o.object_id, o.tenant_id, o.owner_account_id, o.original_filename,
+                              o.media_type, o.size_bytes, o.sha256, o.classification, o.state, o.created_at
+                       FROM stored_objects o WHERE o.tenant_id=? AND o.state='active'
+                         AND (? IN ('admin','owner') OR o.owner_account_id=? OR EXISTS (
+                           SELECT 1 FROM object_permissions p
+                           WHERE p.tenant_id=o.tenant_id AND p.object_id=o.object_id
+                             AND p.principal_id=? AND p.permission='read'))
+                       ORDER BY o.created_at DESC, o.object_id DESC LIMIT ?""",
+                    (tenant_id, actor_role, actor_id, actor_id, limit),
                 ).fetchall()
         return [dict(row) for row in rows]
 
     def read_object(
-        self, *, tenant_id: str | None, actor_id: str, object_id: str
+        self, *, tenant_id: str | None, actor_id: str, object_id: str,
+        actor_role: str = "member",
     ) -> tuple[dict[str, Any], bytes]:
         self._validate_scope(tenant_id, actor_id)
         with self._connect() as connection:
@@ -527,6 +643,10 @@ class LocalObjectStorage:
                 ).fetchone()
         if row is None:
             raise ObjectNotFound("Object not found")
+        with self._connect() as connection:
+            self._assert_object_permission(connection, row, tenant_id=tenant_id,
+                                           actor_id=actor_id, permission="read",
+                                           actor_role=actor_role)
         path = self._object_path(row["storage_key"])
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         try:
@@ -556,7 +676,7 @@ class LocalObjectStorage:
 
     def open_object_stream(
         self, *, tenant_id: str | None, actor_id: str, object_id: str,
-        chunk_size: int = 64 * 1024,
+        chunk_size: int = 64 * 1024, actor_role: str = "member",
     ) -> tuple[dict[str, Any], Iterator[bytes]]:
         """Open a verified object as a bounded-memory iterator.
 
@@ -583,6 +703,10 @@ class LocalObjectStorage:
                 ).fetchone()
         if row is None:
             raise ObjectNotFound("Object not found")
+        with self._connect() as connection:
+            self._assert_object_permission(connection, row, tenant_id=tenant_id,
+                                           actor_id=actor_id, permission="read",
+                                           actor_role=actor_role)
 
         path = self._object_path(row["storage_key"])
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -681,6 +805,13 @@ class LocalObjectStorage:
                 ).fetchone()
             if row is None:
                 raise ObjectNotFound("Object not found")
+            object_row = connection.execute(
+                "SELECT * FROM stored_objects WHERE object_id=? AND tenant_id IS ?",
+                (object_id, tenant_id),
+            ).fetchone()
+            self._assert_object_permission(connection, object_row, tenant_id=tenant_id,
+                                           actor_id=actor_id, permission="delete",
+                                           actor_role=actor_role)
             connection.execute(
                 """UPDATE stored_objects SET state='deleting',
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
