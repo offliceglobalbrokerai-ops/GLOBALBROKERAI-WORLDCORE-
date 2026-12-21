@@ -87,3 +87,16 @@ The service enforces exact tenant predicates for local and organization scopes, 
 The API currently supports create/list/read/delete. It does not yet support replace, object-level ACLs, durable exports, backup or restore. The JSON Base64 upload is not streaming and must not be described as a production streaming upload.
 
 The files were fetched back from GitHub after commits and their presence/wiring was checked. Tests remain unexecuted; no PASS claim is made.
+
+
+## 6. Subsequent implementation – streaming and CAS replacement
+
+The storage API now accepts raw streamed request bodies instead of Base64 JSON for the primary POST endpoint. The service writes incoming chunks incrementally, enforces the configured maximum while consuming the stream, computes SHA-256, records a staging state and exposes the object only after successful completion.
+
+A PUT endpoint now replaces an existing tenant object using an If-Match SHA-256 digest. It writes the replacement under a new opaque key and changes the metadata pointer only if the stored version still matches the caller's expected digest. Stale replacement attempts are rejected. The prior bytes are removed after the pointer switch; cleanup failure may leave an orphan and requires a later reconciliation mechanism.
+
+Regression tests were added for chunked upload, oversize stream failure, raw API upload, API size rejection, successful replacement and stale-version rejection.
+
+Important limitations: filesystem writes currently occur synchronously while the async request stream is consumed; downloads still buffer the object into memory; object-level ACLs, export jobs, backup encryption and restore remain unimplemented. These limitations must be addressed before production claims.
+
+The source files and test definitions were fetched back from GitHub and statically inspected. Tests have not been run.
