@@ -28,7 +28,7 @@ A work item may have multiple status dimensions. For example, a specification ca
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
-| CORE 1 — PROPULSIVE CORE 1 | L2 — Architecture and selected A1 branches specified; runtime integration NOT VERIFIED | A1.8–A1.10 specifications and shared A1–A10 integration architecture are documented; no integrated runtime or full verification is established | Freeze machine-readable shared schemas, then implement boundary contracts and integration tests under CORE 0 |
+| CORE 1 — PROPULSIVE CORE 1 | L2 — Architecture, shared schemas and semantic validation rules specified; runtime integration NOT VERIFIED | A1.8–A1.10 specifications, A1–A10 integration architecture, 11 JSON Schemas, shared primitives, registry manifest and semantic validation specification are documented; schemas have not been executed through a validator | Implement offline schema bundle loader, strict JSON Schema validator, semantic validation interfaces and positive/negative fixtures; run local checks through CORE 0 when available |
 | CORE 1 — Five-level explorer | L3 — Implementation reported in repository | `docs/PROPULSIVE_CORE_1_STATUS.md` lists files; production build and UI tests not verified here | Run local build and UI tests |
 | CORE 2+ | L0 — Paused | CORE 1 is the active priority | Do not start until priority changes |
 
@@ -63,7 +63,7 @@ The active product core is CORE 1. The ten agreed top-level areas remain:
 - A9 — CORE DATA ENGINE
 - A10 — CORE EVENT ENGINE
 
-A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. A1.8 — CONTEXT MANAGEMENT ENGINE, A1.9 — AI WORKFLOW ENGINE and A1.10 — OUTPUT VALIDATION ENGINE have specification documents. The shared A1–A10 integration architecture is now documented separately. These are L2 documentation artifacts only; runtime implementation and integration remain unverified.
+A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. A1.8 — CONTEXT MANAGEMENT ENGINE, A1.9 — AI WORKFLOW ENGINE and A1.10 — OUTPUT VALIDATION ENGINE have specification documents. The shared A1–A10 integration architecture, eleven machine-readable JSON Schema contract definitions, shared primitives, registry manifest and semantic validation/compatibility specification are now documented. These remain L2/bootstrap artifacts only; schema meta-validation, runtime implementation and integration remain unverified.
 
 ## 5. Per-write record
 
@@ -228,3 +228,35 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Post-write verification: integration document fetched from the target branch; title, all eleven contract sections, adversarial scenarios, acceptance checklist and truthful status declarations confirmed. Blob SHA: `f700f743def7d263e42673225e46abd7f50b5cba`. Updated ladder fetched and checked for the integration entry and document path; ladder blob SHA at verification: `d7133ca2d1925f42ecbf0a65783e6fbbf21eb6d4`.
 - Limitation: this document is a logical architecture specification. Contract schemas, module adapters, integration tests and performance measurements remain implementation work.
 - Next: define and freeze the machine-readable shared contract schemas, then implement the boundary adapters and contract tests through the CORE 0 local quality gate.
+
+
+### CORE1-CONTRACTS — Shared contract schema engine bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed paths:
+  - `schemas/propulsive_core_1/README.md`
+  - `schemas/propulsive_core_1/common.schema.json`
+  - `schemas/propulsive_core_1/registry.schema.json`
+  - `schemas/propulsive_core_1/registry.json`
+  - `schemas/propulsive_core_1/global_request_envelope.schema.json`
+  - `schemas/propulsive_core_1/task_execution_contract.schema.json`
+  - `schemas/propulsive_core_1/context_reference_contract.schema.json`
+  - `schemas/propulsive_core_1/workflow_run_contract.schema.json`
+  - `schemas/propulsive_core_1/model_invocation_contract.schema.json`
+  - `schemas/propulsive_core_1/tool_action_contract.schema.json`
+  - `schemas/propulsive_core_1/validation_attestation_contract.schema.json`
+  - `schemas/propulsive_core_1/event_envelope.schema.json`
+  - `schemas/propulsive_core_1/resource_budget_contract.schema.json`
+  - `schemas/propulsive_core_1/policy_decision_contract.schema.json`
+  - `schemas/propulsive_core_1/error_recovery_contract.schema.json`
+  - `docs/PROPULSIVE_CORE_1_SHARED_CONTRACT_SEMANTIC_VALIDATION_SPEC.md`
+- Purpose: establish eleven typed cross-module contracts, shared primitives, registry metadata, compatibility rules, semantic invariants, validation pipeline, error taxonomy and conformance test requirements.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 pre-write gate is not operational.
+- Specification/schema artifact stage: L2 — machine-readable schema definitions and validation requirements documented.
+- Runtime implementation: NOT VERIFIED; no schema loader, runtime validator, semantic validator, CLI or contract test suite is claimed.
+- Verification actually performed: all 16 changed files were fetched from the target branch after writing; file presence, exact paths and returned blob identifiers confirmed.
+- Schema parsing/meta-schema validation: NOT RUN. Local-reference resolution: NOT RUN. Positive/negative fixture tests: NOT RUN. Build/lint/security/license scans: NOT RUN. No claim of 100% testing.
+- GitHub Actions: not invoked; no workflow files changed.
+- Important limitation: schema IDs use a reserved example-domain placeholder and must be assigned a controlled production URI before external publication. Offline validators must resolve the pinned local schema bundle rather than fetch remote references.
+- Next: implement the offline contract registry/loader and strict Draft 2020-12 validator, then semantic validation interfaces and conformance fixtures; run all checks locally and only then promote registry entries from proposed.
