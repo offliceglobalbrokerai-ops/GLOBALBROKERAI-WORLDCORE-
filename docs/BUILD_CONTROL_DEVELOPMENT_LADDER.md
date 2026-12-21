@@ -177,3 +177,20 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Post-write verification: policy specification fetched and checked. This ladder update must be fetched after commit.
 - Limitation: this document is a design contract only; it does not yet prevent direct GitHub writes or execute any test.
 - Next: implement the JSON schema and strict policy loader/validator with negative tests; then implement candidate snapshot hashing before building the test runner.
+
+
+### CORE1-A1.9 — AI Workflow Engine extended specification bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed path: `docs/PROPULSIVE_CORE_1_A1_9_AI_WORKFLOW_ENGINE_SPEC.md`
+- Purpose: define the extended workflow architecture, ten functional areas and their internal capabilities, advanced workflow features, data contracts, execution semantics, security, APIs, errors, observability, testing, release gates, commercial dimensions and competitive evidence requirements.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 pre-write gate is not operational.
+- Specification stage: L2 — documented architecture and acceptance requirements.
+- Implementation: NOT VERIFIED by this document; no runtime, endpoint, database migration or production UI is claimed.
+- Tests/build/lint/security/license scans: NOT RUN for this documentation change. No claim of 100% testing.
+- Document verification: file fetched after write; exact file path, title, acceptance checklist, status declarations and closing marker confirmed. Blob SHA: `26362fc5025fbb7cfd92854bfaf2e2d708289aa3`.
+- GitHub Actions: not invoked; no workflow files changed.
+- Commit: `146fe72185cbc4a69190ef824a03692267c40eca`.
+- Post-write verification: document content fetched from the target branch. This ladder update must be fetched after commit.
+- Next: continue A1.10 Output Validation Engine; separately implement A1.9 components and run local tests through CORE 0 when the gate is operational.
