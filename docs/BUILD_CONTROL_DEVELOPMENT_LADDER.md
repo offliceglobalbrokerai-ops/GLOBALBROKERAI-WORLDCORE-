@@ -28,7 +28,7 @@ A work item may have multiple status dimensions. For example, a specification ca
 | CORE 0 — GitHub guarded writer | L1 — Designed | Required by quality standard; not implemented | Build after local test gate |
 | CORE 0 — Quality evidence reports | L1 — Designed | Required JSON + Markdown report format described; generator not implemented | Define schema and generator |
 | CORE 0 — Development ladder updater | L2 — Specified | This register defines stage semantics; automation not implemented | Add validated updater |
-| CORE 1 — PROPULSIVE CORE 1 | L2 — Partially specified; UNIQ-X applies to all components | A1–A10 and A1 branch names recorded; individual specifications require benchmark evidence before superiority claims | Continue A1.8 Context Management under UNIQ-X |
+| CORE 1 — PROPULSIVE CORE 1 | L2 — Architecture and selected A1 branches specified; runtime integration NOT VERIFIED | A1.8–A1.10 specifications and shared A1–A10 integration architecture are documented; no integrated runtime or full verification is established | Freeze machine-readable shared schemas, then implement boundary contracts and integration tests under CORE 0 |
 | CORE 1 — Five-level explorer | L3 — Implementation reported in repository | `docs/PROPULSIVE_CORE_1_STATUS.md` lists files; production build and UI tests not verified here | Run local build and UI tests |
 | CORE 2+ | L0 — Paused | CORE 1 is the active priority | Do not start until priority changes |
 
@@ -63,7 +63,7 @@ The active product core is CORE 1. The ten agreed top-level areas remain:
 - A9 — CORE DATA ENGINE
 - A10 — CORE EVENT ENGINE
 
-A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. The next planned design step is A1.8 — CONTEXT MANAGEMENT ENGINE. This is a roadmap entry, not a claim that A1.8 is implemented.
+A1's recorded detailed branches and the previous A1.4–A1.7 specifications are tracked in their individual files and must be fetched/checked before changing their status. A1.8 — CONTEXT MANAGEMENT ENGINE, A1.9 — AI WORKFLOW ENGINE and A1.10 — OUTPUT VALIDATION ENGINE have specification documents. The shared A1–A10 integration architecture is now documented separately. These are L2 documentation artifacts only; runtime implementation and integration remain unverified.
 
 ## 5. Per-write record
 
@@ -211,3 +211,20 @@ The next engineering task is C0.1: inspect the actual repository, languages, exi
 - Commit: `caa1080e9ba8f2fd8c598814b586f61ba44bfae1`.
 - Post-write verification: document content fetched from the target branch. This ladder update must be fetched after commit.
 - Next: connect A1.6–A1.10 through shared contracts, then specify the cross-cutting validation and evidence flows before implementation.
+
+
+### CORE1-INTEGRATION — A1–A10 shared integration architecture bootstrap
+- Date: 2026-12-21
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Branch: `feature/asia-world-core-x`
+- Changed path: `docs/PROPULSIVE_CORE_1_A1_A10_SHARED_INTEGRATION_ARCHITECTURE.md`
+- Purpose: define A1–A10 module ownership, end-to-end request lifecycle, eleven shared logical contracts, common metadata, sync/async execution, event reliability patterns, security and governance boundaries, recovery semantics, observability, schema governance, Developer Interface controls, test architecture, adversarial scenarios, scalability principles, UNIQ-X evidence requirements and implementation sequence.
+- Classification: **BOOTSTRAP — NOT GATE-VERIFIED**; CORE 0 pre-write gate is not operational.
+- Specification stage: L2 — shared integration architecture and acceptance requirements documented.
+- Implementation: NOT VERIFIED; no runtime contracts, APIs, queues, event bus, schema registry or production UI are claimed.
+- Tests/build/lint/security/license scans: NOT RUN for this documentation change. No claim of 100% testing.
+- GitHub Actions: not invoked; no workflow files changed.
+- Commit: `f6a4c56590d1c04c2f791c5312c888871e46ae63`.
+- Post-write verification: pending fetch of the exact integration document and updated ladder.
+- Limitation: this document is a logical architecture specification. Contract schemas, module adapters, integration tests and performance measurements remain implementation work.
+- Next: define and freeze the machine-readable shared contract schemas, then implement the boundary adapters and contract tests through the CORE 0 local quality gate.
