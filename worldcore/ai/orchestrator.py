@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
 from threading import BoundedSemaphore, RLock
 from time import monotonic
 
@@ -84,7 +83,6 @@ class AIOrchestrator:
         if (
             isinstance(request.timeout, bool)
             or not isinstance(request.timeout, (int, float))
-            or not isfinite(request.timeout)
             or not cls.MIN_TIMEOUT_SECONDS <= request.timeout <= cls.MAX_TIMEOUT_SECONDS
         ):
             raise ValueError(
