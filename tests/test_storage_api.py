@@ -1,0 +1,99 @@
+import base64
+
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+
+
+def setup_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_STORAGE_ROOT", str(tmp_path / "objects"))
+    monkeypatch.setenv("WORLDCORE_STORAGE_MAX_OBJECT_BYTES", "4096")
+    client = TestClient(create_app(tmp_path / "storage-api.sqlite3"))
+    registered = client.post("/auth/register", json={
+        "email": "storage-owner@example.com",
+        "display_name": "Storage Owner",
+        "password": "long-password-for-storage-tests",
+    })
+    assert registered.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "storage-owner@example.com",
+        "password": "long-password-for-storage-tests",
+    })
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    return client
+
+
+def create_org(client, name):
+    response = client.post("/organizations", json={"name": name})
+    assert response.status_code == 201
+    return response.json()["organization_id"]
+
+
+def test_storage_api_upload_list_download_delete(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "Storage Test Org")
+    payload = {
+        "filename": "notes.txt",
+        "media_type": "text/plain",
+        "data_base64": base64.b64encode(b"storage api content").decode("ascii"),
+        "classification": "confidential",
+    }
+
+    created = client.post(
+        f"/organizations/{organization_id}/storage/objects", json=payload
+    )
+    assert created.status_code == 201
+    object_id = created.json()["object_id"]
+
+    listed = client.get(f"/organizations/{organization_id}/storage/objects")
+    assert listed.status_code == 200
+    assert [item["object_id"] for item in listed.json()["objects"]] == [object_id]
+
+    downloaded = client.get(
+        f"/organizations/{organization_id}/storage/objects/{object_id}"
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"storage api content"
+
+    deleted = client.delete(
+        f"/organizations/{organization_id}/storage/objects/{object_id}"
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+
+
+def test_storage_api_cannot_read_object_through_another_tenant(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_a = create_org(client, "Storage Org A")
+    organization_b = create_org(client, "Storage Org B")
+    created = client.post(
+        f"/organizations/{organization_b}/storage/objects",
+        json={
+            "filename": "private.txt",
+            "media_type": "text/plain",
+            "data_base64": base64.b64encode(b"private tenant bytes").decode("ascii"),
+        },
+    )
+    assert created.status_code == 201
+    object_id = created.json()["object_id"]
+
+    denied = client.get(
+        f"/organizations/{organization_a}/storage/objects/{object_id}"
+    )
+    assert denied.status_code == 404
+
+
+def test_storage_api_rejects_invalid_base64(tmp_path, monkeypatch):
+    client = setup_client(tmp_path, monkeypatch)
+    organization_id = create_org(client, "Storage Invalid Base64")
+    response = client.post(
+        f"/organizations/{organization_id}/storage/objects",
+        json={
+            "filename": "bad.txt",
+            "media_type": "text/plain",
+            "data_base64": "%%%not-base64%%%",
+        },
+    )
+    assert response.status_code == 422
