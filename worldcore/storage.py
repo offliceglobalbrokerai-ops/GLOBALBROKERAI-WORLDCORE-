@@ -1,8 +1,7 @@
 """Tenant-scoped local object storage for the Free Core.
 
 The service provides bounded streaming uploads and verified streaming reads.
-Object-level permissions, durable exports, encrypted backups and restore are
-separate follow-up stages.
+Durable exports, encrypted backups and restore are separate follow-up stages.
 """
 from __future__ import annotations
 
