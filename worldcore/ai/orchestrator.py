@@ -62,7 +62,9 @@ class AIOrchestrator:
             or len(value) > maximum
             or any(ord(char) < 32 for char in value)
         ):
-            raise ValueError(f"{field} must be a canonical non-empty string of at most {maximum} characters")
+            raise ValueError(
+                f"{field} must be a canonical non-empty string of at most {maximum} characters"
+            )
         return value
 
     @classmethod
@@ -86,7 +88,8 @@ class AIOrchestrator:
             or not cls.MIN_TIMEOUT_SECONDS <= request.timeout <= cls.MAX_TIMEOUT_SECONDS
         ):
             raise ValueError(
-                f"timeout must be between {cls.MIN_TIMEOUT_SECONDS} and {cls.MAX_TIMEOUT_SECONDS} seconds"
+                "timeout must be between "
+                f"{cls.MIN_TIMEOUT_SECONDS} and {cls.MAX_TIMEOUT_SECONDS} seconds"
             )
 
     def register_provider(self, provider: AIProvider) -> None:
@@ -115,11 +118,15 @@ class AIOrchestrator:
 
         started = monotonic()
         if not self._capacity.acquire(timeout=float(request.timeout)):
-            raise ProviderUnavailable("AI generation capacity was not available before the deadline")
+            raise ProviderUnavailable(
+                "AI generation capacity was not available before the deadline"
+            )
         try:
             remaining = float(request.timeout) - (monotonic() - started)
             if remaining <= 0:
-                raise ProviderUnavailable("AI generation deadline expired before provider invocation")
+                raise ProviderUnavailable(
+                    "AI generation deadline expired before provider invocation"
+                )
             response = provider.generate(
                 request.prompt,
                 model=request.model,
