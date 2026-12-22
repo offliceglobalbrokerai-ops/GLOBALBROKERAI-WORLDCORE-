@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import closing
 import threading
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -81,6 +81,11 @@ class ApprovalNonceStore:
                 "CREATE INDEX IF NOT EXISTS idx_approval_nonce_expiry "
                 "ON consumed_approval_nonces(expires_at)"
             )
+            integrity = connection.execute("PRAGMA quick_check").fetchall()
+            if integrity != [("ok",)]:
+                raise sqlite3.DatabaseError(
+                    "approval nonce database integrity check failed"
+                )
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database, timeout=10, isolation_level=None)
