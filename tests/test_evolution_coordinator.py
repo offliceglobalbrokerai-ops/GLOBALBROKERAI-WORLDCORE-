@@ -237,8 +237,9 @@ def test_failed_role_can_be_explicitly_retried_after_plan_restore(tmp_path):
         resumed = restarted.retry_failed(
             plan.plan_id, owner_id="owner-a", confirm_at_least_once=True
         )
-        assert len(resumed) == 1
-        resumed[0].future.result(timeout=3)
+        assert len(resumed) == 5
+        for item in resumed:
+            item.future.result(timeout=3)
         state = next(
             item for item in restarted.task_status(plan.plan_id, owner_id="owner-a")
             if item.task_id == first_task.task_id
