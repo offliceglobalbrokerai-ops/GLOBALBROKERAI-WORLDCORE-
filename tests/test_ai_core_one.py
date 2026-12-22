@@ -86,11 +86,11 @@ def test_virtual_node_can_be_removed_from_fabric():
     core.shutdown()
 
 
-def test_payload_is_data_and_remote_transport_is_not_claimed():
+def test_payload_is_data_and_unconfigured_remote_workers_are_not_claimed():
     core = AICoreOne()
     snapshot = core.snapshot()
     assert snapshot["topology"]["logical_slots"] == 1024
-    assert snapshot["remote_transport_enabled"] is False
+    assert snapshot["remote_worker_clients_configured"] is False
     assert snapshot["arbitrary_payload_code_execution"] is False
     assert snapshot["physical_compute_created"] is False
     core.shutdown()
