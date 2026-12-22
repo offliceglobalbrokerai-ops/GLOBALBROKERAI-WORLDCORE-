@@ -133,7 +133,7 @@ def test_worker_heartbeat_reports_live_capabilities_and_capacity():
 
     async def run():
         reader = asyncio.StreamReader()
-        reader.feed_data(json.dumps(message).encode() + b"\\n")
+        reader.feed_data(json.dumps(message).encode() + b"\n")
         reader.feed_eof()
         writer = FakeWriter()
         await agent._handle_client(reader, writer)
