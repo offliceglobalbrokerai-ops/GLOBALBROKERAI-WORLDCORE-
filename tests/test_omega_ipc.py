@@ -235,3 +235,33 @@ def test_omega_restores_persisted_agent_credential_after_restart(tmp_path):
         )["accepted"]
     finally:
         server.close()
+
+
+def test_worker_ipc_persistent_nonce_replay_survives_server_restart(tmp_path):
+    director, _server, credential, _other = _setup(tmp_path)
+    database = tmp_path / "private" / "ipc-nonces.sqlite3"
+    unsigned = {
+        "agent_id": "worker-a",
+        "operation": "heartbeat",
+        "task_id": None,
+        "nonce": "b" * 32,
+        "timestamp": int(time.time()),
+    }
+    payload = dict(unsigned)
+    payload["mac"] = hmac.new(
+        credential,
+        json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    first = AgentIPCServer(
+        tmp_path / "private" / "first.sock", director,
+        {"worker-a": credential}, nonce_database=database,
+    )
+    assert first._handle(payload)["accepted"] is True
+    restarted = AgentIPCServer(
+        tmp_path / "private" / "second.sock", director,
+        {"worker-a": credential}, nonce_database=database,
+    )
+    with pytest.raises(IPCError, match="replay"):
+        restarted._handle(payload)
+    assert database.stat().st_mode & 0o777 == 0o600
