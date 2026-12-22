@@ -89,6 +89,62 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
     assert audit.verify()
 
 
+
+def test_approval_vote_nonce_cannot_be_replayed_after_restart(tmp_path):
+    now = datetime.now(timezone.utc)
+    keys = [Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()]
+    authorities = [
+        ApprovalAuthority(f"durable-{i}", f"durable-domain-{i}", public_key_bytes(key))
+        for i, key in enumerate(keys)
+    ]
+    votes = tuple(
+        create_vote(
+            key, f"durable-{i}", "sha256:durable-change", True,
+            now, now + timedelta(minutes=5), f"durable-nonce-{i}",
+        )
+        for i, key in enumerate(keys)
+    )
+    database = tmp_path / "approval-nonces.sqlite3"
+    first_verifier = ApprovalQuorum(
+        authorities, nonce_store=ApprovalNonceStore(database)
+    )
+    assert first_verifier.evaluate("sha256:durable-change", votes, now) == ApprovalDecision.APPROVED
+
+    # A new verifier instance simulates process restart; the durable store must
+    # still reject the already consumed signatures.
+    restarted_verifier = ApprovalQuorum(
+        authorities, nonce_store=ApprovalNonceStore(database)
+    )
+    assert restarted_verifier.evaluate(
+        "sha256:durable-change", votes, now
+    ) == ApprovalDecision.PENDING
+
+
+def test_invalid_signature_does_not_consume_approval_nonce(tmp_path):
+    now = datetime.now(timezone.utc)
+    key = Ed25519PrivateKey.generate()
+    authority = ApprovalAuthority("durable-a", "durable-domain", public_key_bytes(key))
+    vote = create_vote(
+        key, "durable-a", "sha256:change", True,
+        now, now + timedelta(minutes=5), "retry-after-invalid",
+    )
+    forged = type(vote)(
+        vote.authority_id, vote.change_digest, vote.approve,
+        vote.issued_at, vote.expires_at, vote.nonce, b"x" * 64,
+    )
+    store = ApprovalNonceStore(tmp_path / "approval-nonces.sqlite3")
+    verifier = ApprovalQuorum([authority], required_domains=1, nonce_store=store)
+    assert verifier.evaluate("sha256:change", [forged], now) == ApprovalDecision.PENDING
+    assert verifier.evaluate("sha256:change", [vote], now) == ApprovalDecision.APPROVED
+
+
+def test_approval_nonce_store_atomically_rejects_duplicate_use(tmp_path):
+    now = datetime.now(timezone.utc)
+    store = ApprovalNonceStore(tmp_path / "approval-nonces.sqlite3")
+    expiry = now + timedelta(minutes=5)
+    assert store.consume("authority-1", "one-time", expiry, now) is True
+    assert store.consume("authority-1", "one-time", expiry, now) is False
+
 def test_sensitive_operation_requires_capability_and_exact_approval():
     from worldcore.omega.policy import operation_digest
     now = datetime.now(timezone.utc)
