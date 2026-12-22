@@ -27,7 +27,13 @@ The engine is import-safe and performs no network operation until `run_plan` is 
 
 The module is intentionally not exposed as a public API route and does not start automatically. It is not a browser automation engine, release attestation service, or production security certification.
 
-### 2. Tenant-aware kernel execution chain
+### Kernel hardening follow-up
+
+- `worldcore/kernel/store.py` now enables SQLite foreign-key enforcement on every connection before transactions begin. This makes the declared execution retry/dependency foreign keys effective rather than relying only on application-level checks.
+- Added `tests/test_kernel_store_constraints.py` to verify enforcement on fresh and reopened connections.
+- The new tests have been committed but have not been executed in this integration workflow. Kernel completion is therefore not yet certified; local regression, migration, concurrency, and security tests remain required.
+
+## 2. Tenant-aware kernel execution chain
 
 Integrated from the reviewed tenant-isolation development branch:
 - Per-tenant and per-module CPU/memory accounting reservations (accounting only; not OS resource enforcement).
