@@ -16,6 +16,10 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from worldcore.auth import AuthService
+from worldcore.personal.assistant import process_request
+from worldcore.personal.catalog import get_provider, list_providers
+from worldcore.personal.consent_store import PersonalConsentStore
+from worldcore.personal.policy import PermissionContext
 from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
@@ -440,6 +444,17 @@ class JurisdictionRoleGrant(BaseModel):
     role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
 
 
+class PersonalConsentGrant(BaseModel):
+    model_config = {"extra": "forbid"}
+    scopes: list[str] = Field(min_length=1, max_length=10)
+    consent_confirmed: bool
+
+
+class PersonalAssistantPlanRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str = Field(min_length=1, max_length=4000)
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -521,6 +536,7 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.personal_consent_store = PersonalConsentStore(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -2414,6 +2430,120 @@ def create_app(
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
         return user, token.strip()
+
+
+    @application.get("/personal/integrations", tags=["personal"])
+    def list_personal_integrations(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        grants = application.state.personal_consent_store.list_grants(str(user["user_id"]))
+        return {
+            "integrations": [
+                {
+                    "provider_id": provider.provider_id,
+                    "display_name": provider.display_name,
+                    "category": provider.category,
+                    "mode": provider.mode.value,
+                    "capabilities": list(provider.capabilities),
+                    "access_note": provider.access_note,
+                    "requires_user_consent": provider.requires_user_consent,
+                    "granted_scopes": list(grants.get(provider.provider_id, ())),
+                    "connection_status": (
+                        "consented_not_connected"
+                        if grants.get(provider.provider_id)
+                        else "not_connected"
+                    ),
+                }
+                for provider in list_providers()
+            ]
+        }
+
+    @application.put("/personal/integrations/{provider_id}/consent", tags=["personal"])
+    def grant_personal_integration_consent(
+        provider_id: str, payload: PersonalConsentGrant, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        if payload.consent_confirmed is not True:
+            raise HTTPException(
+                status_code=400,
+                detail="Explicit integration consent is required.",
+            )
+        try:
+            provider = get_provider(provider_id)
+            scopes = application.state.personal_consent_store.grant_scopes(
+                str(user["user_id"]), provider_id, payload.scopes
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "provider_id": provider.provider_id,
+            "granted_scopes": list(scopes),
+            "connection_status": "consented_not_connected",
+            "notice": (
+                "Consent is stored locally. A live provider connection still requires "
+                "its approved OAuth or partner adapter."
+            ),
+        }
+
+    @application.delete("/personal/integrations/{provider_id}/consent", tags=["personal"])
+    def revoke_personal_integration_consent(
+        provider_id: str, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            get_provider(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        revoked = application.state.personal_consent_store.revoke_provider(
+            str(user["user_id"]), provider_id
+        )
+        return {
+            "provider_id": provider_id,
+            "revoked_scope_count": revoked,
+            "connection_status": "not_connected",
+        }
+
+    @application.post("/personal/assistant/plan", tags=["personal"])
+    def plan_personal_assistant_request(
+        payload: PersonalAssistantPlanRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        if not payload.text.strip():
+            raise HTTPException(status_code=422, detail="Request text cannot be blank.")
+        scopes = application.state.personal_consent_store.scopes_for_user(
+            str(user["user_id"])
+        )
+        result = process_request(
+            payload.text,
+            PermissionContext(
+                user_id=str(user["user_id"]),
+                granted_scopes=scopes,
+                screen_allowed=False,
+                app_control_allowed=False,
+            ),
+            user_confirmed=False,
+        )
+        return {
+            "status": result.status,
+            "message": result.message,
+            "command": result.command,
+            "plan": {
+                "intent": result.plan.intent,
+                "provider_id": result.plan.provider_id,
+                "capability": result.plan.capability,
+                "risk": result.plan.risk.value,
+                "requires_confirmation": result.plan.requires_confirmation,
+                "status": result.plan.status,
+                "explanation": result.plan.explanation,
+            },
+            "decision": {
+                "allowed": result.decision.allowed,
+                "requires_confirmation": result.decision.requires_confirmation,
+                "reason": result.decision.reason,
+            },
+            "execution": "planning_only_no_provider_action_executed",
+        }
 
 
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
