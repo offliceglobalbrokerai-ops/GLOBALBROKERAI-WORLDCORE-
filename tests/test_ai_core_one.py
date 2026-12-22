@@ -166,7 +166,7 @@ def test_cancel_queued_task_does_not_deadlock_completion_callback():
         return payload["id"]
 
     core.register_handler(node.node_id, "hold", blocked)
-    first_receipt, first = core.submit("hold", {"id": 1}, node_id=node.node_id)
+    _, first = core.submit("hold", {"id": 1}, node_id=node.node_id)
     assert started.wait(timeout=2)
     second_receipt, second = core.submit("hold", {"id": 2}, node_id=node.node_id)
     assert core.cancel(second_receipt.task_id) is True
