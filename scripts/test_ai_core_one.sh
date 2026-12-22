@@ -4,7 +4,7 @@ set -eu
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT_DIR"
 
-PYTHON=${PYTHON:-python}
+PYTHON=${PYTHON:-python3}
 
 echo "== AI CORE ONE syntax compilation =="
 "$PYTHON" -m compileall -q \
