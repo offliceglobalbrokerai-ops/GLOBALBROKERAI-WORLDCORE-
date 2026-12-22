@@ -143,3 +143,23 @@ def test_worker_ipc_rejects_task_owned_by_another_agent(tmp_path):
             )
     finally:
         server.close()
+
+
+def test_worker_ipc_uses_short_fallback_for_long_termux_paths(tmp_path):
+    _director, server, credential, _other = _setup(tmp_path)
+    requested = tmp_path / ("deep-" * 30) / "omega.sock"
+    long_server = AgentIPCServer(
+        requested,
+        server.director,
+        {"worker-a": credential},
+    )
+    assert len(os.fsencode(long_server.socket_path)) < 108
+    assert long_server.socket_path != requested
+    long_server.start()
+    try:
+        result = worker_ipc_request(
+            long_server.socket_path, credential, "worker-a", "heartbeat"
+        )
+        assert result["accepted"] is True
+    finally:
+        long_server.close()
