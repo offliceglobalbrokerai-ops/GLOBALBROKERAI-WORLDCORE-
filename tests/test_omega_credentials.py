@@ -27,8 +27,8 @@ def test_credentials_issue_persist_rotate_and_revoke(tmp_path):
     with pytest.raises(CredentialStoreError, match="does not exist"):
         restarted.get("agent-a")
     assert [event for event, _ in events] == [
-        "agent.credential.issue", "agent.credential.issue",
-        "agent.credential.rotate",
+        "agent.credential.issue.requested", "agent.credential.issue.requested",
+        "agent.credential.rotate.requested",
     ]
 
 
