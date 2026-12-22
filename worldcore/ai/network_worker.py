@@ -106,37 +106,49 @@ class ComputeWorkerAgent:
                 raise ProtocolError("invalid or oversized request frame")
             message = json.loads(raw.decode("utf-8"))
             data = verify_message(message, self._secret, expected_node_id=self.node_id)
-            if data.get("type") != "task":
-                raise ProtocolError("worker accepts task messages only")
             nonce = data["nonce"]
             if nonce in self._seen_nonces:
                 raise ProtocolError("replayed request")
             self._remember_nonce(nonce)
-            task_id = data.get("task_id")
-            capability = data.get("capability")
-            payload = data.get("payload")
-            if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
-                raise ProtocolError("invalid task identifier")
-            if not isinstance(capability, str) or capability not in self._handlers:
-                raise ProtocolError("task capability is not registered")
-            if not isinstance(payload, dict):
-                raise ProtocolError("task payload must be a JSON object")
-            if self._capacity.locked():
-                raise ProtocolError("worker capacity reached")
-            async with self._capacity:
-                loop = asyncio.get_running_loop()
-                result = await loop.run_in_executor(
-                    self._executor, self._handlers[capability], payload
-                )
-            response = {
-                "version": PROTOCOL_VERSION,
-                "type": "result",
-                "node_id": self.node_id,
-                "task_id": task_id,
-                "timestamp": time.time(),
-                "nonce": uuid4().hex,
-                "result": result,
-            }
+            if data.get("type") == "heartbeat":
+                response = {
+                    "version": PROTOCOL_VERSION,
+                    "type": "heartbeat",
+                    "node_id": self.node_id,
+                    "timestamp": time.time(),
+                    "nonce": uuid4().hex,
+                    "capabilities": sorted(self._handlers),
+                    "max_workers": self.max_workers,
+                    "max_pending": self.max_pending,
+                }
+            elif data.get("type") == "task":
+                task_id = data.get("task_id")
+                capability = data.get("capability")
+                payload = data.get("payload")
+                if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
+                    raise ProtocolError("invalid task identifier")
+                if not isinstance(capability, str) or capability not in self._handlers:
+                    raise ProtocolError("task capability is not registered")
+                if not isinstance(payload, dict):
+                    raise ProtocolError("task payload must be a JSON object")
+                if self._capacity.locked():
+                    raise ProtocolError("worker capacity reached")
+                async with self._capacity:
+                    loop = asyncio.get_running_loop()
+                    result = await loop.run_in_executor(
+                        self._executor, self._handlers[capability], payload
+                    )
+                response = {
+                    "version": PROTOCOL_VERSION,
+                    "type": "result",
+                    "node_id": self.node_id,
+                    "task_id": task_id,
+                    "timestamp": time.time(),
+                    "nonce": uuid4().hex,
+                    "result": result,
+                }
+            else:
+                raise ProtocolError("worker accepts task and heartbeat messages only")
             signed = sign_message(response, self._secret)
         except asyncio.CancelledError:
             writer.close()
