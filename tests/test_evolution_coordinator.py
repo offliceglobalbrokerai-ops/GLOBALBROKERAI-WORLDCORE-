@@ -119,3 +119,30 @@ def test_handlers_must_match_declared_roles_exactly(tmp_path):
             EvolutionCoordinator(core, ledger, handlers={"hypothesis": lambda payload: payload})
     finally:
         core.shutdown()
+
+
+def test_interrupted_plan_can_be_explicitly_recovered_and_resumed(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        plan = coordinator.create_plan(
+            owner_id="owner-a", component="storage",
+            hypothesis="Recover interrupted role work safely.",
+            baseline_commit="base", candidate_ref="candidate",
+            target_metric="operations_per_second",
+        )
+        interrupted = plan.tasks[0]
+        coordinator.journal.claim(interrupted.task_id, owner_id="owner-a")
+        with pytest.raises(ValueError, match="confirmation"):
+            coordinator.recover_interrupted(plan.plan_id, owner_id="owner-a")
+        coordinator.recover_interrupted(
+            plan.plan_id, owner_id="owner-a", confirm_at_least_once=True
+        )
+        resumed = coordinator.resume_pending(plan, owner_id="owner-a")
+        assert len(resumed) == 5
+        for item in resumed:
+            item.future.result(timeout=3)
+        states = coordinator.task_status(plan.plan_id, owner_id="owner-a")
+        assert all(item.status == "completed" for item in states)
+        assert next(item for item in states if item.task_id == interrupted.task_id).attempts == 2
+    finally:
+        core.shutdown()
