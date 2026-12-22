@@ -481,3 +481,27 @@ def test_omega_refuses_to_launch_revoked_delegation(tmp_path):
     omega.revoke(grant.task_id, "test revocation")
     with pytest.raises(PermissionError, match="inactive task"):
         omega.start_worker(grant.task_id, sys.executable, ("-c", "pass"))
+
+
+def test_omega_revocation_terminates_running_worker_process_group(tmp_path):
+    import sys
+    import time
+    omega = OmegaDirector(
+        revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega.sqlite3",
+        worker_state_directory=tmp_path / "workers",
+        allowed_worker_executables=(sys.executable,),
+    )
+    omega.register_agent(AgentProfile("live-agent", "worker", frozenset({"run"})))
+    grant = omega.assign(
+        "live-task", "live-agent", "revocation must stop process",
+        frozenset({"run"}), frozenset({"workspace:live-agent"}),
+    )
+    started = omega.start_worker(grant.task_id, sys.executable, ("-c", "import time; time.sleep(30)"))
+    assert started.running
+    revoked = omega.revoke(grant.task_id, "security violation")
+    assert revoked.state == "REVOKED"
+    stopped = omega.worker_status("live-agent")
+    assert not stopped.running
+    assert stopped.return_code is not None
