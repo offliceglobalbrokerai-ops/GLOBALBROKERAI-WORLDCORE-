@@ -269,4 +269,5 @@ def test_scheduler_skips_least_loaded_node_when_its_worker_slots_are_full():
 
     release.set()
     assert [future.result(timeout=2) for future in (a1, a2, b1, a3)] == [1, 2, 3, 4]
+    assert core.snapshot()["reserved_global_workers"] == 0
     core.shutdown()
