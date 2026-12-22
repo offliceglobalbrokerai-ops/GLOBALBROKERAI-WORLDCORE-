@@ -227,3 +227,30 @@ Five focused test modules currently contain 35 test functions, including
 parameterized cases (51 test cases in total). These are prepared regression
 tests, not a reported pass. The local checkout must execute the test runner
 before the implementation can be marked tested.
+
+
+## Live resource governor and scheduler hardening
+
+The current branch adds `worldcore/ai/resource_governor.py`:
+
+- Samples CPU count, available physical/container memory, and normalized
+  one-minute CPU load using standard-library interfaces.
+- Excludes swap/Android extended RAM from physical-memory budgeting.
+- Computes a conservative worker-admission budget from CPU, memory reserve,
+  per-worker memory allowance, and current CPU pressure.
+- Applies a live admission ceiling to `AICoreOne`; work already running is
+  allowed to finish, while new work is rejected until the budget permits it.
+- Exposes the current budget and reserved worker count in the controller
+  snapshot.
+
+The scheduler now attempts other eligible virtual nodes when the least-loaded
+candidate has reached its per-node worker or queue limit. This prevents a
+saturated small node from hiding available capacity on another enrolled host.
+The global runtime admission limit remains authoritative across all local and
+remote virtual nodes.
+
+The governor is an initial conservative policy, not a thermal-management
+implementation. Android thermal zones, battery state, GPU/NPU utilization,
+per-process memory pressure, and network quality still require platform
+adapters and device validation. The governor does not increase the device's
+physical capabilities.
