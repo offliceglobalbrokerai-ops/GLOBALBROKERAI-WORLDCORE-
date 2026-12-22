@@ -5,7 +5,11 @@ from threading import Event
 
 import pytest
 
-from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.orchestrator import (
+    AIOrchestrator,
+    GenerationRequest,
+    NoProviderConfigured,
+)
 from worldcore.ai.providers import ProviderResponse
 from worldcore.compute import FabricFull
 
@@ -51,7 +55,7 @@ def test_async_orchestrator_bounds_active_and_queued_requests():
 def test_async_orchestrator_rejects_unknown_provider_before_queueing():
     orchestrator = AIOrchestrator(max_workers=1, max_queued=1)
     try:
-        with pytest.raises(Exception):
+        with pytest.raises(NoProviderConfigured):
             orchestrator.submit(GenerationRequest("task", "missing", "tiny"))
         assert orchestrator.capacity_snapshot()["in_flight"] == 0
     finally:
