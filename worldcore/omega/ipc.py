@@ -162,7 +162,11 @@ class AgentIPCServer:
         nonce = payload["nonce"]
         timestamp = payload["timestamp"]
         mac = payload["mac"]
-        if not isinstance(agent_id, str) or agent_id not in self._credentials:
+        if not isinstance(agent_id, str):
+            raise IPCError("unknown agent")
+        with self._lock:
+            credential = self._credentials.get(agent_id)
+        if credential is None:
             raise IPCError("unknown agent")
         if operation not in _ALLOWED_OPERATIONS:
             raise IPCError("operation is not exposed over worker IPC")
@@ -177,7 +181,7 @@ class AgentIPCServer:
         if not isinstance(mac, str) or len(mac) != 64:
             raise IPCError("invalid request authenticator")
         unsigned = {key: value for key, value in payload.items() if key != "mac"}
-        expected = hmac.new(self._credentials[agent_id], _canonical(unsigned), hashlib.sha256).hexdigest()
+        expected = hmac.new(credential, _canonical(unsigned), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(mac, expected):
             raise IPCError("request authentication failed")
         with self._lock:
