@@ -33,6 +33,7 @@ class ExecutionSupervisor:
         self, kernel: Any, gateway: KernelExecutionGateway, *,
         recover_on_startup: bool = False, recovery_before: str | None = None,
         lease_seconds: float = 60.0, heartbeat_interval_seconds: float = 15.0,
+        tenant_access: Any | None = None,
     ) -> None:
         if recover_on_startup and (
             not isinstance(recovery_before, str) or not recovery_before.strip()
@@ -46,12 +47,16 @@ class ExecutionSupervisor:
             ("lease_seconds", lease_seconds),
             ("heartbeat_interval_seconds", heartbeat_interval_seconds),
         ):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or value <= 0
+            ):
                 raise ValueError(f"{name} must be a finite positive number")
         if heartbeat_interval_seconds >= lease_seconds:
             raise ValueError("heartbeat_interval_seconds must be shorter than lease_seconds")
         self.kernel = kernel
         self.gateway = gateway
+        self.tenant_access = tenant_access
         self.store = kernel.store
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
@@ -86,10 +91,38 @@ class ExecutionSupervisor:
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
     def get(self, execution_id: str) -> dict[str, object] | None:
+        """Internal lookup; API handlers must use get_for_tenant instead."""
         return self.store.get_execution(execution_id)
 
-    def cancel(self, execution_id: str) -> bool:
-        """Cancel an active external process; queued futures are handled by the pool."""
+    def get_for_tenant(
+        self, execution_id: str, *, tenant_id: str, actor_id: str,
+    ) -> dict[str, object] | None:
+        """Return execution metadata only after membership and ownership checks."""
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for tenant execution reads")
+        record = self.store.get_execution(execution_id)
+        if record is None or record.get("tenant_id") != tenant_id:
+            return None
+        self.tenant_access.resolve(tenant_id, actor_id, "viewer")
+        return record
+
+    def cancel(self, execution_id: str, *, tenant_id: str, actor_id: str) -> bool:
+        """Authorize membership and tenant ownership before cancelling an execution."""
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for public cancellation")
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or len(execution_id) > 128
+        ):
+            raise ValueError("execution_id must be a non-empty string of at most 128 characters")
+        record = self.store.get_execution(execution_id)
+        if record is None or record.get("tenant_id") != tenant_id:
+            return False
+        self.tenant_access.resolve(tenant_id, actor_id, "member")
+        return self.gateway.cancel(execution_id)
+
+    def cancel_internal(self, execution_id: str) -> bool:
+        """Trusted in-process worker control; never expose this as an API endpoint."""
         return self.gateway.cancel(execution_id)
 
     def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
@@ -120,7 +153,36 @@ class ExecutionSupervisor:
         thread.start()
         return stop, lease_lost, thread
 
+    def run_for_actor(
+        self, execution_id: str, request: ExecutionRequest, *, actor_id: str,
+    ) -> dict[str, object]:
+        """Authorize an authenticated actor before creating or executing tenant work.
+
+        The caller must derive actor_id from a validated account session, never
+        from request JSON. Tenant membership is re-resolved for every submission.
+        """
+        if self.tenant_access is None:
+            raise PermissionError("tenant access service is required for public execution")
+        if (
+            not isinstance(actor_id, str) or not actor_id.strip()
+            or actor_id != actor_id.strip() or len(actor_id) > 128
+        ):
+            raise PermissionError("an authenticated actor is required for execution")
+        if not isinstance(request, ExecutionRequest):
+            raise TypeError("request must be an ExecutionRequest")
+        if (
+            not isinstance(request.tenant_id, str) or not request.tenant_id.strip()
+            or request.tenant_id != request.tenant_id.strip()
+            or len(request.tenant_id) > 128
+        ):
+            raise ValueError("request tenant_id must be a non-empty tenant identifier")
+        # This is the authorization boundary: resolve membership before any
+        # durable execution record, lease, audit event, quota reservation or process.
+        self.tenant_access.resolve(request.tenant_id, actor_id, "member")
+        return self.run(execution_id, request)
+
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
+        """Run an already-authorized internal task; never expose this as an API."""
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         request_hash = self._request_hash(request)
@@ -176,7 +238,9 @@ class ExecutionSupervisor:
                 event_id=f"execution:{execution_id}:succeeded",
             )
         except Exception as exc:
-            terminal_status = "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
+            terminal_status = (
+                "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
+            )
             if isinstance(exc, ExecutionLeaseLost):
                 terminal_status = "interrupted"
             transitioned = False
