@@ -123,6 +123,6 @@ The following foundation has now been added on `evolution/virtual-assistants-16`
 - `worldcore/ai/core_one.py`: 32 × 32 logical slot addressing, adaptive local device profile, virtual-node registry, capability allowlists, bounded shared local worker pool, task receipts, cancellation, and node removal.
 - `worldcore/ai/compute_protocol.py`: versioned JSON envelopes, HMAC-SHA256 authentication, node identity binding, message-size limits, and timestamp validation.
 - `worldcore/ai/network_worker.py`: opt-in remote worker agent and client using caller-provided mutual-TLS contexts; remote agents execute only explicitly registered handlers.
-- Tests added for topology, device profiles, bounded scheduling, node lifecycle, and protocol authentication.
+- Tests added for topology, device profiles, bounded scheduling, node lifecycle, remote scheduler dispatch, protocol authentication, and worker-agent TLS policy.
 
 This is a working software foundation, not yet a complete distributed compute product. The central `AICoreOne` scheduler now accepts an explicitly paired `RemoteWorkerClient` and dispatches its typed tasks through the shared bounded controller pool. Certificate provisioning, user-facing node pairing/discovery, durable registry, live end-to-end TLS integration tests, resource telemetry, and real-device benchmarks remain. A configured remote client is not proof that the remote host is currently reachable. Do not describe remote network execution as integrated until those pieces are implemented and tested.
