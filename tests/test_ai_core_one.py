@@ -336,7 +336,9 @@ def test_resource_quota_denial_releases_scheduler_capacity():
         core.submit("work", {}, node_id=node.node_id)
     assert manager.snapshot()["active_reservations"] == 0
     assert core.snapshot()["reserved_global_workers"] == 0
-    assert core.submit("work", {}, node_id=node.node_id)[1].result(timeout=2) == "should-not-run" if False else True
+    manager.set_module_limits("ai.core_one", tenant_id="tenant-a", cpu_units=1, memory_mb=64)
+    _, future = core.submit("work", {}, node_id=node.node_id)
+    assert future.result(timeout=2) == "should-not-run"
     core.shutdown()
 
 
