@@ -199,3 +199,8 @@ def test_virtual_node_rejects_capability_string_and_excess_worker_count():
             host_id="bad", capabilities=("hash",), max_workers=2
         )
     core.shutdown()
+
+
+def test_device_profile_rejects_zero_memory():
+    with pytest.raises(ValueError, match="positive integer"):
+        detect_device_profile(memory_bytes=0)
