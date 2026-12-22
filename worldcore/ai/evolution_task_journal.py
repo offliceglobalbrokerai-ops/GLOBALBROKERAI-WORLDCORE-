@@ -7,6 +7,7 @@ must be idempotent on run_id before an operator requeues interrupted work.
 from __future__ import annotations
 
 import json
+from contextlib import closing, contextmanager
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -66,7 +67,7 @@ class EvolutionTaskJournal:
         self._lock = RLock()
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS evolution_task_journal (
                     task_id TEXT PRIMARY KEY,
@@ -98,6 +99,14 @@ class EvolutionTaskJournal:
         return connection
 
     @staticmethod
+
+    @contextmanager
+    def _managed_connection(self):
+        """Commit/rollback transactions and always close the SQLite handle."""
+        with closing(self._connect()) as connection:
+            with connection:
+                yield connection
+
     def _task(row: sqlite3.Row) -> JournalTask:
         return JournalTask(
             task_id=row["task_id"],
@@ -149,7 +158,7 @@ class EvolutionTaskJournal:
             seen_runs.add(run_id)
             prepared.append((task_id, plan_id, owner, role, run_id, capability,
                              payload_json, "pending", 0, _now()))
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.executemany(
                 """INSERT INTO evolution_task_journal
@@ -161,7 +170,7 @@ class EvolutionTaskJournal:
             connection.commit()
 
     def list_tasks(self, plan_id: str, *, owner_id: str) -> list[JournalTask]:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             rows = connection.execute(
                 """SELECT * FROM evolution_task_journal
                 WHERE plan_id = ? AND owner_id = ? ORDER BY role""",
@@ -170,7 +179,7 @@ class EvolutionTaskJournal:
         return [self._task(row) for row in rows]
 
     def claim(self, task_id: str, *, owner_id: str) -> JournalTask:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM evolution_task_journal WHERE task_id = ? AND owner_id = ?",
@@ -194,7 +203,7 @@ class EvolutionTaskJournal:
 
     def complete(self, task_id: str, *, owner_id: str, result: Any) -> JournalTask:
         encoded = _json(result)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM evolution_task_journal WHERE task_id = ? AND owner_id = ?",
@@ -225,7 +234,7 @@ class EvolutionTaskJournal:
         if not isinstance(error, str) or not error.strip():
             raise ValueError("error must be a non-empty string")
         safe_error = error[:MAX_ERROR_LENGTH]
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM evolution_task_journal WHERE task_id = ? AND owner_id = ?",
@@ -253,7 +262,7 @@ class EvolutionTaskJournal:
         """Requeue running tasks only after caller confirms possible duplicate execution."""
         if confirm_at_least_once is not True:
             raise ValueError("explicit at-least-once recovery confirmation is required")
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             owner = _owner(owner_id)
             connection.execute(
