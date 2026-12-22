@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from datetime import timedelta
 from typing import Any
@@ -127,6 +128,13 @@ class OmegaDirector:
         delegation = self.get_task(task_id)
         if delegation.state != "ACTIVE":
             raise PermissionError("OMEGA refuses to launch a worker for an inactive task")
+        if "process.start" not in delegation.capability.actions:
+            raise PermissionError("OMEGA requires an explicit process.start delegation")
+        if delegation.capability.expires_at <= datetime.now(timezone.utc):
+            raise PermissionError("OMEGA refuses to launch a worker for an expired delegation")
+        revocations = self.policy.revocations
+        if revocations is not None and revocations.is_revoked(delegation.capability.capability_id):
+            raise PermissionError("OMEGA refuses to launch a worker with a revoked capability")
         profiles = {profile.agent_id: profile for profile in self.list_agents()}
         profile = profiles.get(delegation.agent_id)
         if profile is None or not profile.enabled:
