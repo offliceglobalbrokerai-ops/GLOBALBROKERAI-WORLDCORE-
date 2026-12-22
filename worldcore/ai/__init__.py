@@ -27,6 +27,10 @@ from worldcore.ai.benchmark_harness import (
     BenchmarkHarness,
     BenchmarkResult,
 )
+from worldcore.ai.evolution_runner import (
+    EvolutionRunReceipt,
+    run_and_record_measurement,
+)
 
 __all__ = [
     "AIOrchestrator",
@@ -50,4 +54,6 @@ __all__ = [
     "BenchmarkError",
     "BenchmarkHarness",
     "BenchmarkResult",
+    "EvolutionRunReceipt",
+    "run_and_record_measurement",
 ]
