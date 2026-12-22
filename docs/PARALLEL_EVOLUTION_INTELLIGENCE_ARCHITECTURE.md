@@ -216,6 +216,8 @@ The journal can also be supplied explicitly.
   confirmation requeues it with **at-least-once** semantics; handlers must be
   idempotent on run_id because the prior execution may have completed an
   external side effect before the process stopped.
+- `resume_pending` submits only pending tasks from an already issued plan,
+  allowing recovery after a partial submission or an explicit interruption reset.
 - The journal enforces unique task IDs, run IDs and role-per-plan, plus a
   32 KiB JSON payload/result bound and bounded error text.
 
