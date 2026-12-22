@@ -159,6 +159,7 @@ class OmegaOrchestrator:
             or profile.agent_id.strip().casefold() in {"omega", OMEGA_ID.casefold()}
             or not isinstance(profile.role, str)
             or not profile.role.strip()
+            or not isinstance(profile.enabled, bool)
             or not profile.allowed_actions
             or any(not isinstance(action, str) or not action.strip()
                    for action in profile.allowed_actions)
