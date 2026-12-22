@@ -193,7 +193,7 @@ def test_remote_client_probe_validates_authenticated_worker_advert(monkeypatch):
 
     async def fake_open_connection(*args, **kwargs):
         reader = asyncio.StreamReader()
-        reader.feed_data(json.dumps(response).encode() + b"\\n")
+        reader.feed_data(json.dumps(response).encode() + b"\n")
         reader.feed_eof()
         return reader, writer
 
