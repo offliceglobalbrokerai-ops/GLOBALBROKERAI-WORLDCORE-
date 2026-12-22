@@ -12,6 +12,8 @@ from .policy import PolicyEngine
 from .revocation import RevocationRegistry
 from .orchestration import AgentDelegation, AgentProfile, OmegaOrchestrator
 from .supervisor import AgentProcessSupervisor, WorkerLaunch, WorkerLimits, WorkerStatus
+from .credentials import AgentCredentialStore
+from .ipc import AgentIPCServer
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,7 @@ class OmegaDirector:
         max_task_lifetime: timedelta = timedelta(hours=24),
         worker_state_directory: str | Path | None = None,
         allowed_worker_executables: tuple[str | Path, ...] = (),
+        credential_database: str | Path | None = None,
     ) -> None:
         self.status = OmegaStatus()
         if policy is not None and revocations is not None:
@@ -54,6 +57,11 @@ class OmegaDirector:
         self.__control_key: object | None = None
         self.__orchestrator: OmegaOrchestrator | None = None
         self.__supervisor: AgentProcessSupervisor | None = None
+        self.__credentials: AgentCredentialStore | None = None
+        self.__ipc_server: AgentIPCServer | None = None
+        if credential_database is not None:
+            audit_callback = None if audit is None else lambda event, payload: audit.append(event, payload)
+            self.__credentials = AgentCredentialStore(credential_database, audit=audit_callback)
         if revocations is not None and state_database is not None:
             self.__control_key = object()
             self.__orchestrator = OmegaOrchestrator(
@@ -70,6 +78,52 @@ class OmegaDirector:
             )
         elif allowed_worker_executables:
             raise ValueError("worker_state_directory is required with an executable allowlist")
+
+    def attach_ipc_server(self, server: AgentIPCServer) -> None:
+        """Attach the trusted in-process IPC endpoint for live key updates."""
+        if not isinstance(server, AgentIPCServer):
+            raise TypeError("server must be an AgentIPCServer")
+        self.__ipc_server = server
+
+    def _credential_store(self) -> AgentCredentialStore:
+        if self.__credentials is None:
+            raise RuntimeError("OMEGA credential store is not configured")
+        return self.__credentials
+
+    def _require_enabled_agent(self, agent_id: str) -> None:
+        profile = next((item for item in self.list_agents() if item.agent_id == agent_id), None)
+        if profile is None or not profile.enabled:
+            raise PermissionError("OMEGA refuses credentials for an unknown or disabled agent")
+
+    def issue_agent_credential(self, agent_id: str) -> bytes:
+        self._require_enabled_agent(agent_id)
+        credential = self._credential_store().issue(agent_id)
+        if self.__ipc_server is not None:
+            self.__ipc_server.set_credential(agent_id, credential)
+        return credential
+
+    def get_agent_credential(self, agent_id: str) -> bytes:
+        self._require_enabled_agent(agent_id)
+        return self._credential_store().get(agent_id)
+
+    def rotate_agent_credential(self, agent_id: str) -> bytes:
+        self._require_enabled_agent(agent_id)
+        credential = self._credential_store().rotate(agent_id)
+        if self.__ipc_server is not None:
+            self.__ipc_server.set_credential(agent_id, credential)
+        return credential
+
+    def revoke_agent_credential(self, agent_id: str) -> None:
+        self._credential_store().revoke(agent_id)
+        if self.__ipc_server is not None:
+            self.__ipc_server.revoke_agent(agent_id)
+        if self.__supervisor is not None:
+            try:
+                status = self.__supervisor.status(agent_id)
+            except KeyError:
+                status = None
+            if status is not None and status.running:
+                self.__supervisor.stop(agent_id)
 
     def _orchestration(self) -> tuple[OmegaOrchestrator, object]:
         if self.__orchestrator is None or self.__control_key is None:
