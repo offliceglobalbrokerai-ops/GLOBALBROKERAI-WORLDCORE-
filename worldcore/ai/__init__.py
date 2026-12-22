@@ -31,6 +31,12 @@ from worldcore.ai.evolution_runner import (
     EvolutionRunReceipt,
     run_and_record_measurement,
 )
+from worldcore.ai.evolution_coordinator import (
+    EvolutionCoordinator,
+    EvolutionPlan,
+    EvolutionTask,
+    ScheduledEvolutionTask,
+)
 
 __all__ = [
     "AIOrchestrator",
@@ -56,4 +62,8 @@ __all__ = [
     "BenchmarkResult",
     "EvolutionRunReceipt",
     "run_and_record_measurement",
+    "EvolutionCoordinator",
+    "EvolutionPlan",
+    "EvolutionTask",
+    "ScheduledEvolutionTask",
 ]
