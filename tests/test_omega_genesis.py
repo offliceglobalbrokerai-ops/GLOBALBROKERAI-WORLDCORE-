@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from worldcore.omega import (ApprovalAuthority, ApprovalDecision, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, Mechanism, MechanismRegistry, OmegaDirector, OperationRequest, Principal, RevocationRegistry, create_vote, public_key_bytes, PolicyEngine)
+from worldcore.omega import (AgentProfile, ApprovalAuthority, ApprovalDecision, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, DelegationError, Mechanism, MechanismRegistry, OmegaDirector, OmegaOrchestrator, OperationRequest, PolicyEngine, Principal, RevocationRegistry, create_vote, public_key_bytes)
 
 def _request(action="read", risk="normal"):
     return OperationRequest("req-1", Principal("agent-1", "agent"), action, "doc:1", risk)
@@ -10,12 +10,9 @@ def _capability(capability_id="cap-1"):
     return Capability(capability_id, "agent-1", frozenset({"read"}), frozenset({"doc:1"}), datetime.now(timezone.utc) + timedelta(minutes=2), "policy-authority")
 
 def test_omega_is_central_director_but_not_self_authorizing():
-    omega = OmegaDirector()
-    assert omega.status.role == "CENTRAL_SECURITY_DIRECTOR"
-    assert omega.status.operational_lifetime_years >= 15
+    omega = OmegaDirector(); assert omega.status.role == "CENTRAL_SECURITY_DIRECTOR"; assert omega.status.operational_lifetime_years >= 15
     proposal = omega.propose({"action": "deploy_security_generation"})
-    assert proposal["state"] == "PROPOSED" and proposal["approval_required"] is True
-    assert not hasattr(omega, "execute")
+    assert proposal["state"] == "PROPOSED" and proposal["approval_required"] is True and not hasattr(omega, "execute")
 
 def test_policy_denies_without_capability():
     assert OmegaDirector().assess(_request(), ()).decision == Decision.DENY
@@ -70,6 +67,16 @@ def test_audit_chain_detects_tampering_and_exports_checkpoint(tmp_path):
 def test_revoked_capability_is_not_accepted(tmp_path):
     registry = RevocationRegistry(tmp_path / "revocations.sqlite3"); cap = _capability(); engine = PolicyEngine(revocations=registry)
     assert engine.assess(_request(), (cap,)).decision == Decision.ALLOW
-    registry.revoke(cap.capability_id, "credential compromise")
-    assert registry.is_revoked(cap.capability_id)
+    registry.revoke(cap.capability_id, "credential compromise"); assert registry.is_revoked(cap.capability_id)
     assert engine.assess(_request(), (cap,)).decision == Decision.DENY
+
+def test_omega_controls_agent_delegation_and_revocation(tmp_path):
+    registry = RevocationRegistry(tmp_path / "revocations.sqlite3"); audit = AuditLog(tmp_path / "audit.jsonl"); omega = OmegaOrchestrator(registry, audit)
+    omega.register_agent(AgentProfile("agent-7", "security analyst", frozenset({"read_logs", "classify_event"})))
+    grant = omega.assign("task-1", "agent-7", "triage security event", frozenset({"read_logs"}), frozenset({"logs:security"}))
+    assert grant.capability.issuer == "OMEGA-OMNISHIELD-GENESIS"
+    with pytest.raises(DelegationError): omega.assign("task-2", "agent-7", "escalate", frozenset({"grant_privilege"}), frozenset({"system:*"}))
+    with pytest.raises(DelegationError): omega.assign("task-3", "agent-7", "long job", frozenset({"read_logs"}), frozenset({"logs"}), timedelta(days=2))
+    revoked = omega.revoke("task-1", "task completed")
+    assert revoked.state == "REVOKED" and registry.is_revoked(grant.capability.capability_id)
+    assert audit.verify()
