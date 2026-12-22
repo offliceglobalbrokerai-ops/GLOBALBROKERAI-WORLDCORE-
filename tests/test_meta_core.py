@@ -3,7 +3,7 @@ from worldcore.ai.compute_accelerator import AdaptiveComputeAccelerator
 from worldcore.ai.core_one import AICoreOne
 from worldcore.ai.evolution_coordinator import EvolutionCoordinator, ROLE_DESCRIPTIONS
 from worldcore.ai.evolution_ledger import EvolutionLedger
-from worldcore.ai.meta_core import AIMetaCore
+from worldcore.ai.meta_core import AIMetaCore, CandidateVerificationBlocked
 from worldcore.ai.resource_governor import DeviceResourceGovernor, ResourceSample
 from worldcore.ai.result_verifier import AgentReview, canonical_result_digest
 
@@ -89,7 +89,7 @@ def test_meta_core_accepts_only_verified_candidate(tmp_path):
     try:
         candidate = {"candidate": "safe change"}
         digest = canonical_result_digest(candidate)
-        with pytest.raises(Exception, match="candidate blocked"):
+        with pytest.raises(CandidateVerificationBlocked, match="candidate blocked"):
             meta.accept_candidate(
                 producer_id="agent-a",
                 result=candidate,
