@@ -74,7 +74,7 @@ def test_remote_worker_error_response_keeps_original_task_id():
 
     async def run():
         reader = asyncio.StreamReader()
-        reader.feed_data(json.dumps(message).encode() + b"\\n")
+        reader.feed_data(json.dumps(message).encode() + b"\n")
         reader.feed_eof()
         writer = FakeWriter()
         await agent._handle_client(reader, writer)
