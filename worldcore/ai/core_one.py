@@ -1,9 +1,8 @@
 """AI CORE ONE: 32x32 logical compute fabric with virtual worker nodes.
 
-This first executable layer creates and manages virtual nodes in-process.
-Each virtual node is explicitly backed by an enrolled host identity and trusted
-registered handlers. A logical node is not a new physical CPU/GPU. Remote
-transport and independently installed worker agents are separate later layers.
+This layer creates virtual nodes and schedules work across local handlers or
+explicitly paired remote worker clients. A logical node is not a new physical
+CPU/GPU; remote workers contribute only the capacity of their enrolled hosts.
 """
 from __future__ import annotations
 
@@ -147,11 +146,10 @@ class _NodeRuntime:
 class AICoreOne:
     """Creates virtual compute nodes and schedules work over 1,024 logical slots.
 
-    Virtual nodes are software scheduling environments. They are backed by
-    explicitly enrolled host identities and bounded local worker pools. This
-    module does not yet provide remote network transport or create physical
-    compute capacity. Task payloads are data; only registered Python handlers
-    are callable, and payloads are never evaluated as code.
+    Virtual nodes are software scheduling environments. Local handlers share
+    one bounded controller pool; remote nodes use an explicitly configured
+    mutual-TLS RemoteWorkerClient. A configured remote client is not proof of
+    live reachability. Task payloads are data, never executable code.
     """
 
     def __init__(
