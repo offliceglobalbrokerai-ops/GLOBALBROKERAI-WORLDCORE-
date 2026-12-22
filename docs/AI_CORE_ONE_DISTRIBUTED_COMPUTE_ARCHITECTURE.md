@@ -126,3 +126,39 @@ The following foundation has now been added on `evolution/virtual-assistants-16`
 - Tests added for topology, device profiles, bounded scheduling, node lifecycle, remote scheduler dispatch, protocol authentication, and worker-agent TLS policy.
 
 This is a working software foundation, not yet a complete distributed compute product. The central `AICoreOne` scheduler now accepts an explicitly paired `RemoteWorkerClient` and dispatches its typed tasks through the shared bounded controller pool. Certificate provisioning, user-facing node pairing/discovery, durable registry, live end-to-end TLS integration tests, resource telemetry, and real-device benchmarks remain. A configured remote client is not proof that the remote host is currently reachable. Do not describe remote network execution as integrated until those pieces are implemented and tested.
+
+
+## Adaptive accelerator and local test procedure
+
+`worldcore/ai/compute_accelerator.py` adds adaptive batching for small independent
+tasks. It measures observed items/second per workload class and adjusts future
+batch sizes toward a configurable target batch duration. It keeps CPU-bound
+Python batches conservative because threads do not guarantee CPU parallelism
+under the Python GIL. This reduces scheduling overhead where batching is
+appropriate; it does not promise a fixed speedup.
+
+Run the focused tests and lint locally from the repository root:
+
+```sh
+sh scripts/test_ai_core_one.sh
+```
+
+Run the complete repository test suite as a separate, longer step:
+
+```sh
+WORLDCORE_FULL_TESTS=1 sh scripts/test_ai_core_one.sh
+```
+
+The script does not invoke GitHub Actions, create cloud resources, or install
+packages. The developer environment must already have the project's dev
+dependencies installed. A missing Ruff executable is reported as a skipped
+lint step rather than a test failure.
+
+### Current verification status
+
+The source and test files are committed on the development branch and have
+been re-fetched from GitHub after each write. No remote command-execution
+facility is available through the connected GitHub interface, and GitHub
+Actions are intentionally not used. Therefore the Python tests and Ruff have
+not yet been executed in a real project checkout. Do not treat source review
+or the presence of test files as a passing test run.
