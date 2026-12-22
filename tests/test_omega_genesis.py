@@ -1,79 +1,75 @@
 from datetime import datetime, timedelta, timezone
-
 import pytest
-
-from worldcore.omega import (
-    ApprovalAuthority, ApprovalDecision, Capability, Decision, Mechanism,
-    MechanismRegistry, OmegaDirector, OperationRequest, Principal,
-)
-from worldcore.omega.authority import ApprovalQuorum
-
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from worldcore.omega import (ApprovalAuthority, ApprovalDecision, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, Mechanism, MechanismRegistry, OmegaDirector, OperationRequest, Principal, RevocationRegistry, create_vote, public_key_bytes, PolicyEngine)
 
 def _request(action="read", risk="normal"):
-    return OperationRequest("req-1", Principal("agent-1", "agent"),
-                            action, "doc:1", risk)
+    return OperationRequest("req-1", Principal("agent-1", "agent"), action, "doc:1", risk)
 
+def _capability(capability_id="cap-1"):
+    return Capability(capability_id, "agent-1", frozenset({"read"}), frozenset({"doc:1"}), datetime.now(timezone.utc) + timedelta(minutes=2), "policy-authority")
 
 def test_omega_is_central_director_but_not_self_authorizing():
     omega = OmegaDirector()
     assert omega.status.role == "CENTRAL_SECURITY_DIRECTOR"
     assert omega.status.operational_lifetime_years >= 15
     proposal = omega.propose({"action": "deploy_security_generation"})
-    assert proposal["state"] == "PROPOSED"
-    assert proposal["approval_required"] is True
+    assert proposal["state"] == "PROPOSED" and proposal["approval_required"] is True
     assert not hasattr(omega, "execute")
 
-
 def test_policy_denies_without_capability():
-    result = OmegaDirector().assess(_request(), ())
-    assert result.decision == Decision.DENY
-
+    assert OmegaDirector().assess(_request(), ()).decision == Decision.DENY
 
 def test_policy_allows_matching_unexpired_capability():
-    cap = Capability("cap-1", "agent-1", frozenset({"read"}),
-                     frozenset({"doc:1"}), datetime.now(timezone.utc) + timedelta(minutes=2),
-                     "policy-authority")
-    result = OmegaDirector().assess(_request(), (cap,))
-    assert result.decision == Decision.ALLOW
-
+    assert OmegaDirector().assess(_request(), (_capability(),)).decision == Decision.ALLOW
 
 def test_policy_requires_approval_for_protected_operation():
-    cap = Capability("cap-2", "agent-1", frozenset({"change_policy"}),
-                     frozenset({"policy"}), datetime.now(timezone.utc) + timedelta(minutes=2),
-                     "policy-authority")
-    request = OperationRequest("req-2", Principal("agent-1", "agent"),
-                               "change_policy", "policy")
-    result = OmegaDirector().assess(request, (cap,))
-    assert result.decision == Decision.REQUIRE_APPROVAL
-
+    req = OperationRequest("req-2", Principal("agent-1", "agent"), "change_policy", "policy")
+    assert OmegaDirector().assess(req, (_capability(),)).decision == Decision.REQUIRE_APPROVAL
 
 def test_capability_requires_timezone_aware_expiry():
-    with pytest.raises(ValueError):
-        Capability("cap", "agent", frozenset({"read"}), frozenset({"doc"}),
-                   datetime.now(), "issuer")
+    with pytest.raises(ValueError): Capability("cap", "agent", frozenset({"read"}), frozenset({"doc"}), datetime.now(), "issuer")
 
+def test_signed_approval_needs_two_distinct_trust_domains():
+    keys = [Ed25519PrivateKey.generate() for _ in range(3)]
+    authorities = [ApprovalAuthority(f"a{i}", f"domain-{i}", public_key_bytes(key)) for i, key in enumerate(keys)]
+    quorum = ApprovalQuorum(authorities); now = datetime.now(timezone.utc)
+    votes = [create_vote(keys[i], f"a{i}", "sha256:change", True, now, now + timedelta(minutes=5), f"nonce-{i}") for i in range(2)]
+    assert quorum.evaluate("sha256:change", votes, now) == ApprovalDecision.APPROVED
+    assert quorum.evaluate("sha256:change", votes[:1], now) == ApprovalDecision.PENDING
 
-def test_approval_requires_two_distinct_domains():
-    quorum = ApprovalQuorum()
-    a = ApprovalAuthority("a", "policy", "key-a")
-    b = ApprovalAuthority("b", "verification", "key-b")
-    assert quorum.evaluate(((a, True), (b, True))) == ApprovalDecision.APPROVED
-    assert quorum.evaluate(((a, True),)) == ApprovalDecision.PENDING
-    assert quorum.evaluate(((a, True), (b, False))) == ApprovalDecision.REJECTED
+def test_approval_rejects_tampered_signature_wrong_change_and_expired_vote():
+    key = Ed25519PrivateKey.generate(); authority = ApprovalAuthority("a1", "policy", public_key_bytes(key)); quorum = ApprovalQuorum([authority], 1); now = datetime.now(timezone.utc)
+    expired = create_vote(key, "a1", "change-A", True, now - timedelta(minutes=2), now - timedelta(minutes=1), "nonce")
+    assert quorum.evaluate("change-A", [expired], now) == ApprovalDecision.PENDING
+    fresh = create_vote(key, "a1", "change-A", True, now, now + timedelta(minutes=2), "n2")
+    forged = type(fresh)(fresh.authority_id, fresh.change_digest, fresh.approve, fresh.issued_at, fresh.expires_at, fresh.nonce, b"x" * 64)
+    assert quorum.evaluate("change-A", [forged], now) == ApprovalDecision.PENDING
+    assert quorum.evaluate("change-B", [fresh], now) == ApprovalDecision.PENDING
 
+def test_negative_vote_fails_closed():
+    keys = [Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()]
+    authorities = [ApprovalAuthority(f"a{i}", f"d{i}", public_key_bytes(key)) for i, key in enumerate(keys)]
+    quorum = ApprovalQuorum(authorities); now = datetime.now(timezone.utc)
+    votes = [create_vote(keys[0], "a0", "change", True, now, now + timedelta(minutes=2), "1"), create_vote(keys[1], "a1", "change", False, now, now + timedelta(minutes=2), "2")]
+    assert quorum.evaluate("change", votes, now) == ApprovalDecision.REJECTED
 
-def test_mechanism_registry_rejects_missing_invariants_and_duplicate_ids():
-    registry = MechanismRegistry()
-    item = Mechanism("trust-root", "establish identity", (), ("identity",), (),
-                     "identity boundary", ("no-self-grant",), "low", (), ("test-trust",))
-    registry.register(item)
-    with pytest.raises(ValueError):
-        registry.register(item)
+def test_mechanism_registry_rejects_duplicate_and_missing_dependencies():
+    registry = MechanismRegistry(); item = Mechanism("trust-root", "establish identity", (), ("identity",), (), "identity boundary", ("no-self-grant",), "low", (), ("test-trust",)); registry.register(item)
+    with pytest.raises(ValueError): registry.register(item)
+    dependent = Mechanism("policy", "enforce permissions", (), (), ("missing",), "policy boundary", ("deny-by-default",), "medium", (), ("test-policy",))
+    with pytest.raises(ValueError): registry.register(dependent)
 
+def test_audit_chain_detects_tampering_and_exports_checkpoint(tmp_path):
+    path = tmp_path / "audit.jsonl"; audit = AuditLog(path); audit.append("authorization", {"decision": "DENY"}); second = audit.append("incident", {"id": "i-1"}); checkpoint = audit.export_checkpoint()
+    assert audit.verify(checkpoint["head_hash"]) == second["record_hash"]
+    path.write_text(path.read_text(encoding="utf-8").replace('"decision":"DENY"', '"decision":"ALLOW"'), encoding="utf-8")
+    with pytest.raises(AuditIntegrityError): audit.verify()
+    with pytest.raises(AuditIntegrityError): audit.append("after-tamper", {})
 
-def test_mechanism_registry_checks_dependencies():
-    registry = MechanismRegistry()
-    item = Mechanism("policy", "enforce permissions", (), (), ("trust-root",),
-                     "policy boundary", ("deny-by-default",), "medium", (), ("test-policy",))
-    with pytest.raises(ValueError):
-        registry.register(item)
+def test_revoked_capability_is_not_accepted(tmp_path):
+    registry = RevocationRegistry(tmp_path / "revocations.sqlite3"); cap = _capability(); engine = PolicyEngine(revocations=registry)
+    assert engine.assess(_request(), (cap,)).decision == Decision.ALLOW
+    registry.revoke(cap.capability_id, "credential compromise")
+    assert registry.is_revoked(cap.capability_id)
+    assert engine.assess(_request(), (cap,)).decision == Decision.DENY
