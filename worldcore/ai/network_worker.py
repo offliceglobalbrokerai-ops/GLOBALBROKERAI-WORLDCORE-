@@ -244,6 +244,69 @@ class RemoteWorkerClient:
         self._server_hostname = server_hostname
         self._timeout = timeout
 
+    async def probe(self, host: str, port: int) -> dict[str, Any]:
+        """Verify a live worker and return its bounded capability/resource advert."""
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("host must be a non-empty string")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("port must be between 1 and 65535")
+        request = sign_message(
+            {
+                "version": PROTOCOL_VERSION,
+                "type": "heartbeat",
+                "node_id": self.node_id,
+                "timestamp": time.time(),
+                "nonce": uuid4().hex,
+            },
+            self._secret,
+        )
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(
+                host, port, ssl=self._ssl_context,
+                server_hostname=self._server_hostname, limit=MAX_MESSAGE_BYTES,
+            ),
+            timeout=self._timeout,
+        )
+        try:
+            writer.write(
+                json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                + b"\\n"
+            )
+            await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+            raw = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
+            if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\\n"):
+                raise WorkerAgentError("invalid heartbeat response frame")
+            response = verify_message(
+                json.loads(raw.decode("utf-8")), self._secret,
+                expected_node_id=self.node_id,
+            )
+            if response.get("type") != "heartbeat":
+                raise WorkerAgentError("unexpected worker heartbeat response")
+            capabilities = response.get("capabilities")
+            workers = response.get("max_workers")
+            pending = response.get("max_pending")
+            if (
+                not isinstance(capabilities, list)
+                or any(not isinstance(item, str) for item in capabilities)
+                or isinstance(workers, bool) or not isinstance(workers, int) or workers < 1
+                or isinstance(pending, bool) or not isinstance(pending, int)
+                or pending < workers
+            ):
+                raise WorkerAgentError("invalid worker capability or capacity advert")
+            return {
+                "node_id": self.node_id,
+                "capabilities": capabilities,
+                "max_workers": workers,
+                "max_pending": pending,
+                "reachable": True,
+            }
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except ConnectionError:
+                pass
+
     async def execute(
         self, host: str, port: int, capability: str, payload: Mapping[str, Any]
     ) -> Any:
