@@ -93,6 +93,20 @@ def test_revoked_capability_is_not_accepted(tmp_path):
     registry.revoke(cap.capability_id, "credential compromise"); assert registry.is_revoked(cap.capability_id)
     assert engine.assess(_request(), (cap,)).decision == Decision.DENY
 
+def test_revocation_persists_across_registry_restart(tmp_path):
+    database = tmp_path / "durable-revocations.sqlite3"
+    first = RevocationRegistry(database)
+    first.revoke("capability-after-restart", "security incident")
+    restarted = RevocationRegistry(database)
+    assert restarted.is_revoked("capability-after-restart")
+
+
+def test_revocation_store_fails_closed_on_corrupt_database(tmp_path):
+    database = tmp_path / "corrupt-revocations.sqlite3"
+    database.write_bytes(b"not-a-valid-sqlite-database")
+    with pytest.raises(sqlite3.DatabaseError):
+        RevocationRegistry(database)
+
 def test_omega_controls_agent_delegation_and_revocation(tmp_path):
     registry = RevocationRegistry(tmp_path / "revocations.sqlite3"); audit = AuditLog(tmp_path / "audit.jsonl"); omega = OmegaOrchestrator(registry, audit)
     omega.register_agent(AgentProfile("agent-7", "security analyst", frozenset({"read_logs", "classify_event"})))
