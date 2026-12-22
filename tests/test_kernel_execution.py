@@ -26,13 +26,13 @@ def _request(tmp_path, **overrides):
     return ExecutionRequest(**values)
 
 
-def _kernel(tmp_path):
+def _kernel(tmp_path, tenant_id="tenant.example"):
     kernel = Kernel(tmp_path / "kernel.sqlite3")
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
     kernel.grant_capability("plugin.sample", "plugin.execute")
     kernel.resources.set_module_limits(
-        "plugin.sample", cpu_units=10, memory_mb=128
+        "plugin.sample", tenant_id=tenant_id, cpu_units=10, memory_mb=128
     )
     return kernel
 
@@ -55,14 +55,16 @@ def test_gateway_authorizes_and_releases_quota_after_execution(tmp_path):
     gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor(launcher))
     result = gateway.execute(_request(tmp_path))
     assert result.output == {"tenant_module": "plugin.sample"}
-    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+    assert kernel.resources.usage("plugin.sample", tenant_id="tenant.example").cpu_units == 0
 
 
 def test_gateway_rejects_missing_capability(tmp_path):
     kernel = Kernel(tmp_path / "kernel.sqlite3")
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
-    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    kernel.resources.set_module_limits(
+        "plugin.sample", tenant_id="tenant.example", cpu_units=10, memory_mb=128
+    )
     gateway = KernelExecutionGateway(
         kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
     )
@@ -86,7 +88,7 @@ def test_gateway_releases_quota_when_sandbox_fails(tmp_path):
     )
     with pytest.raises(Exception):
         gateway.execute(_request(tmp_path))
-    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+    assert kernel.resources.usage("plugin.sample", tenant_id="tenant.example").cpu_units == 0
 
 
 @pytest.mark.parametrize(
@@ -125,3 +127,29 @@ def test_gateway_rejects_invalid_execution_id_before_authorization_or_quota(tmp_
         gateway.execute(request, execution_id=execution_id)
     assert kernel.resources.usage().cpu_units == 0
     assert kernel.resources.usage().memory_mb == 0
+
+
+def test_tenant_quotas_are_independent_for_the_same_module(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.resources.set_module_limits(
+        "plugin.sample", tenant_id="tenant.other", cpu_units=2, memory_mb=32
+    )
+    first = kernel.resources.reserve(
+        "plugin.sample", tenant_id="tenant.example", cpu_units=2, memory_mb=32
+    )
+    second = kernel.resources.reserve(
+        "plugin.sample", tenant_id="tenant.other", cpu_units=2, memory_mb=32
+    )
+    assert kernel.resources.usage("plugin.sample", tenant_id="tenant.example").cpu_units == 2
+    assert kernel.resources.usage("plugin.sample", tenant_id="tenant.other").cpu_units == 2
+    assert kernel.resources.usage("plugin.sample").cpu_units == 4
+    kernel.resources.release(first.reservation_id)
+    kernel.resources.release(second.reservation_id)
+
+
+def test_tenant_without_explicit_quota_is_denied_even_if_another_tenant_has_one(tmp_path):
+    kernel = _kernel(tmp_path)
+    with pytest.raises(PermissionError, match="tenant/module"):
+        kernel.resources.reserve(
+            "plugin.sample", tenant_id="tenant.other", cpu_units=1, memory_mb=1
+        )
