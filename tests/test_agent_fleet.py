@@ -48,6 +48,8 @@ def test_prepare_rejects_stale_remote_branch_before_creating_worktrees(tmp_path,
         calls.append(command)
         if command[:3] == ["git", "merge-base", "--is-ancestor"]:
             raise subprocess.CalledProcessError(1, command)
+        if command[:3] == ["git", "show-ref", "--verify", "--quiet"]:
+            raise subprocess.CalledProcessError(1, command)
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
     monkeypatch.setattr(fleet, "_run", fake_run)
@@ -63,6 +65,8 @@ def test_prepare_uses_explicit_remote_ref_after_successful_preflight(tmp_path, m
 
     def fake_run(command, *, cwd, timeout=None):
         calls.append(command)
+        if command[:3] == ["git", "show-ref", "--verify", "--quiet"]:
+            raise subprocess.CalledProcessError(1, command)
         stdout = "worktree /repo\\nHEAD abc123\\n" if command[:3] == ["git", "worktree", "list"] else ""
         return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
 
@@ -71,4 +75,7 @@ def test_prepare_uses_explicit_remote_ref_after_successful_preflight(tmp_path, m
     result = fleet.prepare(tmp_path, Path(".worktrees"), [task])
     assert result == [tmp_path / ".worktrees" / "issue-13"]
     add_call = next(command for command in calls if command[:3] == ["git", "worktree", "add"])
+    assert add_call[3] == "--track"
+    assert add_call[4] == "-b"
+    assert add_call[5] == "agents/agent-01-coordination-20261222"
     assert add_call[-1] == "refs/remotes/origin/agents/agent-01-coordination-20261222"
