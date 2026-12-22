@@ -224,6 +224,7 @@ class EvolutionLedger:
         self,
         experiment_id: str,
         *,
+        owner_id: str,
         role: str,
         run_id: str,
         commit_ref: str,
@@ -246,8 +247,8 @@ class EvolutionLedger:
         measurement_id = str(uuid4())
         with self._lock, self._connect() as connection:
             experiment = connection.execute(
-                "SELECT status FROM evolution_experiments WHERE experiment_id = ?",
-                (experiment_id,),
+                "SELECT status FROM evolution_experiments WHERE experiment_id = ? AND owner_id = ?",
+                (experiment_id, _nonempty(owner_id, "owner_id", 200)),
             ).fetchone()
             if experiment is None:
                 raise KeyError("experiment not found")
