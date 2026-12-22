@@ -136,7 +136,9 @@ class EvolutionTaskJournal:
                 (run_id, "run_id"), (capability, "capability"),
             ):
                 if not isinstance(value, str) or not value.strip() or len(value) > 200:
-                    raise ValueError(f"{field} must be a non-empty string of at most 200 characters")
+                    raise ValueError(
+                        f"{field} must be a non-empty string of at most 200 characters"
+                    )
             if role in seen_roles or task_id in seen_ids or run_id in seen_runs:
                 raise ValueError("task roles, task IDs and run IDs must be unique")
             if not isinstance(payload, Mapping):
