@@ -72,25 +72,17 @@ def test_invalid_verification_clock_is_rejected(clock):
         verify_message(signed, SECRET, now=clock)
 
 
-@pytest.mark.parametrize("timestamp", [True, float("nan"), float("inf"), float("-inf")])
-def test_non_finite_or_boolean_message_timestamps_are_rejected(timestamp):
+def test_boolean_message_timestamp_is_rejected():
     message = valid_message()
-    message["timestamp"] = timestamp
-    signed = sign_message(message, SECRET) if not isinstance(timestamp, float) or timestamp == timestamp else None
-    if signed is None:
-        # NaN cannot be signed by the public encoder; emulate an authenticated envelope
-        # by signing a finite copy, then replacing its timestamp and recomputing HMAC.
-        import hashlib
-        import hmac
-        from worldcore.ai.compute_protocol import canonical_json
-        message["timestamp"] = 1.0
-        signed = sign_message(message, SECRET)
-        unsigned = dict(signed)
-        unsigned.pop("signature")
-        unsigned["timestamp"] = timestamp
-        unsigned["signature"] = hmac.new(
-            SECRET, canonical_json(unsigned), hashlib.sha256
-        ).hexdigest()
-        signed = unsigned
+    message["timestamp"] = True
+    signed = sign_message(message, SECRET)
     with pytest.raises(ProtocolError, match="timestamp"):
         verify_message(signed, SECRET)
+
+
+@pytest.mark.parametrize("timestamp", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_message_timestamp_cannot_be_signed(timestamp):
+    message = valid_message()
+    message["timestamp"] = timestamp
+    with pytest.raises(ProtocolError, match="JSON-compatible"):
+        sign_message(message, SECRET)
