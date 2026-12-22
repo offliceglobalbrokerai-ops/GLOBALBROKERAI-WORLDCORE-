@@ -222,7 +222,9 @@ class AICoreOne:
         with self._lock:
             if self._closed:
                 raise CoreClosed("AI CORE ONE is shut down")
-            selected_node_id = node_id or ("vnode-" + uuid4().hex)
+            selected_node_id = (
+                "vnode-" + uuid4().hex if node_id is None else node_id
+            )
             if (not isinstance(selected_node_id, str) or not selected_node_id.strip()
                     or len(selected_node_id) > 128 or selected_node_id in self._nodes):
                 raise ValueError("node_id must be unique and contain 1 to 128 characters")
@@ -234,7 +236,7 @@ class AICoreOne:
                 max_pending=pending_limit,
                 created_at=monotonic(),
             )
-            self._nodes[node_id] = _NodeRuntime(
+            self._nodes[selected_node_id] = _NodeRuntime(
                 descriptor=descriptor,
                 executor=self._executor,
                 slots=BoundedSemaphore(pending_limit),
