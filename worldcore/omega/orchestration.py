@@ -54,7 +54,7 @@ class OmegaOrchestrator:
     def register_agent(self, profile: AgentProfile) -> None:
         if (
             not profile.agent_id.strip()
-            or profile.agent_id == OMEGA_ID
+            or profile.agent_id.strip().casefold() == OMEGA_ID.casefold()
             or not profile.role.strip()
             or not profile.allowed_actions
             or any(not action.strip() for action in profile.allowed_actions)
