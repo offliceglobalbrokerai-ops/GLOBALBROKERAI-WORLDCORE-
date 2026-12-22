@@ -51,6 +51,7 @@ def _read_frame(connection: socket.socket) -> bytes:
 
 class _IPCRequestHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
+        self.request.settimeout(3.0)
         try:
             raw = _read_frame(self.request)
             payload = json.loads(raw.decode("ascii"))
