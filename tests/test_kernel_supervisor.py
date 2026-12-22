@@ -32,7 +32,9 @@ def _kernel(tmp_path):
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
     kernel.grant_capability("plugin.sample", "plugin.execute")
-    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    kernel.resources.set_module_limits(
+        "plugin.sample", tenant_id="tenant.example", cpu_units=10, memory_mb=128
+    )
     return kernel
 
 
@@ -193,7 +195,14 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
             timeout_seconds=4,
         ),
     )
-    supervisor = ExecutionSupervisor(kernel, gateway)
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            assert tenant_id == "tenant.example"
+            assert actor_id == "user.example"
+            assert minimum_role == "member"
+            return object()
+
+    supervisor = ExecutionSupervisor(kernel, gateway, tenant_access=TenantAccess())
     errors = []
 
     def run():
@@ -207,7 +216,9 @@ def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_p
     deadline = time.monotonic() + 2
     cancelled = False
     while time.monotonic() < deadline and worker.is_alive():
-        cancelled = supervisor.cancel("exec-cancelled")
+        cancelled = supervisor.cancel(
+            "exec-cancelled", tenant_id="tenant.example", actor_id="user.example"
+        )
         if cancelled:
             break
         time.sleep(0.01)
@@ -769,3 +780,137 @@ def test_execution_priority_aging_validates_clock_and_interval(tmp_path):
         kernel.store.list_ready_executions(aging_interval_seconds=True)
     with pytest.raises(ValueError, match="as_of"):
         kernel.store.list_ready_executions(as_of="2026-12-18T10:00:00")
+
+
+def test_public_cancellation_requires_membership_and_matching_tenant(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "tenant-cancel-check", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    class TenantAccess:
+        def __init__(self):
+            self.calls = []
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            self.calls.append((tenant_id, actor_id, minimum_role))
+            if tenant_id != "tenant.example" or actor_id != "member.example":
+                raise PermissionError("Insufficient organization permissions")
+            return object()
+
+    access = TenantAccess()
+    supervisor = ExecutionSupervisor(kernel, gateway, tenant_access=access)
+    assert supervisor.cancel(
+        "tenant-cancel-check", tenant_id="tenant.other", actor_id="attacker"
+    ) is False
+    with pytest.raises(PermissionError, match="Insufficient organization"):
+        supervisor.cancel(
+            "tenant-cancel-check", tenant_id="tenant.example", actor_id="attacker"
+        )
+    assert access.calls == [("tenant.example", "attacker", "member")]
+    with pytest.raises(PermissionError, match="tenant access service"):
+        ExecutionSupervisor(kernel, gateway).cancel(
+            "tenant-cancel-check", tenant_id="tenant.example", actor_id="member.example"
+        )
+
+
+def test_tenant_execution_read_checks_membership_and_ownership(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "tenant-read-check", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            assert tenant_id == "tenant.example"
+            assert actor_id == "reader.example"
+            assert minimum_role == "viewer"
+            return object()
+
+    supervisor = ExecutionSupervisor(
+        kernel, KernelExecutionGateway(kernel, PluginProcessSupervisor()),
+        tenant_access=TenantAccess(),
+    )
+    assert supervisor.get_for_tenant(
+        "tenant-read-check", tenant_id="tenant.other", actor_id="reader.example"
+    ) is None
+    assert supervisor.get_for_tenant(
+        "tenant-read-check", tenant_id="tenant.example", actor_id="reader.example"
+    )["tenant_id"] == "tenant.example"
+
+
+def test_public_execution_requires_tenant_access_service(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    with pytest.raises(PermissionError, match="tenant access service"):
+        supervisor.run_for_actor(
+            "exec-public-no-access", _request(tmp_path), actor_id="user.example"
+        )
+    assert kernel.store.get_execution("exec-public-no-access") is None
+
+
+def test_public_execution_checks_membership_before_creating_record(tmp_path):
+    kernel = _kernel(tmp_path)
+
+    class TenantAccess:
+        def __init__(self):
+            self.calls = []
+
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            self.calls.append((tenant_id, actor_id, minimum_role))
+            raise PermissionError("Insufficient organization permissions")
+
+    access = TenantAccess()
+    supervisor = ExecutionSupervisor(
+        kernel,
+        KernelExecutionGateway(kernel, PluginProcessSupervisor()),
+        tenant_access=access,
+    )
+    with pytest.raises(PermissionError, match="Insufficient organization"):
+        supervisor.run_for_actor(
+            "exec-public-denied", _request(tmp_path), actor_id="outsider.example"
+        )
+    assert access.calls == [
+        ("tenant.example", "outsider.example", "member")
+    ]
+    assert kernel.store.get_execution("exec-public-denied") is None
+
+
+def test_public_execution_requires_authenticated_actor_identifier(tmp_path):
+    kernel = _kernel(tmp_path)
+
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            raise AssertionError("membership must not be resolved without an actor")
+
+    supervisor = ExecutionSupervisor(
+        kernel,
+        KernelExecutionGateway(kernel, PluginProcessSupervisor()),
+        tenant_access=TenantAccess(),
+    )
+    for actor_id in ("", " ", None, 7):
+        with pytest.raises(PermissionError, match="authenticated actor"):
+            supervisor.run_for_actor(
+                "exec-public-invalid-actor", _request(tmp_path), actor_id=actor_id
+            )
+    assert kernel.store.get_execution("exec-public-invalid-actor") is None
+
+
+def test_public_execution_authorizes_actor_before_delegating(tmp_path):
+    kernel = _kernel(tmp_path)
+
+    class TenantAccess:
+        def resolve(self, tenant_id, actor_id, minimum_role):
+            assert tenant_id == "tenant.example"
+            assert actor_id == "member.example"
+            assert minimum_role == "member"
+            return object()
+
+    supervisor = ExecutionSupervisor(
+        kernel, _supervisor(kernel).gateway, tenant_access=TenantAccess()
+    )
+    record = supervisor.run_for_actor(
+        "exec-public-authorized", _request(tmp_path), actor_id="member.example"
+    )
+    assert record["status"] == "succeeded"
+    assert record["tenant_id"] == "tenant.example"
