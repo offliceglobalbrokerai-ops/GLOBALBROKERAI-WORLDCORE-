@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import sqlite3
 
 import pytest
 
@@ -101,3 +102,14 @@ def test_duplicate_roles_and_ids_are_rejected_atomically(tmp_path):
     with pytest.raises(ValueError, match="unique"):
         journal.register_plan(plan_id="plan-1", owner_id="owner-a", tasks=duplicate)
     assert journal.list_tasks("plan-1", owner_id="owner-a") == []
+
+
+def test_database_connections_are_closed_after_operations(tmp_path):
+    journal = EvolutionTaskJournal(tmp_path / "connection-lifecycle.db")
+    connection = journal._connect()
+    connection.close()
+    with journal._managed_connection() as managed:
+        managed.execute("SELECT 1")
+        saved = managed
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        saved.execute("SELECT 1")
