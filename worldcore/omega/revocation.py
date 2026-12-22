@@ -46,7 +46,7 @@ class RevocationRegistry:
             )
 
     def is_revoked(self, capability_id: str) -> bool:
-        with self._lock, self._connect() as connection:
+        with self._lock, closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT 1 FROM revoked_capabilities WHERE capability_id = ?", (capability_id,)
             ).fetchone()
