@@ -7,8 +7,8 @@ must be idempotent on run_id before an operator requeues interrupted work.
 from __future__ import annotations
 
 import json
-from contextlib import closing, contextmanager
 import sqlite3
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
