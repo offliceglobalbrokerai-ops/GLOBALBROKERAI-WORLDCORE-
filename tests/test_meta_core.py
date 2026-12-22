@@ -106,6 +106,9 @@ def test_meta_core_accepts_only_verified_candidate(tmp_path):
         assert accepted.result == candidate
         assert accepted.result_digest == digest
         assert accepted.verification.verified
+        exposed = accepted.result
+        exposed["candidate"] = "mutated by caller"
+        assert accepted.result["candidate"] == "safe change"
     finally:
         core.shutdown()
 
