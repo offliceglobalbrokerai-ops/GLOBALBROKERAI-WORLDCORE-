@@ -20,9 +20,18 @@ def inspect_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     seen: set[str] = set()
     for entry in entries:
         name = entry.filename
+        # Validate the raw ZIP name before PurePosixPath normalizes it.
+        # PurePosixPath collapses repeated separators and "." components, so
+        # inspecting only path.parts would silently accept ambiguous aliases.
         path = PurePosixPath(name)
         mode = entry.external_attr >> 16
-        if not name or path.is_absolute() or "\\" in name or any(part in {"", ".", ".."} for part in path.parts):
+        raw_parts = name.rstrip("/").split("/") if name else []
+        if (
+            not name
+            or path.is_absolute()
+            or "\\" in name
+            or any(part in {"", ".", ".."} for part in raw_parts)
+        ):
             raise UnsafeArchiveError(f"unsafe archive path: {name!r}")
         if path.parts[0].endswith(":"):
             raise UnsafeArchiveError("drive-qualified paths are not allowed")
