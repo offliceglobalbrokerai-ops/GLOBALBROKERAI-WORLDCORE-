@@ -13,6 +13,8 @@ import os
 import socket
 import socketserver
 import stat
+import secrets
+import tempfile
 import threading
 import time
 from collections import OrderedDict
@@ -23,6 +25,7 @@ _MAX_FRAME = 8192
 _MAX_CLOCK_SKEW_SECONDS = 30
 _MAX_NONCES_PER_AGENT = 4096
 _ALLOWED_OPERATIONS = frozenset({"heartbeat", "task_status"})
+_UNIX_PATH_MAX = 107  # Linux sockaddr_un.sun_path includes a terminating NUL.
 
 
 class IPCError(ValueError):
@@ -81,7 +84,18 @@ class AgentIPCServer:
             raise ValueError("agent credential identities must be nonblank")
         if any(not isinstance(value, bytes) or len(value) < 32 for value in credentials.values()):
             raise ValueError("each agent IPC credential must contain at least 32 random bytes")
-        self.socket_path = Path(socket_path)
+        requested_path = Path(socket_path)
+        if len(os.fsencode(requested_path)) >= _UNIX_PATH_MAX:
+            # Android/Termux and pytest temp roots can exceed sun_path. Use a
+            # random short socket name in the system temp directory instead.
+            temp_dir = Path(tempfile.gettempdir())
+            temp_mode = stat.S_IMODE(temp_dir.stat().st_mode)
+            temp_sticky = bool(temp_dir.stat().st_mode & stat.S_ISVTX)
+            if temp_mode & 0o007 and not temp_sticky:
+                raise PermissionError("fallback IPC directory must be private or sticky")
+            self.socket_path = temp_dir / ("omega-" + secrets.token_hex(12) + ".sock")
+        else:
+            self.socket_path = requested_path
         self.director = director
         self._credentials = dict(credentials)
         self._nonces: dict[str, OrderedDict[str, float]] = {}
