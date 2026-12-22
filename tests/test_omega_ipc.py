@@ -123,7 +123,7 @@ def test_worker_ipc_refuses_insecure_parent_directory(tmp_path):
             director,
             {"worker-a": credential},
         )
-        with pytest.raises(PermissionError, match="group or others"):
+        with pytest.raises(PermissionError, match="private or a sticky system temp directory"):
             server.start()
     finally:
         parent.rmdir()
