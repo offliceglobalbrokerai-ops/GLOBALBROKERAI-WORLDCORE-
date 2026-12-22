@@ -50,6 +50,52 @@ def test_api_token_rejects_invalid_and_malformed_authorization(tmp_path, monkeyp
         assert response.headers["www-authenticate"] == "Bearer"
 
 
+def test_account_session_without_global_role_cannot_access_kernel_control_plane(tmp_path):
+    client = TestClient(create_app(tmp_path / "global-admin-required.sqlite3"))
+    created = client.post(
+        "/auth/register",
+        json={
+            "email": "regular@example.com",
+            "display_name": "Regular User",
+            "password": "secure-password-long-123",
+        },
+    )
+    assert created.status_code == 201
+    login = client.post(
+        "/auth/login",
+        json={"email": "regular@example.com", "password": "secure-password-long-123"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    response = client.get("/kernel/modules", headers=headers)
+    assert response.status_code == 403
+
+
+def test_bootstrapped_global_admin_can_access_kernel_control_plane(tmp_path):
+    client = TestClient(create_app(tmp_path / "global-admin-allowed.sqlite3"))
+    created = client.post(
+        "/auth/register",
+        json={
+            "email": "operator@example.com",
+            "display_name": "Operator",
+            "password": "secure-password-long-123",
+        },
+    )
+    assert created.status_code == 201
+    user_id = created.json()["user_id"]
+    client.app.state.jurisdiction_access.seed_from_environment(admins=user_id)
+    login = client.post(
+        "/auth/login",
+        json={"email": "operator@example.com", "password": "secure-password-long-123"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    response = client.get("/kernel/modules", headers=headers)
+    assert response.status_code == 200
+
+
 def test_read_only_token_can_read_but_cannot_mutate(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
     monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-only-secret")
