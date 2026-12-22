@@ -94,3 +94,34 @@ def test_payload_is_data_and_remote_transport_is_not_claimed():
     assert snapshot["arbitrary_payload_code_execution"] is False
     assert snapshot["physical_compute_created"] is False
     core.shutdown()
+
+
+
+def test_virtual_nodes_share_the_global_worker_ceiling():
+    core = AICoreOne(max_workers=1, max_pending=4)
+    first_node = core.create_virtual_node(
+        host_id="host-a", capabilities=("hold",), max_workers=4, max_pending=2
+    )
+    second_node = core.create_virtual_node(
+        host_id="host-b", capabilities=("hold",), max_workers=4, max_pending=2
+    )
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+
+    def blocked(payload):
+        calls.append(payload["id"])
+        started.set()
+        release.wait(timeout=2)
+        return payload["id"]
+
+    core.register_handler(first_node.node_id, "hold", blocked)
+    core.register_handler(second_node.node_id, "hold", blocked)
+    _, one = core.submit("hold", {"id": 1}, node_id=first_node.node_id)
+    assert started.wait(timeout=2)
+    _, two = core.submit("hold", {"id": 2}, node_id=second_node.node_id)
+    assert calls == [1]
+    release.set()
+    assert one.result(timeout=2) == 1
+    assert two.result(timeout=2) == 2
+    core.shutdown()
