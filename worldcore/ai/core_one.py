@@ -498,18 +498,21 @@ class AICoreOne:
             tasks = tuple(self._tasks.values())
             closed = self._closed
             next_slot = self._next_slot
+            reserved_global_workers = self._reserved_global_workers
+            active_resource_reservations = len(self._resource_reservations)
+            runtime_worker_limit = self.runtime_worker_limit
         return {
             "topology": self.logical_topology(),
             "device_profile": self.profile.as_dict(),
             "max_workers": self.max_workers,
-            "runtime_worker_limit": self.runtime_worker_limit,
-            "reserved_global_workers": self._reserved_global_workers,
+            "runtime_worker_limit": runtime_worker_limit,
+            "reserved_global_workers": reserved_global_workers,
             "max_pending": self.max_pending,
             "resource_accounting_enabled": self._resource_manager is not None,
             "resource_tenant_id": (
                 self._resource_tenant_id if self._resource_manager is not None else None
             ),
-            "active_resource_reservations": len(self._resource_reservations),
+            "active_resource_reservations": active_resource_reservations,
             "resource_enforcement": "accounting_only_not_os_enforced",
             "virtual_node_count": len(nodes),
             "enrolled_host_ids": sorted({n.descriptor.host_id for n in nodes}),
