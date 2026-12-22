@@ -3,19 +3,13 @@
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest, GenerationResult
 from worldcore.ai.core_one import AICoreOne, DeviceProfile, detect_device_profile
 from worldcore.ai.network_worker import (
-    ComputeWorkerAgent,
-    RemoteWorkerClient,
-    build_client_ssl_context,
+    ComputeWorkerAgent, RemoteWorkerClient, build_client_ssl_context,
 )
 from worldcore.ai.compute_accelerator import (
-    AccelerationPlan,
-    AcceleratedBatchResult,
-    AdaptiveComputeAccelerator,
+    AccelerationPlan, AcceleratedBatchResult, AdaptiveComputeAccelerator,
 )
 from worldcore.ai.resource_governor import (
-    DeviceResourceGovernor,
-    ResourceBudget,
-    ResourceSample,
+    DeviceResourceGovernor, ResourceBudget, ResourceSample,
 )
 from worldcore.ai.evolution_ledger import EvolutionLedger, Experiment, Measurement
 from worldcore.ai.benchmark_harness import BenchmarkError, BenchmarkHarness, BenchmarkResult
@@ -25,11 +19,11 @@ from worldcore.ai.evolution_coordinator import (
 )
 from worldcore.ai.evolution_task_journal import EvolutionTaskJournal, JournalTask
 from worldcore.ai.evolution_intelligence_analyzer import (
-    EvolutionAnalysis,
-    EvolutionInsight,
-    EvolutionIntelligenceAnalyzer,
-    FollowUpHypothesis,
-    MetricComparison,
+    EvolutionAnalysis, EvolutionInsight, EvolutionIntelligenceAnalyzer,
+    FollowUpHypothesis, MetricComparison,
+)
+from worldcore.ai.evolution_knowledge_engine import (
+    EvolutionKnowledgeEngine, EvolutionKnowledgeRecord,
 )
 
 __all__ = [
@@ -45,4 +39,5 @@ __all__ = [
     "EvolutionTaskJournal", "JournalTask",
     "EvolutionAnalysis", "EvolutionInsight", "EvolutionIntelligenceAnalyzer",
     "FollowUpHypothesis", "MetricComparison",
+    "EvolutionKnowledgeEngine", "EvolutionKnowledgeRecord",
 ]
