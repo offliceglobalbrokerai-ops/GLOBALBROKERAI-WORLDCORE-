@@ -1,27 +1,26 @@
 # Agent 08 — Jurisdiction Registry
 
-**Cíl:** Verzionovaný registr jurisdikcí.
+**Canonical GitHub Issue:** #20
+**Scope:** Verzionovaný registr jurisdikcí.
 
-## Pracovní větev
+## Working branch
 `agents/agent-08-jurisdictions-20261222`
 
-## Zadání
-Zajisti, aby jurisdikční registry byly verzované, měly zdroje, platnost, stav ověření a testy. Neoznačuj neověřené profily jako právně potvrzené. Ověř datovou integritu a bezpečné chování při chybějících/neověřených pravidlech. Jádro nesmí dělat právní rozhodnutí. Připrav jen bezpečné rozhraní pro další fázi.
+## Integration base
+`integration/worldcore-unification-20261222` (see `worldcore/ai/agent_fleet.py`). Do not target `worldcore-development` unless coordinator changes the official runner contract.
 
-## Povinná pravidla
-- Pracuj pouze v této agentní větvi; integrační cíl je `worldcore-development`.
-- Nikdy nepiš do `main` a nespouštěj GitHub Actions.
-- Neprováděj force push, destruktivní migrace ani přepis práce jiných agentů.
-- Zachovej permanentní local-first Free Core.
-- Každá změna musí mít odpovídající unit/API/regression testy.
-- Nevydávej test, který nebyl spuštěn, za úspěšný.
-- Před PR zkontroluj diff proti aktuálnímu cíli a vyřeš konflikty.
+## Assignment
+Zajisti verzovaná právní metadata se zdroji, platností, stavem ověření a testy. Neoznačuj neověřené profily jako právně potvrzené. Jádro nesmí dělat právní rozhodnutí.
 
-## Výstup
-1. Implementovaný kód a dokumentace.
-2. Testy a přesné výsledky včetně prostředí.
-3. Seznam změněných souborů a commit SHA.
-4. Nevyřešené problémy a rizika.
-5. Pull Request do `worldcore-development`.
+## Mandatory protocol
+- Read root `AGENTS.md`, the canonical issue, and `docs/agent-coordination/STATUS.md`, `MESSAGES.md`, `DECISIONS.md` before coding.
+- Work only in this branch/worktree. Do not edit another agent's owned files without an acknowledged handoff.
+- Never write to `main`, force-push, merge branches, or run GitHub Actions.
+- Preserve permanent local-first Free Core.
+- Every change needs focused tests. Report exact commands, environment and actual results.
+- Before coding, compare branch ancestry with the integration base. Do not independently rebase/merge a stale branch; ask Agent 01 to coordinate.
 
-**Poznámka:** tato větev a zadání samy o sobě agenta nespouštějí. Kód musí dodat aktivní vykonavatel / coding agent.
+## Required handoff
+Commit SHA, changed files, implementation summary, test output, unrun tests, risks, API/schema/migration changes, and proposed PR into the agreed integration branch.
+
+**This file is an assignment, not evidence that an agent process has started.**
