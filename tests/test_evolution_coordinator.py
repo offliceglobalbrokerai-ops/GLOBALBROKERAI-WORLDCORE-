@@ -68,6 +68,10 @@ def test_schedule_uses_core_one_and_returns_trusted_role_results(tmp_path):
         assert {item["role"] for item in results} == set(ROLE_DESCRIPTIONS)
         assert all(item["safe"] for item in results)
         assert all(item.receipt.node_id == coordinator.node.node_id for item in scheduled)
+        persisted = coordinator.task_status(plan.plan_id, owner_id="owner-a")
+        assert len(persisted) == 5
+        assert all(item.status == "completed" for item in persisted)
+        assert all(item.result["safe"] is True for item in persisted)
     finally:
         core.shutdown()
 
