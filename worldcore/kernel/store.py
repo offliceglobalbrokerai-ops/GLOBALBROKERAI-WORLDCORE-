@@ -856,6 +856,12 @@ class KernelStore:
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
             result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            # quick_check does not report foreign-key violations. Check them
+            # separately so legacy databases with orphaned rows cannot be
+            # reported as fully healthy.
+            foreign_key_violations = [
+                dict(row) for row in connection.execute("PRAGMA foreign_key_check").fetchall()
+            ]
             counts = {
                 "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
                 "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
@@ -865,7 +871,12 @@ class KernelStore:
                 "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
-        return {"ok": result == "ok", "integrity": result, "counts": counts}
+        return {
+            "ok": result == "ok" and not foreign_key_violations,
+            "integrity": result,
+            "foreign_key_violations": foreign_key_violations,
+            "counts": counts,
+        }
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
