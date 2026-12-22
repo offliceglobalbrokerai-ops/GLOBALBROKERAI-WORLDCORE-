@@ -39,7 +39,7 @@ class OmegaDirector:
         max_task_lifetime: timedelta = timedelta(hours=24),
     ) -> None:
         self.status = OmegaStatus()
-        self.policy = policy or PolicyEngine()
+        self.policy = policy or PolicyEngine(revocations=revocations)
         configured = (revocations is not None, state_database is not None)
         if configured[0] != configured[1]:
             raise ValueError("revocations and state_database must be configured together")
