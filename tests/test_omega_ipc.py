@@ -7,6 +7,7 @@ import os
 import socket
 import stat
 import time
+from pathlib import Path
 
 import pytest
 
@@ -110,16 +111,22 @@ def test_worker_ipc_socket_is_private_and_removed_on_close(tmp_path):
 
 def test_worker_ipc_refuses_insecure_parent_directory(tmp_path):
     director, _server, credential, _other = _setup(tmp_path)
-    parent = tmp_path / "insecure-parent"
+    # Use a short relative path so the Termux long-path fallback does not
+    # redirect the socket into the sticky system temp directory.
+    parent = Path(f"ipc-insecure-{tmp_path.name}")
     parent.mkdir(mode=0o700)
     parent.chmod(0o755)
-    server = AgentIPCServer(
-        parent / "omega.sock",
-        director,
-        {"worker-a": credential},
-    )
-    with pytest.raises(PermissionError, match="group or others"):
-        server.start()
+    try:
+        assert stat.S_IMODE(parent.stat().st_mode) & 0o077
+        server = AgentIPCServer(
+            parent / "omega.sock",
+            director,
+            {"worker-a": credential},
+        )
+        with pytest.raises(PermissionError, match="group or others"):
+            server.start()
+    finally:
+        parent.rmdir()
 
 
 def test_worker_ipc_rejects_short_credentials(tmp_path):
