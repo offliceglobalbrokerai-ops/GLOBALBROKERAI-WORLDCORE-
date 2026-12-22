@@ -66,3 +66,7 @@ or encryption at rest. Device/disk encryption and separately protected backups
 remain required for sensitive deployments. A credential returned by OMEGA must
 only be delivered to the corresponding trusted worker through a protected
 provisioning channel; never put it in logs or source control.
+
+For replay protection that survives restarts, construct AgentIPCServer with a
+private nonce_database path. Without it, IPC nonce replay protection is process-local
+and resets when the server restarts.
