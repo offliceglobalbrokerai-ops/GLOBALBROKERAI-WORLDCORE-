@@ -118,9 +118,14 @@ class AIMetaCore:
             raise CandidateVerificationBlocked(
                 "candidate acceptance is disabled while verification policy is off"
             )
+        result_json = json.dumps(
+            result, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        )
+        snapshot = json.loads(result_json)
         report = self.verify_candidate(
             producer_id=producer_id,
-            result=result,
+            result=snapshot,
             reviews=reviews,
             required_reviewers=required_reviewers,
         )
@@ -128,10 +133,6 @@ class AIMetaCore:
             raise CandidateVerificationBlocked(
                 f"candidate blocked by verification status: {report.status}"
             )
-        result_json = json.dumps(
-            result, ensure_ascii=False, sort_keys=True,
-            separators=(",", ":"), allow_nan=False,
-        )
         return VerifiedCandidate(
             result_json=result_json,
             result_digest=report.result_digest,
@@ -172,6 +173,7 @@ class AIMetaCore:
 
     def diagnostics(self) -> dict[str, Any]:
         """Collect component snapshots without exposing credentials or task payloads."""
+        status = self.status()
         return {
             "meta_core": {
                 "verification_required": self.verification_required,
@@ -180,8 +182,8 @@ class AIMetaCore:
                 "automatic_source_control_mutation": False,
             },
             "status": {
-                "state": self.status().state,
-                "reasons": list(self.status().reasons),
+                "state": status.state,
+                "reasons": list(status.reasons),
             },
             "core_one": self.core.snapshot(),
             "resource_governor": self.resource_governor.snapshot(),
