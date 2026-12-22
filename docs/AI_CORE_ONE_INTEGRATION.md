@@ -84,6 +84,18 @@ core.shutdown()
 
 The example handler is trusted local code. Do not register arbitrary user-provided callables. Applications must close the core during their own lifecycle.
 
+
+## WORLDCORE application lifecycle
+
+`create_app()` now constructs one local AI CORE ONE instance and one in-memory
+kernel `ResourceManager`, configures an explicit local-account quota, and stores
+them as `application.state.ai_core_one` and
+`application.state.ai_resource_manager`. The scheduler has no registered task
+handlers at startup, so it cannot perform AI or external-provider work merely
+because the API application was created. Its shared executor is closed by the
+application shutdown hook. Applications embedding WORLDCORE must use the normal
+FastAPI shutdown lifecycle to release it.
+
 ## Verification
 
 Focused tests are in tests/test_ai_core_one.py and tests/test_compute_accelerator.py. Run them locally with:
