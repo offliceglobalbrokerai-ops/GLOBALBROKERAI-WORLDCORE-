@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import BoundedSemaphore, Lock
+from threading import BoundedSemaphore, RLock
 from typing import Any, Callable, TypeVar
 
 T = TypeVar("T")
@@ -71,7 +71,7 @@ class VirtualComputeFabric:
         self.max_queued = max_queued
         self.max_in_flight = max_workers + max_queued
         self._slots = BoundedSemaphore(self.max_in_flight)
-        self._lock = Lock()
+        self._lock = RLock()
         self._closed = False
         self._futures: set[Future[Any]] = set()
         self._executor = ThreadPoolExecutor(
