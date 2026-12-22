@@ -64,3 +64,20 @@ print(result.text)
 ```
 
 The adapter expects `POST /v1/chat/completions` and extracts `choices[0].message.content`. Keep the endpoint on loopback for a phone-local deployment. Do not expose an unauthenticated inference server to public or untrusted networks. The adapter does not download or load models and cannot make an empty model directory usable.
+
+## Bounded asynchronous AI orchestration
+
+`AIOrchestrator` now supports `submit(GenerationRequest)`, returning a Future while routing only to the explicitly named provider. Defaults are one active generation and four queued requests. The limits are configurable when constructing the orchestrator. Submissions beyond the active-plus-queued limit fail immediately with `FabricFull`; they do not spawn more model processes or load additional model copies. Use `capacity_snapshot()` for operational counters and call `shutdown()` when the owning application service stops.
+
+Example:
+
+```python
+orchestrator = AIOrchestrator(max_workers=1, max_queued=2)
+try:
+    future = orchestrator.submit(request)
+    result = future.result(timeout=90)
+finally:
+    orchestrator.shutdown()
+```
+
+Provider selection is still explicit. A failed local provider request raises an error; the orchestrator does not silently switch to a cloud provider. The asynchronous interface is a bounded scheduling facility, not a promise of increased physical compute throughput.
