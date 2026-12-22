@@ -166,6 +166,11 @@ class OmegaDirector:
             return ()
         return self.__supervisor.stop_all()
 
+    def close(self) -> None:
+        """Stop all managed workers during an orderly OMEGA shutdown."""
+        if self.__supervisor is not None:
+            self.__supervisor.close()
+
     def assess(
         self, request: OperationRequest,
         capabilities: tuple[Capability, ...],
