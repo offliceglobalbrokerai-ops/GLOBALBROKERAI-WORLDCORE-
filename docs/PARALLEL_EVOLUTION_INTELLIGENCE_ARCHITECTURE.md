@@ -282,3 +282,12 @@ require an explicit coordinator call and human-controlled workflow.
 
 The focused AI CORE ONE and Ubuntu test runners include the new module and
 tests. Tests have been prepared but have not been executed in this workflow.
+
+
+### Additional evidence-gating refinement
+
+Positive follow-up hypotheses are now emitted only when the ledger status is
+`verified_for_human_review` and no error-level evidence finding exists.
+A rejected experiment may still be retained in the knowledge database as
+negative evidence, but replication divergence or a failed gate cannot seed a
+positive optimization proposal. A regression test covers this distinction.
