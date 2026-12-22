@@ -249,3 +249,41 @@ class EvolutionCoordinator:
             owner_id=owner_id,
             confirm_at_least_once=confirm_at_least_once,
         )
+
+
+    def resume_pending(
+        self, plan: EvolutionPlan, *, owner_id: str
+    ) -> tuple[ScheduledEvolutionTask, ...]:
+        """Submit only journal-pending tasks from an already issued plan."""
+        if not isinstance(plan, EvolutionPlan):
+            raise TypeError("plan must be an EvolutionPlan")
+        if not isinstance(owner_id, str) or owner_id != plan.owner_id:
+            raise PermissionError("plan owner mismatch")
+        with self._lock:
+            if self._issued.get(plan.plan_id) != plan:
+                raise ValueError("plan was not issued by this coordinator")
+        states = self.journal.list_tasks(plan.plan_id, owner_id=owner_id)
+        pending_ids = {item.task_id for item in states if item.status == "pending"}
+        resumed = []
+        for task in plan.tasks:
+            if task.task_id not in pending_ids:
+                continue
+            self.journal.claim(task.task_id, owner_id=owner_id)
+            try:
+                receipt, future = self.core.submit(
+                    task.capability, task.payload, node_id=self.node.node_id
+                )
+            except Exception as exc:
+                self.journal.fail(
+                    task.task_id,
+                    owner_id=owner_id,
+                    error=f"resubmission failed: {type(exc).__name__}: {exc}",
+                )
+                raise
+            future.add_done_callback(
+                lambda done, selected=task: self._persist_task_result(
+                    selected, owner_id, done
+                )
+            )
+            resumed.append(ScheduledEvolutionTask(task, receipt, future))
+        return tuple(resumed)
