@@ -7,3 +7,7 @@ __all__ = ["AIOrchestrator", "GenerationRequest", "GenerationResult"]
 from worldcore.ai.core_one import AICoreOne, DeviceProfile, detect_device_profile
 
 __all__ += ["AICoreOne", "DeviceProfile", "detect_device_profile"]
+
+from worldcore.ai.network_worker import ComputeWorkerAgent, RemoteWorkerClient
+
+__all__ += ["ComputeWorkerAgent", "RemoteWorkerClient"]
