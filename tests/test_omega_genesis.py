@@ -450,9 +450,15 @@ def test_omega_launches_only_agent_with_active_delegation(tmp_path):
         worker_state_directory=tmp_path / "workers",
         allowed_worker_executables=(sys.executable,),
     )
-    omega.register_agent(AgentProfile("managed-agent", "worker", frozenset({"process.start"})))
+    omega.register_agent(AgentProfile("managed-agent", "worker", frozenset({"process.start", "read"})))
     with pytest.raises(KeyError):
         omega.start_worker("missing-task", sys.executable, ("-c", "pass"))
+    omega.assign(
+        "read-only-task", "managed-agent", "must not launch process",
+        frozenset({"read"}), frozenset({"workspace:managed-agent"}),
+    )
+    with pytest.raises(PermissionError, match="process.start"):
+        omega.start_worker("read-only-task", sys.executable, ("-c", "pass"))
     grant = omega.assign(
         "managed-task", "managed-agent", "supervised execution",
         frozenset({"process.start"}), frozenset({"workspace:managed-agent"}),
@@ -485,7 +491,6 @@ def test_omega_refuses_to_launch_revoked_delegation(tmp_path):
 
 def test_omega_revocation_terminates_running_worker_process_group(tmp_path):
     import sys
-    import time
     omega = OmegaDirector(
         revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
         audit=AuditLog(tmp_path / "audit.jsonl"),
