@@ -21,6 +21,7 @@ Reference baselines:
 | AUD-006 | Plugin execution | `worldcore/plugins/sandbox.py` explicitly fails closed when no operator-configured external sandbox launcher exists and documents that the module itself is not an OS sandbox. This is a sound safety boundary, but actual isolation depends on a separately reviewed launcher/runtime. | High | Boundary confirmed; runtime deployment unverified |
 | AUD-007 | Reproducible builds | Root Python dependencies are expressed as broad version ranges; frontend dependencies use semver ranges and no package lockfile was present in the inspected frontend directory. Reproducibility and dependency update policy need review. | Medium | Confirmed; full dependency audit pending |
 | AUD-008 | Integration scope | PR #11 is a draft from `integration/worldcore-unification-20261222` into `security/p0-hardening-20261221`, not directly into `main`. Its target and ancestry must be checked before any merge decision. | High | Confirmed |
+| AUD-009 | Network boundary | The launcher guarded non-loopback binds, but direct Uvicorn startup could bypass that guard and expose legacy global routes without an operator token. The ASGI middleware now independently requires the configured operator token for non-loopback clients on legacy routes; account-managed routes retain session authentication and `/health` remains public. | High | Patched; regression tests added; execution pending |
 
 ## Verified implementation notes
 
