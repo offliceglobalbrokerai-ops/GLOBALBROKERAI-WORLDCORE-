@@ -101,3 +101,12 @@ def test_supervisor_rejects_symlinked_agent_workspace(tmp_path):
     (tmp_path / "omega-state" / "worker-link").symlink_to(outside, target_is_directory=True)
     with pytest.raises(SupervisorError, match="workspace"):
         supervisor.start(WorkerLaunch("worker-link", sys.executable, ("-c", "pass")))
+
+
+def test_supervisor_rejects_insecure_state_directory_without_chmod(tmp_path):
+    state = tmp_path / "shared-state"
+    state.mkdir(mode=0o700)
+    state.chmod(0o755)
+    with pytest.raises(SupervisorError, match="state directory"):
+        AgentProcessSupervisor(state, (sys.executable,))
+    assert state.stat().st_mode & 0o777 == 0o755
