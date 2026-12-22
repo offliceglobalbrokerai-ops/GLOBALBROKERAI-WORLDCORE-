@@ -223,8 +223,8 @@ The current branch now also includes:
 - A local focused test/lint runner and an AI CORE ONE stage in the existing
   Ubuntu full-suite runner.
 
-Six focused test modules plus the resource governor suite now contain 41
-test functions, including parameterized cases (60 test cases in total). These are prepared regression
+Six focused test modules now contain 41 test functions, including
+parameterized cases (60 test cases in total). These are prepared regression
 tests, not a reported pass. The local checkout must execute the test runner
 before the implementation can be marked tested.
 
