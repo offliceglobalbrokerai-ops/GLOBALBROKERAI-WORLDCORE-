@@ -16,7 +16,8 @@ echo "== AI CORE ONE syntax compilation =="
   worldcore/ai/resource_governor.py \
   worldcore/ai/evolution_ledger.py \
   worldcore/ai/benchmark_harness.py \
-  worldcore/ai/evolution_runner.py
+  worldcore/ai/evolution_runner.py \
+  worldcore/ai/evolution_coordinator.py
 
 echo "== AI CORE ONE focused tests =="
 "$PYTHON" -m pytest -q \
@@ -28,7 +29,8 @@ echo "== AI CORE ONE focused tests =="
   tests/test_resource_governor.py \
   tests/test_evolution_ledger.py \
   tests/test_benchmark_harness.py \
-  tests/test_evolution_runner.py
+  tests/test_evolution_runner.py \
+  tests/test_evolution_coordinator.py
 
 if command -v ruff >/dev/null 2>&1; then
   echo "== AI CORE ONE lint =="
@@ -42,6 +44,7 @@ if command -v ruff >/dev/null 2>&1; then
     worldcore/ai/evolution_ledger.py \
     worldcore/ai/benchmark_harness.py \
     worldcore/ai/evolution_runner.py \
+    worldcore/ai/evolution_coordinator.py \
     worldcore/ai/__init__.py \
     tests/test_ai_core_one.py \
     tests/test_compute_protocol.py \
@@ -51,7 +54,8 @@ if command -v ruff >/dev/null 2>&1; then
     tests/test_resource_governor.py \
     tests/test_evolution_ledger.py \
     tests/test_benchmark_harness.py \
-    tests/test_evolution_runner.py
+    tests/test_evolution_runner.py \
+    tests/test_evolution_coordinator.py
 else
   echo "RUFF_NOT_INSTALLED: lint step skipped"
 fi
