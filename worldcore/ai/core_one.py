@@ -1,0 +1,383 @@
+"""AI CORE ONE: 32x32 logical compute fabric with virtual worker nodes.
+
+This first executable layer creates and manages virtual nodes in-process.
+Each virtual node is explicitly backed by an enrolled host identity and trusted
+registered handlers. A logical node is not a new physical CPU/GPU. Remote
+transport and independently installed worker agents are separate later layers.
+"""
+from __future__ import annotations
+
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from threading import BoundedSemaphore, Lock
+from time import monotonic
+from typing import Any, Callable, Mapping
+from uuid import uuid4
+
+
+LANE_COUNT = 32
+SUBLANE_COUNT = 32
+LOGICAL_SLOT_COUNT = LANE_COUNT * SUBLANE_COUNT
+
+
+class AICoreOneError(RuntimeError):
+    """Base error for AI CORE ONE."""
+
+
+class CapacityError(AICoreOneError):
+    """The bounded compute fabric has no free capacity."""
+
+
+class NodeNotFound(AICoreOneError):
+    """A requested virtual node is not registered."""
+
+
+class CoreClosed(AICoreOneError):
+    """The compute fabric has been shut down."""
+
+
+class CapabilityDenied(AICoreOneError):
+    """A node has not explicitly registered the requested task handler."""
+
+
+@dataclass(frozen=True)
+class DeviceProfile:
+    cpu_count: int
+    memory_bytes: int | None
+    max_workers: int
+    profile_name: str
+    memory_source: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "cpu_count": self.cpu_count,
+            "memory_bytes": self.memory_bytes,
+            "max_workers": self.max_workers,
+            "profile_name": self.profile_name,
+            "memory_source": self.memory_source,
+        }
+
+
+def _physical_memory_limit() -> tuple[int | None, str]:
+    """Read physical/container memory; swap and Android extended RAM are excluded."""
+    for path, source in (
+        ("/sys/fs/cgroup/memory.max", "cgroup_v2"),
+        ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "cgroup_v1"),
+    ):
+        try:
+            with open(path, encoding="ascii") as stream:
+                raw = stream.read().strip()
+            if raw == "max":
+                continue
+            value = int(raw)
+            if 0 < value < (1 << 60):
+                return value, source
+        except (OSError, ValueError):
+            continue
+    try:
+        import os
+
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and page_size > 0:
+            return int(pages * page_size), "physical_memory"
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None, "unknown"
+
+
+def detect_device_profile(
+    *, memory_bytes: int | None = None, cpu_count: int | None = None
+) -> DeviceProfile:
+    """Choose a conservative local worker limit from available physical resources."""
+    import os
+
+    cpus = max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 1)))
+    source = "override" if memory_bytes is not None else "detected"
+    memory = memory_bytes
+    if memory is None:
+        memory, source = _physical_memory_limit()
+    gib = 1 << 30
+    if memory is None:
+        workers, name = min(2, cpus), "unknown_conservative"
+    elif memory < 6 * gib:
+        workers, name = min(2, cpus), "mobile_or_tablet"
+    elif memory < 12 * gib:
+        workers, name = min(4, cpus), "entry_notebook"
+    elif memory < 24 * gib:
+        workers, name = min(8, cpus), "workstation"
+    else:
+        workers, name = min(16, cpus, max(1, memory // (2 * gib))), "high_performance"
+    return DeviceProfile(cpus, memory, max(1, int(workers)), name, source)
+
+
+@dataclass(frozen=True)
+class VirtualNode:
+    node_id: str
+    host_id: str
+    capabilities: tuple[str, ...]
+    max_workers: int
+    max_pending: int
+    created_at: float
+
+
+@dataclass(frozen=True)
+class TaskReceipt:
+    task_id: str
+    node_id: str
+    lane: int
+    sublane: int
+    capability: str
+
+
+@dataclass
+class _NodeRuntime:
+    descriptor: VirtualNode
+    handlers: dict[str, Callable[[Mapping[str, Any]], Any]] = field(default_factory=dict)
+    executor: ThreadPoolExecutor | None = None
+    slots: BoundedSemaphore | None = None
+    pending: int = 0
+    running: int = 0
+    closed: bool = False
+
+
+class AICoreOne:
+    """Creates virtual compute nodes and schedules work over 1,024 logical slots.
+
+    Virtual nodes are software scheduling environments. They are backed by
+    explicitly enrolled host identities and bounded local worker pools. This
+    module does not yet provide remote network transport or create physical
+    compute capacity. Task payloads are data; only registered Python handlers
+    are callable, and payloads are never evaluated as code.
+    """
+
+    def __init__(
+        self,
+        *,
+        profile: DeviceProfile | None = None,
+        max_workers: int | None = None,
+        max_pending: int = 64,
+        create_local_node: bool = True,
+    ) -> None:
+        self.profile = profile or detect_device_profile()
+        workers = self.profile.max_workers if max_workers is None else max_workers
+        if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+            raise ValueError("max_workers must be a positive integer")
+        if isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < workers:
+            raise ValueError("max_pending must be an integer >= max_workers")
+        self.max_workers = workers
+        self.max_pending = max_pending
+        self._global_slots = BoundedSemaphore(max_pending)
+        self._lock = Lock()
+        self._nodes: dict[str, _NodeRuntime] = {}
+        self._tasks: dict[str, tuple[TaskReceipt, Future[Any]]] = {}
+        self._next_slot = 0
+        self._closed = False
+        if create_local_node:
+            self.create_virtual_node(
+                host_id="local",
+                capabilities=(),
+                max_workers=workers,
+                max_pending=max_pending,
+            )
+
+    @staticmethod
+    def logical_topology() -> dict[str, int]:
+        return {
+            "lanes": LANE_COUNT,
+            "sublanes_per_lane": SUBLANE_COUNT,
+            "logical_slots": LOGICAL_SLOT_COUNT,
+        }
+
+    def create_virtual_node(
+        self,
+        *,
+        host_id: str,
+        capabilities: tuple[str, ...] | list[str],
+        max_workers: int = 1,
+        max_pending: int | None = None,
+    ) -> VirtualNode:
+        """Create a virtual node on an explicitly named, locally enrolled host."""
+        if not isinstance(host_id, str) or not host_id.strip() or len(host_id) > 128:
+            raise ValueError("host_id must be a non-empty string of at most 128 characters")
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+            raise ValueError("max_workers must be a positive integer")
+        pending_limit = max_pending if max_pending is not None else max_workers * 2
+        if (isinstance(pending_limit, bool) or not isinstance(pending_limit, int)
+                or pending_limit < max_workers):
+            raise ValueError("max_pending must be an integer >= max_workers")
+        normalized = tuple(sorted(set(capabilities)))
+        if any(not isinstance(item, str) or not item or len(item) > 128 for item in normalized):
+            raise ValueError("capabilities must be non-empty strings of at most 128 characters")
+        with self._lock:
+            if self._closed:
+                raise CoreClosed("AI CORE ONE is shut down")
+            node_id = "vnode-" + uuid4().hex
+            descriptor = VirtualNode(
+                node_id=node_id,
+                host_id=host_id,
+                capabilities=normalized,
+                max_workers=max_workers,
+                max_pending=pending_limit,
+                created_at=monotonic(),
+            )
+            self._nodes[node_id] = _NodeRuntime(
+                descriptor=descriptor,
+                executor=ThreadPoolExecutor(
+                    max_workers=max_workers, thread_name_prefix="ai-core-one"
+                ),
+                slots=BoundedSemaphore(pending_limit),
+            )
+            return descriptor
+
+    def register_handler(
+        self,
+        node_id: str,
+        capability: str,
+        handler: Callable[[Mapping[str, Any]], Any],
+    ) -> None:
+        """Grant one node one explicit task capability by registering trusted code."""
+        if not callable(handler):
+            raise TypeError("handler must be callable")
+        if not isinstance(capability, str) or not capability.strip():
+            raise ValueError("capability must be a non-empty string")
+        with self._lock:
+            if self._closed:
+                raise CoreClosed("AI CORE ONE is shut down")
+            node = self._nodes.get(node_id)
+            if node is None:
+                raise NodeNotFound(node_id)
+            if capability not in node.descriptor.capabilities:
+                raise CapabilityDenied(
+                    f"node {node_id} did not declare capability {capability!r}"
+                )
+            if capability in node.handlers:
+                raise ValueError(f"handler already registered for {capability!r}")
+            node.handlers[capability] = handler
+
+    def submit(
+        self, capability: str, payload: Mapping[str, Any], *, node_id: str | None = None
+    ) -> tuple[TaskReceipt, Future[Any]]:
+        """Schedule one typed task on an eligible enrolled virtual node."""
+        if not isinstance(capability, str) or not capability.strip():
+            raise ValueError("capability must be a non-empty string")
+        if not isinstance(payload, Mapping):
+            raise TypeError("payload must be a mapping")
+        with self._lock:
+            if self._closed:
+                raise CoreClosed("AI CORE ONE is shut down")
+            candidates = [
+                node for node in self._nodes.values()
+                if not node.closed
+                and capability in node.handlers
+                and (node_id is None or node.descriptor.node_id == node_id)
+            ]
+            if not candidates:
+                if node_id is not None and node_id not in self._nodes:
+                    raise NodeNotFound(node_id)
+                raise CapabilityDenied(f"no enrolled node can run {capability!r}")
+            node = min(candidates, key=lambda item: (item.pending, item.descriptor.node_id))
+            if not self._global_slots.acquire(blocking=False):
+                raise CapacityError("global AI CORE ONE queue capacity reached")
+            assert node.slots is not None and node.executor is not None
+            if not node.slots.acquire(blocking=False):
+                self._global_slots.release()
+                raise CapacityError(f"virtual node {node.descriptor.node_id} is at capacity")
+            slot = self._next_slot
+            self._next_slot = (self._next_slot + 1) % LOGICAL_SLOT_COUNT
+            lane, sublane = divmod(slot, SUBLANE_COUNT)
+            task_id = uuid4().hex
+            receipt = TaskReceipt(task_id, node.descriptor.node_id, lane, sublane, capability)
+            node.pending += 1
+            handler = node.handlers[capability]
+            try:
+                future = node.executor.submit(handler, dict(payload))
+            except BaseException:
+                node.pending -= 1
+                node.slots.release()
+                self._global_slots.release()
+                raise
+            if future.running():
+                node.running += 1
+            self._tasks[task_id] = (receipt, future)
+
+            def finished(done: Future[Any]) -> None:
+                with self._lock:
+                    current = self._tasks.pop(task_id, None)
+                    if current is not None:
+                        node.pending = max(0, node.pending - 1)
+                        if done.running():
+                            node.running = max(0, node.running - 1)
+                node.slots.release()
+                self._global_slots.release()
+
+            future.add_done_callback(finished)
+            return receipt, future
+
+    def cancel(self, task_id: str) -> bool:
+        """Cancel queued work; running handlers must cooperate with their own stop policy."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                return False
+            return task[1].cancel()
+
+    def remove_virtual_node(self, node_id: str, *, cancel_pending: bool = True) -> bool:
+        """Remove a node from scheduling and shut down its local worker pool."""
+        with self._lock:
+            node = self._nodes.pop(node_id, None)
+            if node is None:
+                return False
+            node.closed = True
+            executor = node.executor
+        if executor is not None:
+            executor.shutdown(wait=False, cancel_futures=cancel_pending)
+        return True
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            nodes = tuple(self._nodes.values())
+            tasks = tuple(self._tasks.values())
+            closed = self._closed
+            next_slot = self._next_slot
+        return {
+            "topology": self.logical_topology(),
+            "device_profile": self.profile.as_dict(),
+            "max_workers": self.max_workers,
+            "max_pending": self.max_pending,
+            "virtual_node_count": len(nodes),
+            "connected_host_ids": sorted({n.descriptor.host_id for n in nodes}),
+            "pending_tasks": len(tasks),
+            "running_tasks": sum(1 for _, future in tasks if future.running()),
+            "nodes": [
+                {
+                    "node_id": n.descriptor.node_id,
+                    "host_id": n.descriptor.host_id,
+                    "capabilities": list(n.descriptor.capabilities),
+                    "max_workers": n.descriptor.max_workers,
+                    "max_pending": n.descriptor.max_pending,
+                    "pending": n.pending,
+                    "registered_capabilities": sorted(n.handlers),
+                    "closed": n.closed,
+                }
+                for n in nodes
+            ],
+            "next_logical_slot": next_slot,
+            "closed": closed,
+            "execution_mode": "local_virtual_nodes_trusted_handlers",
+            "remote_transport_enabled": False,
+            "arbitrary_payload_code_execution": False,
+            "physical_compute_created": False,
+        }
+
+    def shutdown(self, *, wait: bool = True, cancel_pending: bool = True) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            nodes = tuple(self._nodes.values())
+            for node in nodes:
+                node.closed = True
+        for node in nodes:
+            if node.executor is not None:
+                node.executor.shutdown(wait=wait, cancel_futures=cancel_pending)
