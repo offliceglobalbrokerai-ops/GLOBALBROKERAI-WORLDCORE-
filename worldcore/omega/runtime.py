@@ -197,7 +197,12 @@ class OmegaDirector:
         """Launch the registered agent assigned to an active OMEGA task."""
         if self.__supervisor is None:
             raise RuntimeError("OMEGA process supervisor is not configured")
-        delegation = self.get_task(task_id)
+        try:
+            delegation = self.get_task(task_id)
+        except DelegationError as exc:
+            if str(exc) == "unknown task":
+                raise KeyError(task_id) from None
+            raise
         if delegation.state != "ACTIVE":
             raise PermissionError("OMEGA refuses to launch a worker for an inactive task")
         if "process.start" not in delegation.capability.actions:
