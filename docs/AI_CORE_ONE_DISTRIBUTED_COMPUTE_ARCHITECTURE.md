@@ -162,3 +162,44 @@ facility is available through the connected GitHub interface, and GitHub
 Actions are intentionally not used. Therefore the Python tests and Ruff have
 not yet been executed in a real project checkout. Do not treat source review
 or the presence of test files as a passing test run.
+
+
+## Installable worker and first network benchmark
+
+The package now exposes `worldcore-compute-worker` through the project entry
+points. It provides only bounded built-in benchmark capabilities:
+`sha256`, `batch_sha256`, and `sum_numbers`. It does not execute uploaded
+Python, shell commands, or arbitrary plugin code.
+
+After installing the project on an explicitly authorized worker machine:
+
+```sh
+export WORLDCORE_WORKER_SECRET="use-the-same-random-secret-on-controller-and-worker"
+worldcore-compute-worker \
+  --node-id worker-01 \
+  --cert worker-cert.pem \
+  --key worker-key.pem \
+  --ca trusted-ca.pem \
+  --capability batch_sha256
+```
+
+The listener defaults to `127.0.0.1:9443`. To allow a controller on another
+machine, the owner must explicitly choose a reachable interface (for example
+`--host 0.0.0.0`), configure the firewall, and use certificates whose
+subject alternative name matches the controller's `server_hostname`. Do not
+expose the worker to the public internet. The same strong random secret must
+be provisioned securely to both sides; do not commit it to GitHub.
+
+The controller-side Python API is composed from
+`build_client_ssl_context(ca_file, cert_file, key_file)`,
+`RemoteWorkerClient(node_id=..., node_secret=..., ssl_context=...,
+server_hostname=...)`, `AICoreOne.register_remote_worker(...)`, and
+`AdaptiveComputeAccelerator.execute_batch(...)`. The worker node ID must match
+the remote client's node ID. The first benchmark should use non-sensitive
+synthetic data and compare local versus remote elapsed time; include transfer
+and TLS overhead in the measurement.
+
+The current worker CLI is a transport/benchmark foundation, not a general
+remote AI model runtime. Model inference adapters, automatic device discovery,
+certificate issuance/rotation, and live multi-machine acceptance tests remain
+separate milestones.
