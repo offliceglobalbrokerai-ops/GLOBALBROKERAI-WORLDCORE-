@@ -1,5 +1,6 @@
 """AI orchestration and local-first distributed compute components."""
 
+from worldcore.ai.meta_core import AIMetaCore, MetaCoreStatus
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest, GenerationResult
 from worldcore.ai.core_one import AICoreOne, DeviceProfile, detect_device_profile
 from worldcore.ai.remote_worker_registry import (
@@ -38,7 +39,7 @@ from worldcore.ai.evolution_experiment_generator import (
 )
 
 __all__ = [
-    "AIOrchestrator", "GenerationRequest", "GenerationResult",
+    "AIMetaCore", "MetaCoreStatus",\n    "AIOrchestrator", "GenerationRequest", "GenerationResult",
     "AICoreOne", "DeviceProfile", "detect_device_profile",
     "ComputeWorkerAgent", "RemoteWorkerClient", "build_client_ssl_context",
     "RemoteWorkerRegistry", "RemoteWorkerRegistryError", "RemoteWorkerStatus",
