@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, Future, wait
 from dataclasses import dataclass
+import math
 from threading import Event
 from time import monotonic
 from typing import Any, Iterable, Sequence
@@ -54,8 +55,13 @@ class AdaptiveComputeAccelerator:
     ) -> None:
         if isinstance(max_batch_size, bool) or not isinstance(max_batch_size, int) or max_batch_size < 1:
             raise ValueError("max_batch_size must be a positive integer")
-        if target_batch_seconds <= 0:
-            raise ValueError("target_batch_seconds must be positive")
+        if (
+            isinstance(target_batch_seconds, bool)
+            or not isinstance(target_batch_seconds, (int, float))
+            or not math.isfinite(target_batch_seconds)
+            or target_batch_seconds <= 0
+        ):
+            raise ValueError("target_batch_seconds must be a finite positive number")
         self.max_batch_size = max_batch_size
         self.target_batch_seconds = float(target_batch_seconds)
         self._throughput: dict[str, float] = {}
@@ -108,8 +114,13 @@ class AdaptiveComputeAccelerator:
             raise ValueError("unsupported workload_kind")
         if isinstance(item_count, bool) or not isinstance(item_count, int) or item_count < 1:
             raise ValueError("item_count must be a positive integer")
-        if elapsed_seconds <= 0:
-            raise ValueError("elapsed_seconds must be positive")
+        if (
+            isinstance(elapsed_seconds, bool)
+            or not isinstance(elapsed_seconds, (int, float))
+            or not math.isfinite(elapsed_seconds)
+            or elapsed_seconds <= 0
+        ):
+            raise ValueError("elapsed_seconds must be a finite positive number")
         sample = item_count / elapsed_seconds
         previous = self._throughput.get(workload_kind)
         self._throughput[workload_kind] = sample if previous is None else (
