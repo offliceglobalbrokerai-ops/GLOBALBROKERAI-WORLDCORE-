@@ -17,6 +17,11 @@ from worldcore.ai.resource_governor import (
     ResourceBudget,
     ResourceSample,
 )
+from worldcore.ai.evolution_ledger import (
+    EvolutionLedger,
+    Experiment,
+    Measurement,
+)
 
 __all__ = [
     "AIOrchestrator",
@@ -34,4 +39,7 @@ __all__ = [
     "DeviceResourceGovernor",
     "ResourceBudget",
     "ResourceSample",
+    "EvolutionLedger",
+    "Experiment",
+    "Measurement",
 ]
