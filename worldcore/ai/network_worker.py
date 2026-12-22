@@ -181,6 +181,18 @@ class ComputeWorkerAgent:
         self._executor.shutdown(wait=wait, cancel_futures=True)
 
 
+
+def build_client_ssl_context(
+    ca_file: str, cert_file: str, key_file: str
+) -> ssl.SSLContext:
+    """Create a client TLS context that verifies the worker and presents a client cert."""
+    context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH, cafile=ca_file)
+    context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    return context
+
+
 class RemoteWorkerClient:
     """Send one task to a known worker using a mutual-TLS client context."""
 
