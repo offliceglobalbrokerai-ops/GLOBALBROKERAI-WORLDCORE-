@@ -96,3 +96,55 @@ def test_remote_client_rejects_non_finite_timeout():
             node_id="worker-1", node_secret=SECRET, ssl_context=context,
             server_hostname="localhost", timeout=float("nan"),
         )
+
+
+def test_worker_heartbeat_reports_live_capabilities_and_capacity():
+    agent = ComputeWorkerAgent(
+        node_id="worker-heartbeat", node_secret=SECRET, max_workers=2, max_pending=5
+    )
+    agent.register_handler("sha256", lambda payload: payload)
+    message = sign_message(
+        {
+            "version": 1,
+            "type": "heartbeat",
+            "node_id": "worker-heartbeat",
+            "timestamp": time.time(),
+            "nonce": "heartbeat-nonce-012345",
+        },
+        SECRET,
+    )
+
+    class FakeWriter:
+        def __init__(self):
+            self.data = b""
+            self.closed = False
+
+        def write(self, data):
+            self.data += data
+
+        async def drain(self):
+            return None
+
+        def close(self):
+            self.closed = True
+
+        async def wait_closed(self):
+            return None
+
+    async def run():
+        reader = asyncio.StreamReader()
+        reader.feed_data(json.dumps(message).encode() + b"\\n")
+        reader.feed_eof()
+        writer = FakeWriter()
+        await agent._handle_client(reader, writer)
+        response = verify_message(
+            json.loads(writer.data), SECRET, expected_node_id="worker-heartbeat"
+        )
+        assert writer.closed
+        assert response["type"] == "heartbeat"
+        assert response["capabilities"] == ["sha256"]
+        assert response["max_workers"] == 2
+        assert response["max_pending"] == 5
+        await agent.close()
+
+    asyncio.run(run())
