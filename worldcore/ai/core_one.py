@@ -168,6 +168,10 @@ class AICoreOne:
         max_workers: int | None = None,
         max_pending: int = 64,
         create_local_node: bool = True,
+        resource_manager: Any | None = None,
+        resource_tenant_id: str = "default",
+        resource_cpu_units_per_task: int = 1,
+        resource_memory_mb_per_task: int = 64,
     ) -> None:
         self.profile = profile or detect_device_profile()
         workers = self.profile.max_workers if max_workers is None else max_workers
@@ -175,8 +179,31 @@ class AICoreOne:
             raise ValueError("max_workers must be a positive integer")
         if isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < workers:
             raise ValueError("max_pending must be an integer >= max_workers")
+        if resource_manager is not None:
+            if not callable(getattr(resource_manager, "reserve", None)) or not callable(
+                getattr(resource_manager, "release", None)
+            ):
+                raise TypeError("resource_manager must provide reserve() and release()")
+            if (
+                not isinstance(resource_tenant_id, str)
+                or not resource_tenant_id
+                or resource_tenant_id != resource_tenant_id.strip()
+                or len(resource_tenant_id) > 128
+            ):
+                raise ValueError("resource_tenant_id must be a non-empty identifier")
+        for value, name in (
+            (resource_cpu_units_per_task, "resource_cpu_units_per_task"),
+            (resource_memory_mb_per_task, "resource_memory_mb_per_task"),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
         self.max_workers = workers
         self.runtime_worker_limit = workers
+        self._resource_manager = resource_manager
+        self._resource_tenant_id = resource_tenant_id
+        self._resource_cpu_units_per_task = resource_cpu_units_per_task
+        self._resource_memory_mb_per_task = resource_memory_mb_per_task
+        self._resource_reservations: dict[str, str] = {}
         self._reserved_global_workers = 0
         self.max_pending = max_pending
         self._global_slots = BoundedSemaphore(max_pending)
@@ -361,6 +388,20 @@ class AICoreOne:
 
             assert node.slots is not None and node.executor is not None
             assert node.active_slots is not None
+            resource_reservation = None
+            if self._resource_manager is not None:
+                try:
+                    resource_reservation = self._resource_manager.reserve(
+                        "ai.core_one",
+                        tenant_id=self._resource_tenant_id,
+                        cpu_units=self._resource_cpu_units_per_task,
+                        memory_mb=self._resource_memory_mb_per_task,
+                    )
+                except BaseException:
+                    node.active_slots.release()
+                    node.slots.release()
+                    self._global_slots.release()
+                    raise
             self._reserved_global_workers += 1
             slot = self._next_slot
             self._next_slot = (self._next_slot + 1) % LOGICAL_SLOT_COUNT
@@ -384,20 +425,27 @@ class AICoreOne:
             except BaseException:
                 node.pending -= 1
                 self._reserved_global_workers = max(0, self._reserved_global_workers - 1)
+                if resource_reservation is not None:
+                    self._resource_manager.release(resource_reservation.reservation_id)
                 node.active_slots.release()
                 node.slots.release()
                 self._global_slots.release()
                 raise
             self._tasks[task_id] = (receipt, future)
+            if resource_reservation is not None:
+                self._resource_reservations[task_id] = resource_reservation.reservation_id
 
         def finished(done: Future[Any]) -> None:
             with self._lock:
                 current = self._tasks.pop(task_id, None)
+                reservation_id = self._resource_reservations.pop(task_id, None)
                 if current is not None:
                     node.pending = max(0, node.pending - 1)
                     self._reserved_global_workers = max(
                         0, self._reserved_global_workers - 1
                     )
+            if reservation_id is not None:
+                self._resource_manager.release(reservation_id)
             node.active_slots.release()
             node.slots.release()
             self._global_slots.release()
@@ -457,6 +505,12 @@ class AICoreOne:
             "runtime_worker_limit": self.runtime_worker_limit,
             "reserved_global_workers": self._reserved_global_workers,
             "max_pending": self.max_pending,
+            "resource_accounting_enabled": self._resource_manager is not None,
+            "resource_tenant_id": (
+                self._resource_tenant_id if self._resource_manager is not None else None
+            ),
+            "active_resource_reservations": len(self._resource_reservations),
+            "resource_enforcement": "accounting_only_not_os_enforced",
             "virtual_node_count": len(nodes),
             "enrolled_host_ids": sorted({n.descriptor.host_id for n in nodes}),
             "pending_tasks": len(tasks),
