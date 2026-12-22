@@ -270,7 +270,7 @@ class RemoteWorkerClient:
         try:
             writer.write(
                 json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                + b"\\n"
+                + b"\n"
             )
             await asyncio.wait_for(writer.drain(), timeout=self._timeout)
             raw = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
