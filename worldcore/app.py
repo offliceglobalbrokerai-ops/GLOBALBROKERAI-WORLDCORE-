@@ -23,6 +23,7 @@ from worldcore.personal.policy import PermissionContext
 from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.core_one import AICoreOne, detect_device_profile
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
@@ -31,7 +32,10 @@ from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegri
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
-from worldcore.kernel import Kernel, KernelWorkerPool, ModuleState, WorkerPoolClosed, WorkerPoolFull
+from worldcore.kernel import (
+    Kernel, KernelWorkerPool, ModuleState, ResourceManager,
+    WorkerPoolClosed, WorkerPoolFull,
+)
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
@@ -569,6 +573,31 @@ def create_app(
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
+
+    # AI CORE ONE is created as an opt-in local scheduler. No task handler is
+    # registered here, so app creation does not execute background work.
+    ai_device_profile = detect_device_profile()
+    ai_resource_manager = ResourceManager(
+        cpu_units=ai_device_profile.max_workers,
+        memory_mb=ai_device_profile.max_workers * 128,
+    )
+    ai_resource_manager.set_module_limits(
+        "ai.core_one",
+        tenant_id="local",
+        cpu_units=ai_device_profile.max_workers,
+        memory_mb=ai_device_profile.max_workers * 128,
+    )
+    application.state.ai_resource_manager = ai_resource_manager
+    application.state.ai_core_one = AICoreOne(
+        profile=ai_device_profile,
+        max_workers=ai_device_profile.max_workers,
+        max_pending=max(4, ai_device_profile.max_workers * 2),
+        resource_manager=ai_resource_manager,
+        resource_tenant_id="local",
+        resource_cpu_units_per_task=1,
+        resource_memory_mb_per_task=128,
+    )
+
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
@@ -628,6 +657,11 @@ def create_app(
     @application.on_event("shutdown")
     def shutdown_kernel_worker_pool() -> None:
         application.state.kernel_worker_pool.shutdown(wait=False, cancel_pending=True)
+
+    @application.on_event("shutdown")
+    def shutdown_ai_core_one() -> None:
+        application.state.ai_core_one.shutdown(wait=False, cancel_pending=True)
+
     tenant_plugin_kernel_module_id = "tenant-plugin.runtime"
     tenant_plugin_kernel_capability = "plugin.execute"
     if kernel.registry.get(tenant_plugin_kernel_module_id) is None:
