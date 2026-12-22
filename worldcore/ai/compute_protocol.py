@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import time
 from typing import Any, Mapping
 
@@ -66,7 +67,8 @@ def verify_message(
     expected = hmac.new(secret, canonical_json(data), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(signature, expected):
         raise ProtocolError("message authentication failed")
-    if data.get("version") != PROTOCOL_VERSION:
+    version = data.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != PROTOCOL_VERSION:
         raise ProtocolError("unsupported protocol version")
     node_id = data.get("node_id")
     if not isinstance(node_id, str) or not node_id or len(node_id) > 128:
@@ -77,6 +79,12 @@ def verify_message(
     if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
         raise ProtocolError("invalid timestamp")
     current = time.time() if now is None else now
+    if (
+        isinstance(current, bool)
+        or not isinstance(current, (int, float))
+        or not math.isfinite(current)
+    ):
+        raise ProtocolError("invalid verification clock")
     if abs(current - timestamp) > MAX_CLOCK_SKEW_SECONDS:
         raise ProtocolError("message timestamp outside allowed clock skew")
     nonce = data.get("nonce")
