@@ -1,0 +1,117 @@
+import pytest
+
+from worldcore.ai.core_one import AICoreOne
+from worldcore.ai.evolution_coordinator import (
+    ROLE_DESCRIPTIONS,
+    EvolutionCoordinator,
+)
+from worldcore.ai.evolution_ledger import EvolutionLedger
+
+
+def make_coordinator(tmp_path, *, max_workers=2):
+    core = AICoreOne(max_workers=3, max_pending=12)
+    ledger = EvolutionLedger(tmp_path / "coordinator.db")
+    handlers = {
+        role: (lambda payload: {
+            "role": payload["role"],
+            "run_id": payload["run_id"],
+            "safe": not payload["execute_generated_code"],
+        })
+        for role in ROLE_DESCRIPTIONS
+    }
+    coordinator = EvolutionCoordinator(
+        core, ledger, handlers=handlers, max_workers=max_workers, max_pending=10
+    )
+    return core, ledger, coordinator
+
+
+def test_plan_contains_five_unique_structured_roles_and_records_experiment(tmp_path):
+    core, ledger, coordinator = make_coordinator(tmp_path)
+    try:
+        plan = coordinator.create_plan(
+            owner_id="owner-a",
+            component="compute.scheduler",
+            hypothesis="Reduce scheduling overhead without changing output.",
+            baseline_commit="base-sha",
+            candidate_ref="candidate-sha",
+            target_metric="operations_per_second",
+            context={"workload": "fixed-v1"},
+        )
+        assert len(plan.tasks) == 5
+        assert {task.role for task in plan.tasks} == set(ROLE_DESCRIPTIONS)
+        assert len({task.run_id for task in plan.tasks}) == 5
+        assert len({task.task_id for task in plan.tasks}) == 5
+        assert plan.experiment.experiment_id == ledger.get_experiment(
+            plan.experiment.experiment_id, owner_id="owner-a"
+        ).experiment_id
+        for task in plan.tasks:
+            payload = task.payload
+            assert payload["execute_generated_code"] is False
+            assert payload["modify_source_control"] is False
+            assert payload["context"] == {"workload": "fixed-v1"}
+    finally:
+        core.shutdown()
+
+
+def test_schedule_uses_core_one_and_returns_trusted_role_results(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        plan = coordinator.create_plan(
+            owner_id="owner-a", component="storage",
+            hypothesis="Reduce allocation overhead.",
+            baseline_commit="base", candidate_ref="candidate",
+            target_metric="operations_per_second",
+        )
+        scheduled = coordinator.schedule(plan, owner_id="owner-a")
+        assert len(scheduled) == 5
+        results = [item.future.result(timeout=3) for item in scheduled]
+        assert {item["role"] for item in results} == set(ROLE_DESCRIPTIONS)
+        assert all(item["safe"] for item in results)
+        assert all(item.receipt.node_id == coordinator.node.node_id for item in scheduled)
+    finally:
+        core.shutdown()
+
+
+def test_plan_cannot_be_scheduled_by_another_owner_or_twice(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        plan = coordinator.create_plan(
+            owner_id="owner-a", component="storage",
+            hypothesis="Reduce allocation overhead.",
+            baseline_commit="base", candidate_ref="candidate",
+            target_metric="operations_per_second",
+        )
+        with pytest.raises(PermissionError, match="owner mismatch"):
+            coordinator.schedule(plan, owner_id="owner-b")
+        coordinator.schedule(plan, owner_id="owner-a")
+        with pytest.raises(ValueError, match="already been scheduled"):
+            coordinator.schedule(plan, owner_id="owner-a")
+    finally:
+        core.shutdown()
+
+
+def test_context_must_be_bounded_finite_json(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        kwargs = dict(
+            owner_id="owner-a", component="storage",
+            hypothesis="Reduce allocation overhead.",
+            baseline_commit="base", candidate_ref="candidate",
+            target_metric="operations_per_second",
+        )
+        with pytest.raises(ValueError, match="finite JSON"):
+            coordinator.create_plan(**kwargs, context={"bad": float("nan")})
+        with pytest.raises(ValueError, match="64"):
+            coordinator.create_plan(**kwargs, context={str(i): i for i in range(65)})
+    finally:
+        core.shutdown()
+
+
+def test_handlers_must_match_declared_roles_exactly(tmp_path):
+    core = AICoreOne(max_workers=2, max_pending=4)
+    ledger = EvolutionLedger(tmp_path / "invalid.db")
+    try:
+        with pytest.raises(ValueError, match="exactly"):
+            EvolutionCoordinator(core, ledger, handlers={"hypothesis": lambda payload: payload})
+    finally:
+        core.shutdown()
