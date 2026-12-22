@@ -69,13 +69,23 @@ class AgentProcessSupervisor:
         *,
         audit: Callable[[str, dict[str, object]], None] | None = None,
     ) -> None:
-        if os.name != "posix" or not sys.platform.startswith("linux"):
-            raise SupervisorError("hardened worker supervision currently requires Linux")
+        # CPython on Android reports sys.platform == "android" even though
+        # Termux runs on the Linux kernel and exposes POSIX process primitives.
+        # The bootstrap remains fail-closed: every required prctl/resource call
+        # must succeed in the child before it can exec the worker.
+        is_linux_kernel = sys.platform.startswith("linux") or sys.platform == "android"
+        if os.name != "posix" or not is_linux_kernel:
+            raise SupervisorError("hardened worker supervision requires a POSIX Linux kernel")
         if not allowed_executables:
             raise ValueError("at least one executable must be explicitly allowlisted")
-        self.root = Path(state_directory).expanduser().resolve()
+        requested_root = Path(state_directory).expanduser().absolute()
+        if requested_root.is_symlink():
+            raise SupervisorError("supervisor state directory must not be a symlink")
+        self.root = requested_root
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        root_stat = self.root.stat()
+        root_stat = self.root.lstat()
+        if not stat.S_ISDIR(root_stat.st_mode):
+            raise SupervisorError("supervisor state directory must be a real directory")
         if root_stat.st_uid != os.getuid() or (root_stat.st_mode & 0o077):
             raise SupervisorError("supervisor state directory must be owned by this user and mode 0700")
         resolved: set[str] = set()
