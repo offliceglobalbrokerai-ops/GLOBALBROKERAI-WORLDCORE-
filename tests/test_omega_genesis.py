@@ -80,3 +80,95 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
     revoked = omega.revoke("task-1", "task completed")
     assert revoked.state == "REVOKED" and registry.is_revoked(grant.capability.capability_id)
     assert audit.verify()
+
+
+def test_sensitive_operation_requires_capability_and_exact_approval():
+    from worldcore.omega.policy import operation_digest
+    now = datetime.now(timezone.utc)
+    request = OperationRequest(
+        "req-sensitive", Principal("owner-agent", "agent"),
+        "change_policy", "security-constitution",
+    )
+    key_a = Ed25519PrivateKey.generate()
+    key_b = Ed25519PrivateKey.generate()
+    authorities = [
+        ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
+        ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
+    ]
+    quorum = ApprovalQuorum(authorities)
+    digest = operation_digest(request, "1.0.0")
+    votes = tuple(
+        create_vote(key, authority_id, digest, True, now,
+                    now + timedelta(minutes=5), authority_id + "-nonce")
+        for key, authority_id in ((key_a, "policy"), (key_b, "verification"))
+    )
+    capability = Capability(
+        "cap-sensitive", "owner-agent", frozenset({"change_policy"}),
+        frozenset({"security-constitution"}),
+        now + timedelta(minutes=5), "owner",
+    )
+    result = PolicyEngine().assess_with_approval(
+        request, (capability,), quorum, votes, now
+    )
+    assert result.decision == Decision.ALLOW
+
+
+def test_sensitive_operation_cannot_be_approved_without_capability():
+    now = datetime.now(timezone.utc)
+    request = OperationRequest(
+        "req-no-cap", Principal("untrusted-agent", "agent"),
+        "change_policy", "security-constitution",
+    )
+    key_a = Ed25519PrivateKey.generate()
+    key_b = Ed25519PrivateKey.generate()
+    authorities = [
+        ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
+        ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
+    ]
+    quorum = ApprovalQuorum(authorities)
+    from worldcore.omega.policy import operation_digest
+    digest = operation_digest(request, "1.0.0")
+    votes = tuple(
+        create_vote(key, authority_id, digest, True, now,
+                    now + timedelta(minutes=5), authority_id + "-nonce")
+        for key, authority_id in ((key_a, "policy"), (key_b, "verification"))
+    )
+    result = PolicyEngine().assess_with_approval(
+        request, (), quorum, votes, now
+    )
+    assert result.decision == Decision.DENY
+
+
+def test_approval_for_one_operation_cannot_authorize_another():
+    now = datetime.now(timezone.utc)
+    request = OperationRequest(
+        "req-original", Principal("agent-1", "agent"),
+        "change_policy", "security-constitution",
+    )
+    altered = OperationRequest(
+        "req-altered", Principal("agent-1", "agent"),
+        "change_policy", "security-constitution",
+    )
+    key_a = Ed25519PrivateKey.generate()
+    key_b = Ed25519PrivateKey.generate()
+    authorities = [
+        ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
+        ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
+    ]
+    quorum = ApprovalQuorum(authorities)
+    from worldcore.omega.policy import operation_digest
+    digest = operation_digest(request, "1.0.0")
+    votes = tuple(
+        create_vote(key, authority_id, digest, True, now,
+                    now + timedelta(minutes=5), authority_id + "-nonce")
+        for key, authority_id in ((key_a, "policy"), (key_b, "verification"))
+    )
+    capability = Capability(
+        "cap-altered", "agent-1", frozenset({"change_policy"}),
+        frozenset({"security-constitution"}),
+        now + timedelta(minutes=5), "policy-authority",
+    )
+    result = PolicyEngine().assess_with_approval(
+        altered, (capability,), quorum, votes, now
+    )
+    assert result.decision == Decision.REQUIRE_APPROVAL
