@@ -7,6 +7,7 @@ transport and independently installed worker agents are separate later layers.
 """
 from __future__ import annotations
 
+import asyncio
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from threading import BoundedSemaphore, Lock
@@ -138,6 +139,9 @@ class _NodeRuntime:
     slots: BoundedSemaphore | None = None
     pending: int = 0
     running: int = 0
+    remote_client: Any = None
+    remote_host: str | None = None
+    remote_port: int | None = None
     closed: bool = False
 
 
@@ -201,6 +205,7 @@ class AICoreOne:
         capabilities: tuple[str, ...] | list[str],
         max_workers: int = 1,
         max_pending: int | None = None,
+        node_id: str | None = None,
     ) -> VirtualNode:
         """Create a virtual node on an explicitly named, locally enrolled host."""
         if not isinstance(host_id, str) or not host_id.strip() or len(host_id) > 128:
@@ -217,9 +222,12 @@ class AICoreOne:
         with self._lock:
             if self._closed:
                 raise CoreClosed("AI CORE ONE is shut down")
-            node_id = "vnode-" + uuid4().hex
+            selected_node_id = node_id or ("vnode-" + uuid4().hex)
+            if (not isinstance(selected_node_id, str) or not selected_node_id.strip()
+                    or len(selected_node_id) > 128 or selected_node_id in self._nodes):
+                raise ValueError("node_id must be unique and contain 1 to 128 characters")
             descriptor = VirtualNode(
-                node_id=node_id,
+                node_id=selected_node_id,
                 host_id=host_id,
                 capabilities=normalized,
                 max_workers=max_workers,
@@ -258,6 +266,30 @@ class AICoreOne:
                 raise ValueError(f"handler already registered for {capability!r}")
             node.handlers[capability] = handler
 
+    def register_remote_worker(
+        self, node_id: str, client: Any, *, host: str, port: int
+    ) -> None:
+        """Attach an explicitly paired mutual-TLS RemoteWorkerClient to a virtual node."""
+        if not callable(getattr(client, "execute", None)):
+            raise TypeError("client must provide an async execute method")
+        if getattr(client, "node_id", None) != node_id:
+            raise ValueError("remote client identity must match the virtual node_id")
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("remote host must be a non-empty string")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("remote port must be between 1 and 65535")
+        with self._lock:
+            if self._closed:
+                raise CoreClosed("AI CORE ONE is shut down")
+            node = self._nodes.get(node_id)
+            if node is None:
+                raise NodeNotFound(node_id)
+            if node.handlers or node.remote_client is not None:
+                raise ValueError("node already has an execution provider")
+            node.remote_client = client
+            node.remote_host = host
+            node.remote_port = port
+
     def submit(
         self, capability: str, payload: Mapping[str, Any], *, node_id: str | None = None
     ) -> tuple[TaskReceipt, Future[Any]]:
@@ -272,7 +304,13 @@ class AICoreOne:
             candidates = [
                 node for node in self._nodes.values()
                 if not node.closed
-                and capability in node.handlers
+                and (
+                    capability in node.handlers
+                    or (
+                        node.remote_client is not None
+                        and capability in node.descriptor.capabilities
+                    )
+                )
                 and (node_id is None or node.descriptor.node_id == node_id)
             ]
             if not candidates:
@@ -292,7 +330,17 @@ class AICoreOne:
             task_id = uuid4().hex
             receipt = TaskReceipt(task_id, node.descriptor.node_id, lane, sublane, capability)
             node.pending += 1
-            handler = node.handlers[capability]
+            if node.remote_client is not None:
+                remote_client = node.remote_client
+                remote_host = node.remote_host
+                remote_port = node.remote_port
+
+                def handler(data: Mapping[str, Any]) -> Any:
+                    return asyncio.run(
+                        remote_client.execute(remote_host, remote_port, capability, data)
+                    )
+            else:
+                handler = node.handlers[capability]
             try:
                 future = node.executor.submit(handler, dict(payload))
             except BaseException:
