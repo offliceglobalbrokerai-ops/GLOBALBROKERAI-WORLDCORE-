@@ -146,3 +146,62 @@ def test_interrupted_plan_can_be_explicitly_recovered_and_resumed(tmp_path):
         assert next(item for item in states if item.task_id == interrupted.task_id).attempts == 2
     finally:
         core.shutdown()
+
+
+def test_persisted_plan_is_restored_and_resumed_after_coordinator_restart(tmp_path):
+    core, ledger, first = make_coordinator(tmp_path)
+    plan = first.create_plan(
+        owner_id="owner-a", component="storage",
+        hypothesis="Resume durable work after restart.",
+        baseline_commit="base", candidate_ref="candidate",
+        target_metric="operations_per_second",
+    )
+    interrupted = plan.tasks[0]
+    first.journal.claim(interrupted.task_id, owner_id="owner-a")
+    core.shutdown()
+
+    restarted_core = AICoreOne(max_workers=3, max_pending=12)
+    handlers = {
+        role: (lambda payload: {
+            "role": payload["role"], "run_id": payload["run_id"], "restored": True
+        })
+        for role in ROLE_DESCRIPTIONS
+    }
+    restarted = EvolutionCoordinator(
+        restarted_core, EvolutionLedger(tmp_path / "coordinator.db"),
+        handlers=handlers, max_workers=2, max_pending=10,
+    )
+    try:
+        restored = restarted.restore_plan(plan.plan_id, owner_id="owner-a")
+        assert restored == plan
+        with pytest.raises(ValueError, match="confirmation"):
+            restarted.recover_interrupted(plan.plan_id, owner_id="owner-a")
+        restarted.recover_interrupted(
+            plan.plan_id, owner_id="owner-a", confirm_at_least_once=True
+        )
+        resumed = restarted.resume_pending(restored, owner_id="owner-a")
+        assert len(resumed) == 5
+        for item in resumed:
+            item.future.result(timeout=3)
+        states = restarted.task_status(plan.plan_id, owner_id="owner-a")
+        assert all(item.status == "completed" for item in states)
+        assert next(item for item in states if item.task_id == interrupted.task_id).attempts == 2
+    finally:
+        restarted_core.shutdown()
+
+
+def test_restore_plan_rejects_another_owner_and_unknown_plan(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        plan = coordinator.create_plan(
+            owner_id="owner-a", component="storage",
+            hypothesis="Check owner isolation during restore.",
+            baseline_commit="base", candidate_ref="candidate",
+            target_metric="operations_per_second",
+        )
+        with pytest.raises(KeyError, match="not found"):
+            coordinator.restore_plan(plan.plan_id, owner_id="owner-b")
+        with pytest.raises(KeyError, match="not found"):
+            coordinator.restore_plan("missing-plan", owner_id="owner-a")
+    finally:
+        core.shutdown()
