@@ -16,6 +16,11 @@ from uuid import uuid4
 from worldcore.ai.core_one import AICoreOne, TaskReceipt
 from worldcore.ai.evolution_ledger import EvolutionLedger, Experiment
 from worldcore.ai.evolution_task_journal import EvolutionTaskJournal
+from worldcore.ai.result_verifier import (
+    AgentReview,
+    AgentResultVerifier,
+    VerificationReport,
+)
 
 
 ROLE_DESCRIPTIONS = {
@@ -89,6 +94,7 @@ class EvolutionCoordinator:
 
         self.core = core
         self.ledger = ledger
+        self.result_verifier = AgentResultVerifier()
         if journal is not None and not isinstance(journal, EvolutionTaskJournal):
             raise TypeError("journal must be an EvolutionTaskJournal instance")
         self.journal = journal or EvolutionTaskJournal(ledger.database_path + ".tasks")
@@ -304,6 +310,27 @@ class EvolutionCoordinator:
                 owner_id=owner_id,
                 error=f"{type(exc).__name__}: {exc}",
             )
+
+
+    def verify_candidate_result(
+        self,
+        *,
+        producer_id: str,
+        result: Any,
+        reviews: tuple[AgentReview, ...] | list[AgentReview],
+        required_reviewers: int = 2,
+    ) -> VerificationReport:
+        """Gate a candidate result on independent evidence before downstream use.
+
+        This method does not publish, merge, or execute a candidate. Callers must
+        require report.verified before accepting the result into a later workflow.
+        """
+        return self.result_verifier.verify(
+            producer_id=producer_id,
+            result=result,
+            reviews=reviews,
+            required_reviewers=required_reviewers,
+        )
 
     def task_status(self, plan_id: str, *, owner_id: str):
         """Return persisted task states for an owner-scoped plan."""
