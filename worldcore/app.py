@@ -7,6 +7,7 @@ import os
 import sqlite3
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -26,7 +27,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.kernel.execution import KernelExecutionGateway
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -600,6 +601,21 @@ def create_app(
         KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
         tenant_access=application.state.tenant_access,
     )
+    tenant_plugin_kernel_module_id = "tenant-plugin.runtime"
+    tenant_plugin_kernel_capability = "plugin.execute"
+    if kernel.registry.get(tenant_plugin_kernel_module_id) is None:
+        kernel.register_module(tenant_plugin_kernel_module_id, "1.0.0")
+    tenant_plugin_kernel_module = kernel.registry.get(tenant_plugin_kernel_module_id)
+    if tenant_plugin_kernel_module is not None and tenant_plugin_kernel_module.state is not ModuleState.ENABLED:
+        kernel.enable_module(tenant_plugin_kernel_module_id)
+    if tenant_plugin_kernel_capability not in kernel.list_capabilities(
+        tenant_plugin_kernel_module_id
+    ).get(tenant_plugin_kernel_module_id, []):
+        kernel.grant_capability(
+            tenant_plugin_kernel_module_id, tenant_plugin_kernel_capability
+        )
+    application.state.tenant_plugin_kernel_module_id = tenant_plugin_kernel_module_id
+    application.state.tenant_plugin_kernel_capability = tenant_plugin_kernel_capability
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
         application.state.tenant_plugin_store,
         application.state.tenant_plugin_packages,
@@ -1161,26 +1177,51 @@ def create_app(
         request: Request,
     ):
         user, _ = require_account(request)
+        actor_id = str(user["user_id"])
         try:
             ctx = application.state.tenant_access.resolve(
-                organization_id, str(user["user_id"]), "member"
+                organization_id, actor_id, "member"
             )
             descriptor = application.state.tenant_plugin_packages.runtime_descriptor(
                 ctx.organization_id, plugin_id, payload.version
             )
-            result = application.state.tenant_plugin_runtime_policy.execute(
+            installed_root, relative_entrypoint = (
+                application.state.tenant_plugin_runtime_policy.prepare_execution(
+                    tenant_id=ctx.organization_id,
+                    plugin_id=plugin_id,
+                    version=payload.version,
+                    permission=payload.permission,
+                    package_root=descriptor["package_root"],
+                    entrypoint=descriptor["entrypoint"],
+                )
+            )
+            module_id = application.state.tenant_plugin_kernel_module_id
+            kernel.resources.set_module_limits(
+                module_id,
                 tenant_id=ctx.organization_id,
+                cpu_units=100,
+                memory_mb=1024,
+            )
+            execution_id = str(uuid4())
+            execution_request = ExecutionRequest(
+                tenant_id=ctx.organization_id,
+                module_id=module_id,
                 plugin_id=plugin_id,
                 version=payload.version,
-                permission=payload.permission,
-                package_root=descriptor["package_root"],
-                entrypoint=descriptor["entrypoint"],
+                permission=application.state.tenant_plugin_kernel_capability,
+                package_root=str(installed_root),
+                entrypoint=relative_entrypoint,
                 payload=payload.payload,
+                cpu_units=1,
+                memory_mb=64,
+            )
+            result = application.state.kernel_execution_supervisor.run_for_actor(
+                execution_id, execution_request, actor_id=actor_id
             )
             return {
-                "plugin_id": result.plugin_id,
-                "return_code": result.return_code,
-                "output": result.output,
+                "execution_id": execution_id,
+                "status": result["status"],
+                "result": result.get("result"),
             }
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -1192,6 +1233,8 @@ def create_app(
             raise HTTPException(status_code=502, detail="Plugin execution failed") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail="Kernel execution could not be completed") from exc
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
