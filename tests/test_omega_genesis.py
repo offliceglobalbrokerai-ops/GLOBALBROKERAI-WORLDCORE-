@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from worldcore.omega import (AgentProfile, ApprovalAuthority, ApprovalDecision, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, DelegationError, Mechanism, MechanismRegistry, OmegaDirector, OmegaOrchestrator, OperationRequest, PolicyEngine, Principal, RevocationRegistry, create_vote, public_key_bytes)
+from worldcore.omega import (AgentProfile, ApprovalAuthority, ApprovalDecision, ApprovalNonceStore, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, DelegationError, Mechanism, MechanismRegistry, OmegaDirector, OmegaOrchestrator, OperationRequest, PolicyEngine, Principal, RevocationRegistry, create_vote, public_key_bytes)
 
 def _request(action="read", risk="normal"):
     return OperationRequest("req-1", Principal("agent-1", "agent"), action, "doc:1", risk)
