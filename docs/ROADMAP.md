@@ -286,3 +286,19 @@ This milestone implements an authorization gate, not an OS sandbox. The existing
 - [ ] Validate native Android/Windows voice, screen and app-control adapters on supported devices.
 
 The completed items above are implementation commits, not a test-pass or production-readiness claim.
+
+
+### Milestone 22 — AI CORE ONE local compute fabric (integration stage)
+
+- [x] Port the 32×32 logical-slot scheduler as a separate opt-in component; logical slots are not physical CPU/GPU cores.
+- [x] Bound local worker count, global in-flight work and per-node capacity.
+- [x] Detect a conservative device profile from physical/container memory and CPU count.
+- [x] Require explicitly registered capability handlers; reject unregistered task types.
+- [x] Support virtual-node lifecycle, cancellation and immutable task receipts.
+- [x] Add adaptive batching with ordered result collection and conservative CPU batch sizing.
+- [x] Add focused tests for resource limits, capability denial, scheduling, cancellation and batch ordering.
+- [ ] Connect the component to an application-owned lifecycle after resource-governor integration and startup/shutdown review.
+- [ ] Port and review the authenticated remote-worker protocol, registry and worker agent separately; no remote worker is enabled by this milestone.
+- [ ] Run focused tests and Ruff locally; no GitHub Actions are used.
+
+This milestone adds importable local compute components. It does not create physical cores, start background services, execute arbitrary payload code, connect remote hosts, or replace the existing AIOrchestrator scheduler.
