@@ -417,7 +417,7 @@ class AICoreOne:
             "max_workers": self.max_workers,
             "max_pending": self.max_pending,
             "virtual_node_count": len(nodes),
-            "connected_host_ids": sorted({n.descriptor.host_id for n in nodes}),
+            "enrolled_host_ids": sorted({n.descriptor.host_id for n in nodes}),
             "pending_tasks": len(tasks),
             "running_tasks": sum(1 for _, future in tasks if future.running()),
             "nodes": [
@@ -440,7 +440,7 @@ class AICoreOne:
                 if any(node.remote_client is not None for node in nodes)
                 else "local_virtual_nodes_trusted_handlers"
             ),
-            "remote_transport_enabled": any(
+            "remote_worker_clients_configured": any(
                 node.remote_client is not None for node in nodes
             ),
             "arbitrary_payload_code_execution": False,
