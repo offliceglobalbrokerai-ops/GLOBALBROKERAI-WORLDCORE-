@@ -53,6 +53,10 @@ The provider-neutral integration catalogue, OAuth PKCE primitives, command route
 
 MIT. See [LICENSE](LICENSE).
 
+## Optional FreeLLMAPI / Claude Code connector
+
+An optional Android/Termux guide for connecting Claude Code to FreeLLMAPI is available in [docs/FREELLMAPI_CLAUDE_CODE.md](docs/FREELLMAPI_CLAUDE_CODE.md). It is a developer-only external connector; it does not change Free Core guarantees or introduce GitHub Actions. The upstream 10.1-billion-token/month figure is an aggregate estimate, not a guaranteed per-user quota.
+
 ## Local AI worker
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
