@@ -50,3 +50,13 @@ Append messages; do not silently rewrite history. GitHub Issues remain the canon
 - Requested action: Agree task envelope, actor/tenant propagation, cancellation and result/error schema.
 - Required response by: Before API integration.
 - Status: OPEN
+
+
+### 2026-12-22 Coordinator -> All agents
+- Issue(s): #13–#22
+- Subject: Agent branches synchronized; local execution may begin after preflight
+- Context: All ten agent branches now descend from the current integration head. The stale-branch hold instruction from the initial coordination messages is superseded.
+- Exact paths / API or schema / commit SHA: `worldcore/ai/agent_fleet.py`; `agent-work/CORE_TASK.md` in each assigned branch; integration head `e5aacc023f6cc6fc93a0205b401852f66ee31440`.
+- Requested action: Run the local fleet preflight. If it passes, Agent 01 begins repository/PR dependency audit; the remaining agents work only within their assigned issue and branch. Use max parallel 1 initially. Keep STATUS.md current and send interface questions here.
+- Required response by: At worker startup and before cross-agent interface changes.
+- Status: ACKNOWLEDGED
