@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import ssl
 import time
 from collections import deque
@@ -94,6 +95,7 @@ class ComputeWorkerAgent:
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        task_id = "unknown"
         try:
             raw = await asyncio.wait_for(reader.readline(), timeout=15)
             if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\n"):
@@ -132,6 +134,9 @@ class ComputeWorkerAgent:
                 "result": result,
             }
             signed = sign_message(response, self._secret)
+        except asyncio.CancelledError:
+            writer.close()
+            raise
         except Exception:
             # Do not leak handler exceptions, paths, or internal details to peers.
             signed = sign_message(
@@ -139,7 +144,7 @@ class ComputeWorkerAgent:
                     "version": PROTOCOL_VERSION,
                     "type": "error",
                     "node_id": self.node_id,
-                    "task_id": "unknown",
+                    "task_id": task_id,
                     "timestamp": time.time(),
                     "nonce": uuid4().hex,
                     "error": "request_rejected_or_execution_failed",
@@ -188,6 +193,8 @@ class RemoteWorkerClient:
         server_hostname: str,
         timeout: float = 30.0,
     ) -> None:
+        if not isinstance(node_id, str) or not node_id.strip() or len(node_id) > 128:
+            raise ValueError("node_id must be a non-empty string of at most 128 characters")
         if not isinstance(node_secret, bytes) or len(node_secret) < 32:
             raise ValueError("node_secret must contain at least 32 bytes")
         if not isinstance(ssl_context, ssl.SSLContext):
@@ -196,8 +203,13 @@ class RemoteWorkerClient:
             raise WorkerAgentError("client TLS must verify certificates and hostnames")
         if not server_hostname:
             raise ValueError("server_hostname is required for certificate validation")
-        if timeout <= 0:
-            raise ValueError("timeout must be positive")
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("timeout must be a finite positive number")
         self.node_id = node_id
         self._secret = node_secret
         self._ssl_context = ssl_context
