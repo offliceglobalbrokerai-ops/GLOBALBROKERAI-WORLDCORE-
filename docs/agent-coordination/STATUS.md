@@ -16,6 +16,16 @@ Update this file whenever an agent starts, becomes blocked, changes scope, or ha
 | 08 Jurisdictions | #20 | agents/agent-08-jurisdictions-20261222 | NOT STARTED | — | NOT RUN | Deliver provenance-rich validated jurisdiction records |
 | 09 Business OS | #21 | agents/agent-09-business-os-20261222 | NOT STARTED | — | NOT RUN | Deliver tenant-safe business-to-offer workflow |
 | 10 Global Readiness | #22 | agents/agent-10-global-readiness-20261222 | NOT STARTED | — | NOT RUN | Verify packaging, install, backup/restore and platforms |
+| 11 Identity & Accounts | #45 | agents/agent-11-identity-account-20261222 | NOT STARTED | — | NOT RUN | Define account/session API with Agents 02/03 |
+| 12 Workspace & Collaboration | #46 | agents/agent-12-workspace-collaboration-20261222 | NOT STARTED | — | NOT RUN | Define workspace membership and tenant-safe roles |
+| 13 Files & Storage | #47 | agents/agent-13-files-storage-20261222 | NOT STARTED | — | NOT RUN | Deliver local file storage and backup/restore |
+| 14 API & Developer Platform | #48 | agents/agent-14-api-developer-platform-20261222 | NOT STARTED | — | NOT RUN | Establish versioned API/OpenAPI contracts |
+| 15 Frontend & Design System | #49 | agents/agent-15-frontend-design-system-20261222 | NOT STARTED | — | NOT RUN | Deliver responsive shell and API-backed workflow |
+| 16 Billing & Entitlements | #50 | agents/agent-16-billing-entitlements-20261222 | NOT STARTED | — | NOT RUN | Build subscription/entitlement sandbox; no real payments |
+| 17 Provider Marketplace | #51 | agents/agent-17-provider-marketplace-20261222 | NOT STARTED | — | NOT RUN | Deliver provider/listing lifecycle |
+| 18 Education & Work | #52 | agents/agent-18-education-work-20261222 | NOT STARTED | — | NOT RUN | Deliver course-to-portfolio workflow |
+| 19 Communications & Notifications | #53 | agents/agent-19-communications-notifications-20261222 | NOT STARTED | — | NOT RUN | Build consent-based notifications/connectors |
+| 20 QA Release & Observability | #54 | agents/agent-20-qa-release-observability-20261222 | NOT STARTED | — | NOT RUN | Build local diagnostics and release evidence |
 
 ## Status vocabulary
 NOT STARTED · IN PROGRESS · BLOCKED · REVIEW REQUESTED · REVIEW CHANGES · VERIFIED LOCALLY · ACCEPTED BY COORDINATOR
