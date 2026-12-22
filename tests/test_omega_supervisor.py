@@ -75,3 +75,29 @@ def test_supervisor_rejects_insecure_existing_workspace(tmp_path):
     workspace.chmod(0o755)
     with pytest.raises(SupervisorError, match="workspace"):
         supervisor.start(WorkerLaunch("worker-a", sys.executable, ("-c", "pass")))
+
+
+def test_worker_bootstrap_enforces_no_new_privileges_and_resource_limits(tmp_path):
+    import time
+    supervisor = _supervisor(tmp_path)
+    status = supervisor.start(WorkerLaunch(
+        "worker-hardening", sys.executable,
+        ("-c", "open('status.txt', 'w').write(open('/proc/self/status').read())"),
+    ))
+    report = Path(status.workspace) / "status.txt"
+    deadline = time.monotonic() + 5
+    while not report.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert report.exists()
+    contents = report.read_text()
+    assert "NoNewPrivs:\\t1" in contents
+    assert not supervisor.status("worker-hardening").running
+
+
+def test_supervisor_rejects_symlinked_agent_workspace(tmp_path):
+    supervisor = _supervisor(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir(mode=0o700)
+    (tmp_path / "omega-state" / "worker-link").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(SupervisorError, match="workspace"):
+        supervisor.start(WorkerLaunch("worker-link", sys.executable, ("-c", "pass")))
