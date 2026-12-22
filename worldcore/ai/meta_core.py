@@ -20,7 +20,6 @@ from worldcore.ai.resource_governor import (
 from worldcore.ai.result_verifier import (
     AgentReview,
     VerificationReport,
-    canonical_result_digest,
 )
 
 
