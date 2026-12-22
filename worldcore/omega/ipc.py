@@ -12,6 +12,8 @@ import json
 import os
 import socket
 import socketserver
+import sqlite3
+from contextlib import closing
 import stat
 import secrets
 import tempfile
@@ -72,10 +74,59 @@ class _ThreadedUnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamSe
     allow_reuse_address = False
 
 
+class _PersistentNonceStore:
+    """Atomic SQLite replay protection that survives IPC server restarts."""
+
+    def __init__(self, database: str | Path) -> None:
+        requested = Path(database).expanduser()
+        if requested.is_symlink():
+            raise ValueError("IPC nonce database must not be a symlink")
+        self.path = requested.resolve()
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        parent = self.path.parent.stat()
+        if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) & 0o077:
+            raise PermissionError("IPC nonce directory must be owned by this user and mode 0700")
+        with closing(self._connect()) as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS ipc_nonces (
+                    agent_id TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    seen_at REAL NOT NULL,
+                    PRIMARY KEY(agent_id, nonce)
+                )
+            """)
+        os.chmod(self.path, 0o600)
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        connection.execute("PRAGMA busy_timeout=10000")
+        connection.execute("PRAGMA synchronous=FULL")
+        return connection
+
+    def consume(self, agent_id: str, nonce: str) -> bool:
+        now = time.time()
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                connection.execute("DELETE FROM ipc_nonces WHERE seen_at < ?", (now - 60.0,))
+                connection.execute(
+                    "INSERT INTO ipc_nonces(agent_id, nonce, seen_at) VALUES (?, ?, ?)",
+                    (agent_id, nonce, now),
+                )
+                connection.execute("COMMIT")
+                return True
+            except sqlite3.IntegrityError:
+                connection.execute("ROLLBACK")
+                return False
+            except Exception:
+                connection.execute("ROLLBACK")
+                raise
+
+
 class AgentIPCServer:
     """Expose only heartbeat and task-status reads to individually credentialed agents."""
 
-    def __init__(self, socket_path: str | Path, director: Any, credentials: dict[str, bytes]) -> None:
+    def __init__(\n        self, socket_path: str | Path, director: Any, credentials: dict[str, bytes],\n        *, nonce_database: str | Path | None = None,\n    ) -> None:
         if not hasattr(socket, "AF_UNIX"):
             raise OSError("Unix-domain sockets are not supported on this platform")
         if not credentials:
@@ -98,7 +149,7 @@ class AgentIPCServer:
             self.socket_path = requested_path
         self.director = director
         self._credentials = dict(credentials)
-        self._nonces: dict[str, OrderedDict[str, float]] = {}
+        self._nonces: dict[str, OrderedDict[str, float]] = {}\n        self._nonce_store = None if nonce_database is None else _PersistentNonceStore(nonce_database)
         self._lock = threading.RLock()
         self._server: _ThreadedUnixServer | None = None
         self._thread: threading.Thread | None = None
@@ -184,12 +235,16 @@ class AgentIPCServer:
             expected = hmac.new(credential, _canonical(unsigned), hashlib.sha256).hexdigest()
             if not hmac.compare_digest(mac, expected):
                 raise IPCError("request authentication failed")
-            seen = self._nonces.setdefault(agent_id, OrderedDict())
-            if nonce in seen:
-                raise IPCError("request nonce replay detected")
-            seen[nonce] = time.time()
-            while len(seen) > _MAX_NONCES_PER_AGENT:
-                seen.popitem(last=False)
+            if self._nonce_store is not None:
+                if not self._nonce_store.consume(agent_id, nonce):
+                    raise IPCError("request nonce replay detected")
+            else:
+                seen = self._nonces.setdefault(agent_id, OrderedDict())
+                if nonce in seen:
+                    raise IPCError("request nonce replay detected")
+                seen[nonce] = time.time()
+                while len(seen) > _MAX_NONCES_PER_AGENT:
+                    seen.popitem(last=False)
 
         profiles = {profile.agent_id: profile for profile in self.director.list_agents()}
         profile = profiles.get(agent_id)
