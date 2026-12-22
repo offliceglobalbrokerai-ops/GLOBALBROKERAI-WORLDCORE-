@@ -201,7 +201,9 @@ export const api = {
   importIntelligenceCsv: (payload: { source_id: string; csv_text: string; consent_confirmed: boolean }) => request<{ import_id: string; source_id: string; imported_count: number; skipped_duplicates: number }>("/intelligence/import/csv", { method: "POST", body: JSON.stringify(payload) }),
   intelligenceSources: () => request<{ sources: IntelligenceSource[] }>("/intelligence/sources"),
   exportIntelligenceCsv: async () => {
-    const response = await fetch(baseUrl + "/intelligence/export.csv");
+    const headers = new Headers();
+    if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
+    const response = await fetch(baseUrl + "/intelligence/export.csv", { headers });
     if (!response.ok) throw new Error("CSV export failed (" + response.status + ")");
     return response.blob();
   }
