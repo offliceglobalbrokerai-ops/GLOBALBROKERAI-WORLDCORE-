@@ -42,12 +42,13 @@ def validate(plan: object) -> tuple[int, int, float, int]:
     retries = plan.get("retries", 0)
     if type(workers) is not int or not 1 <= workers <= 8:
         raise PlanError("Invalid workers")
-    if (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
-        or not 0.1 <= timeout <= 10
-    ):
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise PlanError("Invalid timeout")
+    try:
+        timeout_value = float(timeout)
+    except (OverflowError, ValueError) as exc:
+        raise PlanError("Invalid timeout") from exc
+    if not math.isfinite(timeout_value) or not 0.1 <= timeout_value <= 10:
         raise PlanError("Invalid timeout")
     if type(retries) is not int or not 0 <= retries <= 2:
         raise PlanError("Invalid retries")
@@ -75,7 +76,8 @@ def validate(plan: object) -> tuple[int, int, float, int]:
             or not path.startswith("/")
             or path.startswith("//")
             or len(path) > 500
-            or any(char in path for char in ("\r", "\n", "\\", "#"))
+            or any(ord(char) <= 32 or ord(char) >= 127 for char in path)
+            or any(char in path for char in ("\\", "#"))
             or urlsplit(path).scheme
             or urlsplit(path).netloc
         ):
@@ -86,7 +88,7 @@ def validate(plan: object) -> tuple[int, int, float, int]:
             not isinstance(case["contains"], str) or len(case["contains"]) > 500
         ):
             raise PlanError("Invalid contains")
-    return port, workers, float(timeout), retries
+    return port, workers, timeout_value, retries
 
 
 def run_case(case: dict, port: int, timeout: float, retries: int) -> dict:
