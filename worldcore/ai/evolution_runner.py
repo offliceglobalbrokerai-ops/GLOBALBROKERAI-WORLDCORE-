@@ -36,7 +36,7 @@ def run_and_record_measurement(
     Correctness and security gate values must come from external test/security
     runs; this adapter never infers them from benchmark speed or output.
     """
-    if role not in {"baseline", "candidate", "replication"}:
+    if not isinstance(role, str) or role not in {"baseline", "candidate", "replication"}:
         raise ValueError("role must be baseline, candidate, or replication")
     expected_commit = (
         experiment.baseline_commit if role == "baseline" else experiment.candidate_ref
