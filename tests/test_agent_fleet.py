@@ -1,7 +1,9 @@
 from pathlib import Path
+import subprocess
 
 import pytest
 
+import worldcore.ai.agent_fleet as fleet
 from worldcore.ai.agent_fleet import AgentTask, _agent_prompt, _tasks, run_fleet
 
 
@@ -36,3 +38,37 @@ def test_parallel_limit_is_bounded(tmp_path: Path):
 def test_timeout_must_be_positive(tmp_path: Path):
     with pytest.raises(ValueError, match="timeout"):
         run_fleet(tmp_path, tmp_path / "worktrees", [AgentTask(13, "agents/agent-01-coordination-20261222")], timeout=0)
+
+
+
+def test_prepare_rejects_stale_remote_branch_before_creating_worktrees(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(command, *, cwd, timeout=None):
+        calls.append(command)
+        if command[:3] == ["git", "merge-base", "--is-ancestor"]:
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(fleet, "_run", fake_run)
+    task = AgentTask(13, "agents/agent-01-coordination-20261222")
+    with pytest.raises(RuntimeError, match="stale or diverged"):
+        fleet.prepare(tmp_path, Path(".worktrees"), [task])
+    assert not any(command[:3] == ["git", "worktree", "add"] for command in calls)
+    assert not (tmp_path / ".worktrees").exists()
+
+
+def test_prepare_uses_explicit_remote_ref_after_successful_preflight(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(command, *, cwd, timeout=None):
+        calls.append(command)
+        stdout = "worktree /repo\\nHEAD abc123\\n" if command[:3] == ["git", "worktree", "list"] else ""
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(fleet, "_run", fake_run)
+    task = AgentTask(13, "agents/agent-01-coordination-20261222")
+    result = fleet.prepare(tmp_path, Path(".worktrees"), [task])
+    assert result == [tmp_path / ".worktrees" / "issue-13"]
+    add_call = next(command for command in calls if command[:3] == ["git", "worktree", "add"])
+    assert add_call[-1] == "refs/remotes/origin/agents/agent-01-coordination-20261222"
