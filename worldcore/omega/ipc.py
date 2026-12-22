@@ -126,7 +126,10 @@ class _PersistentNonceStore:
 class AgentIPCServer:
     """Expose only heartbeat and task-status reads to individually credentialed agents."""
 
-    def __init__(\n        self, socket_path: str | Path, director: Any, credentials: dict[str, bytes],\n        *, nonce_database: str | Path | None = None,\n    ) -> None:
+    def __init__(
+        self, socket_path: str | Path, director: Any, credentials: dict[str, bytes],
+        *, nonce_database: str | Path | None = None,
+    ) -> None:
         if not hasattr(socket, "AF_UNIX"):
             raise OSError("Unix-domain sockets are not supported on this platform")
         if not credentials:
