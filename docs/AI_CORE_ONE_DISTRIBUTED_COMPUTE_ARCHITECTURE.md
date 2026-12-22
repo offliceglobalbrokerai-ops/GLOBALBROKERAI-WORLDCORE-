@@ -115,3 +115,14 @@ The product UI must show separately: logical slots, virtual nodes, connected phy
 ### Product performance claim
 
 Marketing may describe the intended outcome as a scalable distributed compute fabric controlled from a phone. It must not promise “two or three notebooks of power” until reproducible benchmarks demonstrate that result for named workloads against identified reference devices. Report speedup, latency, cost, energy, and reliability separately.
+
+## Implemented foundation (development branch)
+
+The following foundation has now been added on `evolution/virtual-assistants-16`:
+
+- `worldcore/ai/core_one.py`: 32 × 32 logical slot addressing, adaptive local device profile, virtual-node registry, capability allowlists, bounded shared local worker pool, task receipts, cancellation, and node removal.
+- `worldcore/ai/compute_protocol.py`: versioned JSON envelopes, HMAC-SHA256 authentication, node identity binding, message-size limits, and timestamp validation.
+- `worldcore/ai/network_worker.py`: opt-in remote worker agent and client using caller-provided mutual-TLS contexts; remote agents execute only explicitly registered handlers.
+- Tests added for topology, device profiles, bounded scheduling, node lifecycle, and protocol authentication.
+
+This is a working software foundation, not yet a complete distributed compute product. The remote worker agent is not yet wired into the central `AICoreOne` scheduler; certificate provisioning, node pairing/discovery, durable registry, end-to-end remote integration tests, resource telemetry, and real-device benchmarks remain. Do not describe remote network execution as integrated until those pieces are implemented and tested.
