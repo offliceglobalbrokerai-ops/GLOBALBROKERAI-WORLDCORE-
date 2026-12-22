@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import sqlite3
 import pytest
 from multiprocessing import Event, Process, Queue
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -159,6 +160,12 @@ def test_approval_nonce_store_atomically_rejects_duplicate_use(tmp_path):
     expiry = now + timedelta(minutes=5)
     assert store.consume("authority-1", "one-time", expiry, now) is True
     assert store.consume("authority-1", "one-time", expiry, now) is False
+
+def test_approval_nonce_store_fails_closed_on_corrupt_database(tmp_path):
+    database = tmp_path / "corrupt-approval-nonces.sqlite3"
+    database.write_bytes(b"not-a-valid-sqlite-database")
+    with pytest.raises(sqlite3.DatabaseError):
+        ApprovalNonceStore(database)
 
 def test_sensitive_operation_requires_capability_and_exact_approval():
     from worldcore.omega.policy import operation_digest
