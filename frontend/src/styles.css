@@ -87,3 +87,78 @@
 .state-cancelled{background:#283441;color:#9eafbf}.state-cancel_requested{background:#3a3321;color:#e8c67b}.workforce-cancel{margin:8px 0}
 
 .workforce-progress{display:flex;align-items:center;gap:12px;margin:12px 0 8px;color:#8798a9;font-size:10px}.workforce-progress strong{color:#b9c9d7;font-weight:600}.workforce-progress-track{height:5px;flex:1;background:#273544;border-radius:99px;overflow:hidden}.workforce-progress-track i{display:block;height:100%;background:#65cda5;border-radius:99px;transition:width .2s ease}.workforce-steps .step-complete{border:1px solid #285944}.workforce-steps .step-complete span{color:#8ce2b7}
+
+
+/* AI PERSONAL X — account-owned consent and request planning */
+.personal-panel {
+  margin: 28px auto;
+  width: min(1180px, calc(100% - 40px));
+  padding: 28px;
+  color: var(--text, #eaf1ff);
+}
+.personal-auth { display: grid; gap: 16px; max-width: 760px; }
+.personal-account-row, .personal-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.personal-account-row {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line, rgba(150,170,205,.2));
+  border-radius: 14px;
+}
+.personal-account-row > div { display: grid; gap: 4px; }
+.personal-account-row span, .personal-access-note, .personal-plan small { color: var(--muted, #aab8cf); }
+.personal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: 18px;
+  margin-top: 20px;
+}
+.personal-subpanel {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--line, rgba(150,170,205,.2));
+  border-radius: 16px;
+  background: rgba(15, 31, 57, .32);
+}
+.personal-subpanel form { display: grid; gap: 12px; }
+.personal-access-note { font-size: .9rem; line-height: 1.55; }
+.personal-status-row { font-size: .86rem; padding: 10px 0; }
+.personal-status-row strong { color: #80b8ff; text-align: right; }
+.personal-scopes { display: grid; gap: 8px; margin: 14px 0; }
+.personal-scope, .personal-consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: .88rem;
+}
+.personal-scope {
+  padding: 9px 10px;
+  border: 1px solid var(--line, rgba(150,170,205,.2));
+  border-radius: 10px;
+}
+.personal-scope input, .personal-consent input { accent-color: #428bff; }
+.personal-scope small { margin-left: auto; color: #80b8ff; font-size: .68rem; }
+.personal-consent { align-items: flex-start; margin: 14px 0; line-height: 1.45; }
+.personal-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.personal-plan {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line, rgba(150,170,205,.2));
+  border-radius: 14px;
+  background: rgba(9, 20, 39, .38);
+}
+.personal-plan dl { display: grid; gap: 8px; margin: 14px 0; }
+.personal-plan dl div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; }
+.personal-plan dt { color: var(--muted, #aab8cf); }
+.personal-plan dd { margin: 0; overflow-wrap: anywhere; }
+.personal-notice { color: #83c7a0; font-size: .9rem; }
+@media (max-width: 760px) {
+  .personal-panel { width: calc(100% - 24px); padding: 18px; }
+  .personal-grid { grid-template-columns: 1fr; }
+  .personal-account-row { align-items: flex-start; }
+  .personal-status-row { align-items: flex-start; }
+}
