@@ -182,6 +182,75 @@ class EvolutionCoordinator:
             self._issued[plan_id] = plan
         return plan
 
+    def restore_plan(self, plan_id: str, *, owner_id: str) -> EvolutionPlan:
+        """Rebuild a persisted plan after restart using journal and ledger records."""
+        if not isinstance(plan_id, str) or not plan_id.strip():
+            raise ValueError("plan_id must be a non-empty string")
+        if not isinstance(owner_id, str) or not owner_id.strip():
+            raise ValueError("owner_id must be a non-empty string")
+        rows = self.journal.list_tasks(plan_id, owner_id=owner_id)
+        if not rows:
+            raise KeyError("plan not found")
+        if len(rows) != len(ROLE_DESCRIPTIONS):
+            raise ValueError("persisted plan has an incomplete role set")
+        by_role = {item.role: item for item in rows}
+        if len(by_role) != len(ROLE_DESCRIPTIONS) or set(by_role) != set(ROLE_DESCRIPTIONS):
+            raise ValueError("persisted plan has an invalid role set")
+        experiment_ids = set()
+        tasks = []
+        for role in ROLE_DESCRIPTIONS:
+            item = by_role[role]
+            payload = item.payload
+            if (
+                payload.get("schema_version") != 1
+                or payload.get("plan_id") != plan_id
+                or payload.get("task_id") != item.task_id
+                or payload.get("run_id") != item.run_id
+                or payload.get("owner_id") != owner_id
+                or payload.get("role") != role
+                or item.capability != role
+                or payload.get("execute_generated_code") is not False
+                or payload.get("modify_source_control") is not False
+            ):
+                raise ValueError("persisted task payload failed integrity validation")
+            experiment_id = payload.get("experiment_id")
+            if not isinstance(experiment_id, str) or not experiment_id:
+                raise ValueError("persisted task has no experiment reference")
+            experiment_ids.add(experiment_id)
+            tasks.append(EvolutionTask(
+                task_id=item.task_id, role=role, run_id=item.run_id,
+                capability=item.capability,
+                payload_json=json.dumps(
+                    payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                    allow_nan=False,
+                ),
+            ))
+        if len(experiment_ids) != 1:
+            raise ValueError("persisted tasks reference multiple experiments")
+        experiment = self.ledger.get_experiment(
+            next(iter(experiment_ids)), owner_id=owner_id
+        )
+        if experiment is None:
+            raise KeyError("linked experiment not found")
+        for task in tasks:
+            payload = task.payload
+            if (
+                payload.get("component") != experiment.component
+                or payload.get("hypothesis") != experiment.hypothesis
+                or payload.get("baseline_commit") != experiment.baseline_commit
+                or payload.get("candidate_ref") != experiment.candidate_ref
+                or payload.get("target_metric") != experiment.target_metric
+                or payload.get("direction") != experiment.direction
+            ):
+                raise ValueError("persisted task does not match its ledger experiment")
+        plan = EvolutionPlan(plan_id, owner_id, experiment, tuple(tasks))
+        with self._lock:
+            existing = self._issued.get(plan_id)
+            if existing is not None and existing != plan:
+                raise ValueError("restored plan conflicts with an in-memory plan")
+            self._issued[plan_id] = plan
+        return plan
+
     def schedule(self, plan: EvolutionPlan, *, owner_id: str) -> tuple[ScheduledEvolutionTask, ...]:
         """Schedule a plan once; returned futures expose each trusted role result."""
         if not isinstance(plan, EvolutionPlan):
