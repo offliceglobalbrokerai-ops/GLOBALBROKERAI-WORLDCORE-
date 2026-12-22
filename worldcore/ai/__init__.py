@@ -22,6 +22,11 @@ from worldcore.ai.evolution_ledger import (
     Experiment,
     Measurement,
 )
+from worldcore.ai.benchmark_harness import (
+    BenchmarkError,
+    BenchmarkHarness,
+    BenchmarkResult,
+)
 
 __all__ = [
     "AIOrchestrator",
@@ -42,4 +47,7 @@ __all__ = [
     "EvolutionLedger",
     "Experiment",
     "Measurement",
+    "BenchmarkError",
+    "BenchmarkHarness",
+    "BenchmarkResult",
 ]
