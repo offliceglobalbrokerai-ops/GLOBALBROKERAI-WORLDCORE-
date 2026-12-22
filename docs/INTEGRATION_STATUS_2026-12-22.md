@@ -30,7 +30,7 @@ The module is intentionally not exposed as a public API route and does not start
 ### Kernel hardening follow-up
 
 - `worldcore/kernel/__init__.py` now includes the worker-pool classes in `__all__`, with a public-import regression test in `tests/test_kernel_public_api.py`.
-- The tenant plugin execution API now verifies the installed package through `TenantPluginRuntimePolicy.prepare_execution`, then routes the verified target through `ExecutionSupervisor.run_for_actor` and `KernelExecutionGateway`. The kernel records durable execution state, tenant-scoped quota accounting, and audit events.
+- The tenant plugin execution API now verifies the installed package through `TenantPluginRuntimePolicy.prepare_execution`, then routes the verified target through a bounded `KernelWorkerPool`, `ExecutionSupervisor.run_for_actor`, and `KernelExecutionGateway`. The kernel records durable execution state, tenant-scoped quota accounting, and audit events.
 - Kernel execution audit events retain the authenticated account actor ID rather than attributing all executions to a generic worker identity.
 - Kernel schema migration now snapshots and restores retry/dependency child rows while rebuilding the legacy execution status constraint with foreign keys enabled. Regression coverage is in `tests/test_kernel_store_migration.py`.
 - Added an API regression test proving tenant plugin execution reaches the durable kernel supervisor and audit chain using a mocked sandbox; no plugin code is run by that test.
