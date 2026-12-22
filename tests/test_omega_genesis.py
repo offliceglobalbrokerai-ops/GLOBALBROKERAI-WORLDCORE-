@@ -1,7 +1,22 @@
 from datetime import datetime, timedelta, timezone
 import pytest
+from multiprocessing import Event, Process, Queue
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from worldcore.omega import (AgentProfile, ApprovalAuthority, ApprovalDecision, ApprovalNonceStore, ApprovalQuorum, AuditIntegrityError, AuditLog, Capability, Decision, DelegationError, Mechanism, MechanismRegistry, OmegaDirector, OmegaOrchestrator, OperationRequest, PolicyEngine, Principal, RevocationRegistry, create_vote, public_key_bytes)
+
+def _ephemeral_quorum(authorities, required_domains=2, nonce_store=None):
+    return ApprovalQuorum(
+        authorities, required_domains, nonce_store,
+        allow_ephemeral_nonce_store=nonce_store is None,
+    )
+
+
+def _consume_nonce_worker(database, ready, start, results, now, expiry):
+    store = ApprovalNonceStore(database)
+    ready.put(True)
+    start.wait()
+    results.put(store.consume("parallel-authority", "parallel-once", expiry, now))
+
 
 def _request(action="read", risk="normal"):
     return OperationRequest("req-1", Principal("agent-1", "agent"), action, "doc:1", risk)
@@ -37,13 +52,13 @@ def test_capability_requires_timezone_aware_expiry():
 def test_signed_approval_needs_two_distinct_trust_domains():
     keys = [Ed25519PrivateKey.generate() for _ in range(3)]
     authorities = [ApprovalAuthority(f"a{i}", f"domain-{i}", public_key_bytes(key)) for i, key in enumerate(keys)]
-    quorum = ApprovalQuorum(authorities); now = datetime.now(timezone.utc)
+    quorum = _ephemeral_quorum(authorities); now = datetime.now(timezone.utc)
     votes = [create_vote(keys[i], f"a{i}", "sha256:change", True, now, now + timedelta(minutes=5), f"nonce-{i}") for i in range(2)]
     assert quorum.evaluate("sha256:change", votes, now) == ApprovalDecision.APPROVED
     assert quorum.evaluate("sha256:change", votes[:1], now) == ApprovalDecision.PENDING
 
 def test_approval_rejects_tampered_signature_wrong_change_and_expired_vote():
-    key = Ed25519PrivateKey.generate(); authority = ApprovalAuthority("a1", "policy", public_key_bytes(key)); quorum = ApprovalQuorum([authority], 1); now = datetime.now(timezone.utc)
+    key = Ed25519PrivateKey.generate(); authority = ApprovalAuthority("a1", "policy", public_key_bytes(key)); quorum = _ephemeral_quorum([authority], 1); now = datetime.now(timezone.utc)
     expired = create_vote(key, "a1", "change-A", True, now - timedelta(minutes=2), now - timedelta(minutes=1), "nonce")
     assert quorum.evaluate("change-A", [expired], now) == ApprovalDecision.PENDING
     fresh = create_vote(key, "a1", "change-A", True, now, now + timedelta(minutes=2), "n2")
@@ -54,7 +69,7 @@ def test_approval_rejects_tampered_signature_wrong_change_and_expired_vote():
 def test_negative_vote_fails_closed():
     keys = [Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()]
     authorities = [ApprovalAuthority(f"a{i}", f"d{i}", public_key_bytes(key)) for i, key in enumerate(keys)]
-    quorum = ApprovalQuorum(authorities); now = datetime.now(timezone.utc)
+    quorum = _ephemeral_quorum(authorities); now = datetime.now(timezone.utc)
     votes = [create_vote(keys[0], "a0", "change", True, now, now + timedelta(minutes=2), "1"), create_vote(keys[1], "a1", "change", False, now, now + timedelta(minutes=2), "2")]
     assert quorum.evaluate("change", votes, now) == ApprovalDecision.REJECTED
 
@@ -105,14 +120,14 @@ def test_approval_vote_nonce_cannot_be_replayed_after_restart(tmp_path):
         for i, key in enumerate(keys)
     )
     database = tmp_path / "approval-nonces.sqlite3"
-    first_verifier = ApprovalQuorum(
+    first_verifier = _ephemeral_quorum(
         authorities, nonce_store=ApprovalNonceStore(database)
     )
     assert first_verifier.evaluate("sha256:durable-change", votes, now) == ApprovalDecision.APPROVED
 
     # A new verifier instance simulates process restart; the durable store must
     # still reject the already consumed signatures.
-    restarted_verifier = ApprovalQuorum(
+    restarted_verifier = _ephemeral_quorum(
         authorities, nonce_store=ApprovalNonceStore(database)
     )
     assert restarted_verifier.evaluate(
@@ -133,7 +148,7 @@ def test_invalid_signature_does_not_consume_approval_nonce(tmp_path):
         vote.issued_at, vote.expires_at, vote.nonce, b"x" * 64,
     )
     store = ApprovalNonceStore(tmp_path / "approval-nonces.sqlite3")
-    verifier = ApprovalQuorum([authority], required_domains=1, nonce_store=store)
+    verifier = _ephemeral_quorum([authority], required_domains=1, nonce_store=store)
     assert verifier.evaluate("sha256:change", [forged], now) == ApprovalDecision.PENDING
     assert verifier.evaluate("sha256:change", [vote], now) == ApprovalDecision.APPROVED
 
@@ -158,7 +173,7 @@ def test_sensitive_operation_requires_capability_and_exact_approval():
         ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
         ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
     ]
-    quorum = ApprovalQuorum(authorities)
+    quorum = _ephemeral_quorum(authorities)
     digest = operation_digest(request, "1.0.0")
     votes = tuple(
         create_vote(key, authority_id, digest, True, now,
@@ -188,7 +203,7 @@ def test_sensitive_operation_cannot_be_approved_without_capability():
         ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
         ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
     ]
-    quorum = ApprovalQuorum(authorities)
+    quorum = _ephemeral_quorum(authorities)
     from worldcore.omega.policy import operation_digest
     digest = operation_digest(request, "1.0.0")
     votes = tuple(
@@ -218,7 +233,7 @@ def test_approval_for_one_operation_cannot_authorize_another():
         ApprovalAuthority("policy", "policy-domain", public_key_bytes(key_a)),
         ApprovalAuthority("verification", "verification-domain", public_key_bytes(key_b)),
     ]
-    quorum = ApprovalQuorum(authorities)
+    quorum = _ephemeral_quorum(authorities)
     from worldcore.omega.policy import operation_digest
     digest = operation_digest(request, "1.0.0")
     votes = tuple(
@@ -235,3 +250,43 @@ def test_approval_for_one_operation_cannot_authorize_another():
         altered, (capability,), quorum, votes, now
     )
     assert result.decision == Decision.REQUIRE_APPROVAL
+
+
+
+def test_production_quorum_requires_persistent_nonce_store():
+    key = Ed25519PrivateKey.generate()
+    authority = ApprovalAuthority("production-a", "production-domain", public_key_bytes(key))
+    with pytest.raises(ValueError, match="persistent ApprovalNonceStore is required"):
+        ApprovalQuorum([authority])
+
+
+def test_approval_nonce_store_is_atomic_across_processes(tmp_path):
+    now = datetime.now(timezone.utc)
+    expiry = now + timedelta(minutes=5)
+    database = str(tmp_path / "parallel-approval-nonces.sqlite3")
+    ready = Queue()
+    results = Queue()
+    start = Event()
+    workers = [
+        Process(
+            target=_consume_nonce_worker,
+            args=(database, ready, start, results, now, expiry),
+        )
+        for _ in range(2)
+    ]
+    for worker in workers:
+        worker.start()
+    try:
+        assert ready.get(timeout=15) is True
+        assert ready.get(timeout=15) is True
+        start.set()
+        outcomes = sorted([results.get(timeout=15), results.get(timeout=15)])
+        assert outcomes == [False, True]
+    finally:
+        start.set()
+        for worker in workers:
+            worker.join(timeout=15)
+            if worker.is_alive():
+                worker.terminate()
+                worker.join(timeout=5)
+    assert all(worker.exitcode == 0 for worker in workers)
