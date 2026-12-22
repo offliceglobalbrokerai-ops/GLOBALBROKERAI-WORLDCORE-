@@ -6,6 +6,7 @@ physical compute, execute generated source, or silently change trust policy.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from typing import Any
 
 from worldcore.ai.compute_accelerator import AdaptiveComputeAccelerator
@@ -29,9 +30,14 @@ class CandidateVerificationBlocked(RuntimeError):
 
 @dataclass(frozen=True)
 class VerifiedCandidate:
-    result: Any
+    result_json: str
     result_digest: str
     verification: VerificationReport
+
+    @property
+    def result(self) -> Any:
+        """Return a fresh data copy so callers cannot mutate the verified snapshot."""
+        return json.loads(self.result_json)
 
 
 @dataclass(frozen=True)
@@ -123,9 +129,13 @@ class AIMetaCore:
             raise CandidateVerificationBlocked(
                 f"candidate blocked by verification status: {report.status}"
             )
+        result_json = json.dumps(
+            result, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        )
         return VerifiedCandidate(
-            result=result,
-            result_digest=canonical_result_digest(result),
+            result_json=result_json,
+            result_digest=report.result_digest,
             verification=report,
         )
 
