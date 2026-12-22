@@ -121,6 +121,22 @@ class AgentIPCServer:
         self._thread = threading.Thread(target=server.serve_forever, name="omega-agent-ipc", daemon=True)
         self._thread.start()
 
+    def set_credential(self, agent_id: str, credential: bytes) -> None:
+        """Replace one live worker key after OMEGA performs credential rotation."""
+        if not isinstance(agent_id, str) or not agent_id.strip():
+            raise ValueError("agent identity must be nonblank")
+        if not isinstance(credential, bytes) or len(credential) < 32:
+            raise ValueError("agent IPC credential must contain at least 32 random bytes")
+        with self._lock:
+            self._credentials[agent_id] = bytes(credential)
+            self._nonces.pop(agent_id, None)
+
+    def revoke_agent(self, agent_id: str) -> None:
+        """Immediately invalidate an agent key and its replay cache."""
+        with self._lock:
+            self._credentials.pop(agent_id, None)
+            self._nonces.pop(agent_id, None)
+
     def close(self) -> None:
         server, thread = self._server, self._thread
         self._server = None
