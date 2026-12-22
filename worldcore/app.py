@@ -1,6 +1,7 @@
 """Local-first WORLDCORE HTTP API."""
 
 import hmac
+import ipaddress
 import os
 import sqlite3
 from pathlib import Path
@@ -415,7 +416,22 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        # The launcher blocks unsafe network binds, but the ASGI app can also be
+        # started directly through Uvicorn. Require an operator token for legacy
+        # global API routes whenever the TCP client is not loopback.
+        client_host = request.client.host if request.client is not None else ""
+        try:
+            remote_client = not ipaddress.ip_address(client_host).is_loopback
+        except ValueError:
+            # In-process test clients and transports without an IP are not treated
+            # as remote; real TCP connections provide a parsed IP address.
+            remote_client = False
+
+        account_managed = request.url.path == "/organizations" or request.url.path.startswith(
+            ("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")
+        )
+        token_required = bool(admin_token or read_token) or remote_client
+        if token_required and request.url.path != "/health" and not account_managed:
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
