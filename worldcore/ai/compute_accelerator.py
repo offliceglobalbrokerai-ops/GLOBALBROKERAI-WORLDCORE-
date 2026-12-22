@@ -88,7 +88,9 @@ class AdaptiveComputeAccelerator:
                 None,
             )
             if node is not None:
-                max_in_flight = min(max_in_flight, node["max_pending"])
+                max_in_flight = min(
+                    max_in_flight, node["max_pending"], node["max_workers"]
+                )
         measured = self._throughput.get(workload_kind)
         if measured is None:
             batch_size = self._INITIAL_BATCH_SIZES[workload_kind]
