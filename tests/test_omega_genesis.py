@@ -155,6 +155,11 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
     omega.register_agent(AgentProfile("agent-7", "security analyst", frozenset({"read_logs", "classify_event"})))
     grant = omega.assign("task-1", "agent-7", "triage security event", frozenset({"read_logs"}), frozenset({"logs:security"}))
     assert grant.capability.issuer == "OMEGA-OMNISHIELD-GENESIS"
+    revoked_request = OperationRequest(
+        "revoked-task-check", Principal("agent-7", "agent"),
+        "read_logs", "logs:security",
+    )
+    assert omega.assess(revoked_request, (grant.capability,)).decision == Decision.DENY
     with pytest.raises(DelegationError):
         omega.assign("task-2", "agent-7", "escalate", frozenset({"grant_privilege"}), frozenset({"system:*"}))
     with pytest.raises(DelegationError):
