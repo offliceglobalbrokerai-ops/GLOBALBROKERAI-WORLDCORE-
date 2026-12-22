@@ -95,6 +95,9 @@ class _PersistentNonceStore:
                     PRIMARY KEY(agent_id, nonce)
                 )
             """)
+        file_stat = self.path.stat()
+        if file_stat.st_uid != os.getuid():
+            raise PermissionError("IPC nonce database must be owned by this user")
         os.chmod(self.path, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
