@@ -291,3 +291,16 @@ Positive follow-up hypotheses are now emitted only when the ledger status is
 A rejected experiment may still be retained in the knowledge database as
 negative evidence, but replication divergence or a failed gate cannot seed a
 positive optimization proposal. A regression test covers this distinction.
+
+
+## Implementation update — evidence-backed Evolution Experiment Generator
+
+Added `worldcore/ai/evolution_experiment_generator.py` and its focused tests.
+It drafts proposals only from complete verified knowledge records and
+analyzer-authored follow-up hypotheses. Rejected, incomplete, or error-gated
+records cannot produce proposals. Each proposal preserves the source record ID
+and evidence fingerprint. Creating a coordinator plan is an explicit separate
+call; it embeds provenance and the human-review requirement. It does not
+schedule workers, execute generated code, modify Git, merge, or deploy.
+Tests are included in local runners but have not been executed in this
+GitHub-only workflow.
