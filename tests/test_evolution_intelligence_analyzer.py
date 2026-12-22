@@ -124,3 +124,17 @@ def test_zero_baseline_is_reported_without_division_by_zero(tmp_path):
     )
     assert any(item.code == "zero_baseline_nonzero_candidate" for item in report.insights)
     assert report.follow_up_hypotheses
+
+
+def test_rejected_replication_does_not_generate_positive_follow_up(tmp_path):
+    ledger = EvolutionLedger(tmp_path / "ledger.db")
+    experiment = create(ledger)
+    add_triplet(ledger, experiment, candidate=120, replication=150)
+    result = ledger.evaluate(experiment.experiment_id, owner_id="owner-a")
+    assert result.status == "rejected"
+
+    report = EvolutionIntelligenceAnalyzer(ledger).analyze(
+        experiment.experiment_id, owner_id="owner-a"
+    )
+    assert any(item.code == "replication_divergence" for item in report.insights)
+    assert report.follow_up_hypotheses == ()
