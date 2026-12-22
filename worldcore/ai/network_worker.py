@@ -81,6 +81,10 @@ class ComputeWorkerAgent:
         """Start the worker; server TLS must require and validate client certificates."""
         if self._closed:
             raise WorkerAgentError("worker agent is closed")
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("host must be a non-empty string")
+        if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+            raise ValueError("port must be between 0 and 65535")
         if not isinstance(ssl_context, ssl.SSLContext):
             raise TypeError("ssl_context must be an SSLContext")
         if ssl_context.verify_mode != ssl.CERT_REQUIRED:
@@ -213,7 +217,7 @@ class RemoteWorkerClient:
             raise TypeError("ssl_context must be an SSLContext")
         if ssl_context.verify_mode != ssl.CERT_REQUIRED or not ssl_context.check_hostname:
             raise WorkerAgentError("client TLS must verify certificates and hostnames")
-        if not server_hostname:
+        if not isinstance(server_hostname, str) or not server_hostname.strip():
             raise ValueError("server_hostname is required for certificate validation")
         if (
             isinstance(timeout, bool)
@@ -231,6 +235,12 @@ class RemoteWorkerClient:
     async def execute(
         self, host: str, port: int, capability: str, payload: Mapping[str, Any]
     ) -> Any:
+        if not isinstance(host, str) or not host.strip():
+            raise ValueError("host must be a non-empty string")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("port must be between 1 and 65535")
+        if not isinstance(capability, str) or not capability.strip() or len(capability) > 128:
+            raise ValueError("capability must be a non-empty string of at most 128 characters")
         if not isinstance(payload, Mapping):
             raise TypeError("payload must be a mapping")
         task_id = uuid4().hex
