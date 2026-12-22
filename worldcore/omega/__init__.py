@@ -6,6 +6,13 @@ from .composition import Mechanism, MechanismRegistry
 from .orchestration import AgentDelegation, AgentProfile, DelegationError, OmegaOrchestrator
 from .policy import PolicyEngine, SecurityConstitution
 from .revocation import RevocationRegistry
-from .runtime import OmegaDirector
+from .runtime import OmegaDirector, OmegaStatus
 
-__all__ = ["AgentDelegation", "AgentProfile", "ApprovalAuthority", "ApprovalDecision", "ApprovalNonceStore", "ApprovalQuorum", "ApprovalVote", "AuditIntegrityError", "AuditLog", "Capability", "Decision", "DelegationError", "Mechanism", "MechanismRegistry", "OmegaDirector", "OmegaOrchestrator", "OperationRequest", "PolicyEngine", "Principal", "RevocationRegistry", "SecurityConstitution", "create_vote", "public_key_bytes"]
+__all__ = [
+    "AgentDelegation", "AgentProfile", "ApprovalAuthority", "ApprovalDecision",
+    "ApprovalNonceStore", "ApprovalQuorum", "ApprovalVote", "AuditIntegrityError",
+    "AuditLog", "Capability", "Decision", "DelegationError", "Mechanism",
+    "MechanismRegistry", "OmegaDirector", "OmegaOrchestrator", "OmegaStatus",
+    "OperationRequest", "PolicyEngine", "Principal", "RevocationRegistry",
+    "SecurityConstitution", "create_vote", "public_key_bytes",
+]
