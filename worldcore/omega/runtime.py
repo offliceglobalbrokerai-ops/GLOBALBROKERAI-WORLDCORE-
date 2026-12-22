@@ -12,7 +12,7 @@ from .policy import PolicyEngine
 from .revocation import RevocationRegistry
 from .orchestration import AgentDelegation, AgentProfile, OmegaOrchestrator
 from .supervisor import AgentProcessSupervisor, WorkerLaunch, WorkerLimits, WorkerStatus
-from .credentials import AgentCredentialStore
+from .credentials import AgentCredentialStore, CredentialStoreError
 from .ipc import AgentIPCServer
 
 
@@ -54,6 +54,8 @@ class OmegaDirector:
         configured = (revocations is not None, state_database is not None)
         if configured[0] != configured[1]:
             raise ValueError("revocations and state_database must be configured together")
+        if (credential_database is not None or worker_state_directory is not None) and not all(configured):
+            raise ValueError("credentials and worker supervision require configured OMEGA orchestration")
         self.__control_key: object | None = None
         self.__orchestrator: OmegaOrchestrator | None = None
         self.__supervisor: AgentProcessSupervisor | None = None
@@ -83,6 +85,12 @@ class OmegaDirector:
         """Attach the trusted in-process IPC endpoint for live key updates."""
         if not isinstance(server, AgentIPCServer):
             raise TypeError("server must be an AgentIPCServer")
+        if self.__credentials is not None:
+            for profile in self.list_agents():
+                try:
+                    server.set_credential(profile.agent_id, self.__credentials.get(profile.agent_id))
+                except CredentialStoreError:
+                    server.revoke_agent(profile.agent_id)
         self.__ipc_server = server
 
     def _credential_store(self) -> AgentCredentialStore:
