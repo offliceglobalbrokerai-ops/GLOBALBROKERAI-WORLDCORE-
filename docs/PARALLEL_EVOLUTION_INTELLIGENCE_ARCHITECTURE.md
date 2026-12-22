@@ -111,3 +111,26 @@ The feature is not test-ready until:
 ## 10. Current implementation status
 
 This document defines the target architecture only. No parallel evolutionary workers, autonomous self-learning loop, or superintelligence capability is claimed to exist in the current repository. Implementation must proceed in staged, testable modules and respect the repository's no-GitHub-Actions and no-main-change constraints.
+
+## Implementation update — Stage A evidence ledger
+
+The repository now includes `worldcore/ai/evolution_ledger.py` and
+`tests/test_evolution_ledger.py`.
+
+Implemented in this stage:
+- SQLite-backed experiment records with owner-scoped reads and decisions.
+- Immutable baseline, candidate and independent-replication measurements.
+- Structured metrics, commit references, correctness/security gate results and
+  environment metadata required for reproducibility.
+- Acceptance checks for minimum target-metric improvement, identical run
+  environment, matching baseline/candidate references and independent
+  replication within a bounded tolerance.
+- Fail-closed decisions when measurements are missing, correctness/security
+  gates fail, the environment differs or replication does not agree.
+- A positive decision means **verified for human review only**. The ledger
+  cannot execute candidate code, write source branches, merge or deploy.
+
+The focused Ubuntu and AI CORE test runners include the new ledger suite.
+This implementation is the experiment evidence and decision-record layer,
+not yet a sandboxed autonomous code-generation or benchmark-execution system.
+Actual test execution remains a separate validation requirement.
