@@ -16,6 +16,21 @@ OMEGA is the central security director. Specialist agents report through its tas
 
 OMEGA assigns work, sets priorities, coordinates incidents and maintains the system-wide security picture. It cannot grant itself capabilities, alter the security constitution, change root-of-trust material, bypass enforcement, approve its own releases or directly execute privileged operations. Human ownership and independently operated approval authorities retain their defined powers. The actual enforcement point must guard protected resources; a Python library check alone does not prove non-bypassability.
 
+## Approval replay protection
+
+Approval verification can use `ApprovalNonceStore`, a SQLite-backed one-time-use registry. It verifies the Ed25519 signature and exact request digest before atomically consuming the authority-scoped nonce. The SQLite primary key and write transaction prevent duplicate consumption across verifier instances sharing the same database. Expired entries are pruned during consumption.
+
+Production configuration must pass one durable store to every verifier that participates in the same approval authority boundary:
+
+```python
+from worldcore.omega import ApprovalNonceStore, ApprovalQuorum
+
+nonce_store = ApprovalNonceStore("/secure/state/omega-approval-nonces.sqlite3")
+quorum = ApprovalQuorum(authorities, nonce_store=nonce_store)
+```
+
+The default in-memory fallback only prevents replay within one process. It is not restart-safe or multi-process safe and must not be used as a production replay boundary. The SQLite file must be protected against deletion, rollback, replacement and unauthorized writes; restoring an old database snapshot can re-enable previously consumed votes. Multi-host deployments need a shared strongly consistent store or a separately designed distributed nonce service. This implementation is a local persistent foundation, not proof of distributed replay resistance.
+
 ## 15+ year maintainability
 
 This is a maintainability target, not a guarantee of uninterrupted service. Stable versioned contracts, replaceable AI models, storage/runtime adapters, cryptographic agility, exportable evidence, migration plans and backward-compatibility windows are mandatory. No model vendor, cloud provider, database or hosting environment may be a permanent trust dependency.
