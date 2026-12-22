@@ -252,3 +252,33 @@ causal inference, autonomous code generation or a self-modifying intelligence.
 It does not alter ledger decisions or acceptance thresholds. The new suite is
 included in both local focused test runners. Tests have been prepared but not
 executed in this GitHub-only workflow.
+
+
+## Implementation update — persistent Evolution Knowledge Engine
+
+The repository now includes `worldcore/ai/evolution_knowledge_engine.py`
+and `tests/test_evolution_knowledge_engine.py`.
+
+- Captures only finalized ledger experiments with complete baseline,
+  candidate and replication evidence.
+- Stores a versioned structured analysis and the ledger's final decision in
+  a separate SQLite knowledge database.
+- Uses owner-scoped records, deterministic record IDs and SHA-256 evidence
+  fingerprints.
+- Repeated capture of unchanged evidence is idempotent. A different evidence
+  fingerprint for an already captured experiment is rejected rather than
+  silently overwriting history.
+- Supports bounded recent-history and similar-experiment lookup by component,
+  target metric and optimization direction.
+- Preserves rejected experiments as negative evidence; it does not discard
+  failures or turn them into successful recommendations.
+- Uses explicit SQLite connection closing and bounded query limits.
+
+The knowledge engine is a persistent evidence index, not a vector database,
+general-purpose memory model or autonomous learner. Similarity currently means
+exact matching of the declared component, metric and direction fields. It does
+not infer causality or execute follow-up hypotheses. New experiments still
+require an explicit coordinator call and human-controlled workflow.
+
+The focused AI CORE ONE and Ubuntu test runners include the new module and
+tests. Tests have been prepared but have not been executed in this workflow.
