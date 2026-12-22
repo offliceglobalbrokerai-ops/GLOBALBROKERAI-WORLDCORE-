@@ -36,7 +36,7 @@ if command -v ruff >/dev/null 2>&1; then
     tests/test_evolution_ledger.py tests/test_benchmark_harness.py \
     tests/test_evolution_runner.py tests/test_evolution_coordinator.py \
     tests/test_evolution_task_journal.py tests/test_evolution_intelligence_analyzer.py \
-    tests/test_evolution_knowledge_engine.py
+    tests/test_evolution_knowledge_engine.py tests/test_evolution_experiment_generator.py
 else
   echo "RUFF_NOT_INSTALLED: lint step skipped"
 fi
