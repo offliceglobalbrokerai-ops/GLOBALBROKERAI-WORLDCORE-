@@ -107,9 +107,11 @@ class AgentIPCServer:
         if self._server is not None:
             raise RuntimeError("IPC server is already running")
         self.socket_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        parent_mode = stat.S_IMODE(self.socket_path.parent.stat().st_mode)
-        if parent_mode & 0o077:
-            raise PermissionError("IPC socket directory must not be accessible by group or others")
+        parent_stat = self.socket_path.parent.stat()
+        parent_mode = stat.S_IMODE(parent_stat.st_mode)
+        parent_is_sticky = bool(parent_stat.st_mode & stat.S_ISVTX)
+        if parent_mode & 0o077 and not parent_is_sticky:
+            raise PermissionError("IPC socket directory must be private or a sticky system temp directory")
         if self.socket_path.exists():
             raise FileExistsError("IPC socket path already exists; refusing to replace it")
         server = _ThreadedUnixServer(str(self.socket_path), _IPCRequestHandler)
