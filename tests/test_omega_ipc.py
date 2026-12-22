@@ -205,3 +205,33 @@ def test_omega_rotates_and_revokes_live_ipc_credentials(tmp_path):
             worker_ipc_request(server.socket_path, rotated, "key-agent", "heartbeat")
     finally:
         server.close()
+
+
+def test_omega_restores_persisted_agent_credential_after_restart(tmp_path):
+    revocations = tmp_path / "revocations.sqlite3"
+    state = tmp_path / "omega.sqlite3"
+    credentials = tmp_path / "credentials.sqlite3"
+    first = OmegaDirector(
+        revocations=RevocationRegistry(revocations),
+        state_database=state,
+        credential_database=credentials,
+    )
+    first.register_agent(AgentProfile("restart-agent", "worker", frozenset({"read"})))
+    saved = first.issue_agent_credential("restart-agent")
+
+    restarted = OmegaDirector(
+        revocations=RevocationRegistry(revocations),
+        state_database=state,
+        credential_database=credentials,
+    )
+    server = AgentIPCServer(
+        tmp_path / "private" / "restart.sock", restarted, {"restart-agent": os.urandom(32)}
+    )
+    restarted.attach_ipc_server(server)
+    server.start()
+    try:
+        assert worker_ipc_request(
+            server.socket_path, saved, "restart-agent", "heartbeat"
+        )["accepted"]
+    finally:
+        server.close()
