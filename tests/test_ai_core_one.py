@@ -153,8 +153,11 @@ def test_remote_worker_client_is_scheduled_through_core_one():
 
 def test_cancel_queued_task_does_not_deadlock_completion_callback():
     core = AICoreOne(max_workers=1, max_pending=3)
-    node = core.create_virtual_node(
-        host_id="cancel-host", capabilities=("hold",), max_workers=1, max_pending=3
+    first_node = core.create_virtual_node(
+        host_id="cancel-host-a", capabilities=("hold",), max_workers=1, max_pending=3
+    )
+    second_node = core.create_virtual_node(
+        host_id="cancel-host-b", capabilities=("hold",), max_workers=1, max_pending=3
     )
     started = threading.Event()
     release = threading.Event()
@@ -165,10 +168,11 @@ def test_cancel_queued_task_does_not_deadlock_completion_callback():
             release.wait(timeout=3)
         return payload["id"]
 
-    core.register_handler(node.node_id, "hold", blocked)
-    _, first = core.submit("hold", {"id": 1}, node_id=node.node_id)
+    core.register_handler(first_node.node_id, "hold", blocked)
+    core.register_handler(second_node.node_id, "hold", blocked)
+    _, first = core.submit("hold", {"id": 1}, node_id=first_node.node_id)
     assert started.wait(timeout=2)
-    second_receipt, second = core.submit("hold", {"id": 2}, node_id=node.node_id)
+    second_receipt, second = core.submit("hold", {"id": 2}, node_id=second_node.node_id)
     assert core.cancel(second_receipt.task_id) is True
     assert second.cancelled()
     release.set()
