@@ -205,3 +205,45 @@ def test_restore_plan_rejects_another_owner_and_unknown_plan(tmp_path):
             coordinator.restore_plan("missing-plan", owner_id="owner-a")
     finally:
         core.shutdown()
+
+
+def test_failed_role_can_be_explicitly_retried_after_plan_restore(tmp_path):
+    core, ledger, coordinator = make_coordinator(tmp_path)
+    plan = coordinator.create_plan(
+        owner_id="owner-a", component="storage",
+        hypothesis="Retry an explicitly failed role.",
+        baseline_commit="base", candidate_ref="candidate",
+        target_metric="operations_per_second",
+    )
+    first_task = plan.tasks[0]
+    coordinator.journal.claim(first_task.task_id, owner_id="owner-a")
+    coordinator.journal.fail(
+        first_task.task_id, owner_id="owner-a", error="simulated transient failure"
+    )
+    core.shutdown()
+
+    restarted_core = AICoreOne(max_workers=3, max_pending=12)
+    handlers = {
+        role: (lambda payload: {"role": payload["role"], "retry": True})
+        for role in ROLE_DESCRIPTIONS
+    }
+    restarted = EvolutionCoordinator(
+        restarted_core, EvolutionLedger(tmp_path / "coordinator.db"),
+        handlers=handlers, max_workers=2, max_pending=10,
+    )
+    try:
+        with pytest.raises(ValueError, match="confirmation"):
+            restarted.retry_failed(plan.plan_id, owner_id="owner-a")
+        resumed = restarted.retry_failed(
+            plan.plan_id, owner_id="owner-a", confirm_at_least_once=True
+        )
+        assert len(resumed) == 1
+        resumed[0].future.result(timeout=3)
+        state = next(
+            item for item in restarted.task_status(plan.plan_id, owner_id="owner-a")
+            if item.task_id == first_task.task_id
+        )
+        assert state.status == "completed"
+        assert state.attempts == 2
+    finally:
+        restarted_core.shutdown()
