@@ -168,6 +168,11 @@ class AICoreOne:
         self.max_workers = workers
         self.max_pending = max_pending
         self._global_slots = BoundedSemaphore(max_pending)
+        # One shared executor prevents virtual nodes from multiplying local
+        # threads beyond the controller's measured/approved worker ceiling.
+        self._executor = ThreadPoolExecutor(
+            max_workers=workers, thread_name_prefix="ai-core-one"
+        )
         self._lock = Lock()
         self._nodes: dict[str, _NodeRuntime] = {}
         self._tasks: dict[str, tuple[TaskReceipt, Future[Any]]] = {}
@@ -223,9 +228,7 @@ class AICoreOne:
             )
             self._nodes[node_id] = _NodeRuntime(
                 descriptor=descriptor,
-                executor=ThreadPoolExecutor(
-                    max_workers=max_workers, thread_name_prefix="ai-core-one"
-                ),
+                executor=self._executor,
                 slots=BoundedSemaphore(pending_limit),
             )
             return descriptor
@@ -330,8 +333,16 @@ class AICoreOne:
                 return False
             node.closed = True
             executor = node.executor
-        if executor is not None:
-            executor.shutdown(wait=False, cancel_futures=cancel_pending)
+        # All virtual nodes share the controller's bounded executor. Removing
+        # one node only cancels its own queued futures, never the whole fabric.
+        if cancel_pending:
+            with self._lock:
+                node_tasks = [
+                    future for receipt, future in self._tasks.values()
+                    if receipt.node_id == node_id
+                ]
+            for future in node_tasks:
+                future.cancel()
         return True
 
     def snapshot(self) -> dict[str, Any]:
@@ -378,6 +389,4 @@ class AICoreOne:
             nodes = tuple(self._nodes.values())
             for node in nodes:
                 node.closed = True
-        for node in nodes:
-            if node.executor is not None:
-                node.executor.shutdown(wait=wait, cancel_futures=cancel_pending)
+        self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
