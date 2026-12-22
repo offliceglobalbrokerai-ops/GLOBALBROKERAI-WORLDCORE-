@@ -87,6 +87,9 @@ class OmegaDirector:
             raise TypeError("server must be an AgentIPCServer")
         if self.__credentials is not None:
             for profile in self.list_agents():
+                if not profile.enabled:
+                    server.revoke_agent(profile.agent_id)
+                    continue
                 try:
                     server.set_credential(profile.agent_id, self.__credentials.get(profile.agent_id))
                 except CredentialStoreError:
