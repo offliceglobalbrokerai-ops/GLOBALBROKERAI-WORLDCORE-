@@ -193,7 +193,7 @@ class EvolutionLedger:
         baseline = _nonempty(baseline_commit, "baseline_commit", 200)
         candidate = _nonempty(candidate_ref, "candidate_ref", 300)
         metric = _nonempty(target_metric, "target_metric", 80)
-        if direction not in {"higher", "lower"}:
+        if not isinstance(direction, str) or direction not in {"higher", "lower"}:
             raise ValueError("direction must be 'higher' or 'lower'")
         if (
             isinstance(minimum_improvement_pct, bool)
@@ -233,7 +233,7 @@ class EvolutionLedger:
         security_passed: bool,
         environment: Mapping[str, Any],
     ) -> Measurement:
-        if role not in MEASUREMENT_ROLES:
+        if not isinstance(role, str) or role not in MEASUREMENT_ROLES:
             raise ValueError("role must be baseline, candidate, or replication")
         if not isinstance(correctness_passed, bool) or not isinstance(security_passed, bool):
             raise ValueError("correctness_passed and security_passed must be booleans")
