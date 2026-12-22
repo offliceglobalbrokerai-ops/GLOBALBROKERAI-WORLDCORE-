@@ -1,0 +1,254 @@
+"""Opt-in mutual-TLS worker agent for AI CORE ONE remote compute.
+
+A worker executes only locally registered capability handlers. It never accepts
+source code, shell commands, package installs, or arbitrary plugin payloads.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import ssl
+import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Mapping
+from uuid import uuid4
+
+from worldcore.ai.compute_protocol import (
+    MAX_MESSAGE_BYTES,
+    PROTOCOL_VERSION,
+    ProtocolError,
+    sign_message,
+    verify_message,
+)
+
+
+class WorkerAgentError(RuntimeError):
+    """Remote worker agent configuration or execution error."""
+
+
+class ComputeWorkerAgent:
+    """Serve authenticated task requests over caller-configured mutual TLS."""
+
+    def __init__(
+        self,
+        *,
+        node_id: str,
+        node_secret: bytes,
+        max_workers: int = 2,
+        max_pending: int = 8,
+    ) -> None:
+        if not isinstance(node_id, str) or not node_id.strip() or len(node_id) > 128:
+            raise ValueError("node_id must be a non-empty string of at most 128 characters")
+        if not isinstance(node_secret, bytes) or len(node_secret) < 32:
+            raise ValueError("node_secret must contain at least 32 bytes")
+        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
+            raise ValueError("max_workers must be a positive integer")
+        if (isinstance(max_pending, bool) or not isinstance(max_pending, int)
+                or max_pending < max_workers):
+            raise ValueError("max_pending must be an integer >= max_workers")
+        self.node_id = node_id
+        self._secret = node_secret
+        self.max_workers = max_workers
+        self.max_pending = max_pending
+        self._handlers: dict[str, Callable[[Mapping[str, Any]], Any]] = {}
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix="ai-core-remote-worker"
+        )
+        self._capacity = asyncio.Semaphore(max_pending)
+        self._seen_nonces: set[str] = set()
+        self._nonce_order: deque[str] = deque()
+        self._server: asyncio.AbstractServer | None = None
+        self._closed = False
+
+    def register_handler(
+        self, capability: str, handler: Callable[[Mapping[str, Any]], Any]
+    ) -> None:
+        if self._closed:
+            raise WorkerAgentError("worker agent is closed")
+        if not isinstance(capability, str) or not capability.strip() or len(capability) > 128:
+            raise ValueError("capability must be a non-empty string of at most 128 characters")
+        if not callable(handler):
+            raise TypeError("handler must be callable")
+        if capability in self._handlers:
+            raise ValueError(f"handler already registered: {capability}")
+        self._handlers[capability] = handler
+
+    async def start(
+        self, host: str, port: int, *, ssl_context: ssl.SSLContext
+    ) -> asyncio.AbstractServer:
+        """Start the worker; server TLS must require and validate client certificates."""
+        if self._closed:
+            raise WorkerAgentError("worker agent is closed")
+        if not isinstance(ssl_context, ssl.SSLContext):
+            raise TypeError("ssl_context must be an SSLContext")
+        if ssl_context.verify_mode != ssl.CERT_REQUIRED:
+            raise WorkerAgentError("mutual TLS required: server verify_mode must be CERT_REQUIRED")
+        if self._server is not None:
+            raise WorkerAgentError("worker agent is already listening")
+        self._server = await asyncio.start_server(
+            self._handle_client, host, port, ssl=ssl_context, limit=MAX_MESSAGE_BYTES
+        )
+        return self._server
+
+    async def _handle_client(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            raw = await asyncio.wait_for(reader.readline(), timeout=15)
+            if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\n"):
+                raise ProtocolError("invalid or oversized request frame")
+            message = json.loads(raw.decode("utf-8"))
+            data = verify_message(message, self._secret, expected_node_id=self.node_id)
+            if data.get("type") != "task":
+                raise ProtocolError("worker accepts task messages only")
+            nonce = data["nonce"]
+            if nonce in self._seen_nonces:
+                raise ProtocolError("replayed request")
+            self._remember_nonce(nonce)
+            task_id = data.get("task_id")
+            capability = data.get("capability")
+            payload = data.get("payload")
+            if not isinstance(task_id, str) or not task_id or len(task_id) > 128:
+                raise ProtocolError("invalid task identifier")
+            if not isinstance(capability, str) or capability not in self._handlers:
+                raise ProtocolError("task capability is not registered")
+            if not isinstance(payload, dict):
+                raise ProtocolError("task payload must be a JSON object")
+            if self._capacity.locked():
+                raise ProtocolError("worker capacity reached")
+            async with self._capacity:
+                loop = asyncio.get_running_loop()
+                result = await loop.run_in_executor(
+                    self._executor, self._handlers[capability], payload
+                )
+            response = {
+                "version": PROTOCOL_VERSION,
+                "type": "result",
+                "node_id": self.node_id,
+                "task_id": task_id,
+                "timestamp": time.time(),
+                "nonce": uuid4().hex,
+                "result": result,
+            }
+            signed = sign_message(response, self._secret)
+        except Exception:
+            # Do not leak handler exceptions, paths, or internal details to peers.
+            signed = sign_message(
+                {
+                    "version": PROTOCOL_VERSION,
+                    "type": "error",
+                    "node_id": self.node_id,
+                    "task_id": "unknown",
+                    "timestamp": time.time(),
+                    "nonce": uuid4().hex,
+                    "error": "request_rejected_or_execution_failed",
+                },
+                self._secret,
+            )
+        try:
+            writer.write(json.dumps(signed, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n")
+            await writer.drain()
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (ConnectionError, asyncio.CancelledError):
+                pass
+
+    def _remember_nonce(self, nonce: str) -> None:
+        self._seen_nonces.add(nonce)
+        self._nonce_order.append(nonce)
+        while len(self._nonce_order) > 100_000:
+            expired = self._nonce_order.popleft()
+            self._seen_nonces.discard(expired)
+
+    async def close(self, *, wait: bool = True) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+        self._executor.shutdown(wait=wait, cancel_futures=True)
+
+
+class RemoteWorkerClient:
+    """Send one task to a known worker using a mutual-TLS client context."""
+
+    def __init__(
+        self,
+        *,
+        node_id: str,
+        node_secret: bytes,
+        ssl_context: ssl.SSLContext,
+        server_hostname: str,
+        timeout: float = 30.0,
+    ) -> None:
+        if not isinstance(node_secret, bytes) or len(node_secret) < 32:
+            raise ValueError("node_secret must contain at least 32 bytes")
+        if not isinstance(ssl_context, ssl.SSLContext):
+            raise TypeError("ssl_context must be an SSLContext")
+        if ssl_context.verify_mode != ssl.CERT_REQUIRED or not ssl_context.check_hostname:
+            raise WorkerAgentError("client TLS must verify certificates and hostnames")
+        if not server_hostname:
+            raise ValueError("server_hostname is required for certificate validation")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        self.node_id = node_id
+        self._secret = node_secret
+        self._ssl_context = ssl_context
+        self._server_hostname = server_hostname
+        self._timeout = timeout
+
+    async def execute(
+        self, host: str, port: int, capability: str, payload: Mapping[str, Any]
+    ) -> Any:
+        if not isinstance(payload, Mapping):
+            raise TypeError("payload must be a mapping")
+        task_id = uuid4().hex
+        request = sign_message(
+            {
+                "version": PROTOCOL_VERSION,
+                "type": "task",
+                "node_id": self.node_id,
+                "task_id": task_id,
+                "capability": capability,
+                "payload": dict(payload),
+                "timestamp": time.time(),
+                "nonce": uuid4().hex,
+            },
+            self._secret,
+        )
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(
+                host, port, ssl=self._ssl_context,
+                server_hostname=self._server_hostname, limit=MAX_MESSAGE_BYTES,
+            ),
+            timeout=self._timeout,
+        )
+        try:
+            writer.write(json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n")
+            await asyncio.wait_for(writer.drain(), timeout=self._timeout)
+            raw = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
+            if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\n"):
+                raise WorkerAgentError("invalid response frame")
+            response = verify_message(
+                json.loads(raw.decode("utf-8")), self._secret, expected_node_id=self.node_id
+            )
+            if response.get("task_id") != task_id:
+                raise WorkerAgentError("worker response task identity mismatch")
+            if response.get("type") == "error":
+                raise WorkerAgentError("remote worker rejected task or execution failed")
+            if response.get("type") != "result":
+                raise WorkerAgentError("unexpected worker response type")
+            return response.get("result")
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except ConnectionError:
+                pass
