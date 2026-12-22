@@ -75,7 +75,12 @@ def test_personal_consent_is_account_scoped_and_never_claims_live_connection(tmp
     )
     assert revoked.status_code == 200
     assert revoked.json()["revoked_scope_count"] == 1
-    assert client.get("/personal/integrations", headers=first).json()["integrations"][0]["connection_status"] == "not_connected"
+    first_after_revoke = client.get("/personal/integrations", headers=first).json()
+    calendar_after_revoke = next(
+        item for item in first_after_revoke["integrations"]
+        if item["provider_id"] == "google_calendar"
+    )
+    assert calendar_after_revoke["connection_status"] == "not_connected"
 
 
 def test_personal_consent_rejects_unknown_provider_and_unlisted_scope(tmp_path):
