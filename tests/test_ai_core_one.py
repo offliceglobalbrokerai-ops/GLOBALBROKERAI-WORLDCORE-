@@ -125,3 +125,27 @@ def test_virtual_nodes_share_the_global_worker_ceiling():
     assert one.result(timeout=2) == 1
     assert two.result(timeout=2) == 2
     core.shutdown()
+
+
+def test_remote_worker_client_is_scheduled_through_core_one():
+    import asyncio
+
+    class FakeRemoteClient:
+        node_id = "remote-node-1"
+
+        async def execute(self, host, port, capability, payload):
+            await asyncio.sleep(0)
+            return (host, port, capability, payload["number"] + 1)
+
+    core = AICoreOne(max_workers=1, max_pending=2)
+    node = core.create_virtual_node(
+        host_id="remote-host", node_id="remote-node-1",
+        capabilities=("compute",), max_workers=1, max_pending=2,
+    )
+    core.register_remote_worker(
+        node.node_id, FakeRemoteClient(), host="127.0.0.1", port=9443
+    )
+    receipt, future = core.submit("compute", {"number": 8})
+    assert receipt.node_id == node.node_id
+    assert future.result(timeout=2) == ("127.0.0.1", 9443, "compute", 9)
+    core.shutdown()
