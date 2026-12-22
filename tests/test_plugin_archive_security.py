@@ -28,6 +28,7 @@ def test_archive_requires_manifest(tmp_path):
     "folder/./payload.txt",
     "folder//payload.txt",
     "folder///payload.txt",
+    "folder//",
 ])
 def test_archive_rejects_noncanonical_path_components(tmp_path, name):
     archive_path = tmp_path / "noncanonical.zip"
