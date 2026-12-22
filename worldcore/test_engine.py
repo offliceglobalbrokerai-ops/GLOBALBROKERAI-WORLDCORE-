@@ -75,7 +75,7 @@ def validate(plan: object) -> tuple[int, int, float, int]:
             or not path.startswith("/")
             or path.startswith("//")
             or len(path) > 500
-            or any(char in path for char in "\\r\\n\\\\#")
+            or any(char in path for char in ("\r", "\n", "\\", "#"))
             or urlsplit(path).scheme
             or urlsplit(path).netloc
         ):
