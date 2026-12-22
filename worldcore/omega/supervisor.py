@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -102,8 +103,8 @@ class AgentProcessSupervisor:
             raise ValueError("invalid agent identity")
         path = self.root / agent_id
         path.mkdir(mode=0o700, exist_ok=True)
-        info = path.stat()
-        if info.st_uid != os.getuid() or (info.st_mode & 0o077):
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or (info.st_mode & 0o077):
             raise SupervisorError("agent workspace must be owned by this user and mode 0700")
         return path
 
@@ -122,8 +123,8 @@ class AgentProcessSupervisor:
             for key, value in launch.environment.items():
                 if not isinstance(key, str) or not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,63}", key):
                     raise ValueError("invalid worker environment key")
-                if key in {"PATH", "HOME", "PYTHONPATH", "PYTHONHOME", "LD_PRELOAD", "LD_LIBRARY_PATH"}:
-                    raise ValueError(f"worker environment key is reserved: {key}")
+                if key not in {"LANG", "LC_ALL", "TZ"}:
+                    raise ValueError(f"worker environment key is not allowlisted: {key}")
                 if not isinstance(value, str) or "\x00" in value:
                     raise ValueError("worker environment values must be NUL-free strings")
                 env[key] = value
