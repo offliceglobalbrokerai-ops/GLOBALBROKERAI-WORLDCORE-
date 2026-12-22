@@ -39,7 +39,8 @@ from worldcore.ai.evolution_experiment_generator import (
 )
 
 __all__ = [
-    "AIMetaCore", "MetaCoreStatus",\n    "AIOrchestrator", "GenerationRequest", "GenerationResult",
+    "AIMetaCore", "MetaCoreStatus",
+    "AIOrchestrator", "GenerationRequest", "GenerationResult",
     "AICoreOne", "DeviceProfile", "detect_device_profile",
     "ComputeWorkerAgent", "RemoteWorkerClient", "build_client_ssl_context",
     "RemoteWorkerRegistry", "RemoteWorkerRegistryError", "RemoteWorkerStatus",
