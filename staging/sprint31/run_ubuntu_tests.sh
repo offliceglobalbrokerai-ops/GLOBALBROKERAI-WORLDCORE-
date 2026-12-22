@@ -31,7 +31,7 @@ echo "== AI CORE ONE focused regression suite =="
   tests/test_evolution_ledger.py tests/test_benchmark_harness.py \
   tests/test_evolution_runner.py tests/test_evolution_coordinator.py \
   tests/test_evolution_task_journal.py tests/test_evolution_intelligence_analyzer.py \
-  tests/test_evolution_knowledge_engine.py
+  tests/test_evolution_knowledge_engine.py tests/test_evolution_experiment_generator.py
 
 echo "== Existing repository regression suite =="
 "$PYTHON_BIN" -m pytest -q
