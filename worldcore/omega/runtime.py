@@ -94,15 +94,23 @@ class OmegaDirector:
 
     def revoke(self, task_id: str, reason: str) -> AgentDelegation:
         orchestrator, key = self._orchestration()
-        revoked = orchestrator.revoke(task_id, reason, _control_key=key)
-        if self.__supervisor is not None:
-            try:
-                status = self.__supervisor.status(revoked.agent_id)
-            except KeyError:
-                status = None
-            if status is not None and status.running:
-                self.__supervisor.stop(revoked.agent_id)
-        return revoked
+        original = self.get_task(task_id)
+        try:
+            return orchestrator.revoke(task_id, reason, _control_key=key)
+        finally:
+            # Even if audit persistence raises after the revocation transaction,
+            # terminate the worker whenever the durable revocation is visible.
+            if (
+                self.__supervisor is not None
+                and self.policy.revocations is not None
+                and self.policy.revocations.is_revoked(original.capability.capability_id)
+            ):
+                try:
+                    status = self.__supervisor.status(original.agent_id)
+                except KeyError:
+                    status = None
+                if status is not None and status.running:
+                    self.__supervisor.stop(original.agent_id)
 
     def get_task(self, task_id: str) -> AgentDelegation:
         orchestrator, key = self._orchestration()
