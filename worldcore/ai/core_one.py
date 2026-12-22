@@ -97,9 +97,9 @@ def detect_device_profile(
     ):
         raise ValueError("cpu_count must be a positive integer")
     if memory_bytes is not None and (
-        isinstance(memory_bytes, bool) or not isinstance(memory_bytes, int) or memory_bytes < 0
+        isinstance(memory_bytes, bool) or not isinstance(memory_bytes, int) or memory_bytes < 1
     ):
-        raise ValueError("memory_bytes must be a non-negative integer")
+        raise ValueError("memory_bytes must be a positive integer")
     cpus = cpu_count if cpu_count is not None else max(1, os.cpu_count() or 1)
     source = "override" if memory_bytes is not None else "detected"
     memory = memory_bytes
