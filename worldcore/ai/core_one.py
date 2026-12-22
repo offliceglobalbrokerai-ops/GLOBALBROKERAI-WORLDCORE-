@@ -332,7 +332,6 @@ class AICoreOne:
             if node is None:
                 return False
             node.closed = True
-            executor = node.executor
         # All virtual nodes share the controller's bounded executor. Removing
         # one node only cancels its own queued futures, never the whole fabric.
         if cancel_pending:
