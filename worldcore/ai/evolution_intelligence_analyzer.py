@@ -164,7 +164,10 @@ class EvolutionIntelligenceAnalyzer:
             None,
         )
         has_gate_errors = any(item.severity == "error" for item in insights)
-        if target is not None and target.change_pct is not None and not has_gate_errors:
+        follow_up_allowed = (
+            experiment.status == "verified_for_human_review" and not has_gate_errors
+        )
+        if target is not None and target.change_pct is not None and follow_up_allowed:
             improves = (
                 target.change_pct >= experiment.minimum_improvement_pct
                 if experiment.direction == "higher"
@@ -191,7 +194,7 @@ class EvolutionIntelligenceAnalyzer:
                 ))
         elif (
             target is not None and target.baseline == 0 and target.candidate > 0
-            and not has_gate_errors
+            and follow_up_allowed
         ):
             hypotheses.append(FollowUpHypothesis(
                 statement="Verify the nonzero result with a workload whose baseline is nonzero.",
