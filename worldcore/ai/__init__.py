@@ -3,3 +3,7 @@
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest, GenerationResult
 
 __all__ = ["AIOrchestrator", "GenerationRequest", "GenerationResult"]
+
+from worldcore.ai.core_one import AICoreOne, DeviceProfile, detect_device_profile
+
+__all__ += ["AICoreOne", "DeviceProfile", "detect_device_profile"]
