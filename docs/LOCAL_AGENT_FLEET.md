@@ -8,7 +8,7 @@ GitHub Actions, create hosted runners, or merge/push changes.
 
 - Git with the repository checked out.
 - GitHub CLI (`gh`) authenticated for this repository.
-- Codex CLI (`codex`) installed and authenticated locally.
+- Codex CLI (`codex`) installed and authenticated locally, or configured local Ollama for OSS mode.
 - The managed `agents/agent-*` branches already created from
   `integration/worldcore-unification-20261222`.
 
@@ -33,7 +33,7 @@ Run only after explicitly authorizing local agent execution:
 worldcore-agent-fleet run --confirm-run --max-parallel 1 --issues 14
 ```
 
-Run all ten with a conservative concurrency limit:
+Use a local Ollama model instead of a hosted Codex model when your Codex CLI and Ollama setup support OSS mode:\n\n```bash\nworldcore-agent-fleet run --confirm-run --local-ollama --max-parallel 1 --issues 14\n```\n\nRun all ten with a conservative concurrency limit:
 
 ```bash
 worldcore-agent-fleet run --confirm-run --max-parallel 2
