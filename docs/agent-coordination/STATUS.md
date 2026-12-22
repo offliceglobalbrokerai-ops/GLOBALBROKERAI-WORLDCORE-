@@ -26,3 +26,14 @@ A branch existing is not evidence of work. An issue being assigned is not eviden
 ## Branch synchronization — 2026-12-22
 
 All ten assigned agent branches were verified against `integration/worldcore-unification-20261222` after synchronization. Each branch points to the same base commit `87398789c649499319162c13e82fa2ee90556ead` (`identical`, ahead 0, behind 0). Synchronization used fast-forward-only ref updates with expected-head checks; no force update, rebase, merge, or agent execution was performed. Agent statuses remain `NOT STARTED` until a local worker actually starts and reports evidence.
+
+## Agent Fleet hardening — 2026-12-22
+
+Committed a safer `prepare()` preflight:
+- fetches origin before resolving agent refs;
+- verifies the integration base and every remote agent ref;
+- rejects stale/diverged branches before creating any worktree;
+- rejects duplicate tasks, unmanaged branch paths, existing destinations, and branches already checked out elsewhere;
+- attaches worktrees from explicit `refs/remotes/origin/agents/...` refs.
+
+Added focused tests for stale-branch rejection and explicit remote-ref checkout. These tests are committed but have **not yet been executed** in a local runtime. No agent process has been started. The ten agent refs must be fast-forwarded to this new integration commit before the next prepare/run attempt.
