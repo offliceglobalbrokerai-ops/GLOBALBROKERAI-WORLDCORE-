@@ -203,3 +203,27 @@ The current worker CLI is a transport/benchmark foundation, not a general
 remote AI model runtime. Model inference adapters, automatic device discovery,
 certificate issuance/rotation, and live multi-machine acceptance tests remain
 separate milestones.
+
+
+## Current build increment — 22 December 2026
+
+The current branch now also includes:
+
+- Per-virtual-node worker admission limits in addition to the global shared
+  executor ceiling. Cancelling queued work releases all queue and worker slots
+  without invoking completion callbacks while the scheduler lock is held.
+- `AdaptiveComputeAccelerator`: measured batch-throughput feedback, workload
+  profiles, bounded in-flight batches, ordered result aggregation, and
+  backpressure-aware submission.
+- `worldcore-compute-worker`: installable opt-in worker CLI with mutual TLS,
+  environment-provisioned shared secret, loopback-only default binding, and
+  bounded built-in benchmark capabilities.
+- A controller-side TLS context helper and strict protocol clock/version
+  validation.
+- A local focused test/lint runner and an AI CORE ONE stage in the existing
+  Ubuntu full-suite runner.
+
+Five focused test modules currently contain 35 test functions, including
+parameterized cases (51 test cases in total). These are prepared regression
+tests, not a reported pass. The local checkout must execute the test runner
+before the implementation can be marked tested.
