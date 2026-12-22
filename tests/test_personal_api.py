@@ -135,6 +135,13 @@ def test_personal_assistant_plans_only_with_account_owned_scopes(tmp_path):
 def test_personal_sensitive_action_always_requires_separate_confirmation(tmp_path):
     client = TestClient(create_app(tmp_path / "personal-confirm.sqlite3"))
     headers = account(client, "sender@example.test")
+
+    spoofed = client.post(
+        "/personal/assistant/plan",
+        headers=headers,
+        json={"text": "prosím tě, pošli zprávu", "user_confirmed": True},
+    )
+    assert spoofed.status_code == 422
     client.put(
         "/personal/integrations/telegram/consent",
         headers=headers,
