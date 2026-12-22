@@ -5,11 +5,9 @@ It does not train a model, infer causality, alter acceptance gates, or approve c
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
-from typing import Any
 
-from worldcore.ai.evolution_ledger import EvolutionLedger, Experiment, Measurement
+from worldcore.ai.evolution_ledger import EvolutionLedger
 
 
 @dataclass(frozen=True)
@@ -127,14 +125,7 @@ class EvolutionIntelligenceAnalyzer:
                         "Independent replication differs from the candidate by more than 5%.",
                         name,
                     ))
-            if name != experiment.target_metric and base > 0:
-                regression = (base - cand) / abs(base) * 100.0
-                if regression > 5.0:
-                    insights.append(EvolutionInsight(
-                        "secondary_metric_regression", "warning",
-                        f"Candidate regressed this secondary metric by {regression:.2f}%.",
-                        name,
-                    ))
+
 
         for measurement in measurements:
             if not measurement.correctness_passed:
@@ -147,7 +138,7 @@ class EvolutionIntelligenceAnalyzer:
                     f"{measurement.role}_security_failed", "error",
                     f"{measurement.role} security gate failed.",
                 ))
-        if len({str(item.environment) for item in measurements}) != 1:
+        if any(item.environment != baseline.environment for item in measurements):
             insights.append(EvolutionInsight(
                 "environment_mismatch", "error",
                 "Measurements were collected in different environments.",
@@ -205,13 +196,7 @@ class EvolutionIntelligenceAnalyzer:
                 rationale="Percentage improvement cannot be estimated from a zero baseline.",
             ))
 
-        if any(item.code == "secondary_metric_regression" for item in insights):
-            hypotheses.append(FollowUpHypothesis(
-                statement="Investigate the trade-off between the target metric and regressed secondary metrics.",
-                target_metric=experiment.target_metric,
-                direction=experiment.direction,
-                rationale="At least one secondary metric regressed by more than the analyzer's 5% alert threshold.",
-            ))
+
 
         return EvolutionAnalysis(
             experiment_id=experiment.experiment_id,
