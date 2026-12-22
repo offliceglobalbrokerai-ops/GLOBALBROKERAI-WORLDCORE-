@@ -47,7 +47,11 @@ def _run(command: Sequence[str], *, cwd: Path, timeout: int | None = None) -> su
 
 def _tasks(issues: Sequence[int] | None = None) -> tuple[AgentTask, ...]:
     selected = set(issues) if issues else None
-    tasks = tuple(AgentTask(issue, branch) for issue, branch in TASKS if selected is None or issue in selected)
+    tasks = tuple(
+        AgentTask(issue, branch)
+        for issue, branch in TASKS
+        if selected is None or issue in selected
+    )
     if selected is not None and {task.issue for task in tasks} != selected:
         unknown = sorted(selected - {task.issue for task in tasks})
         raise ValueError(f"Unknown managed issue(s): {unknown}")
@@ -57,7 +61,11 @@ def _tasks(issues: Sequence[int] | None = None) -> tuple[AgentTask, ...]:
 def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list[Path]:
     """Attach existing managed branches as independent Git worktrees; never overwrite."""
     root = root.resolve()
-    target_root = (root / worktree_root).resolve() if not worktree_root.is_absolute() else worktree_root
+    target_root = (
+        (root / worktree_root).resolve()
+        if not worktree_root.is_absolute()
+        else worktree_root.resolve()
+    )
     if target_root == root or root not in target_root.parents:
         raise ValueError("Worktree directory must be inside the repository and not its root")
     target_root.mkdir(parents=True, exist_ok=True)
@@ -75,7 +83,10 @@ def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list
 
 def _read_issue(issue: int, root: Path) -> dict[str, object]:
     result = _run(
-        ["gh", "issue", "view", str(issue), "--repo", REPOSITORY, "--json", "title,body,state,url"],
+        [
+            "gh", "issue", "view", str(issue), "--repo", REPOSITORY,
+            "--json", "title,body,state,url",
+        ],
         cwd=root,
         timeout=30,
     )
@@ -102,21 +113,29 @@ def _agent_prompt(task: AgentTask, issue_data: dict[str, object], base: str) -> 
     )
 
 
-def run_task(\n    task: AgentTask, root: Path, worktree_root: Path, base: str, timeout: int,\n    local_ollama: bool = False,\n) -> tuple[int, str]:
+def run_task(
+    task: AgentTask,
+    root: Path,
+    worktree_root: Path,
+    base: str,
+    timeout: int,
+    local_ollama: bool = False,
+) -> tuple[int, str]:
     codex = shutil.which("codex")
     if not codex:
         raise RuntimeError("Codex CLI is not installed or is not on PATH")
-    gh = shutil.which("gh")
-    if not gh:
+    if not shutil.which("gh"):
         raise RuntimeError("GitHub CLI 'gh' is not installed or is not on PATH")
     issue_data = _read_issue(task.issue, root)
     workspace = worktree_root / f"issue-{task.issue}"
     if not workspace.is_dir():
         raise FileNotFoundError(f"Missing worktree for issue #{task.issue}: {workspace}")
-    prompt = _agent_prompt(task, issue_data, base)
+    command = [codex, "exec", "--sandbox", "workspace-write", "--json"]
+    if local_ollama:
+        command.extend(["--oss", "--local-provider", "ollama"])
+    command.append(_agent_prompt(task, issue_data, base))
     result = subprocess.run(
-        [codex, "exec", "--sandbox", "workspace-write", "--ask-for-approval", "never", "--json", prompt],
-        cwd=workspace, text=True, check=False, timeout=timeout,
+        command, cwd=workspace, text=True, check=False, timeout=timeout,
     )
     if result.returncode:
         return task.issue, f"agent exited with code {result.returncode}"
@@ -124,19 +143,31 @@ def run_task(\n    task: AgentTask, root: Path, worktree_root: Path, base: str, 
 
 
 def run_fleet(
-    root: Path, worktree_root: Path, tasks: Sequence[AgentTask],
-    *, base: str = DEFAULT_BASE, max_parallel: int = 2, timeout: int = 3600,
+    root: Path,
+    worktree_root: Path,
+    tasks: Sequence[AgentTask],
+    *,
+    base: str = DEFAULT_BASE,
+    max_parallel: int = 2,
+    timeout: int = 3600,
+    local_ollama: bool = False,
 ) -> list[tuple[int, str]]:
     if not 1 <= max_parallel <= 10:
         raise ValueError("max_parallel must be between 1 and 10")
     if timeout <= 0:
         raise ValueError("timeout must be positive")
     root = root.resolve()
-    worktree_root = worktree_root.resolve() if worktree_root.is_absolute() else (root / worktree_root).resolve()
+    worktree_root = (
+        worktree_root.resolve()
+        if worktree_root.is_absolute()
+        else (root / worktree_root).resolve()
+    )
     results: list[tuple[int, str]] = []
     with ThreadPoolExecutor(max_workers=max_parallel) as pool:
         futures = {
-            pool.submit(run_task, task, root, worktree_root, base, timeout, local_ollama): task
+            pool.submit(
+                run_task, task, root, worktree_root, base, timeout, local_ollama
+            ): task
             for task in tasks
         }
         for future in as_completed(futures):
@@ -157,7 +188,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--issues", type=int, nargs="*")
     parser.add_argument("--max-parallel", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=3600)
-    parser.add_argument("--confirm-run", action="store_true", help="explicitly authorize local agent execution")\n    parser.add_argument("--local-ollama", action="store_true", help="use the configured local Ollama model through Codex OSS mode")
+    parser.add_argument(
+        "--confirm-run", action="store_true",
+        help="explicitly authorize local agent execution",
+    )
+    parser.add_argument(
+        "--local-ollama", action="store_true",
+        help="use the configured local Ollama model through Codex OSS mode",
+    )
     args = parser.parse_args(argv)
     try:
         tasks = _tasks(args.issues)
@@ -167,14 +205,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"prepared: {path}")
             return 0
         if args.command == "status":
-            result = _run(["git", "worktree", "list", "--porcelain"], cwd=args.repo.resolve())
+            result = _run(
+                ["git", "worktree", "list", "--porcelain"],
+                cwd=args.repo.resolve(),
+            )
             print(result.stdout, end="")
             return 0
         if not args.confirm_run:
-            parser.error("run requires --confirm-run; this starts local coding agents and consumes configured resources")
+            parser.error(
+                "run requires --confirm-run; this starts local coding agents "
+                "and consumes configured resources"
+            )
         results = run_fleet(
-            args.repo, args.worktree_root, tasks, base=args.base,
-            max_parallel=args.max_parallel, timeout=args.timeout,
+            args.repo,
+            args.worktree_root,
+            tasks,
+            base=args.base,
+            max_parallel=args.max_parallel,
+            timeout=args.timeout,
+            local_ollama=args.local_ollama,
         )
         for issue, status in results:
             print(f"#{issue}: {status}")
