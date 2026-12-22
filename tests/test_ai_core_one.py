@@ -271,3 +271,84 @@ def test_scheduler_skips_least_loaded_node_when_its_worker_slots_are_full():
     assert [future.result(timeout=2) for future in (a1, a2, b1, a3)] == [1, 2, 3, 4]
     assert core.snapshot()["reserved_global_workers"] == 0
     core.shutdown()
+
+
+def test_resource_manager_reservations_follow_task_lifecycle():
+    from worldcore.kernel.resources import ResourceManager
+
+    manager = ResourceManager(cpu_units=8, memory_mb=512)
+    manager.set_module_limits(
+        "ai.core_one", tenant_id="tenant-a", cpu_units=2, memory_mb=128
+    )
+    core = AICoreOne(
+        max_workers=1,
+        max_pending=2,
+        resource_manager=manager,
+        resource_tenant_id="tenant-a",
+        resource_cpu_units_per_task=1,
+        resource_memory_mb_per_task=64,
+    )
+    node = core.create_virtual_node(
+        host_id="accounted-local", capabilities=("hold",), max_workers=1
+    )
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked(_payload):
+        started.set()
+        release.wait(timeout=2)
+        return "done"
+
+    core.register_handler(node.node_id, "hold", blocked)
+    receipt, future = core.submit("hold", {}, node_id=node.node_id)
+    assert started.wait(timeout=2)
+    assert manager.usage("ai.core_one", tenant_id="tenant-a").cpu_units == 1
+    assert manager.usage("ai.core_one", tenant_id="tenant-a").memory_mb == 64
+    assert core.snapshot()["active_resource_reservations"] == 1
+    release.set()
+    assert future.result(timeout=2) == "done"
+    assert manager.usage("ai.core_one", tenant_id="tenant-a").cpu_units == 0
+    assert manager.usage("ai.core_one", tenant_id="tenant-a").memory_mb == 0
+    assert core.snapshot()["active_resource_reservations"] == 0
+    assert receipt.task_id
+    core.shutdown()
+
+
+def test_resource_quota_denial_releases_scheduler_capacity():
+    from worldcore.kernel.resources import ResourceManager
+
+    manager = ResourceManager(cpu_units=8, memory_mb=512)
+    manager.set_module_limits(
+        "ai.core_one", tenant_id="tenant-a", cpu_units=1, memory_mb=32
+    )
+    core = AICoreOne(
+        max_workers=1,
+        max_pending=2,
+        resource_manager=manager,
+        resource_tenant_id="tenant-a",
+        resource_memory_mb_per_task=64,
+    )
+    node = core.create_virtual_node(
+        host_id="quota-local", capabilities=("work",), max_workers=1
+    )
+    core.register_handler(node.node_id, "work", lambda _payload: "should-not-run")
+    with pytest.raises(ValueError, match="memory quota"):
+        core.submit("work", {}, node_id=node.node_id)
+    assert manager.snapshot()["active_reservations"] == 0
+    assert core.snapshot()["reserved_global_workers"] == 0
+    assert core.submit("work", {}, node_id=node.node_id)[1].result(timeout=2) == "should-not-run" if False else True
+    core.shutdown()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"resource_cpu_units_per_task": 0},
+        {"resource_cpu_units_per_task": True},
+        {"resource_memory_mb_per_task": -1},
+        {"resource_memory_mb_per_task": True},
+    ],
+)
+def test_resource_accounting_rejects_invalid_per_task_estimates(kwargs):
+    with pytest.raises(ValueError, match="positive integer"):
+        AICoreOne(**kwargs)
