@@ -15,9 +15,9 @@ This branch is based on `security/p0-hardening-20261221`. It is an additive inte
 - Treat ZIP packages as untrusted data until integrity, manifest, permission, and execution gates pass.
 - Do not claim production readiness without local test evidence and security review.
 
-## First integrated component
+## Integrated components in this branch
 
-### Local Test Engine
+### 1. Local Test Engine
 
 Added:
 - `worldcore/test_engine.py`
@@ -26,6 +26,21 @@ Added:
 The engine is import-safe and performs no network operation until `run_plan` is explicitly called. It accepts only local HTTP targets (`localhost` or `127.0.0.1`), GET cases with bounded paths, 1–8 workers, 0.1–10 second timeouts, 0–2 retries, at most 100 cases, and response bodies capped at 1 MiB. It reports per-case outcomes and PICO-style timing summaries.
 
 The module is intentionally not exposed as a public API route and does not start automatically. It is not a browser automation engine, release attestation service, or production security certification.
+
+### 2. Tenant-aware kernel execution chain
+
+Integrated from the reviewed tenant-isolation development branch:
+- Per-tenant and per-module CPU/memory accounting reservations (accounting only; not OS resource enforcement).
+- A fail-closed kernel execution gateway that requires an enabled module, explicit capability grant, valid tenant identity and configured external sandbox launcher.
+- Durable execution supervision with idempotency fingerprints, conservative interrupted-work recovery and explicit tenant authorization for actor-facing execution and cancellation.
+- Bounded worker-pool admission, including per-tenant pending limits and actor-authorized submission.
+- Application initialization for the kernel execution supervisor.
+
+### 3. Tenant-scoped plugin execution API
+
+Added `POST /organizations/{organization_id}/plugins/{plugin_id}/execute`. It derives the actor from the authenticated account session, requires organization membership, resolves the installed package server-side, and delegates to the tenant runtime policy. Clients cannot supply package paths or entrypoints. Missing sandbox configuration fails closed with HTTP 503; execution failures do not expose internal process output in the error response. API regression tests cover unauthenticated access, non-member access, viewer-role denial, invalid fields and missing sandbox configuration.
+
+The API path uses the tenant plugin runtime policy and its package integrity/permission checks. The kernel execution supervisor is initialized as a separate internal service; no public generic kernel execution endpoint is exposed.
 
 ## Branch integration inventory
 
@@ -60,7 +75,7 @@ The following branches were identified and compared. Their histories diverge; a 
 ## Validation status
 
 - The branch creation and file commits were confirmed through GitHub.
-- The Test Engine unit tests have been added but have not been executed in this integration workflow.
+- Test Engine and tenant execution regression tests have been added but have not been executed in this integration workflow.
 - No GitHub Actions workflow was created, enabled, dispatched, or modified by this integration change.
-- No source branch has been merged wholesale.
+- Selected tenant-aware kernel source files, their tests, and the tenant plugin execution route were integrated selectively; no source branch has been merged wholesale.
 - OS-enforced plugin isolation, production deployment, external provider approval, payment processing, and global market readiness remain release blockers until separately implemented and verified.
