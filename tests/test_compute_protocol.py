@@ -55,3 +55,18 @@ def test_short_secret_and_non_json_payload_are_rejected():
     message["payload"] = {"not-json": object()}
     with pytest.raises(ProtocolError, match="JSON-compatible"):
         sign_message(message, SECRET)
+
+
+def test_boolean_protocol_version_is_not_accepted_as_integer_one():
+    message = valid_message()
+    message["version"] = True
+    signed = sign_message(message, SECRET)
+    with pytest.raises(ProtocolError, match="version"):
+        verify_message(signed, SECRET)
+
+
+@pytest.mark.parametrize("clock", [True, float("nan"), float("inf")])
+def test_invalid_verification_clock_is_rejected(clock):
+    signed = sign_message(valid_message(), SECRET)
+    with pytest.raises(ProtocolError, match="verification clock"):
+        verify_message(signed, SECRET, now=clock)
