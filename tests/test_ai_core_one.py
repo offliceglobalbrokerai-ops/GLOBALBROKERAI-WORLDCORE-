@@ -208,3 +208,29 @@ def test_virtual_node_rejects_capability_string_and_excess_worker_count():
 def test_device_profile_rejects_zero_memory():
     with pytest.raises(ValueError, match="positive integer"):
         detect_device_profile(memory_bytes=0)
+
+
+def test_virtual_node_enforces_its_own_worker_limit():
+    core = AICoreOne(max_workers=4, max_pending=8)
+    node = core.create_virtual_node(
+        host_id="single-worker",
+        capabilities=("block",),
+        max_workers=1,
+        max_pending=4,
+    )
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked(_payload):
+        started.set()
+        release.wait(timeout=2)
+        return "ok"
+
+    core.register_handler(node.node_id, "block", blocked)
+    _, future = core.submit("block", {}, node_id=node.node_id)
+    assert started.wait(timeout=2)
+    with pytest.raises(CapacityError, match="worker limit"):
+        core.submit("block", {}, node_id=node.node_id)
+    release.set()
+    assert future.result(timeout=2) == "ok"
+    core.shutdown()
