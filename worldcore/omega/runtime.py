@@ -11,6 +11,7 @@ from .contracts import Capability, OperationRequest, PolicyResult
 from .policy import PolicyEngine
 from .revocation import RevocationRegistry
 from .orchestration import AgentDelegation, AgentProfile, OmegaOrchestrator
+from .supervisor import AgentProcessSupervisor, WorkerLaunch, WorkerLimits, WorkerStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,8 @@ class OmegaDirector:
         audit: AuditLog | None = None,
         state_database: str | Path | None = None,
         max_task_lifetime: timedelta = timedelta(hours=24),
+        worker_state_directory: str | Path | None = None,
+        allowed_worker_executables: tuple[str | Path, ...] = (),
     ) -> None:
         self.status = OmegaStatus()
         if policy is not None and revocations is not None:
@@ -50,6 +53,7 @@ class OmegaDirector:
             raise ValueError("revocations and state_database must be configured together")
         self.__control_key: object | None = None
         self.__orchestrator: OmegaOrchestrator | None = None
+        self.__supervisor: AgentProcessSupervisor | None = None
         if revocations is not None and state_database is not None:
             self.__control_key = object()
             self.__orchestrator = OmegaOrchestrator(
@@ -57,6 +61,15 @@ class OmegaDirector:
                 control_key=self.__control_key,
                 max_task_lifetime=max_task_lifetime,
             )
+        if worker_state_directory is not None:
+            if not allowed_worker_executables:
+                raise ValueError("worker executable allowlist is required when configuring the supervisor")
+            audit_callback = None if audit is None else lambda event, payload: audit.append(event, payload)
+            self.__supervisor = AgentProcessSupervisor(
+                worker_state_directory, allowed_worker_executables, audit=audit_callback,
+            )
+        elif allowed_worker_executables:
+            raise ValueError("worker_state_directory is required with an executable allowlist")
 
     def _orchestration(self) -> tuple[OmegaOrchestrator, object]:
         if self.__orchestrator is None or self.__control_key is None:
@@ -89,6 +102,45 @@ class OmegaDirector:
     def list_agents(self) -> tuple[AgentProfile, ...]:
         orchestrator, key = self._orchestration()
         return orchestrator.list_agents(_control_key=key)
+
+
+    def start_worker(
+        self,
+        task_id: str,
+        executable: str,
+        arguments: tuple[str, ...] = (),
+        *,
+        environment: dict[str, str] | None = None,
+        limits: WorkerLimits = WorkerLimits(),
+    ) -> WorkerStatus:
+        """Launch the registered agent assigned to an active OMEGA task."""
+        if self.__supervisor is None:
+            raise RuntimeError("OMEGA process supervisor is not configured")
+        delegation = self.get_task(task_id)
+        if delegation.state != "ACTIVE":
+            raise PermissionError("OMEGA refuses to launch a worker for an inactive task")
+        profiles = {profile.agent_id: profile for profile in self.list_agents()}
+        profile = profiles.get(delegation.agent_id)
+        if profile is None or not profile.enabled:
+            raise PermissionError("OMEGA refuses to launch an unknown or disabled agent")
+        return self.__supervisor.start(WorkerLaunch(
+            delegation.agent_id, executable, arguments, environment, limits,
+        ))
+
+    def stop_worker(self, agent_id: str, *, grace_seconds: float = 2.0) -> WorkerStatus:
+        if self.__supervisor is None:
+            raise RuntimeError("OMEGA process supervisor is not configured")
+        return self.__supervisor.stop(agent_id, grace_seconds=grace_seconds)
+
+    def worker_status(self, agent_id: str) -> WorkerStatus:
+        if self.__supervisor is None:
+            raise RuntimeError("OMEGA process supervisor is not configured")
+        return self.__supervisor.status(agent_id)
+
+    def stop_all_workers(self) -> tuple[WorkerStatus, ...]:
+        if self.__supervisor is None:
+            return ()
+        return self.__supervisor.stop_all()
 
     def assess(
         self, request: OperationRequest,
