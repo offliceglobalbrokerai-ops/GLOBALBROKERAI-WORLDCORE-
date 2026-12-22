@@ -12,6 +12,11 @@ from worldcore.ai.compute_accelerator import (
     AcceleratedBatchResult,
     AdaptiveComputeAccelerator,
 )
+from worldcore.ai.resource_governor import (
+    DeviceResourceGovernor,
+    ResourceBudget,
+    ResourceSample,
+)
 
 __all__ = [
     "AIOrchestrator",
@@ -26,4 +31,7 @@ __all__ = [
     "AccelerationPlan",
     "AcceleratedBatchResult",
     "AdaptiveComputeAccelerator",
+    "DeviceResourceGovernor",
+    "ResourceBudget",
+    "ResourceSample",
 ]
