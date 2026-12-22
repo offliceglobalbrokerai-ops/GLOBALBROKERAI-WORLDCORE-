@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -64,7 +65,7 @@ class ApprovalNonceStore:
     def __init__(self, database: str | Path) -> None:
         self.database = str(database)
         self._lock = threading.RLock()
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS consumed_approval_nonces (
@@ -84,6 +85,7 @@ class ApprovalNonceStore:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database, timeout=10, isolation_level=None)
         connection.execute("PRAGMA busy_timeout=10000")
+        connection.execute("PRAGMA synchronous=FULL")
         return connection
 
     def consume(
@@ -102,9 +104,11 @@ class ApprovalNonceStore:
             return False
         expiry = expires_at.astimezone(timezone.utc).isoformat()
         instant = now.astimezone(timezone.utc).isoformat()
-        with self._lock, self._connect() as connection:
+        with self._lock, closing(self._connect()) as connection:
+            transaction_started = False
             try:
                 connection.execute("BEGIN IMMEDIATE")
+                transaction_started = True
                 connection.execute(
                     "DELETE FROM consumed_approval_nonces WHERE expires_at <= ?",
                     (instant,),
@@ -118,12 +122,15 @@ class ApprovalNonceStore:
                     (authority_id, nonce, expiry, instant),
                 )
                 connection.execute("COMMIT")
+                transaction_started = False
                 return True
             except sqlite3.IntegrityError:
-                connection.execute("ROLLBACK")
+                if transaction_started:
+                    connection.execute("ROLLBACK")
                 return False
             except Exception:
-                connection.execute("ROLLBACK")
+                if transaction_started:
+                    connection.execute("ROLLBACK")
                 raise
 
 
@@ -173,6 +180,8 @@ class ApprovalQuorum:
         authorities: Iterable[ApprovalAuthority],
         required_domains: int = 2,
         nonce_store: ApprovalNonceStore | None = None,
+        *,
+        allow_ephemeral_nonce_store: bool = False,
     ) -> None:
         items = tuple(authorities)
         self._authorities = {item.authority_id: item for item in items}
@@ -181,8 +190,11 @@ class ApprovalQuorum:
         if required_domains < 1 or required_domains > len({a.domain for a in items}):
             raise ValueError("required quorum exceeds available independent trust domains")
         self.required_domains = required_domains
-        # The default protects repeated evaluations in this process. Production deployments
-        # must inject a durable ApprovalNonceStore shared by all verifier instances.
+        if nonce_store is None and not allow_ephemeral_nonce_store:
+            raise ValueError(
+                "a persistent ApprovalNonceStore is required; "
+                "ephemeral storage must be explicitly enabled for tests/development"
+            )
         self._nonce_store = nonce_store or _MemoryApprovalNonceStore()
 
     def evaluate(
