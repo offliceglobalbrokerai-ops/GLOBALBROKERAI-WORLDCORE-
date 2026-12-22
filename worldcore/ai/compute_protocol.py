@@ -73,10 +73,21 @@ def verify_message(
     node_id = data.get("node_id")
     if not isinstance(node_id, str) or not node_id or len(node_id) > 128:
         raise ProtocolError("invalid node identity")
-    if expected_node_id is not None and node_id != expected_node_id:
-        raise ProtocolError("node identity mismatch")
+    if expected_node_id is not None:
+        if (
+            not isinstance(expected_node_id, str)
+            or not expected_node_id
+            or len(expected_node_id) > 128
+        ):
+            raise ProtocolError("invalid expected node identity")
+        if node_id != expected_node_id:
+            raise ProtocolError("node identity mismatch")
     timestamp = data.get("timestamp")
-    if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+    if (
+        isinstance(timestamp, bool)
+        or not isinstance(timestamp, (int, float))
+        or not math.isfinite(timestamp)
+    ):
         raise ProtocolError("invalid timestamp")
     current = time.time() if now is None else now
     if (
