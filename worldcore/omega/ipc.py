@@ -160,7 +160,8 @@ class AgentIPCServer:
             self.socket_path = requested_path
         self.director = director
         self._credentials = dict(credentials)
-        self._nonces: dict[str, OrderedDict[str, float]] = {}\n        self._nonce_store = None if nonce_database is None else _PersistentNonceStore(nonce_database)
+        self._nonces: dict[str, OrderedDict[str, float]] = {}
+        self._nonce_store = None if nonce_database is None else _PersistentNonceStore(nonce_database)
         self._lock = threading.RLock()
         self._server: _ThreadedUnixServer | None = None
         self._thread: threading.Thread | None = None
