@@ -10,7 +10,7 @@ from .audit import AuditLog
 from .contracts import Capability, OperationRequest, PolicyResult
 from .policy import PolicyEngine
 from .revocation import RevocationRegistry
-from .orchestration import AgentDelegation, AgentProfile, OmegaOrchestrator
+from .orchestration import AgentDelegation, AgentProfile, DelegationError, OmegaOrchestrator
 from .supervisor import AgentProcessSupervisor, WorkerLaunch, WorkerLimits, WorkerStatus
 from .credentials import AgentCredentialStore, CredentialStoreError
 from .ipc import AgentIPCServer
