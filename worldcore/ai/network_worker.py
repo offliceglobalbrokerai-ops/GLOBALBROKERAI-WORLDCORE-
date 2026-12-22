@@ -274,7 +274,7 @@ class RemoteWorkerClient:
             )
             await asyncio.wait_for(writer.drain(), timeout=self._timeout)
             raw = await asyncio.wait_for(reader.readline(), timeout=self._timeout)
-            if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\\n"):
+            if not raw or len(raw) > MAX_MESSAGE_BYTES or not raw.endswith(b"\n"):
                 raise WorkerAgentError("invalid heartbeat response frame")
             response = verify_message(
                 json.loads(raw.decode("utf-8")), self._secret,
