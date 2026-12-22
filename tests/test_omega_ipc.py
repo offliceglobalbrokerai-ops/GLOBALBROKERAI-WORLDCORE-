@@ -175,3 +175,33 @@ def test_worker_ipc_uses_short_fallback_for_long_termux_paths(tmp_path):
         assert result["accepted"] is True
     finally:
         long_server.close()
+
+
+def test_omega_rotates_and_revokes_live_ipc_credentials(tmp_path):
+    director = OmegaDirector(
+        revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega.sqlite3",
+        credential_database=tmp_path / "credentials.sqlite3",
+    )
+    director.register_agent(AgentProfile("key-agent", "worker", frozenset({"read"})))
+    initial = os.urandom(32)
+    server = AgentIPCServer(tmp_path / "private" / "keys.sock", director, {"key-agent": initial})
+    director.attach_ipc_server(server)
+    server.start()
+    try:
+        issued = director.issue_agent_credential("key-agent")
+        assert worker_ipc_request(server.socket_path, issued, "key-agent", "heartbeat")["accepted"]
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(server.socket_path, initial, "key-agent", "heartbeat")
+
+        rotated = director.rotate_agent_credential("key-agent")
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(server.socket_path, issued, "key-agent", "heartbeat")
+        assert worker_ipc_request(server.socket_path, rotated, "key-agent", "heartbeat")["accepted"]
+
+        director.revoke_agent_credential("key-agent")
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(server.socket_path, rotated, "key-agent", "heartbeat")
+    finally:
+        server.close()
