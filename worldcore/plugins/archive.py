@@ -25,7 +25,8 @@ def inspect_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         # inspecting only path.parts would silently accept ambiguous aliases.
         path = PurePosixPath(name)
         mode = entry.external_attr >> 16
-        raw_parts = name.rstrip("/").split("/") if name else []
+        raw_path = name[:-1] if name.endswith("/") else name
+        raw_parts = raw_path.split("/") if raw_path else []
         if (
             not name
             or path.is_absolute()
