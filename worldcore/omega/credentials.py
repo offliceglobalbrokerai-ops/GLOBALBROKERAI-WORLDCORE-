@@ -75,7 +75,7 @@ class AgentCredentialStore:
         self._validate_agent(agent_id)
         credential = secrets.token_bytes(32)
         with self._lock, closing(self._connect()) as connection:
-            self._record("agent.credential.issue", agent_id, 1)
+            self._record("agent.credential.issue.requested", agent_id, 1)
             try:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(
@@ -96,7 +96,7 @@ class AgentCredentialStore:
         self._validate_agent(agent_id)
         credential = secrets.token_bytes(32)
         with self._lock, closing(self._connect()) as connection:
-            self._record("agent.credential.rotate", agent_id)
+            self._record("agent.credential.rotate.requested", agent_id)
             connection.execute("BEGIN IMMEDIATE")
             try:
                 row = connection.execute(
@@ -141,7 +141,7 @@ class AgentCredentialStore:
     def revoke(self, agent_id: str) -> None:
         self._validate_agent(agent_id)
         with self._lock, closing(self._connect()) as connection:
-            self._record("agent.credential.revoke", agent_id)
+            self._record("agent.credential.revoke.requested", agent_id)
             connection.execute("BEGIN IMMEDIATE")
             try:
                 cursor = connection.execute(
