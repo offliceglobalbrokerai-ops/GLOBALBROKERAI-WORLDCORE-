@@ -1,8 +1,11 @@
 import asyncio
+import json
 import ssl
+import time
 
 import pytest
 
+from worldcore.ai.compute_protocol import sign_message, verify_message
 from worldcore.ai.network_worker import ComputeWorkerAgent, RemoteWorkerClient, WorkerAgentError
 
 
@@ -33,4 +36,63 @@ def test_remote_client_requires_hostname_verification():
         RemoteWorkerClient(
             node_id="worker-1", node_secret=SECRET, ssl_context=context,
             server_hostname="localhost",
+        )
+
+
+def test_remote_worker_error_response_keeps_original_task_id():
+    agent = ComputeWorkerAgent(node_id="worker-1", node_secret=SECRET)
+    message = sign_message(
+        {
+            "version": 1,
+            "type": "task",
+            "node_id": "worker-1",
+            "task_id": "task-preserve-id",
+            "capability": "not-registered",
+            "payload": {},
+            "timestamp": time.time(),
+            "nonce": "request-nonce-012345",
+        },
+        SECRET,
+    )
+
+    class FakeWriter:
+        def __init__(self):
+            self.data = b""
+            self.closed = False
+
+        def write(self, data):
+            self.data += data
+
+        async def drain(self):
+            return None
+
+        def close(self):
+            self.closed = True
+
+        async def wait_closed(self):
+            return None
+
+    async def run():
+        reader = asyncio.StreamReader()
+        reader.feed_data(json.dumps(message).encode() + b"\\n")
+        reader.feed_eof()
+        writer = FakeWriter()
+        await agent._handle_client(reader, writer)
+        assert writer.closed
+        response = verify_message(json.loads(writer.data), SECRET, expected_node_id="worker-1")
+        assert response["type"] == "error"
+        assert response["task_id"] == "task-preserve-id"
+        await agent.close()
+
+    asyncio.run(run())
+
+
+def test_remote_client_rejects_non_finite_timeout():
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    with pytest.raises(ValueError, match="finite positive"):
+        RemoteWorkerClient(
+            node_id="worker-1", node_secret=SECRET, ssl_context=context,
+            server_hostname="localhost", timeout=float("nan"),
         )
