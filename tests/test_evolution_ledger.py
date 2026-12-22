@@ -164,6 +164,18 @@ def test_owner_scope_prevents_cross_user_reads_and_decisions(tmp_path):
         ledger.evaluate(experiment.experiment_id, owner_id="other-user")
 
 
+def test_owner_scope_prevents_cross_user_measurement_writes(tmp_path):
+    ledger = EvolutionLedger(tmp_path / "evolution.db")
+    experiment = make_experiment(ledger)
+    with pytest.raises(KeyError):
+        ledger.record_measurement(
+            experiment.experiment_id, owner_id="other-user", role="baseline",
+            run_id="foreign-run", commit_ref="baseline-sha",
+            metrics={"throughput_ops_s": 100}, correctness_passed=True,
+            security_passed=True, environment={"workload": "fixed"},
+        )
+
+
 @pytest.mark.parametrize("bad", [True, -1, float("nan"), float("inf")])
 def test_invalid_metric_values_are_rejected(tmp_path, bad):
     ledger = EvolutionLedger(tmp_path / "evolution.db")
@@ -192,7 +204,7 @@ def test_duplicate_measurement_role_and_run_id_are_rejected(tmp_path):
         ledger.record_measurement(
             experiment.experiment_id, owner_id="developer-1", role="baseline", run_id="second-run", **kwargs
         )
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         ledger.record_measurement(
             experiment.experiment_id, owner_id="developer-1", role="candidate", run_id="unique-run", **kwargs
         )
