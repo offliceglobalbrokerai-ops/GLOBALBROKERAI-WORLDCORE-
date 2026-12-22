@@ -6,6 +6,8 @@ physical compute, execute generated source, or silently change trust policy.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from typing import Any
 
 from worldcore.ai.compute_accelerator import AdaptiveComputeAccelerator
@@ -16,7 +18,22 @@ from worldcore.ai.resource_governor import (
     ResourceBudget,
     ResourceSample,
 )
-from worldcore.ai.result_verifier import AgentReview, VerificationReport
+from worldcore.ai.result_verifier import (
+    AgentReview,
+    VerificationReport,
+    canonical_result_digest,
+)
+
+
+class CandidateVerificationBlocked(RuntimeError):
+    """Candidate failed the mandatory independent-review gate."""
+
+
+@dataclass(frozen=True)
+class VerifiedCandidate:
+    result: Any
+    result_digest: str
+    verification: VerificationReport
 
 
 @dataclass(frozen=True)
@@ -83,6 +100,35 @@ class AIMetaCore:
             result=result,
             reviews=reviews,
             required_reviewers=required_reviewers,
+        )
+
+    def accept_candidate(
+        self,
+        *,
+        producer_id: str,
+        result: Any,
+        reviews: tuple[AgentReview, ...] | list[AgentReview],
+        required_reviewers: int = 2,
+    ) -> VerifiedCandidate:
+        """Return a candidate only after mandatory independent verification."""
+        if not self.verification_required:
+            raise CandidateVerificationBlocked(
+                "candidate acceptance is disabled while verification policy is off"
+            )
+        report = self.verify_candidate(
+            producer_id=producer_id,
+            result=result,
+            reviews=reviews,
+            required_reviewers=required_reviewers,
+        )
+        if not report.verified:
+            raise CandidateVerificationBlocked(
+                f"candidate blocked by verification status: {report.status}"
+            )
+        return VerifiedCandidate(
+            result=result,
+            result_digest=canonical_result_digest(result),
+            verification=report,
         )
 
     def status(self) -> MetaCoreStatus:
