@@ -35,7 +35,6 @@ class AgentCredentialStore:
             raise CredentialStoreError("credential database must not be a symlink")
         self.path = requested_path.resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.path.parent, 0o700)
         parent = self.path.parent.stat()
         if parent.st_uid != os.getuid() or parent.st_mode & 0o077:
             raise CredentialStoreError("credential directory must be owned by this user and mode 0700")
