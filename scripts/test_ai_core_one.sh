@@ -14,7 +14,8 @@ echo "== AI CORE ONE syntax compilation =="
   worldcore/ai/evolution_runner.py worldcore/ai/evolution_coordinator.py \
   worldcore/ai/evolution_task_journal.py \
   worldcore/ai/evolution_intelligence_analyzer.py \
-  worldcore/ai/evolution_knowledge_engine.py
+  worldcore/ai/evolution_knowledge_engine.py \
+  worldcore/ai/evolution_experiment_generator.py
 
 echo "== AI CORE ONE focused tests =="
 "$PYTHON" -m pytest -q \
@@ -25,7 +26,7 @@ echo "== AI CORE ONE focused tests =="
   tests/test_evolution_runner.py tests/test_evolution_coordinator.py \
   tests/test_evolution_task_journal.py \
   tests/test_evolution_intelligence_analyzer.py \
-  tests/test_evolution_knowledge_engine.py
+  tests/test_evolution_knowledge_engine.py tests/test_evolution_experiment_generator.py
 
 if command -v ruff >/dev/null 2>&1; then
   echo "== AI CORE ONE lint =="
