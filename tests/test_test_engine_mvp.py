@@ -36,6 +36,16 @@ class TestEngineTests(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(PlanError):
                 validate({**PLAN, key: value})
 
+    def test_extreme_timeout_is_rejected_as_plan_error(self):
+        with self.assertRaises(PlanError):
+            validate({**PLAN, "timeout_seconds": 10 ** 1000})
+
+    def test_non_ascii_and_whitespace_paths_are_rejected(self):
+        for path in ("/caf\u00e9", "/health status", "/health\tcheck"):
+            with self.subTest(path=path), self.assertRaises(PlanError):
+                validate({**PLAN, "cases": [{"id": "bad", "path": path,
+                                             "expected_status": 200}]})
+
     def test_external_path_and_path_injection_rejected(self):
         for path in ("//example.com/x", "/health\r\nHost: example.com",
                      "http://example.com/x", "/\\evil"):
