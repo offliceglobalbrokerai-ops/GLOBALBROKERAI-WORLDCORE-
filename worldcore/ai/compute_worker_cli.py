@@ -12,7 +12,7 @@ import json
 import math
 import os
 import ssl
-from typing import Any, Mapping
+from typing import Mapping
 
 from worldcore.ai.network_worker import ComputeWorkerAgent
 
