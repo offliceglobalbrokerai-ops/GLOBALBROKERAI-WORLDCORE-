@@ -80,6 +80,7 @@ def test_analyzer_surfaces_failed_gates_and_environment_mismatch(tmp_path):
     codes = {item.code for item in report.insights}
     assert "candidate_correctness_failed" in codes
     assert "environment_mismatch" in codes
+    assert report.follow_up_hypotheses == ()
 
 
 def test_analyzer_does_not_guess_direction_of_secondary_metrics(tmp_path):
