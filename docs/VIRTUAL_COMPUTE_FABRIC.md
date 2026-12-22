@@ -39,3 +39,28 @@ ruff check worldcore/compute tests/test_virtual_compute_fabric.py
 ```
 
 No GitHub Actions workflow is required or triggered by this component.
+
+## Explicit llama.cpp provider
+
+The AI provider adapter can send non-streaming OpenAI-compatible chat requests to a llama.cpp server. It is opt-in and does not change the default provider or add an automatic fallback.
+
+Example after the local server is running with a real GGUF model:
+
+```python
+from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.providers import LlamaCppServerProvider
+
+orchestrator = AIOrchestrator()
+orchestrator.register_provider(LlamaCppServerProvider("http://127.0.0.1:8088"))
+result = orchestrator.generate(
+    GenerationRequest(
+        prompt="Check this Python function for errors.",
+        provider="llama.cpp",
+        model="loaded-model",
+        timeout=90,
+    )
+)
+print(result.text)
+```
+
+The adapter expects `POST /v1/chat/completions` and extracts `choices[0].message.content`. Keep the endpoint on loopback for a phone-local deployment. Do not expose an unauthenticated inference server to public or untrusted networks. The adapter does not download or load models and cannot make an empty model directory usable.
