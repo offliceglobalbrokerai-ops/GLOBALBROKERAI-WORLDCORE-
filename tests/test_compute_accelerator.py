@@ -53,3 +53,16 @@ def test_accelerator_rejects_unknown_workload_and_invalid_measurements():
     with pytest.raises(ValueError, match="positive"):
         accelerator.record_batch("mixed", 0, 1.0)
     core.shutdown()
+
+
+@pytest.mark.parametrize("elapsed", [0, -1, float("nan"), float("inf"), True])
+def test_accelerator_rejects_invalid_elapsed_measurements(elapsed):
+    accelerator = AdaptiveComputeAccelerator()
+    with pytest.raises(ValueError, match="finite positive"):
+        accelerator.record_batch("mixed", 4, elapsed)
+
+
+@pytest.mark.parametrize("target", [0, -0.1, float("nan"), float("inf"), True])
+def test_accelerator_rejects_invalid_target_durations(target):
+    with pytest.raises(ValueError, match="finite positive"):
+        AdaptiveComputeAccelerator(target_batch_seconds=target)
