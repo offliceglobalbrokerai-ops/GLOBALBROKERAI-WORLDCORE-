@@ -1,0 +1,113 @@
+# WORLD CORE X — Parallel Evolution Intelligence Architecture
+
+Status: proposed architecture and staged engineering specification; not implemented or certified.
+
+## 1. Purpose
+
+Build a controlled parallel research-and-optimization system that can generate candidate improvements, evaluate them against reproducible baselines, learn from verified outcomes, and submit the best candidates for human-approved integration. It must not rewrite or replace the production kernel autonomously.
+
+The goal is measurable improvement in defined workload metrics, not an unbounded or scientifically undefined claim of "more than 100% performance".
+
+## 2. Recommended initial scale
+
+Start with **8 independent worker lanes** on the development device/server:
+1. Baseline measurement and profiling.
+2. Algorithm and data-structure optimization.
+3. Test generation and edge-case discovery.
+4. Security and adversarial testing.
+5. Resource and memory optimization.
+6. Reliability, crash recovery and fault injection.
+7. Architecture and dependency review.
+8. Independent result replication and regression verification.
+
+The coordinator is not counted as a worker lane. Each lane is a constrained task runner, not an autonomous privileged agent. On a constrained Android device, use 2–4 concurrent lanes; on a capable development host, begin with 8 and scale only after measured resource headroom. These are starting limits, not claims about current repository capacity.
+
+## 3. Closed-loop workflow
+
+1. **Baseline** — record commit, environment, test set, hardware, runtime, memory, CPU, and workload.
+2. **Hypothesis** — create one narrowly scoped, falsifiable optimization proposal.
+3. **Candidate** — produce an isolated patch or experiment branch/worktree; never edit the active production branch directly.
+4. **Static gates** — formatting, lint, type checks, dependency and secret scans.
+5. **Correctness gates** — unit, integration, property-based, regression and compatibility tests.
+6. **Security gates** — tenant-boundary, permission, malicious-input, archive, sandbox and secret-leak tests.
+7. **Performance gates** — repeated benchmark runs against the same baseline and workload; report median and p95, variance, CPU, memory, and energy where measurable.
+8. **Independent replication** — a separate lane reruns the candidate and checks that the result is reproducible.
+9. **Decision** — accept only when correctness and security remain green and the measured target metric improves without unacceptable regressions.
+10. **Human approval** — create a reviewable patch/PR. No automatic merge or production rollout.
+11. **Learning record** — preserve hypothesis, code diff, environment, raw results, failures, reviewer decision and reproducibility metadata.
+
+## 4. Optimization scorecard
+
+Never collapse all quality into one opaque "superintelligence score". Report separate metrics:
+- Correctness: pass rate and invariant violations.
+- Security: confirmed findings by severity; unauthorized access must remain zero in the test suite.
+- Latency: median and p95.
+- Throughput: completed valid workloads per second/minute.
+- Resource use: peak and steady-state RAM, CPU time, storage and energy when available.
+- Reliability: crash rate, recovery time, retry correctness and data-loss rate.
+- Reproducibility: independent rerun agreement.
+- Maintainability: complexity, test coverage of changed behavior, dependency footprint.
+
+A candidate is rejected if it improves speed by weakening security, correctness, isolation, durability or auditability.
+
+## 5. Safe autonomy boundaries
+
+Allowed without approval:
+- Read repository content.
+- Run tests and benchmarks in an isolated, resource-limited environment.
+- Generate candidate patches in disposable workspaces.
+- Compare results and produce reports.
+
+Requires explicit approval:
+- Modify protected or active integration branches.
+- Change permissions, sandbox policy, authentication, signing keys or production configuration.
+- Add dependencies, network egress or external AI providers.
+- Merge, publish releases, deploy, delete user data or alter persistent production state.
+
+Forbidden:
+- Self-granting privileges or capabilities.
+- Disabling tests, audit, security checks or resource limits to improve a score.
+- Executing untrusted generated code on the host.
+- Treating model-generated test results as evidence without actual execution.
+- Autonomous merging or production deployment.
+
+## 6. Isolation and resource budgets
+
+Each worker must have:
+- A separate temporary workspace and unique run ID.
+- Read-only source input plus a disposable candidate output area.
+- Explicit CPU, memory, disk, process-count and wall-clock limits enforced by the OS/container runtime.
+- Network disabled by default; allowlisted access only when a task requires it.
+- No production credentials, signing keys, account tokens or user datasets.
+- Structured logs with bounded size and retention.
+- Cancellation and cleanup verified after success, timeout and crash.
+
+Process-local counters in WORLD CORE are not sufficient as OS enforcement or distributed quotas. Until an external sandbox and shared quotas are verified, keep execution local, single-process and fail-closed.
+
+## 7. Learning without uncontrolled self-modification
+
+Store learning as versioned experiment records and approved knowledge artifacts. A worker may propose changes to algorithms, prompts, tests or architecture, but it cannot silently rewrite its own policy, tool permissions, evaluator, acceptance criteria or audit history. Evaluators should be independent of the worker being evaluated to reduce reward hacking and circular validation.
+
+## 8. Rollout stages
+
+- Stage A — benchmark harness and experiment ledger only; no code-writing agents.
+- Stage B — 2–4 isolated workers generating candidate patches; manual review.
+- Stage C — 8 lanes with independent replication and adversarial testing.
+- Stage D — scale concurrency only after OS isolation, shared resource controls, queue recovery and workload benchmarks are proven.
+- Stage E — optional multi-host research pool, only with authenticated workers, signed artifacts, tenant isolation and centralized audit.
+
+## 9. Definition of "ready"
+
+The feature is not test-ready until:
+- Baselines are reproducible from a clean checkout.
+- Worker isolation is verified at the OS boundary.
+- Resource exhaustion and cancellation tests pass.
+- A malicious candidate cannot access secrets, host files or other tenants.
+- A failed or killed worker cannot corrupt the source branch or experiment ledger.
+- Candidate results are independently reproducible.
+- The system refuses to accept a faster but incorrect or less secure candidate.
+- Full regression suite and security suite have actually run in the declared environment.
+
+## 10. Current implementation status
+
+This document defines the target architecture only. No parallel evolutionary workers, autonomous self-learning loop, or superintelligence capability is claimed to exist in the current repository. Implementation must proceed in staged, testable modules and respect the repository's no-GitHub-Actions and no-main-change constraints.
