@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+from concurrent.futures import TimeoutError as FutureTimeoutError
 import hmac
 import os
 import sqlite3
@@ -26,7 +27,7 @@ from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegri
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
-from worldcore.kernel import Kernel, ModuleState
+from worldcore.kernel import Kernel, KernelWorkerPool, ModuleState, WorkerPoolClosed, WorkerPoolFull
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
@@ -601,6 +602,16 @@ def create_app(
         KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
         tenant_access=application.state.tenant_access,
     )
+    application.state.kernel_worker_pool = KernelWorkerPool(
+        application.state.kernel_execution_supervisor,
+        max_workers=4,
+        max_pending=16,
+        max_pending_per_tenant=4,
+    )
+
+    @application.on_event("shutdown")
+    def shutdown_kernel_worker_pool() -> None:
+        application.state.kernel_worker_pool.shutdown(wait=False, cancel_pending=True)
     tenant_plugin_kernel_module_id = "tenant-plugin.runtime"
     tenant_plugin_kernel_capability = "plugin.execute"
     if kernel.registry.get(tenant_plugin_kernel_module_id) is None:
@@ -1215,9 +1226,16 @@ def create_app(
                 cpu_units=1,
                 memory_mb=64,
             )
-            result = application.state.kernel_execution_supervisor.run_for_actor(
+            future = application.state.kernel_worker_pool.submit_for_actor(
                 execution_id, execution_request, actor_id=actor_id
             )
+            try:
+                result = future.result(timeout=15)
+            except FutureTimeoutError as exc:
+                application.state.kernel_worker_pool.cancel(execution_id)
+                raise HTTPException(
+                    status_code=504, detail="Plugin execution exceeded the API wait limit"
+                ) from exc
             return {
                 "execution_id": execution_id,
                 "status": result["status"],
@@ -1233,6 +1251,10 @@ def create_app(
             raise HTTPException(status_code=502, detail="Plugin execution failed") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except WorkerPoolFull as exc:
+            raise HTTPException(status_code=429, detail="Kernel worker capacity is currently full") from exc
+        except WorkerPoolClosed as exc:
+            raise HTTPException(status_code=503, detail="Kernel worker pool is unavailable") from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail="Kernel execution could not be completed") from exc
 
