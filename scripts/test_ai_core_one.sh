@@ -12,7 +12,8 @@ echo "== AI CORE ONE syntax compilation =="
   worldcore/ai/compute_protocol.py \
   worldcore/ai/network_worker.py \
   worldcore/ai/compute_accelerator.py \
-  worldcore/ai/compute_worker_cli.py
+  worldcore/ai/compute_worker_cli.py \
+  worldcore/ai/resource_governor.py
 
 echo "== AI CORE ONE focused tests =="
 "$PYTHON" -m pytest -q \
@@ -20,7 +21,8 @@ echo "== AI CORE ONE focused tests =="
   tests/test_compute_protocol.py \
   tests/test_network_worker.py \
   tests/test_compute_accelerator.py \
-  tests/test_compute_worker_cli.py
+  tests/test_compute_worker_cli.py \
+  tests/test_resource_governor.py
 
 if command -v ruff >/dev/null 2>&1; then
   echo "== AI CORE ONE lint =="
@@ -34,7 +36,8 @@ if command -v ruff >/dev/null 2>&1; then
     tests/test_compute_protocol.py \
     tests/test_network_worker.py \
     tests/test_compute_accelerator.py \
-    tests/test_compute_worker_cli.py
+    tests/test_compute_worker_cli.py \
+    tests/test_resource_governor.py
 else
   echo "RUFF_NOT_INSTALLED: lint step skipped"
 fi
