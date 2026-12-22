@@ -32,6 +32,8 @@ if command -v ruff >/dev/null 2>&1; then
     worldcore/ai/network_worker.py \
     worldcore/ai/compute_accelerator.py \
     worldcore/ai/compute_worker_cli.py \
+    worldcore/ai/resource_governor.py \
+    worldcore/ai/__init__.py \
     tests/test_ai_core_one.py \
     tests/test_compute_protocol.py \
     tests/test_network_worker.py \
