@@ -296,6 +296,7 @@ The completed items above are implementation commits, not a test-pass or product
 - [x] Require explicitly registered capability handlers; reject unregistered task types.
 - [x] Support virtual-node lifecycle, cancellation and immutable task receipts.
 - [x] Add adaptive batching with ordered result collection and conservative CPU batch sizing.
+- [x] Add opt-in per-task CPU/memory reservation accounting through the kernel ResourceManager, with release on completion and fail-closed quota denial.
 - [x] Add focused tests for resource limits, capability denial, scheduling, cancellation and batch ordering.
 - [ ] Connect the component to an application-owned lifecycle after resource-governor integration and startup/shutdown review.
 - [ ] Port and review the authenticated remote-worker protocol, registry and worker agent separately; no remote worker is enabled by this milestone.
