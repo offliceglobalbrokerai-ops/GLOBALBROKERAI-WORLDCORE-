@@ -8,12 +8,13 @@ from .ipc import AgentIPCServer, IPCError, worker_ipc_request
 from .policy import PolicyEngine, SecurityConstitution
 from .revocation import RevocationRegistry
 from .runtime import OmegaDirector, OmegaStatus
+from .supervisor import AgentProcessSupervisor, SupervisorError, WorkerLaunch, WorkerLimits, WorkerStatus
 
 __all__ = [
-    "AgentDelegation", "AgentIPCServer", "AgentProfile", "ApprovalAuthority", "ApprovalDecision",
+    "AgentDelegation", "AgentIPCServer", "AgentProcessSupervisor", "AgentProfile", "ApprovalAuthority", "ApprovalDecision",
     "ApprovalNonceStore", "ApprovalQuorum", "ApprovalVote", "AuditIntegrityError",
     "AuditLog", "Capability", "Decision", "DelegationError", "IPCError", "Mechanism",
     "MechanismRegistry", "OmegaDirector", "OmegaOrchestrator", "OmegaStatus",
     "OperationRequest", "PolicyEngine", "Principal", "RevocationRegistry",
-    "SecurityConstitution", "create_vote", "public_key_bytes", "worker_ipc_request",
+    "SecurityConstitution", "SupervisorError", "WorkerLaunch", "WorkerLimits", "WorkerStatus", "create_vote", "public_key_bytes", "worker_ipc_request",
 ]
