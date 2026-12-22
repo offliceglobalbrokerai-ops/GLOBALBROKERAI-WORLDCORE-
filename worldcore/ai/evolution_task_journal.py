@@ -256,6 +256,31 @@ class EvolutionTaskJournal:
             connection.commit()
         return self._task(updated)
 
+
+    def retry_failed(
+        self, plan_id: str, *, owner_id: str, confirm_at_least_once: bool = False
+    ) -> list[JournalTask]:
+        """Requeue failed tasks only after explicit at-least-once confirmation."""
+        if confirm_at_least_once is not True:
+            raise ValueError("explicit at-least-once retry confirmation is required")
+        owner = _owner(owner_id)
+        with self._lock, self._managed_connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """UPDATE evolution_task_journal
+                SET status = 'pending', error = 'retry_authorized_at_least_once',
+                    updated_at = ?
+                WHERE plan_id = ? AND owner_id = ? AND status = 'failed'""",
+                (_now(), plan_id, owner),
+            )
+            rows = connection.execute(
+                """SELECT * FROM evolution_task_journal
+                WHERE plan_id = ? AND owner_id = ? AND status = 'pending'
+                ORDER BY role""",
+                (plan_id, owner),
+            ).fetchall()
+        return [self._task(row) for row in rows]
+
     def recover_interrupted(
         self, plan_id: str, *, owner_id: str, confirm_at_least_once: bool = False
     ) -> list[JournalTask]:
