@@ -202,4 +202,14 @@ def test_plugin_execution_api_records_execution_through_kernel_supervisor(tmp_pa
     assert record["tenant_id"] == organization_id
     assert record["module_id"] == "tenant-plugin.runtime"
     assert record["status"] == "succeeded"
+    actor = app.state.auth_service.authenticate(owner["Authorization"].split(" ", 1)[1])
+    execution_audit = [
+        item for item in app.state.kernel.store.list_audit(limit=50)
+        if item["event_id"] in {
+            f"execution:{body['execution_id']}:started",
+            f"execution:{body['execution_id']}:succeeded",
+        }
+    ]
+    assert len(execution_audit) == 2
+    assert {item["actor_id"] for item in execution_audit} == {str(actor["user_id"])}
     assert app.state.kernel.audit_integrity()["ok"] is True
