@@ -88,7 +88,7 @@ class TenantPluginRuntimePolicy:
 
         return TenantPluginAuthorization(tenant_id, plugin_id, version, permission)
 
-    def execute(
+    def prepare_execution(
         self,
         *,
         tenant_id: str,
@@ -97,8 +97,8 @@ class TenantPluginRuntimePolicy:
         permission: str,
         package_root: str,
         entrypoint: str,
-        payload: dict[str, object],
-    ) -> SandboxResult:
+    ) -> tuple[Path, str]:
+        """Verify tenant authorization and return the canonical installed target."""
         self.authorize(
             tenant_id=tenant_id,
             plugin_id=plugin_id,
@@ -119,6 +119,27 @@ class TenantPluginRuntimePolicy:
         resolved_entrypoint = (installed_root / relative_entrypoint).resolve(strict=True)
         if not resolved_entrypoint.is_file() or not resolved_entrypoint.is_relative_to(installed_root):
             raise PermissionError("runtime denied: entrypoint is outside the verified installed package")
+        return installed_root, relative_entrypoint.as_posix()
+
+    def execute(
+        self,
+        *,
+        tenant_id: str,
+        plugin_id: str,
+        version: str,
+        permission: str,
+        package_root: str,
+        entrypoint: str,
+        payload: dict[str, object],
+    ) -> SandboxResult:
+        installed_root, relative_entrypoint = self.prepare_execution(
+            tenant_id=tenant_id,
+            plugin_id=plugin_id,
+            version=version,
+            permission=permission,
+            package_root=package_root,
+            entrypoint=entrypoint,
+        )
         if not isinstance(payload, dict):
             raise ValueError("plugin payload must be a JSON object")
         # Tenant context is explicit in the process protocol; the external
@@ -130,7 +151,7 @@ class TenantPluginRuntimePolicy:
         return self.supervisor.execute(
             plugin_id=plugin_id,
             version=version,
-            package_root=package_root,
-            entrypoint=entrypoint,
+            package_root=str(installed_root),
+            entrypoint=relative_entrypoint,
             payload=scoped_payload,
         )
