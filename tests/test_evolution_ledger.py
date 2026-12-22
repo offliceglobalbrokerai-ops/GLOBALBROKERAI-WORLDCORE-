@@ -208,3 +208,14 @@ def test_duplicate_measurement_role_and_run_id_are_rejected(tmp_path):
         ledger.record_measurement(
             experiment.experiment_id, owner_id="developer-1", role="candidate", run_id="unique-run", **kwargs
         )
+
+
+def test_database_connections_are_closed_after_operations(tmp_path):
+    journal = EvolutionLedger(tmp_path / "connection-lifecycle.db")
+    connection = journal._connect()
+    connection.close()
+    with journal._managed_connection() as managed:
+        managed.execute("SELECT 1")
+        saved = managed
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        saved.execute("SELECT 1")
