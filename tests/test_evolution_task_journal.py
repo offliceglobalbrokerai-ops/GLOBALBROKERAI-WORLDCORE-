@@ -113,3 +113,19 @@ def test_database_connections_are_closed_after_operations(tmp_path):
         saved = managed
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         saved.execute("SELECT 1")
+
+
+def test_failed_tasks_require_explicit_confirmation_before_retry(tmp_path):
+    journal = EvolutionTaskJournal(tmp_path / "retry.db")
+    journal.register_plan(plan_id="plan-retry", owner_id="owner-a", tasks=tasks())
+    journal.claim("task-1", owner_id="owner-a")
+    journal.fail("task-1", owner_id="owner-a", error="temporary failure")
+    with pytest.raises(ValueError, match="confirmation"):
+        journal.retry_failed("plan-retry", owner_id="owner-a")
+    pending = journal.retry_failed(
+        "plan-retry", owner_id="owner-a", confirm_at_least_once=True
+    )
+    retried = next(item for item in pending if item.task_id == "task-1")
+    assert retried.status == "pending"
+    assert retried.attempts == 1
+    assert retried.error == "retry_authorized_at_least_once"
