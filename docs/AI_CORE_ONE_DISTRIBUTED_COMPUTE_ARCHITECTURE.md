@@ -77,3 +77,41 @@ A device profile may reduce local concurrency to protect battery and thermals. E
 - Disconnects, stale heartbeats, malformed results, and revoked identities are handled safely.
 - Tests run locally; no GitHub Actions workflow is introduced.
 - Performance claims are supported by reproducible benchmark reports, including baseline hardware and workload details.
+
+## Virtual network fabric and self-expansion
+
+AI CORE ONE must treat its network fabric as a first-class product capability. It may create virtual nodes, isolated workspaces, logical processors, queues, and task graphs in software. A virtual node is a schedulable execution environment backed by a real enrolled worker, a local process/container/VM, or an explicitly provisioned remote machine. A virtual node without an assigned physical host is a logical placeholder and contributes no compute capacity.
+
+The controller may create and retire these virtual entities automatically within administrator-approved quotas. It must not create cloud accounts, incur charges, scan for or commandeer public machines, install agents on third-party devices, or expose network services without explicit authorization.
+
+### Network topology
+
+- Controller/scheduler: coordinates the fabric and stores policy.
+- Virtual compute nodes: logical partitions mapped onto approved hosts.
+- Worker agents: execute only declared task types within resource limits.
+- Relay/transport nodes: optional authenticated routing where direct peer connections are unavailable; relays do not gain task or data privileges.
+- Replication/verification nodes: independently check selected outputs.
+- Registry/health service: tracks leases, heartbeats, capabilities, capacity, and revocation.
+
+### Dynamic virtual expansion loop
+
+1. Measure workload shape and current queue pressure.
+2. Estimate required resources and identify eligible enrolled hosts.
+3. Create virtual task slots and isolated workspaces within configured quotas.
+4. Assign each virtual node to an available host and reserve CPU, memory, disk, and network budgets.
+5. Dispatch typed tasks; monitor progress, energy, thermal state, and network overhead.
+6. Verify results and retry or replicate failed/untrusted work.
+7. Scale down idle virtual nodes and release reservations.
+8. Record benchmark evidence and update scheduling policy only after regression tests.
+
+### Meaning of “32 × 32 × network”
+
+The 32 × 32 matrix supplies 1,024 logical work slots. The network can map those slots onto a changing number of virtual nodes and real worker hosts. More hosts can increase throughput for parallelizable workloads; more virtual slots alone cannot. A single physical host may run several isolated virtual workers, but their combined resource use remains bounded by that host's actual capacity.
+
+### Required user controls
+
+The product UI must show separately: logical slots, virtual nodes, connected physical hosts, active workers, queued tasks, measured CPU/GPU/memory, network throughput, energy/thermal limits, and benchmarked speedup. It must clearly distinguish available, reserved, and currently executing capacity. Users can pause the fabric, remove a host, revoke its identity, set resource caps, and choose which data classes may leave the controller.
+
+### Product performance claim
+
+Marketing may describe the intended outcome as a scalable distributed compute fabric controlled from a phone. It must not promise “two or three notebooks of power” until reproducible benchmarks demonstrate that result for named workloads against identified reference devices. Report speedup, latency, cost, energy, and reliability separately.
