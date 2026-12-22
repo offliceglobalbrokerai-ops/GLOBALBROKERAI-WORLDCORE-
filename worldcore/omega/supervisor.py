@@ -140,7 +140,7 @@ class AgentProcessSupervisor:
                 limits.cpu_seconds, limits.address_space_bytes, limits.file_size_bytes,
                 limits.open_files, limits.processes,
             ))
-            command = [sys.executable, str(bootstrap), executable, limit_spec, str(os.getpid()), *launch.arguments]
+            command = [sys.executable, "-I", "-S", str(bootstrap), executable, limit_spec, str(os.getpid()), *launch.arguments]
             process = subprocess.Popen(
                 command, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
