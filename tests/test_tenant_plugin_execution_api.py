@@ -7,6 +7,7 @@ import zipfile
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxResult
 
 
 def account(client, email, name):
@@ -152,3 +153,53 @@ def test_plugin_execution_api_rejects_viewer_role(tmp_path):
         json={"version": "1.0.0", "permission": "crm.read", "payload": {}},
     )
     assert response.status_code == 403
+
+
+def test_plugin_execution_api_records_execution_through_kernel_supervisor(tmp_path, monkeypatch):
+    class FakeSandbox:
+        enabled = True
+
+        def execute(self, **kwargs):
+            return SandboxResult(
+                plugin_id=kwargs["plugin_id"],
+                return_code=0,
+                output={"tenant_id": kwargs["payload"]["tenant_id"], "ok": True},
+            )
+
+        def cancel(self, execution_id):
+            return False
+
+    sandbox = FakeSandbox()
+    monkeypatch.setattr(
+        PluginProcessSupervisor,
+        "from_environment",
+        classmethod(lambda cls: sandbox),
+    )
+    app = create_app(tmp_path / "plugin-kernel-execution.sqlite3")
+    client = TestClient(app)
+    owner = account(client, "kernel-owner@example.com", "Kernel Owner")
+    organization = client.post(
+        "/organizations", headers=owner, json={"name": "Kernel Acme"},
+    )
+    organization_id = organization.json()["organization_id"]
+    install_ready_plugin(client, owner, organization_id)
+
+    response = client.post(
+        f"/organizations/{organization_id}/plugins/crm.connector/execute",
+        headers=owner,
+        json={
+            "version": "1.0.0",
+            "permission": "crm.read",
+            "payload": {"record_id": "record-42"},
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "succeeded"
+    assert body["result"]["output"]["ok"] is True
+    record = app.state.kernel.store.get_execution(body["execution_id"])
+    assert record["tenant_id"] == organization_id
+    assert record["module_id"] == "tenant-plugin.runtime"
+    assert record["status"] == "succeeded"
+    assert app.state.kernel.audit_integrity()["ok"] is True
