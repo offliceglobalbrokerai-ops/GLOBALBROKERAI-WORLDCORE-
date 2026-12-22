@@ -1,0 +1,23 @@
+# Agent Fleet Status
+
+Base for coordinated work: `integration/worldcore-unification-20261222`
+
+Update this file whenever an agent starts, becomes blocked, changes scope, or hands off. Do not mark PASS without executed evidence.
+
+| Agent | Issue | Assigned branch | Status | Latest commit | Tests actually run | Blocker / next action |
+|---|---:|---|---|---|---|---|
+| 01 Coordinator | #13 | agents/agent-01-coordination-20261222 | NOT STARTED | — | NOT RUN | Establish dependency map and review all handoffs |
+| 02 Kernel Security | #14 | agents/agent-02-kernel-security-20261222 | NOT STARTED | — | NOT RUN | Verify auth, tenant isolation and real sandbox boundary |
+| 03 Free Core/Data | #15 | agents/agent-03-free-core-database-20261222 | NOT STARTED | — | NOT RUN | Verify SQLite migrations, local scope and API |
+| 04 AI Orchestrator | #16 | agents/agent-04-ai-orchestrator-20261222 | NOT STARTED | — | NOT RUN | Verify worker lifecycle, retry, timeout and cancellation |
+| 05 AI Personal X | #17 | agents/agent-05-ai-personal-20261222 | NOT STARTED | — | NOT RUN | Deliver one end-to-end authorized user workflow |
+| 06 Plugin Hub | #18 | agents/agent-06-plugin-hub-20261222 | NOT STARTED | — | NOT RUN | Deliver safe catalog/install flow; no unsafe execution |
+| 07 PICO | #19 | agents/agent-07-pico-analytics-20261222 | NOT STARTED | — | NOT RUN | Deliver tenant-safe write/analyze/read workflow |
+| 08 Jurisdictions | #20 | agents/agent-08-jurisdictions-20261222 | NOT STARTED | — | NOT RUN | Deliver provenance-rich validated jurisdiction records |
+| 09 Business OS | #21 | agents/agent-09-business-os-20261222 | NOT STARTED | — | NOT RUN | Deliver tenant-safe business-to-offer workflow |
+| 10 Global Readiness | #22 | agents/agent-10-global-readiness-20261222 | NOT STARTED | — | NOT RUN | Verify packaging, install, backup/restore and platforms |
+
+## Status vocabulary
+NOT STARTED · IN PROGRESS · BLOCKED · REVIEW REQUESTED · REVIEW CHANGES · VERIFIED LOCALLY · ACCEPTED BY COORDINATOR
+
+A branch existing is not evidence of work. An issue being assigned is not evidence of execution.
