@@ -21,3 +21,8 @@ Update this file whenever an agent starts, becomes blocked, changes scope, or ha
 NOT STARTED · IN PROGRESS · BLOCKED · REVIEW REQUESTED · REVIEW CHANGES · VERIFIED LOCALLY · ACCEPTED BY COORDINATOR
 
 A branch existing is not evidence of work. An issue being assigned is not evidence of execution.
+
+
+## Branch synchronization — 2026-12-22
+
+All ten assigned agent branches were verified against `integration/worldcore-unification-20261222` after synchronization. Each branch points to the same base commit `87398789c649499319162c13e82fa2ee90556ead` (`identical`, ahead 0, behind 0). Synchronization used fast-forward-only ref updates with expected-head checks; no force update, rebase, merge, or agent execution was performed. Agent statuses remain `NOT STARTED` until a local worker actually starts and reports evidence.
