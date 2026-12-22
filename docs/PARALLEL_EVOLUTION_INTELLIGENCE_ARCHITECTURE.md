@@ -226,3 +226,29 @@ It does not prove that a remote worker stopped after a timeout, and recovery
 must not be treated as exactly-once execution. The focused test scripts now
 include journal tests and coordinator persistence assertions. These tests are
 prepared but have not yet been executed in this GitHub-only workflow.
+
+
+## Implementation update — deterministic Evolution Intelligence Analyzer
+
+The repository now includes `worldcore/ai/evolution_intelligence_analyzer.py`
+and `tests/test_evolution_intelligence_analyzer.py`.
+
+- Reads owner-scoped experiment and measurement evidence from the ledger.
+- Produces per-metric baseline/candidate/replication comparisons and percentage
+  changes without combining unlike metrics into a synthetic score.
+- Reports missing evidence, failed correctness/security gates, environment
+  mismatches, commit mismatches and replication divergence.
+- Marks secondary metric direction as unclassified unless the experiment
+  explicitly defines its direction; it does not guess whether lower or higher
+  is better.
+- Drafts cautious follow-up hypotheses only when the relevant evidence is
+  complete enough and no error-level gate finding exists. Suggestions always
+  require human review.
+- A zero baseline is handled without division by zero and is explicitly
+  identified as unsuitable for an ordinary percentage comparison.
+
+This analyzer is deterministic evidence interpretation, not machine learning,
+causal inference, autonomous code generation or a self-modifying intelligence.
+It does not alter ledger decisions or acceptance thresholds. The new suite is
+included in both local focused test runners. Tests have been prepared but not
+executed in this GitHub-only workflow.
