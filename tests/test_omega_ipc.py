@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import socket
+import stat
+import time
+
+import pytest
+
+from worldcore.omega import AgentProfile, AuditLog, OmegaDirector, RevocationRegistry
+from worldcore.omega.ipc import AgentIPCServer, IPCError, worker_ipc_request
+
+
+def _setup(tmp_path):
+    director = OmegaDirector(
+        revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega.sqlite3",
+    )
+    director.register_agent(AgentProfile("worker-a", "worker", frozenset({"read"})))
+    director.register_agent(AgentProfile("worker-b", "worker", frozenset({"read"})))
+    credential_a = os.urandom(32)
+    credential_b = os.urandom(32)
+    server = AgentIPCServer(
+        tmp_path / "private" / "omega.sock",
+        director,
+        {"worker-a": credential_a, "worker-b": credential_b},
+    )
+    return director, server, credential_a, credential_b
+
+
+def test_worker_ipc_authenticates_agent_and_returns_limited_heartbeat(tmp_path):
+    _director, server, credential, _other = _setup(tmp_path)
+    server.start()
+    try:
+        result = worker_ipc_request(server.socket_path, credential, "worker-a", "heartbeat")
+        assert result == {
+            "agent_id": "worker-a",
+            "accepted": True,
+            "authority": "OMEGA-OMNISHIELD-GENESIS",
+        }
+    finally:
+        server.close()
+
+
+def test_worker_ipc_only_exposes_own_task_status(tmp_path):
+    director, server, credential_a, credential_b = _setup(tmp_path)
+    director.assign(
+        "task-a", "worker-a", "read assigned resource",
+        frozenset({"read"}), frozenset({"resource:a"}),
+    )
+    server.start()
+    try:
+        result = worker_ipc_request(
+            server.socket_path, credential_a, "worker-a", "task_status", "task-a"
+        )
+        assert result["task_id"] == "task-a"
+        assert result["state"] == "ACTIVE"
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(
+                server.socket_path, credential_b, "worker-b", "task_status", "task-a"
+            )
+    finally:
+        server.close()
+
+
+def test_worker_ipc_rejects_wrong_agent_credential(tmp_path):
+    _director, server, _credential, other = _setup(tmp_path)
+    server.start()
+    try:
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(server.socket_path, other, "worker-a", "heartbeat")
+    finally:
+        server.close()
+
+
+def test_worker_ipc_rejects_replayed_nonce(tmp_path):
+    _director, server, credential, _other = _setup(tmp_path)
+    unsigned = {
+        "agent_id": "worker-a",
+        "operation": "heartbeat",
+        "task_id": None,
+        "nonce": "a" * 32,
+        "timestamp": int(time.time()),
+    }
+    payload = dict(unsigned)
+    payload["mac"] = hmac.new(
+        credential,
+        json.dumps(unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    assert server._handle(payload)["accepted"] is True
+    with pytest.raises(IPCError, match="replay"):
+        server._handle(payload)
+
+
+def test_worker_ipc_socket_is_private_and_removed_on_close(tmp_path):
+    _director, server, _credential, _other = _setup(tmp_path)
+    server.start()
+    try:
+        assert stat.S_IMODE(server.socket_path.stat().st_mode) == 0o600
+    finally:
+        path = server.socket_path
+        server.close()
+    assert not path.exists()
+
+
+def test_worker_ipc_refuses_insecure_parent_directory(tmp_path):
+    _director, server, _credential, _other = _setup(tmp_path)
+    parent = server.socket_path.parent
+    parent.mkdir(mode=0o700)
+    parent.chmod(0o755)
+    with pytest.raises(PermissionError, match="group or others"):
+        server.start()
+
+
+def test_worker_ipc_rejects_short_credentials(tmp_path):
+    director = OmegaDirector()
+    with pytest.raises(ValueError, match="32 random bytes"):
+        AgentIPCServer(tmp_path / "omega.sock", director, {"worker": b"short"})
+
+
+def test_worker_ipc_rejects_unapproved_operations(tmp_path):
+    _director, server, credential, _other = _setup(tmp_path)
+    with pytest.raises(IPCError, match="not exposed"):
+        worker_ipc_request(server.socket_path, credential, "worker-a", "register_agent")
+
+
+def test_worker_ipc_rejects_task_owned_by_another_agent(tmp_path):
+    director, server, credential, _other = _setup(tmp_path)
+    director.assign(
+        "task-b", "worker-b", "other worker task",
+        frozenset({"read"}), frozenset({"resource:b"}),
+    )
+    server.start()
+    try:
+        with pytest.raises(IPCError, match="rejected"):
+            worker_ipc_request(
+                server.socket_path, credential, "worker-a", "task_status", "task-b"
+            )
+    finally:
+        server.close()
