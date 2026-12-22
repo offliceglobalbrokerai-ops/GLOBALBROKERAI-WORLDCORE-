@@ -6,6 +6,7 @@ from worldcore.ai.evolution_coordinator import (
     EvolutionCoordinator,
 )
 from worldcore.ai.evolution_ledger import EvolutionLedger
+from worldcore.ai.result_verifier import AgentReview, canonical_result_digest
 
 
 def make_coordinator(tmp_path, *, max_workers=2):
@@ -248,3 +249,50 @@ def test_failed_role_can_be_explicitly_retried_after_plan_restore(tmp_path):
         assert state.attempts == 2
     finally:
         restarted_core.shutdown()
+
+
+
+def test_candidate_result_requires_independent_verification_quorum(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        candidate = {"change": "bounded optimization", "tests": ["unit", "regression"]}
+        digest = canonical_result_digest(candidate)
+        blocked = coordinator.verify_candidate_result(
+            producer_id="candidate-agent",
+            result=candidate,
+            reviews=[AgentReview("reviewer-a", digest, "approve", "reviewed tests")],
+        )
+        assert blocked.status == "insufficient_reviews"
+        assert not blocked.verified
+
+        accepted = coordinator.verify_candidate_result(
+            producer_id="candidate-agent",
+            result=candidate,
+            reviews=[
+                AgentReview("reviewer-a", digest, "approve", "reviewed tests"),
+                AgentReview("reviewer-b", digest, "approve", "independently reproduced"),
+            ],
+        )
+        assert accepted.verified
+        assert accepted.status == "verified"
+    finally:
+        core.shutdown()
+
+
+def test_candidate_result_rejection_blocks_coordinator_acceptance(tmp_path):
+    core, _, coordinator = make_coordinator(tmp_path)
+    try:
+        candidate = {"change": "unsafe optimization"}
+        digest = canonical_result_digest(candidate)
+        report = coordinator.verify_candidate_result(
+            producer_id="candidate-agent",
+            result=candidate,
+            reviews=[
+                AgentReview("reviewer-a", digest, "approve", "reviewed"),
+                AgentReview("reviewer-b", digest, "reject", "reproduced regression"),
+            ],
+        )
+        assert report.status == "rejected"
+        assert not report.verified
+    finally:
+        core.shutdown()
