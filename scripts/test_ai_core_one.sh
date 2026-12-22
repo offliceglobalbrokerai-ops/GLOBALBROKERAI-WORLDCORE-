@@ -1,0 +1,34 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT_DIR"
+
+PYTHON=${PYTHON:-python}
+
+echo "== AI CORE ONE focused tests =="
+"$PYTHON" -m pytest -q \
+  tests/test_ai_core_one.py \
+  tests/test_compute_protocol.py \
+  tests/test_network_worker.py \
+  tests/test_compute_accelerator.py
+
+if command -v ruff >/dev/null 2>&1; then
+  echo "== AI CORE ONE lint =="
+  ruff check \
+    worldcore/ai/core_one.py \
+    worldcore/ai/compute_protocol.py \
+    worldcore/ai/network_worker.py \
+    worldcore/ai/compute_accelerator.py \
+    tests/test_ai_core_one.py \
+    tests/test_compute_protocol.py \
+    tests/test_network_worker.py \
+    tests/test_compute_accelerator.py
+else
+  echo "RUFF_NOT_INSTALLED: lint step skipped"
+fi
+
+if [ "${WORLDCORE_FULL_TESTS:-0}" = "1" ]; then
+  echo "== Full WorldCore test suite =="
+  "$PYTHON" -m pytest -q
+fi
