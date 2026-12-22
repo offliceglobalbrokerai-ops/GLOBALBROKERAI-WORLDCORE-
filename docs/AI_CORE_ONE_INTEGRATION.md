@@ -20,6 +20,38 @@ A virtual node must declare capabilities. Trusted in-process code must be regist
 
 Task receipts identify a task, node, logical lane and capability. Cancellation applies to queued futures; already-running handlers must implement their own cooperative stop policy. Node removal stops new scheduling to that node and can cancel its queued work.
 
+
+## Kernel resource accounting integration
+
+AI CORE ONE can optionally receive an existing `ResourceManager`. The caller must
+first configure an explicit `ai.core_one` module quota for the same tenant ID.
+Each admitted task reserves the configured CPU-unit and memory-MB estimates; the
+reservation is released on completion, cancellation of queued work, or executor
+submission failure. Quota denial rejects admission and releases scheduler slots.
+
+```python
+from worldcore.ai import AICoreOne
+from worldcore.kernel import ResourceManager
+
+resources = ResourceManager(cpu_units=32, memory_mb=2048)
+resources.set_module_limits(
+    "ai.core_one", tenant_id="local-account", cpu_units=4, memory_mb=512
+)
+core = AICoreOne(
+    max_workers=4,
+    resource_manager=resources,
+    resource_tenant_id="local-account",
+    resource_cpu_units_per_task=1,
+    resource_memory_mb_per_task=128,
+)
+```
+
+These reservations are accounting estimates only. They do not enforce OS CPU or
+memory limits, and they do not prove that the configured memory estimate equals
+actual process usage. The caller owns the resource manager and core lifecycle.
+The default AI CORE ONE constructor remains independent of the kernel resource
+manager unless one is explicitly injected.
+
 ## Adaptive batching
 
 AdaptiveComputeAccelerator groups independent input items into bounded batches, tracks observed throughput by workload class and restores original chunk order in its result. CPU workloads use conservative single-item batches because Python threads do not guarantee CPU parallel speedup under the GIL. Large payloads reduce batch size.
