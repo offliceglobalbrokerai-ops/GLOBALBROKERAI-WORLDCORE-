@@ -53,6 +53,10 @@ The provider-neutral integration catalogue, OAuth PKCE primitives, command route
 
 MIT. See [LICENSE](LICENSE).
 
+## 32x32 virtual compute fabric
+
+WORLDCORE defines 1,024 logical scheduling lanes (32 groups × 32 lanes) over a bounded local worker pool. Logical lanes do not represent 1,024 OS processes or add physical RAM/CPU. Runtime concurrency is capped using available-memory and CPU estimates; see [the virtual compute fabric guide](docs/VIRTUAL_COMPUTE_FABRIC.md).
+
 ## Local AI worker
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
