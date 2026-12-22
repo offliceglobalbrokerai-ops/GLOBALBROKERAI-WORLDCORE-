@@ -50,3 +50,19 @@ suite on Termux is not evidence that namespace/seccomp isolation is active.
 - The 15-year service-life requirement requires versioned state migrations,
   key rotation, compatibility testing and recovery drills; it is not established
   by this implementation alone.
+
+## Credential lifecycle
+
+When configured with a credential database, OMEGA can issue, retrieve, rotate and
+revoke per-agent 256-bit IPC credentials. The database and its parent directory
+are restricted to the owning OS user (0600 file, 0700 directory). OMEGA can update
+an attached live IPC server immediately after rotation or revocation; if the
+control process restarts, load each active credential from the store before
+starting the IPC listener.
+
+Credential values are stored as raw secret material protected by filesystem
+permissions. This implementation does not provide hardware-backed key storage
+or encryption at rest. Device/disk encryption and separately protected backups
+remain required for sensitive deployments. A credential returned by OMEGA must
+only be delivered to the corresponding trusted worker through a protected
+provisioning channel; never put it in logs or source control.
