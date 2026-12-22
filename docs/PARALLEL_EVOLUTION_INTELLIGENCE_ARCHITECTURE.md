@@ -197,3 +197,30 @@ The repository now includes `worldcore/ai/evolution_coordinator.py` and
 The focused test scripts now include the coordinator module and its tests.
 The coordinator is an orchestration layer, not an autonomous coding agent or
 an OS-level sandbox. Actual test execution remains required before validation.
+
+
+## Implementation update — durable task journal and result collection
+
+The coordinator now uses `worldcore/ai/evolution_task_journal.py` by default,
+with a SQLite journal adjacent to the configured EvolutionLedger database.
+The journal can also be supplied explicitly.
+
+- Plan registration stores each role's task ID, run ID, capability and bounded
+  JSON payload before scheduling.
+- The coordinator claims tasks before submitting them to AI CORE ONE.
+- Future callbacks persist successful finite-JSON results or bounded failure
+  records. Repeated completion is idempotent only when the stored result is
+  identical; results are immutable after completion.
+- Owner-scoped status reads expose pending, running, completed and failed tasks.
+- An interrupted running task is not silently retried. Explicit recovery
+  confirmation requeues it with **at-least-once** semantics; handlers must be
+  idempotent on run_id because the prior execution may have completed an
+  external side effect before the process stopped.
+- The journal enforces unique task IDs, run IDs and role-per-plan, plus a
+  32 KiB JSON payload/result bound and bounded error text.
+
+The journal is persistence and audit state, not an OS process supervisor.
+It does not prove that a remote worker stopped after a timeout, and recovery
+must not be treated as exactly-once execution. The focused test scripts now
+include journal tests and coordinator persistence assertions. These tests are
+prepared but have not yet been executed in this GitHub-only workflow.
