@@ -37,6 +37,7 @@ from worldcore.ai.evolution_coordinator import (
     EvolutionTask,
     ScheduledEvolutionTask,
 )
+from worldcore.ai.evolution_task_journal import EvolutionTaskJournal, JournalTask
 
 __all__ = [
     "AIOrchestrator",
@@ -66,4 +67,6 @@ __all__ = [
     "EvolutionPlan",
     "EvolutionTask",
     "ScheduledEvolutionTask",
+    "EvolutionTaskJournal",
+    "JournalTask",
 ]
