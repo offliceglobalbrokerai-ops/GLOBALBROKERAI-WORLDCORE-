@@ -47,3 +47,25 @@ Added focused tests for stale-branch rejection and explicit remote-ref checkout.
 - Each agent branch contains `agent-work/CORE_TASK.md` with its canonical issue and scope.
 - All agent statuses remain `NOT STARTED`; no agent process has been launched and no tests have been executed by this synchronization.
 - Next action: run the local fleet preflight, then launch Codex workers with concurrency limited to 1 on constrained devices.
+
+
+## Expanded assignments — 2026-12-22
+
+Complete implementation work packages were committed to each agent's own branch in `agent-work/CORE_TASK.md`. These commits contain the full scope, concrete implementation checklist, acceptance criteria, dependencies, test requirements, safety constraints and handoff format.
+
+| Agent | Branch commit with expanded assignment |
+|---|---|
+| 01 Coordinator | `60533ced13d583ec8b19af6bf39d35110899bee5` |
+| 02 Kernel Security | `4ea02fc35431c539c10d6d75ee10c788f21296c1` |
+| 03 Free Core/Data | `ab6a6e477ba14e1a09c158dd4b4850836c7cc6e7` |
+| 04 AI Orchestrator | `00193de78049153d8d9f4448e8ea41be4c61c1e8` |
+| 05 AI Personal X | `99709da74915748adda3f5ef89503c79a3d43b09` |
+| 06 Plugin Hub | `a3c94a0b59a27c0df09ef6307c76f1a6e73f2bb0` |
+| 07 PICO | `f248440faa84371a99a2a9604bfbcc164ceac654` |
+| 08 Jurisdictions | `158a3cb539e86d45c30ffd4d23c2f4861b55c906` |
+| 09 Business OS | `b50992b32d53de5d242a71c2bdac6dd9cd11759d` |
+| 10 Global Readiness | `8f78b08830e8febd82c6e65ed70cad0b6679818d` |
+
+Execution status remains `NOT STARTED` for all agents. The GitHub API connection used here can commit task specifications and manage issues, but it does not provide a process runner for launching independent coding agents. An attempt to assign the issues to the GitHub account `copilot` was rejected by GitHub as an invalid assignee. No GitHub Actions workflow was triggered. Do not interpret the assignment commits as implementation commits or test evidence.
+
+Next execution requirement: launch the repository's local agent fleet from an environment with the supported coding-agent runtime and repository checkout; use `--max-parallel 1` on the constrained Android device, then verify each worker's commits and tests.
