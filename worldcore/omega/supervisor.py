@@ -150,11 +150,15 @@ class AgentProcessSupervisor:
                 limits.open_files, limits.processes,
             ))
             command = [sys.executable, "-I", "-S", str(bootstrap), executable, limit_spec, str(os.getpid()), *launch.arguments]
-            process = subprocess.Popen(
-                command, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                close_fds=True, start_new_session=True, shell=False,
-            )
+            # Preserve bootstrap diagnostics without exposing worker output
+            # to the terminal or risking an unread PIPE deadlock.
+            stderr_path = workspace / "worker.stderr.log"
+            with stderr_path.open("ab", buffering=0) as stderr_log:
+                process = subprocess.Popen(
+                    command, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=stderr_log,
+                    close_fds=True, start_new_session=True, shell=False,
+                )
             try:
                 self._record("worker.started", agent_id=launch.agent_id, pid=process.pid, executable=executable)
             except Exception:
