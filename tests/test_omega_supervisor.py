@@ -45,7 +45,7 @@ def test_supervisor_rejects_invalid_agent_identity(tmp_path):
 
 def test_supervisor_rejects_reserved_environment(tmp_path):
     supervisor = _supervisor(tmp_path)
-    with pytest.raises(ValueError, match="reserved"):
+    with pytest.raises(ValueError, match="not allowlisted"):
         supervisor.start(WorkerLaunch(
             "worker-a", sys.executable, environment={"PYTHONPATH": "/tmp"}
         ))
