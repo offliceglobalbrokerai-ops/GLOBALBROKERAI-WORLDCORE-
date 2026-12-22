@@ -22,7 +22,14 @@ def test_policy_allows_matching_unexpired_capability():
 
 def test_policy_requires_approval_for_protected_operation():
     req = OperationRequest("req-2", Principal("agent-1", "agent"), "change_policy", "policy")
-    assert OmegaDirector().assess(req, (_capability(),)).decision == Decision.REQUIRE_APPROVAL
+    policy_capability = Capability(
+        "cap-policy", "agent-1", frozenset({"change_policy"}),
+        frozenset({"policy"}), datetime.now(timezone.utc) + timedelta(minutes=2),
+        "policy-authority",
+    )
+    assert OmegaDirector().assess(
+        req, (policy_capability,)
+    ).decision == Decision.REQUIRE_APPROVAL
 
 def test_capability_requires_timezone_aware_expiry():
     with pytest.raises(ValueError): Capability("cap", "agent", frozenset({"read"}), frozenset({"doc"}), datetime.now(), "issuer")
