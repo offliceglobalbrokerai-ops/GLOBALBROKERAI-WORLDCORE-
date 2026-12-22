@@ -30,6 +30,9 @@ The module is intentionally not exposed as a public API route and does not start
 ### Kernel hardening follow-up
 
 - `worldcore/kernel/__init__.py` now includes the worker-pool classes in `__all__`, with a public-import regression test in `tests/test_kernel_public_api.py`.
+- The tenant plugin execution API now verifies the installed package through `TenantPluginRuntimePolicy.prepare_execution`, then routes the verified target through `ExecutionSupervisor.run_for_actor` and `KernelExecutionGateway`. The kernel records durable execution state, tenant-scoped quota accounting, and audit events.
+- Kernel schema migration now snapshots and restores retry/dependency child rows while rebuilding the legacy execution status constraint with foreign keys enabled. Regression coverage is in `tests/test_kernel_store_migration.py`.
+- Added an API regression test proving tenant plugin execution reaches the durable kernel supervisor and audit chain using a mocked sandbox; no plugin code is run by that test.
 - `worldcore/kernel/store.py` now enables SQLite foreign-key enforcement on every connection before transactions begin. This makes the declared execution retry/dependency foreign keys effective rather than relying only on application-level checks.
 - Added `tests/test_kernel_store_constraints.py` to verify enforcement on fresh and reopened connections.
 - The new tests have been committed but have not been executed in this integration workflow. Kernel completion is therefore not yet certified; local regression, migration, concurrency, and security tests remain required.
