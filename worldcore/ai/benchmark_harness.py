@@ -115,17 +115,22 @@ class BenchmarkHarness:
             peak_bytes = 0
             tracemalloc.start()
             try:
+                def invoke() -> Any:
+                    isolated_payload = json.loads(json.dumps(
+                        payload_snapshot, ensure_ascii=False, sort_keys=True, allow_nan=False
+                    ))
+                    return function(isolated_payload)
+
                 for _ in range(warmups):
-                    output = function(payload_snapshot)
+                    output = invoke()
                     digest = self._output_digest(output)
                     if expected_digest is None:
                         expected_digest = digest
                     elif digest != expected_digest:
                         raise BenchmarkError("benchmark output is not deterministic")
-                started = time.perf_counter_ns()
                 for _ in range(iterations):
                     one_started = time.perf_counter_ns()
-                    output = function(payload_snapshot)
+                    output = invoke()
                     duration = (time.perf_counter_ns() - one_started) / 1_000_000_000
                     digest = self._output_digest(output)
                     if expected_digest is None:
@@ -133,7 +138,7 @@ class BenchmarkHarness:
                     elif digest != expected_digest:
                         raise BenchmarkError("benchmark output is not deterministic")
                     durations.append(duration)
-                elapsed = (time.perf_counter_ns() - started) / 1_000_000_000
+                elapsed = sum(durations)
                 _, peak_bytes = tracemalloc.get_traced_memory()
             finally:
                 tracemalloc.stop()
