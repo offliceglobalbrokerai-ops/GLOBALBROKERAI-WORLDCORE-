@@ -72,7 +72,11 @@ class EvolutionCoordinator:
             raise TypeError("ledger must be an EvolutionLedger instance")
         if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
             raise ValueError("max_workers must be a positive integer")
-        if isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < max_workers:
+        if (
+            isinstance(max_pending, bool)
+            or not isinstance(max_pending, int)
+            or max_pending < max_workers
+        ):
             raise ValueError("max_pending must be an integer >= max_workers")
         if not isinstance(handlers, Mapping) or set(handlers) != set(ROLE_DESCRIPTIONS):
             raise ValueError("handlers must provide exactly the five declared evolution roles")
