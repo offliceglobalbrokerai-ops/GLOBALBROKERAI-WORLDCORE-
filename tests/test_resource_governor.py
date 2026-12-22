@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 from worldcore.ai.core_one import AICoreOne, CapacityError
@@ -45,8 +47,8 @@ def test_governor_applies_live_limit_without_terminating_existing_work():
     node = core.create_virtual_node(
         host_id="governor-host", capabilities=("hold",), max_workers=2, max_pending=4
     )
-    started = __import__("threading").Event()
-    release = __import__("threading").Event()
+    started = threading.Event()
+    release = threading.Event()
 
     def blocked(_payload):
         started.set()
@@ -55,7 +57,8 @@ def test_governor_applies_live_limit_without_terminating_existing_work():
 
     core.register_handler(node.node_id, "hold", blocked)
     governor = DeviceResourceGovernor(
-        base_max_workers=2, reserve_memory_bytes=0, bytes_per_worker=1
+        base_max_workers=2, reserve_memory_bytes=0, bytes_per_worker=1,
+        cpu_utilization_target=1.0,
     )
     governor.apply(core, ResourceSample(1, 1024, 1024, cpu_load_percent=0))
     _, first = core.submit("hold", {}, node_id=node.node_id)
