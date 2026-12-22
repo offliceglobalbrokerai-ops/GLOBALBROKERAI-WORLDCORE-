@@ -102,7 +102,6 @@ class AgentProcessSupervisor:
             raise ValueError("invalid agent identity")
         path = self.root / agent_id
         path.mkdir(mode=0o700, exist_ok=True)
-        os.chmod(path, 0o700)
         info = path.stat()
         if info.st_uid != os.getuid() or (info.st_mode & 0o077):
             raise SupervisorError("agent workspace must be owned by this user and mode 0700")
@@ -146,9 +145,17 @@ class AgentProcessSupervisor:
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 close_fds=True, start_new_session=True, shell=False,
             )
+            try:
+                self._record("worker.started", agent_id=launch.agent_id, pid=process.pid, executable=executable)
+            except Exception:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=5)
+                raise
             self._children[launch.agent_id] = process
             self._workspaces[launch.agent_id] = workspace
-            self._record("worker.started", agent_id=launch.agent_id, pid=process.pid, executable=executable)
             return self.status(launch.agent_id)
 
     def status(self, agent_id: str) -> WorkerStatus:
