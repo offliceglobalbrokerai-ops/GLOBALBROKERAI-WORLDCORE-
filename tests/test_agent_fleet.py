@@ -7,11 +7,12 @@ import worldcore.ai.agent_fleet as fleet
 from worldcore.ai.agent_fleet import AgentTask, _agent_prompt, _tasks, run_fleet
 
 
-def test_default_task_map_contains_ten_isolated_workers():
+def test_default_task_map_contains_twenty_isolated_workers():
     tasks = _tasks()
-    assert len(tasks) == 10
-    assert len({task.branch for task in tasks}) == 10
+    assert len(tasks) == 20
+    assert len({task.branch for task in tasks}) == 20
     assert all(task.branch.startswith("agents/") for task in tasks)
+    assert {task.issue for task in tasks} >= set(range(13, 23)) | set(range(45, 55))
 
 
 def test_unknown_issue_is_rejected():

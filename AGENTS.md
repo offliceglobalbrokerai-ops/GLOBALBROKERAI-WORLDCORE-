@@ -16,6 +16,16 @@ Build a coherent, secure, local-first global platform for consumers and organiza
 - Agent 08 / Jurisdictions: structured legal-source and jurisdiction data, provenance, validity and verification.
 - Agent 09 / Business OS: CRM, projects, sales, finance sandbox and commerce workflows.
 - Agent 10 / Global Readiness: localization, packaging, installation, backup/restore and platform readiness.
+- Agent 11 / Identity & Account Lifecycle: account/profile, secure session lifecycle, recovery and consent/audit contracts.
+- Agent 12 / Workspace & Collaboration: organizations, teams, memberships, invitations and workspace roles.
+- Agent 13 / Files & Storage: local-first file metadata, safe storage, import/export and backup/restore.
+- Agent 14 / API & Developer Platform: API versioning, OpenAPI contracts, standard errors and developer documentation.
+- Agent 15 / Frontend & Design System: responsive UI shell, navigation, shared components and accessible states.
+- Agent 16 / Billing & Entitlements: plan catalog, subscription state and deny-by-default entitlements; sandbox only, no real payments.
+- Agent 17 / Provider Marketplace: provider onboarding, listings, publication lifecycle and trust metadata.
+- Agent 18 / Education & Work: courses, skills, learning tasks, progress and portfolio outputs.
+- Agent 19 / Communications & Notifications: consent-based notifications and connector interfaces with fake providers for tests.
+- Agent 20 / QA Release & Observability: local test profiles, diagnostics, privacy-safe logs and release evidence; no hosted CI.
 
 ## Non-negotiable rules
 1. Do not add, enable, edit or run GitHub Actions/workflows.
@@ -64,6 +74,16 @@ Before handoff:
 - Agent 08 coordinates jurisdiction schemas and provenance interfaces with Agent 03; legal data is never silently treated as verified.
 - Agent 09 coordinates CRM/commerce persistence and authorization with Agents 02 and 03.
 - Agent 10 validates packaging and installation across the deliverables of all agents; it does not certify security or feature correctness on its own.
+- Agent 11 requires review from Agents 02 and 03; Agent 05 consumes its account contract.
+- Agent 12 requires review from Agents 02 and 03; Agent 05 consumes workspace membership and switching contracts.
+- Agent 13 coordinates storage metadata with Agents 03 and 05; Agent 02 reviews file authorization and Agent 10 reviews backup/restore.
+- Agent 14 coordinates API contracts with Agents 02, 03, 04 and 06; avoid duplicating endpoint ownership.
+- Agent 15 coordinates UI contracts with Agents 05, 06, 10 and 14; UI must use real APIs.
+- Agent 16 requires security and persistence review from Agents 02 and 03; Agent 09 coordinates commerce integration. Sandbox only.
+- Agent 17 coordinates provider/plugin lifecycle with Agents 06 and 09; Agents 02/03 review authorization and persistence.
+- Agent 18 coordinates learning/work data with Agents 09 and 10; Agent 15 coordinates UI integration.
+- Agent 19 coordinates Personal X and plugin connectors with Agents 05 and 06; Agent 02 reviews consent and secrets boundaries.
+- Agent 20 reviews test evidence across all agents; Agent 01 owns final integration acceptance and Agent 02 reviews security-sensitive diagnostics.
 
 ## Completion definition
 An Issue is not complete because code was written or a branch exists. Completion requires: implementation, focused regression tests actually run, full relevant output, documentation, peer review, no unresolved critical finding, and coordinator acceptance. A test not run is NOT RUN, not PASS. A platform not tested is NOT VERIFIED.

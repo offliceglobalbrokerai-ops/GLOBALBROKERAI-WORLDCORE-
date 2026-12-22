@@ -29,6 +29,16 @@ TASKS: tuple[tuple[int, str], ...] = (
     (20, "agents/agent-08-jurisdictions-20261222"),
     (21, "agents/agent-09-business-os-20261222"),
     (22, "agents/agent-10-global-readiness-20261222"),
+    (45, "agents/agent-11-identity-account-20261222"),
+    (46, "agents/agent-12-workspace-collaboration-20261222"),
+    (47, "agents/agent-13-files-storage-20261222"),
+    (48, "agents/agent-14-api-developer-platform-20261222"),
+    (49, "agents/agent-15-frontend-design-system-20261222"),
+    (50, "agents/agent-16-billing-entitlements-20261222"),
+    (51, "agents/agent-17-provider-marketplace-20261222"),
+    (52, "agents/agent-18-education-work-20261222"),
+    (53, "agents/agent-19-communications-notifications-20261222"),
+    (54, "agents/agent-20-qa-release-observability-20261222"),
 )
 
 

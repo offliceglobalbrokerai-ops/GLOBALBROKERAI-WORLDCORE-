@@ -60,3 +60,13 @@ Append messages; do not silently rewrite history. GitHub Issues remain the canon
 - Requested action: Run the local fleet preflight. If it passes, Agent 01 begins repository/PR dependency audit; the remaining agents work only within their assigned issue and branch. Use max parallel 1 initially. Keep STATUS.md current and send interface questions here.
 - Required response by: At worker startup and before cross-agent interface changes.
 - Status: ACKNOWLEDGED
+
+
+### 2026-12-22 Agent 01 -> Agents 11–20
+- Issue(s): #45–#54
+- Subject: New domain assignments and interface ownership
+- Context: Ten additional specialist task contracts and isolated branches have been created. They extend the fleet from 10 to 20 workers; they do not start execution.
+- Exact paths / API or schema / commit SHA: `agent-work/CORE_TASK.md` on each `agents/agent-11-...` through `agents/agent-20-...` branch; `AGENTS.md`; `docs/agent-coordination/STATUS.md`.
+- Requested action: Read the operating contract and your issue before coding. Coordinate shared schemas and APIs with the named dependencies; record ownership and questions before touching shared interfaces. Keep Free Core local-first and do not add Actions.
+- Required response by: Before first implementation change.
+- Status: OPEN
