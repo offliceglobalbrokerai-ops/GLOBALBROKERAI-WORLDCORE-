@@ -65,6 +65,10 @@ class OmegaOrchestrator:
         self.max_task_lifetime = max_task_lifetime
         self._control_key = control_key
         self.database = str(state_database)
+        if self.database == ":memory:":
+            raise ValueError("durable OMEGA state database is required; in-memory state is not supported")
+        if self.database.startswith("file:") and "mode=memory" in self.database:
+            raise ValueError("shared in-memory SQLite databases are not supported for durable OMEGA state")
         self._agents: dict[str, AgentProfile] = {}
         self._tasks: dict[str, AgentDelegation] = {}
         self._lock = RLock()
