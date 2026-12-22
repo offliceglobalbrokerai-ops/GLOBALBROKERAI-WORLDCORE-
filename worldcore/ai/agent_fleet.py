@@ -102,7 +102,7 @@ def _agent_prompt(task: AgentTask, issue_data: dict[str, object], base: str) -> 
     )
 
 
-def run_task(task: AgentTask, root: Path, worktree_root: Path, base: str, timeout: int) -> tuple[int, str]:
+def run_task(\n    task: AgentTask, root: Path, worktree_root: Path, base: str, timeout: int,\n    local_ollama: bool = False,\n) -> tuple[int, str]:
     codex = shutil.which("codex")
     if not codex:
         raise RuntimeError("Codex CLI is not installed or is not on PATH")
@@ -136,7 +136,7 @@ def run_fleet(
     results: list[tuple[int, str]] = []
     with ThreadPoolExecutor(max_workers=max_parallel) as pool:
         futures = {
-            pool.submit(run_task, task, root, worktree_root, base, timeout): task
+            pool.submit(run_task, task, root, worktree_root, base, timeout, local_ollama): task
             for task in tasks
         }
         for future in as_completed(futures):
@@ -157,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--issues", type=int, nargs="*")
     parser.add_argument("--max-parallel", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=3600)
-    parser.add_argument("--confirm-run", action="store_true", help="explicitly authorize local agent execution")
+    parser.add_argument("--confirm-run", action="store_true", help="explicitly authorize local agent execution")\n    parser.add_argument("--local-ollama", action="store_true", help="use the configured local Ollama model through Codex OSS mode")
     args = parser.parse_args(argv)
     try:
         tasks = _tasks(args.issues)
