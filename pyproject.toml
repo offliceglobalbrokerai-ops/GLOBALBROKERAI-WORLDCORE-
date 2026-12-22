@@ -14,6 +14,7 @@ dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.27,<1", "cryptography>=42,<47",
 [project.scripts]
 worldcore-plugins = "worldcore.plugins.cli:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
+worldcore-compute-worker = "worldcore.ai.compute_worker_cli:main"
 worldcore-serve = "worldcore.server:main"
 worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"
 worldcore-audit-justice = "worldcore.justice_audit_runner:main"
