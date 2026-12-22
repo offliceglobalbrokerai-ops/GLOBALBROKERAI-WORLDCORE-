@@ -439,3 +439,45 @@ def test_omega_rejects_conflicting_policy_revocation_registry(tmp_path):
             PolicyEngine(revocations=first), revocations=second,
             state_database=tmp_path / "state.sqlite3",
         )
+
+
+def test_omega_launches_only_agent_with_active_delegation(tmp_path):
+    import sys
+    omega = OmegaDirector(
+        revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega.sqlite3",
+        worker_state_directory=tmp_path / "workers",
+        allowed_worker_executables=(sys.executable,),
+    )
+    omega.register_agent(AgentProfile("managed-agent", "worker", frozenset({"run"})))
+    with pytest.raises(KeyError):
+        omega.start_worker("missing-task", sys.executable, ("-c", "pass"))
+    grant = omega.assign(
+        "managed-task", "managed-agent", "supervised execution",
+        frozenset({"run"}), frozenset({"workspace:managed-agent"}),
+    )
+    status = omega.start_worker(grant.task_id, sys.executable, ("-c", "import time; time.sleep(30)"))
+    assert status.running
+    stopped = omega.stop_worker("managed-agent", grace_seconds=0.2)
+    assert not stopped.running
+    assert omega.worker_status("managed-agent").return_code is not None
+
+
+def test_omega_refuses_to_launch_revoked_delegation(tmp_path):
+    import sys
+    omega = OmegaDirector(
+        revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega.sqlite3",
+        worker_state_directory=tmp_path / "workers",
+        allowed_worker_executables=(sys.executable,),
+    )
+    omega.register_agent(AgentProfile("revoked-agent", "worker", frozenset({"run"})))
+    grant = omega.assign(
+        "revoked-task", "revoked-agent", "must not run",
+        frozenset({"run"}), frozenset({"workspace:revoked-agent"}),
+    )
+    omega.revoke(grant.task_id, "test revocation")
+    with pytest.raises(PermissionError, match="inactive task"):
+        omega.start_worker(grant.task_id, sys.executable, ("-c", "pass"))
