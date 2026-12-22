@@ -138,7 +138,6 @@ class _NodeRuntime:
     executor: ThreadPoolExecutor | None = None
     slots: BoundedSemaphore | None = None
     pending: int = 0
-    running: int = 0
     remote_client: Any = None
     remote_host: str | None = None
     remote_port: int | None = None
@@ -350,8 +349,6 @@ class AICoreOne:
                 node.slots.release()
                 self._global_slots.release()
                 raise
-            if future.running():
-                node.running += 1
             self._tasks[task_id] = (receipt, future)
 
         def finished(done: Future[Any]) -> None:
@@ -424,8 +421,14 @@ class AICoreOne:
             ],
             "next_logical_slot": next_slot,
             "closed": closed,
-            "execution_mode": "local_virtual_nodes_trusted_handlers",
-            "remote_transport_enabled": False,
+            "execution_mode": (
+                "hybrid_local_and_remote_workers"
+                if any(node.remote_client is not None for node in nodes)
+                else "local_virtual_nodes_trusted_handlers"
+            ),
+            "remote_transport_enabled": any(
+                node.remote_client is not None for node in nodes
+            ),
             "arbitrary_payload_code_execution": False,
             "physical_compute_created": False,
         }
