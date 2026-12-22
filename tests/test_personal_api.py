@@ -49,6 +49,13 @@ def test_personal_consent_is_account_scoped_and_never_claims_live_connection(tmp
     )
     assert denied.status_code == 400
 
+    coerced = client.put(
+        "/personal/integrations/google_calendar/consent",
+        headers=first,
+        json={"scopes": ["calendar.read"], "consent_confirmed": "true"},
+    )
+    assert coerced.status_code == 422
+
     granted = client.put(
         "/personal/integrations/google_calendar/consent",
         headers=first,
