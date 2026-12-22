@@ -149,7 +149,9 @@ class EvolutionKnowledgeEngine:
                 ).fetchone()
                 if existing is not None:
                     if existing["evidence_fingerprint"] != fingerprint:
-                        raise ValueError("captured knowledge is immutable and differs from current evidence")
+                        raise ValueError(
+                            "captured knowledge is immutable and differs from current evidence"
+                        )
                     return self._record(existing)
                 connection.execute(
                     """INSERT INTO evolution_knowledge
