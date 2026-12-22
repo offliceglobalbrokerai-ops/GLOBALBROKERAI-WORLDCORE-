@@ -37,3 +37,13 @@ Committed a safer `prepare()` preflight:
 - attaches worktrees from explicit `refs/remotes/origin/agents/...` refs.
 
 Added focused tests for stale-branch rejection and explicit remote-ref checkout. These tests are committed but have **not yet been executed** in a local runtime. No agent process has been started. The ten agent refs must be fast-forwarded to this new integration commit before the next prepare/run attempt.
+
+
+## Coordinator synchronization — 2026-12-22
+
+- Canonical managed tasks are Issues #13–#22, mapped in `worldcore/ai/agent_fleet.py`.
+- All ten agent branches were synchronized to `integration/worldcore-unification-20261222` using merge commits with the original branch head and integration head as parents. Ref updates were fast-forward-only with expected-head checks; no force update was used.
+- Verified ancestry: every agent branch is 3 commits ahead and 0 commits behind integration head `e5aacc023f6cc6fc93a0205b401852f66ee31440`.
+- Each agent branch contains `agent-work/CORE_TASK.md` with its canonical issue and scope.
+- All agent statuses remain `NOT STARTED`; no agent process has been launched and no tests have been executed by this synchronization.
+- Next action: run the local fleet preflight, then launch Codex workers with concurrency limited to 1 on constrained devices.
