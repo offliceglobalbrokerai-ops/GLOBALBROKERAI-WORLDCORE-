@@ -76,7 +76,10 @@ class RemoteWorkerRegistry:
         pending = result.get("max_pending")
         if (
             not isinstance(capabilities, list)
-            or any(\n                not isinstance(item, str) or not item or len(item) > 128\n                for item in capabilities\n            )
+            or any(
+                not isinstance(item, str) or not item or len(item) > 128
+                for item in capabilities
+            )
             or len(set(capabilities)) != len(capabilities)
             or isinstance(workers, bool) or not isinstance(workers, int) or workers < 1
             or isinstance(pending, bool) or not isinstance(pending, int) or pending < workers
