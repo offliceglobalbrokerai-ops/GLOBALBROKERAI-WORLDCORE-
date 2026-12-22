@@ -333,20 +333,30 @@ class AICoreOne:
                 if node_id is not None and node_id not in self._nodes:
                     raise NodeNotFound(node_id)
                 raise CapabilityDenied(f"no enrolled node can run {capability!r}")
-            node = min(candidates, key=lambda item: (item.pending, item.descriptor.node_id))
             if not self._global_slots.acquire(blocking=False):
                 raise CapacityError("global AI CORE ONE queue capacity reached")
+
+            # Prefer the least-loaded eligible node, but do not let one
+            # saturated node hide spare capacity on another enrolled host.
+            node = None
+            for candidate in sorted(
+                candidates, key=lambda item: (item.pending, item.descriptor.node_id)
+            ):
+                assert candidate.slots is not None
+                assert candidate.active_slots is not None
+                if not candidate.slots.acquire(blocking=False):
+                    continue
+                if not candidate.active_slots.acquire(blocking=False):
+                    candidate.slots.release()
+                    continue
+                node = candidate
+                break
+            if node is None:
+                self._global_slots.release()
+                raise CapacityError("all eligible virtual nodes are at capacity")
+
             assert node.slots is not None and node.executor is not None
-            if not node.slots.acquire(blocking=False):
-                self._global_slots.release()
-                raise CapacityError(f"virtual node {node.descriptor.node_id} is at capacity")
             assert node.active_slots is not None
-            if not node.active_slots.acquire(blocking=False):
-                node.slots.release()
-                self._global_slots.release()
-                raise CapacityError(
-                    f"virtual node {node.descriptor.node_id} reached its worker limit"
-                )
             slot = self._next_slot
             self._next_slot = (self._next_slot + 1) % LOGICAL_SLOT_COUNT
             lane, sublane = divmod(slot, SUBLANE_COUNT)
