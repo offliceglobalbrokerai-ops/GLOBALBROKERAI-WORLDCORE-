@@ -148,3 +148,66 @@ def test_worker_heartbeat_reports_live_capabilities_and_capacity():
         await agent.close()
 
     asyncio.run(run())
+
+
+def test_remote_client_probe_validates_authenticated_worker_advert(monkeypatch):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    client = RemoteWorkerClient(
+        node_id="worker-probe", node_secret=SECRET, ssl_context=context,
+        server_hostname="worker-probe.local",
+    )
+    response = sign_message(
+        {
+            "version": 1,
+            "type": "heartbeat",
+            "node_id": "worker-probe",
+            "timestamp": time.time(),
+            "nonce": "heartbeat-response-012345",
+            "capabilities": ["batch_sha256", "sha256"],
+            "max_workers": 2,
+            "max_pending": 4,
+        },
+        SECRET,
+    )
+
+    class FakeWriter:
+        def __init__(self):
+            self.data = b""
+            self.closed = False
+
+        def write(self, data):
+            self.data += data
+
+        async def drain(self):
+            return None
+
+        def close(self):
+            self.closed = True
+
+        async def wait_closed(self):
+            return None
+
+    writer = FakeWriter()
+
+    async def fake_open_connection(*args, **kwargs):
+        reader = asyncio.StreamReader()
+        reader.feed_data(json.dumps(response).encode() + b"\\n")
+        reader.feed_eof()
+        return reader, writer
+
+    monkeypatch.setattr(
+        "worldcore.ai.network_worker.asyncio.open_connection", fake_open_connection
+    )
+    result = asyncio.run(client.probe("192.0.2.10", 9443))
+    assert result == {
+        "node_id": "worker-probe",
+        "capabilities": ["batch_sha256", "sha256"],
+        "max_workers": 2,
+        "max_pending": 4,
+        "reachable": True,
+    }
+    request = verify_message(json.loads(writer.data), SECRET)
+    assert request["type"] == "heartbeat"
+    assert writer.closed
