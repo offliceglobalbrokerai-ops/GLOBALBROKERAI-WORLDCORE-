@@ -179,12 +179,17 @@ class ExecutionSupervisor:
         # This is the authorization boundary: resolve membership before any
         # durable execution record, lease, audit event, quota reservation or process.
         self.tenant_access.resolve(request.tenant_id, actor_id, "member")
-        return self.run(execution_id, request)
+        return self.run(execution_id, request, actor_id=actor_id)
 
-    def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
-        """Run an already-authorized internal task; never expose this as an API."""
+    def run(
+        self, execution_id: str, request: ExecutionRequest, *,
+        actor_id: str = "kernel-worker",
+    ) -> dict[str, object]:
+        """Run an already-authorized task and attribute its audit events to its actor."""
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
+        if not isinstance(actor_id, str) or not actor_id.strip() or actor_id != actor_id.strip():
+            raise ValueError("actor_id must be a non-empty identifier")
         request_hash = self._request_hash(request)
         created = self.store.create_execution(
             execution_id, request.tenant_id, request.module_id, request_hash, self._now()
@@ -214,7 +219,7 @@ class ExecutionSupervisor:
                 "kernel.execution.started",
                 {"execution_id": execution_id, "tenant_id": request.tenant_id,
                  "module_id": request.module_id},
-                actor_id="kernel-worker",
+                actor_id=actor_id,
                 event_id=f"execution:{execution_id}:started",
             )
             result = self.gateway.execute(request, execution_id=execution_id)
@@ -234,7 +239,7 @@ class ExecutionSupervisor:
                 "kernel.execution.succeeded",
                 {"execution_id": execution_id, "tenant_id": request.tenant_id,
                  "module_id": request.module_id},
-                actor_id="kernel-worker",
+                actor_id=actor_id,
                 event_id=f"execution:{execution_id}:succeeded",
             )
         except Exception as exc:
