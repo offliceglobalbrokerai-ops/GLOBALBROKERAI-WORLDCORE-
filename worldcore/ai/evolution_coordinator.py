@@ -320,6 +320,18 @@ class EvolutionCoordinator:
         )
 
 
+
+    def retry_failed(
+        self, plan_id: str, *, owner_id: str, confirm_at_least_once: bool = False
+    ) -> tuple[ScheduledEvolutionTask, ...]:
+        """Explicitly requeue failed roles and resume them with at-least-once semantics."""
+        self.journal.retry_failed(
+            plan_id, owner_id=owner_id,
+            confirm_at_least_once=confirm_at_least_once,
+        )
+        plan = self.restore_plan(plan_id, owner_id=owner_id)
+        return self.resume_pending(plan, owner_id=owner_id)
+
     def resume_pending(
         self, plan: EvolutionPlan, *, owner_id: str
     ) -> tuple[ScheduledEvolutionTask, ...]:
