@@ -29,6 +29,14 @@ fi
 echo "== Compile product and Sprint 31 staging source =="
 "$PYTHON_BIN" -m compileall -q worldcore staging/sprint31
 
+echo "== AI CORE ONE focused regression suite =="
+"$PYTHON_BIN" -m pytest -q \
+  tests/test_ai_core_one.py \
+  tests/test_compute_protocol.py \
+  tests/test_network_worker.py \
+  tests/test_compute_accelerator.py \
+  tests/test_compute_worker_cli.py
+
 echo "== Existing repository regression suite =="
 "$PYTHON_BIN" -m pytest -q
 
