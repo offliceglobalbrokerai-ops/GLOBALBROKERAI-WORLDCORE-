@@ -267,3 +267,22 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Run the test suite and independent security review before production claims.
 
 This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
+
+
+### Milestone 21 — AI PERSONAL X account and API integration (22 December 2026)
+
+- [x] Connect Personal X provider catalogue to authenticated account API.
+- [x] Persist provider scopes per account in local SQLite; never store provider tokens in the consent table.
+- [x] Validate every requested scope against the selected provider manifest.
+- [x] Add account-scoped grant, list and revoke endpoints.
+- [x] Add deterministic assistant request planning against the authenticated account's granted scopes.
+- [x] Keep provider execution disabled; client payloads cannot assert trusted confirmation.
+- [x] Add WORLD CORE homepage sign-in/registration, provider consent controls and plan preview.
+- [x] Add focused storage and API regression tests.
+- [ ] Execute the new backend tests and Ruff checks locally.
+- [ ] Execute the frontend TypeScript production build.
+- [ ] Implement reviewed OAuth callbacks, encrypted provider-token storage and provider-specific adapters.
+- [ ] Implement trusted confirmation records and idempotent execution before any sensitive side effect.
+- [ ] Validate native Android/Windows voice, screen and app-control adapters on supported devices.
+
+The completed items above are implementation commits, not a test-pass or production-readiness claim.
