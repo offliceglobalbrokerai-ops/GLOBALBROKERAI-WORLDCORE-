@@ -447,7 +447,7 @@ class JurisdictionRoleGrant(BaseModel):
 class PersonalConsentGrant(BaseModel):
     model_config = {"extra": "forbid"}
     scopes: list[str] = Field(min_length=1, max_length=10)
-    consent_confirmed: bool
+    consent_confirmed: bool = Field(strict=True)
 
 
 class PersonalAssistantPlanRequest(BaseModel):
