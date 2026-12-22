@@ -26,7 +26,11 @@ def test_prompt_forbids_workflows_merges_and_pushes():
         "integration/worldcore-unification-20261222",
     )
     assert "Do not edit GitHub Actions" in prompt
-    assert "Do not merge branches or push" in prompt
+    assert "Do not merge branches" in prompt
+    assert "Do not merge branches, push" in prompt
+    assert "agent-work/CORE_TASK.md" in prompt
+    assert "docs/agent-coordination/MESSAGES.md" in prompt
+    assert "gh issue comment" in prompt
     assert "Kernel hardening" in prompt
 
 
