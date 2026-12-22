@@ -173,3 +173,27 @@ adapter does not execute untrusted code or modify source control.
 The three new suites now contain 22 test functions and 28 test cases, including
 parameterized cases. All three are included in both local validation scripts.
 They are prepared but have not yet been executed in this workflow.
+
+
+## Implementation update — bounded Evolution Coordinator
+
+The repository now includes `worldcore/ai/evolution_coordinator.py` and
+`tests/test_evolution_coordinator.py`.
+
+- Creates an owner-scoped experiment in the evidence ledger and five unique
+  structured role tasks: hypothesis, candidate design, independent review,
+  security review and replication planning.
+- Schedules tasks through an explicitly created AI CORE ONE virtual node with
+  a bounded worker and pending-task budget.
+- Accepts exactly five trusted application callbacks; it does not load
+  dynamically generated handlers or execute source supplied in task payloads.
+- Every task receives unique task/run IDs and a JSON-only context snapshot.
+- Each plan can be scheduled once by its recorded owner. Results are returned
+  as futures for explicit downstream handling.
+- Task metadata explicitly disables generated-code execution and source-control
+  modification. The coordinator does not run benchmarks, mark correctness or
+  security gates as passed, evaluate the ledger, create commits, merge or deploy.
+
+The focused test scripts now include the coordinator module and its tests.
+The coordinator is an orchestration layer, not an autonomous coding agent or
+an OS-level sandbox. Actual test execution remains required before validation.
