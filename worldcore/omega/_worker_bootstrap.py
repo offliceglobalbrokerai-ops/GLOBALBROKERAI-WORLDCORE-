@@ -43,7 +43,12 @@ def main() -> None:
         if libc.prctl(38, 1, 0, 0, 0) != 0:
             raise OSError(ctypes.get_errno(), "prctl(PR_SET_NO_NEW_PRIVS) failed")
         os.execv(executable, [executable, *sys.argv[4:]])
-    except Exception:
+    except Exception as exc:
+        print(
+            f"OMEGA worker bootstrap failed: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
         raise SystemExit(126) from None
 
 
