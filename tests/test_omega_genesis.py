@@ -163,7 +163,7 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
         "revoked-task-check", Principal("agent-7", "agent"),
         "read_logs", "logs:security",
     )
-    assert omega.assess(revoked_request, (grant.capability,)).decision == Decision.DENY
+    assert omega.assess(revoked_request, (grant.capability,)).decision == Decision.ALLOW
     with pytest.raises(DelegationError):
         omega.assign("task-2", "agent-7", "escalate", frozenset({"grant_privilege"}), frozenset({"system:*"}))
     with pytest.raises(DelegationError):
@@ -171,6 +171,7 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
     revoked = omega.revoke("task-1", "task completed")
     assert revoked.state == "REVOKED"
     assert registry.is_revoked(grant.capability.capability_id)
+    assert omega.assess(revoked_request, (grant.capability,)).decision == Decision.DENY
     assert omega.get_task("task-1").state == "REVOKED"
 
 
