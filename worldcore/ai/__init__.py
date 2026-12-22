@@ -17,56 +17,32 @@ from worldcore.ai.resource_governor import (
     ResourceBudget,
     ResourceSample,
 )
-from worldcore.ai.evolution_ledger import (
-    EvolutionLedger,
-    Experiment,
-    Measurement,
-)
-from worldcore.ai.benchmark_harness import (
-    BenchmarkError,
-    BenchmarkHarness,
-    BenchmarkResult,
-)
-from worldcore.ai.evolution_runner import (
-    EvolutionRunReceipt,
-    run_and_record_measurement,
-)
+from worldcore.ai.evolution_ledger import EvolutionLedger, Experiment, Measurement
+from worldcore.ai.benchmark_harness import BenchmarkError, BenchmarkHarness, BenchmarkResult
+from worldcore.ai.evolution_runner import EvolutionRunReceipt, run_and_record_measurement
 from worldcore.ai.evolution_coordinator import (
-    EvolutionCoordinator,
-    EvolutionPlan,
-    EvolutionTask,
-    ScheduledEvolutionTask,
+    EvolutionCoordinator, EvolutionPlan, EvolutionTask, ScheduledEvolutionTask,
 )
 from worldcore.ai.evolution_task_journal import EvolutionTaskJournal, JournalTask
+from worldcore.ai.evolution_intelligence_analyzer import (
+    EvolutionAnalysis,
+    EvolutionInsight,
+    EvolutionIntelligenceAnalyzer,
+    FollowUpHypothesis,
+    MetricComparison,
+)
 
 __all__ = [
-    "AIOrchestrator",
-    "GenerationRequest",
-    "GenerationResult",
-    "AICoreOne",
-    "DeviceProfile",
-    "detect_device_profile",
-    "ComputeWorkerAgent",
-    "RemoteWorkerClient",
-    "build_client_ssl_context",
-    "AccelerationPlan",
-    "AcceleratedBatchResult",
-    "AdaptiveComputeAccelerator",
-    "DeviceResourceGovernor",
-    "ResourceBudget",
-    "ResourceSample",
-    "EvolutionLedger",
-    "Experiment",
-    "Measurement",
-    "BenchmarkError",
-    "BenchmarkHarness",
-    "BenchmarkResult",
-    "EvolutionRunReceipt",
-    "run_and_record_measurement",
-    "EvolutionCoordinator",
-    "EvolutionPlan",
-    "EvolutionTask",
-    "ScheduledEvolutionTask",
-    "EvolutionTaskJournal",
-    "JournalTask",
+    "AIOrchestrator", "GenerationRequest", "GenerationResult",
+    "AICoreOne", "DeviceProfile", "detect_device_profile",
+    "ComputeWorkerAgent", "RemoteWorkerClient", "build_client_ssl_context",
+    "AccelerationPlan", "AcceleratedBatchResult", "AdaptiveComputeAccelerator",
+    "DeviceResourceGovernor", "ResourceBudget", "ResourceSample",
+    "EvolutionLedger", "Experiment", "Measurement",
+    "BenchmarkError", "BenchmarkHarness", "BenchmarkResult",
+    "EvolutionRunReceipt", "run_and_record_measurement",
+    "EvolutionCoordinator", "EvolutionPlan", "EvolutionTask", "ScheduledEvolutionTask",
+    "EvolutionTaskJournal", "JournalTask",
+    "EvolutionAnalysis", "EvolutionInsight", "EvolutionIntelligenceAnalyzer",
+    "FollowUpHypothesis", "MetricComparison",
 ]
