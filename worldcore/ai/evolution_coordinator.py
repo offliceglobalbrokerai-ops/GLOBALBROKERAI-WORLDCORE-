@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from worldcore.ai.core_one import AICoreOne, TaskReceipt
 from worldcore.ai.evolution_ledger import EvolutionLedger, Experiment
+from worldcore.ai.evolution_task_journal import EvolutionTaskJournal
 
 
 ROLE_DESCRIPTIONS = {
@@ -65,6 +66,7 @@ class EvolutionCoordinator:
         handlers: Mapping[str, Callable[[Mapping[str, Any]], Any]],
         max_workers: int = 2,
         max_pending: int = 10,
+        journal: EvolutionTaskJournal | None = None,
     ) -> None:
         if not isinstance(core, AICoreOne):
             raise TypeError("core must be an AICoreOne instance")
@@ -87,6 +89,9 @@ class EvolutionCoordinator:
 
         self.core = core
         self.ledger = ledger
+        if journal is not None and not isinstance(journal, EvolutionTaskJournal):
+            raise TypeError("journal must be an EvolutionTaskJournal instance")
+        self.journal = journal or EvolutionTaskJournal(ledger.database_path + ".tasks")
         self._lock = RLock()
         self._issued: dict[str, EvolutionPlan] = {}
         self._scheduled: set[str] = set()
@@ -172,6 +177,7 @@ class EvolutionCoordinator:
                 ),
             ))
         plan = EvolutionPlan(plan_id, experiment.owner_id, experiment, tuple(tasks))
+        self.journal.register_plan(plan_id=plan_id, owner_id=plan.owner_id, tasks=plan.tasks)
         with self._lock:
             self._issued[plan_id] = plan
         return plan
@@ -192,8 +198,21 @@ class EvolutionCoordinator:
         scheduled = []
         try:
             for task in plan.tasks:
-                receipt, future = self.core.submit(
-                    task.capability, task.payload, node_id=self.node.node_id
+                self.journal.claim(task.task_id, owner_id=owner_id)
+                try:
+                    receipt, future = self.core.submit(
+                        task.capability, task.payload, node_id=self.node.node_id
+                    )
+                except Exception as exc:
+                    self.journal.fail(
+                        task.task_id, owner_id=owner_id,
+                        error=f"submission failed: {type(exc).__name__}: {exc}",
+                    )
+                    raise
+                future.add_done_callback(
+                    lambda done, selected=task: self._persist_task_result(
+                        selected, owner_id, done
+                    )
                 )
                 scheduled.append(ScheduledEvolutionTask(task, receipt, future))
         except Exception:
@@ -201,3 +220,32 @@ class EvolutionCoordinator:
             # Keep the plan consumed and surface the original scheduling error.
             raise
         return tuple(scheduled)
+
+
+    def _persist_task_result(
+        self, task: EvolutionTask, owner_id: str, future: Future[Any]
+    ) -> None:
+        """Persist a bounded JSON result or a bounded failure record."""
+        try:
+            result = future.result()
+            self.journal.complete(task.task_id, owner_id=owner_id, result=result)
+        except Exception as exc:
+            self.journal.fail(
+                task.task_id,
+                owner_id=owner_id,
+                error=f"{type(exc).__name__}: {exc}",
+            )
+
+    def task_status(self, plan_id: str, *, owner_id: str):
+        """Return persisted task states for an owner-scoped plan."""
+        return self.journal.list_tasks(plan_id, owner_id=owner_id)
+
+    def recover_interrupted(
+        self, plan_id: str, *, owner_id: str, confirm_at_least_once: bool = False
+    ):
+        """Explicitly requeue tasks left running by a prior process interruption."""
+        return self.journal.recover_interrupted(
+            plan_id,
+            owner_id=owner_id,
+            confirm_at_least_once=confirm_at_least_once,
+        )
