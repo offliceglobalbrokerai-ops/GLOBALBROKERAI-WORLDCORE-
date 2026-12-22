@@ -26,7 +26,8 @@ echo "== Compile product and Sprint 31 staging source =="
 echo "== AI CORE ONE focused regression suite =="
 "$PYTHON_BIN" -m pytest -q \
   tests/test_ai_core_one.py tests/test_compute_protocol.py \
-  tests/test_network_worker.py tests/test_remote_worker_registry.py tests/test_compute_accelerator.py \
+  tests/test_network_worker.py tests/test_remote_worker_registry.py \
+  tests/test_compute_accelerator.py \
   tests/test_compute_worker_cli.py tests/test_resource_governor.py \
   tests/test_evolution_ledger.py tests/test_benchmark_harness.py \
   tests/test_evolution_runner.py tests/test_evolution_coordinator.py \
