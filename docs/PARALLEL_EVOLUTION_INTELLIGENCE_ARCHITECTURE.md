@@ -134,3 +134,26 @@ The focused Ubuntu and AI CORE test runners include the new ledger suite.
 This implementation is the experiment evidence and decision-record layer,
 not yet a sandboxed autonomous code-generation or benchmark-execution system.
 Actual test execution remains a separate validation requirement.
+
+## Implementation update — Stage A benchmark harness
+
+The repository also includes `worldcore/ai/benchmark_harness.py` and
+`tests/test_benchmark_harness.py`.
+
+- Benchmarks can run only callbacks explicitly registered by trusted application
+  code. The harness accepts no Python source, shell command, module path or
+  remotely supplied executable.
+- Iterations and warmups have hard configured bounds.
+- Every invocation receives a fresh JSON-compatible payload snapshot.
+- Outputs must be deterministic and finite JSON-compatible data; the harness
+  records a SHA-256 output fingerprint.
+- Results include callback latency median/p95, measured callback throughput and
+  peak traced Python memory.
+- Memory tracing is stopped even when a benchmark fails.
+
+The harness returns measurements; it does not automatically write to the
+EvolutionLedger yet. A reviewed adapter is still needed to bind a baseline,
+candidate and independent replication run to a single experiment record.
+The two new suites currently define 19 test functions and 25 parameterized
+test cases in total. They have been added to the focused local validation
+scripts; they have not yet been executed in this GitHub-only workflow.
