@@ -1,0 +1,96 @@
+import threading
+
+import pytest
+
+from worldcore.ai.core_one import (
+    AICoreOne,
+    CapabilityDenied,
+    CapacityError,
+    LOGICAL_SLOT_COUNT,
+    detect_device_profile,
+)
+
+
+def test_topology_has_1024_logical_slots_not_physical_cores():
+    assert LOGICAL_SLOT_COUNT == 1024
+    assert AICoreOne.logical_topology() == {
+        "lanes": 32, "sublanes_per_lane": 32, "logical_slots": 1024
+    }
+
+
+@pytest.mark.parametrize(
+    ("memory", "expected_workers", "profile"),
+    [
+        (4 * (1 << 30), 2, "mobile_or_tablet"),
+        (8 * (1 << 30), 4, "entry_notebook"),
+        (16 * (1 << 30), 8, "workstation"),
+        (32 * (1 << 30), 12, "high_performance"),
+    ],
+)
+def test_device_profile_respects_physical_memory_and_cpu_caps(memory, expected_workers, profile):
+    result = detect_device_profile(memory_bytes=memory, cpu_count=12)
+    assert result.max_workers == expected_workers
+    assert result.profile_name == profile
+
+
+def test_virtual_node_runs_only_registered_capability():
+    core = AICoreOne(max_workers=1, max_pending=2)
+    node = core.create_virtual_node(
+        host_id="desktop-a", capabilities=("hash",), max_workers=1, max_pending=2
+    )
+    core.register_handler(node.node_id, "hash", lambda data: data["value"] * 2)
+    receipt, future = core.submit("hash", {"value": 21}, node_id=node.node_id)
+    assert future.result(timeout=2) == 42
+    assert receipt.node_id == node.node_id
+    assert 0 <= receipt.lane < 32
+    assert 0 <= receipt.sublane < 32
+    core.shutdown()
+
+
+def test_unregistered_capability_is_rejected():
+    core = AICoreOne()
+    with pytest.raises(CapabilityDenied):
+        core.submit("arbitrary-code", {"source": "not executed"})
+    core.shutdown()
+
+
+def test_node_queue_capacity_is_bounded():
+    core = AICoreOne(max_workers=1, max_pending=3)
+    node = core.create_virtual_node(
+        host_id="local-test", capabilities=("wait",), max_workers=1, max_pending=1
+    )
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked(_payload):
+        started.set()
+        release.wait(timeout=2)
+        return "finished"
+
+    core.register_handler(node.node_id, "wait", blocked)
+    _, first = core.submit("wait", {}, node_id=node.node_id)
+    assert started.wait(timeout=2)
+    with pytest.raises(CapacityError):
+        core.submit("wait", {}, node_id=node.node_id)
+    release.set()
+    assert first.result(timeout=2) == "finished"
+    core.shutdown()
+
+
+def test_virtual_node_can_be_removed_from_fabric():
+    core = AICoreOne()
+    node = core.create_virtual_node(host_id="worker-1", capabilities=())
+    assert core.remove_virtual_node(node.node_id)
+    assert not core.remove_virtual_node(node.node_id)
+    assert core.snapshot()["virtual_node_count"] == 1  # local controller node remains
+    core.shutdown()
+
+
+def test_payload_is_data_and_remote_transport_is_not_claimed():
+    core = AICoreOne()
+    snapshot = core.snapshot()
+    assert snapshot["topology"]["logical_slots"] == 1024
+    assert snapshot["remote_transport_enabled"] is False
+    assert snapshot["arbitrary_payload_code_execution"] is False
+    assert snapshot["physical_compute_created"] is False
+    core.shutdown()
