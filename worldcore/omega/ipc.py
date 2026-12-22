@@ -116,6 +116,11 @@ class _PersistentNonceStore:
                     "INSERT INTO ipc_nonces(agent_id, nonce, seen_at) VALUES (?, ?, ?)",
                     (agent_id, nonce, now),
                 )
+                connection.execute(
+                    "DELETE FROM ipc_nonces WHERE agent_id=? AND nonce NOT IN "
+                    "(SELECT nonce FROM ipc_nonces WHERE agent_id=? ORDER BY seen_at DESC LIMIT ?)",
+                    (agent_id, agent_id, _MAX_NONCES_PER_AGENT),
+                )
                 connection.execute("COMMIT")
                 return True
             except sqlite3.IntegrityError:
