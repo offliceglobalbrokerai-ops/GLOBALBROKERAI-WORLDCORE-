@@ -8,11 +8,15 @@
 - Workers do not inherit the parent's environment; only a minimal environment and
   explicitly supplied non-reserved values are passed.
 - Shell invocation is never used. Arguments are passed as an argv vector.
+- OMEGA starts a worker only for an active, unexpired, non-revoked task whose
+  capability explicitly includes process.start and whose agent is enabled.
 - Workers receive a new session/process group, closed inherited descriptors, null
   standard input/output, a restrictive umask, CPU/address-space/file-size/open-file/
-  process-count/core-dump limits, and Linux PR_SET_NO_NEW_PRIVS.
+  process-count/core-dump limits, Linux PR_SET_NO_NEW_PRIVS and PR_SET_PDEATHSIG.
 - OMEGA records worker start/stop events through the supplied audit callback.
 - Stop targets the complete process group and escalates from SIGTERM to SIGKILL.
+- Durable task revocation terminates that agent process; supervisor-parent death
+  terminates the direct worker process.
 
 ## Security boundary that is NOT claimed
 
