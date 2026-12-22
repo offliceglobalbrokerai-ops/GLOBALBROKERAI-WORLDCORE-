@@ -8,9 +8,13 @@ from worldcore.ai.core_one import AICoreOne, DeviceProfile, detect_device_profil
 
 __all__ += ["AICoreOne", "DeviceProfile", "detect_device_profile"]
 
-from worldcore.ai.network_worker import ComputeWorkerAgent, RemoteWorkerClient
+from worldcore.ai.network_worker import (
+    ComputeWorkerAgent,
+    RemoteWorkerClient,
+    build_client_ssl_context,
+)
 
-__all__ += ["ComputeWorkerAgent", "RemoteWorkerClient"]
+__all__ += ["ComputeWorkerAgent", "RemoteWorkerClient", "build_client_ssl_context"]
 
 from worldcore.ai.compute_accelerator import (
     AccelerationPlan,
