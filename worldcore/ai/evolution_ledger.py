@@ -6,6 +6,7 @@ code, edits source branches, or approves merges and deployments.
 from __future__ import annotations
 
 import json
+from contextlib import closing, contextmanager
 import math
 import sqlite3
 from dataclasses import dataclass
@@ -104,8 +105,16 @@ class EvolutionLedger:
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
+
+    @contextmanager
+    def _managed_connection(self):
+        """Commit/rollback transactions and always close the SQLite handle."""
+        with closing(self._connect()) as connection:
+            with connection:
+                yield connection
+
     def _initialize(self) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("""
                 CREATE TABLE IF NOT EXISTS evolution_experiments (
                     experiment_id TEXT PRIMARY KEY,
@@ -204,7 +213,7 @@ class EvolutionLedger:
             raise ValueError("minimum_improvement_pct must be between 0 and 10000")
         now = _now()
         experiment_id = str(uuid4())
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute(
                 """INSERT INTO evolution_experiments
                 (experiment_id, owner_id, component, hypothesis, baseline_commit,
@@ -245,7 +254,7 @@ class EvolutionLedger:
         commit = _nonempty(commit_ref, "commit_ref", 300)
         now = _now()
         measurement_id = str(uuid4())
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             experiment = connection.execute(
                 "SELECT status FROM evolution_experiments WHERE experiment_id = ? AND owner_id = ?",
                 (experiment_id, _nonempty(owner_id, "owner_id", 200)),
@@ -270,7 +279,7 @@ class EvolutionLedger:
         return self._measurement(row)
 
     def list_measurements(self, experiment_id: str, *, owner_id: str) -> list[Measurement]:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             rows = connection.execute(
                 """SELECT m.* FROM evolution_measurements m
                 JOIN evolution_experiments e ON e.experiment_id = m.experiment_id
@@ -281,7 +290,7 @@ class EvolutionLedger:
         return [self._measurement(row) for row in rows]
 
     def evaluate(self, experiment_id: str, *, owner_id: str) -> Experiment:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM evolution_experiments WHERE experiment_id = ? AND owner_id = ?",
@@ -367,7 +376,7 @@ class EvolutionLedger:
         return self._experiment(updated)
 
     def get_experiment(self, experiment_id: str, *, owner_id: str) -> Experiment | None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._managed_connection() as connection:
             row = connection.execute(
                 "SELECT * FROM evolution_experiments WHERE experiment_id = ? AND owner_id = ?",
                 (experiment_id, owner_id),
