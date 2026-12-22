@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import sqlite3
 import pytest
@@ -314,3 +315,71 @@ def test_approval_nonce_store_is_atomic_across_processes(tmp_path):
                 worker.terminate()
                 worker.join(timeout=5)
     assert all(worker.exitcode == 0 for worker in workers)
+
+
+
+def test_orchestrator_serializes_concurrent_duplicate_task_assignments(tmp_path):
+    from threading import Barrier
+
+    omega = OmegaOrchestrator(RevocationRegistry(tmp_path / "revocations.sqlite3"))
+    omega.register_agent(
+        AgentProfile("parallel-agent", "worker", frozenset({"read"}))
+    )
+    barrier = Barrier(8)
+
+    def attempt_assignment(_):
+        barrier.wait(timeout=5)
+        try:
+            omega.assign(
+                "same-task", "parallel-agent", "parallel test",
+                frozenset({"read"}), frozenset({"resource:one"}),
+            )
+            return "assigned"
+        except DelegationError:
+            return "rejected"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(attempt_assignment, range(8)))
+
+    assert outcomes.count("assigned") == 1
+    assert outcomes.count("rejected") == 7
+    assert omega.get_task("same-task").state == "ACTIVE"
+
+
+def test_orchestrator_rejects_empty_or_blank_agent_authority(tmp_path):
+    omega = OmegaOrchestrator(RevocationRegistry(tmp_path / "revocations.sqlite3"))
+    with pytest.raises(DelegationError):
+        omega.register_agent(AgentProfile("empty-agent", "worker", frozenset()))
+    with pytest.raises(DelegationError):
+        omega.register_agent(AgentProfile("blank-action-agent", "worker", frozenset({" "})))
+    with pytest.raises(DelegationError):
+        omega.register_agent(AgentProfile("omega", "reserved", frozenset({"read"})))
+
+
+def test_orchestrator_does_not_publish_agent_when_audit_write_fails(tmp_path):
+    class BrokenAudit:
+        def append(self, *_args, **_kwargs):
+            raise OSError("audit storage unavailable")
+
+    omega = OmegaOrchestrator(
+        RevocationRegistry(tmp_path / "revocations.sqlite3"),
+        audit=BrokenAudit(),
+    )
+    with pytest.raises(OSError, match="audit storage unavailable"):
+        omega.register_agent(AgentProfile("unlogged-agent", "worker", frozenset({"read"})))
+    with pytest.raises(DelegationError, match="unknown or disabled"):
+        omega.assign(
+            "task-after-audit-failure", "unlogged-agent", "must not run",
+            frozenset({"read"}), frozenset({"resource:one"}),
+        )
+
+
+def test_orchestrator_requires_nonblank_revocation_reason(tmp_path):
+    omega = OmegaOrchestrator(RevocationRegistry(tmp_path / "revocations.sqlite3"))
+    omega.register_agent(AgentProfile("revocation-agent", "worker", frozenset({"read"})))
+    omega.assign(
+        "revocation-task", "revocation-agent", "test",
+        frozenset({"read"}), frozenset({"resource:one"}),
+    )
+    with pytest.raises(DelegationError, match="revocation reason is required"):
+        omega.revoke("revocation-task", "   ")
