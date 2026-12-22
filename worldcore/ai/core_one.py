@@ -92,7 +92,15 @@ def detect_device_profile(
     """Choose a conservative local worker limit from available physical resources."""
     import os
 
-    cpus = max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 1)))
+    if cpu_count is not None and (
+        isinstance(cpu_count, bool) or not isinstance(cpu_count, int) or cpu_count < 1
+    ):
+        raise ValueError("cpu_count must be a positive integer")
+    if memory_bytes is not None and (
+        isinstance(memory_bytes, bool) or not isinstance(memory_bytes, int) or memory_bytes < 0
+    ):
+        raise ValueError("memory_bytes must be a non-negative integer")
+    cpus = cpu_count if cpu_count is not None else max(1, os.cpu_count() or 1)
     source = "override" if memory_bytes is not None else "detected"
     memory = memory_bytes
     if memory is None:
@@ -209,13 +217,20 @@ class AICoreOne:
             raise ValueError("host_id must be a non-empty string of at most 128 characters")
         if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
             raise ValueError("max_workers must be a positive integer")
+        if max_workers > self.max_workers:
+            raise ValueError("virtual node max_workers cannot exceed the controller worker limit")
         pending_limit = max_pending if max_pending is not None else max_workers * 2
         if (isinstance(pending_limit, bool) or not isinstance(pending_limit, int)
                 or pending_limit < max_workers):
             raise ValueError("max_pending must be an integer >= max_workers")
-        normalized = tuple(sorted(set(capabilities)))
-        if any(not isinstance(item, str) or not item or len(item) > 128 for item in normalized):
+        if not isinstance(capabilities, (tuple, list)):
+            raise TypeError("capabilities must be a tuple or list of strings")
+        if any(
+            not isinstance(item, str) or not item or len(item) > 128
+            for item in capabilities
+        ):
             raise ValueError("capabilities must be non-empty strings of at most 128 characters")
+        normalized = tuple(sorted(set(capabilities)))
         with self._lock:
             if self._closed:
                 raise CoreClosed("AI CORE ONE is shut down")
@@ -364,11 +379,12 @@ class AICoreOne:
 
     def cancel(self, task_id: str) -> bool:
         """Cancel queued work; running handlers must cooperate with their own stop policy."""
+        # Future.cancel() invokes done callbacks synchronously. Never call it
+        # while holding _lock because the completion callback acquires _lock.
         with self._lock:
             task = self._tasks.get(task_id)
-            if task is None:
-                return False
-            return task[1].cancel()
+            future = task[1] if task is not None else None
+        return future.cancel() if future is not None else False
 
     def remove_virtual_node(self, node_id: str, *, cancel_pending: bool = True) -> bool:
         """Remove a node from scheduling and shut down its local worker pool."""
