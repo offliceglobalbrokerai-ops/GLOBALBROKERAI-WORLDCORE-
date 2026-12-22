@@ -75,7 +75,6 @@ class AgentProcessSupervisor:
             raise ValueError("at least one executable must be explicitly allowlisted")
         self.root = Path(state_directory).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.root, 0o700)
         root_stat = self.root.stat()
         if root_stat.st_uid != os.getuid() or (root_stat.st_mode & 0o077):
             raise SupervisorError("supervisor state directory must be owned by this user and mode 0700")
