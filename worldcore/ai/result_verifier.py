@@ -109,7 +109,7 @@ class AgentResultVerifier:
             if review.result_digest != digest:
                 reasons.append("stale_or_mismatched_digest_ignored")
                 continue
-            if review.verdict not in {"approve", "reject"}:
+            if not isinstance(review.verdict, str) or review.verdict not in {"approve", "reject"}:
                 reasons.append("invalid_verdict_ignored")
                 continue
             if not isinstance(review.evidence, str) or not review.evidence.strip():
