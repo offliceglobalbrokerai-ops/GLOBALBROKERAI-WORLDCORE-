@@ -1,3 +1,4 @@
+import pytest
 from worldcore.ai.compute_accelerator import AdaptiveComputeAccelerator
 from worldcore.ai.core_one import AICoreOne
 from worldcore.ai.evolution_coordinator import EvolutionCoordinator, ROLE_DESCRIPTIONS
@@ -78,5 +79,57 @@ def test_meta_core_diagnostics_disclose_safety_boundaries(tmp_path):
         assert diagnostics["meta_core"]["generated_code_execution"] is False
         assert diagnostics["meta_core"]["automatic_source_control_mutation"] is False
         assert diagnostics["core_one"]["physical_compute_created"] is False
+    finally:
+        core.shutdown()
+
+
+
+def test_meta_core_accepts_only_verified_candidate(tmp_path):
+    core, meta = build_meta_core(tmp_path)
+    try:
+        candidate = {"candidate": "safe change"}
+        digest = canonical_result_digest(candidate)
+        with pytest.raises(Exception, match="candidate blocked"):
+            meta.accept_candidate(
+                producer_id="agent-a",
+                result=candidate,
+                reviews=[AgentReview("reviewer-a", digest, "approve", "checked")],
+            )
+        accepted = meta.accept_candidate(
+            producer_id="agent-a",
+            result=candidate,
+            reviews=[
+                AgentReview("reviewer-a", digest, "approve", "checked"),
+                AgentReview("reviewer-b", digest, "approve", "reproduced"),
+            ],
+        )
+        assert accepted.result == candidate
+        assert accepted.result_digest == digest
+        assert accepted.verification.verified
+    finally:
+        core.shutdown()
+
+
+def test_meta_core_fails_closed_when_verification_policy_is_disabled(tmp_path):
+    core = AICoreOne(max_workers=2, max_pending=4)
+    ledger = EvolutionLedger(tmp_path / "meta-core-disabled.db")
+    handlers = {role: (lambda payload: payload) for role in ROLE_DESCRIPTIONS}
+    coordinator = EvolutionCoordinator(
+        core, ledger, handlers=handlers, max_workers=1, max_pending=2
+    )
+    meta = AIMetaCore(
+        core=core,
+        coordinator=coordinator,
+        resource_governor=DeviceResourceGovernor(
+            base_max_workers=2, reserve_memory_bytes=0, bytes_per_worker=1
+        ),
+        accelerator=AdaptiveComputeAccelerator(),
+        verification_required=False,
+    )
+    try:
+        with pytest.raises(Exception, match="verification policy is off"):
+            meta.accept_candidate(
+                producer_id="agent-a", result={"ok": True}, reviews=[]
+            )
     finally:
         core.shutdown()
