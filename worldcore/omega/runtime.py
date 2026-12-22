@@ -39,6 +39,11 @@ class OmegaDirector:
         max_task_lifetime: timedelta = timedelta(hours=24),
     ) -> None:
         self.status = OmegaStatus()
+        if policy is not None and revocations is not None:
+            if policy.revocations is None:
+                policy.revocations = revocations
+            elif policy.revocations is not revocations:
+                raise ValueError("OMEGA policy and orchestration must share one revocation registry")
         self.policy = policy or PolicyEngine(revocations=revocations)
         configured = (revocations is not None, state_database is not None)
         if configured[0] != configured[1]:
