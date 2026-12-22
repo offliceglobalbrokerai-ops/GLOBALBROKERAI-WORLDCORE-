@@ -59,7 +59,7 @@ def _tasks(issues: Sequence[int] | None = None) -> tuple[AgentTask, ...]:
 
 
 def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list[Path]:
-    """Attach existing managed branches as independent Git worktrees; never overwrite."""
+    """Preflight every remote ref before attaching isolated worktrees; never overwrite."""
     root = root.resolve()
     target_root = (
         (root / worktree_root).resolve()
@@ -68,15 +68,47 @@ def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list
     )
     if target_root == root or root not in target_root.parents:
         raise ValueError("Worktree directory must be inside the repository and not its root")
+    if len({task.issue for task in tasks}) != len(tasks):
+        raise ValueError("Duplicate issue in agent task list")
+    if len({task.branch for task in tasks}) != len(tasks):
+        raise ValueError("Duplicate branch in agent task list")
+
+    for task in tasks:
+        if not task.branch.startswith("agents/") or ".." in Path(task.branch).parts:
+            raise ValueError(f"Refusing unmanaged branch: {task.branch}")
+        destination = target_root / f"issue-{task.issue}"
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"Worktree path already exists; inspect it first: {destination}")
+
+    # Refresh remote-tracking refs once, then validate the entire fleet before creating
+    # any worktree. A stale/diverged branch must never be silently checked out.
+    _run(["git", "fetch", "origin"], cwd=root, timeout=120)
+    base_ref = f"refs/remotes/origin/{DEFAULT_BASE}"
+    _run(["git", "rev-parse", "--verify", base_ref], cwd=root)
+    registered = _run(["git", "worktree", "list", "--porcelain"], cwd=root).stdout
+    for task in tasks:
+        remote_ref = f"refs/remotes/origin/{task.branch}"
+        _run(["git", "rev-parse", "--verify", remote_ref], cwd=root)
+        destination = target_root / f"issue-{task.issue}"
+        if str(destination) in registered:
+            raise FileExistsError(f"Path is already registered as a worktree: {destination}")
+        try:
+            _run(["git", "merge-base", "--is-ancestor", base_ref, remote_ref], cwd=root)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(
+                f"Agent branch {task.branch} is stale or diverged from {DEFAULT_BASE}; "
+                "synchronize it explicitly before prepare"
+            ) from exc
+        branch_marker = f"branch refs/heads/{task.branch}"
+        if branch_marker in registered:
+            raise RuntimeError(f"Agent branch is already checked out in another worktree: {task.branch}")
+
     target_root.mkdir(parents=True, exist_ok=True)
     prepared: list[Path] = []
     for task in tasks:
-        if not task.branch.startswith("agents/"):
-            raise ValueError(f"Refusing unmanaged branch: {task.branch}")
         destination = target_root / f"issue-{task.issue}"
-        if destination.exists():
-            raise FileExistsError(f"Worktree path already exists; inspect it first: {destination}")
-        _run(["git", "worktree", "add", str(destination), task.branch], cwd=root)
+        remote_ref = f"refs/remotes/origin/{task.branch}"
+        _run(["git", "worktree", "add", str(destination), remote_ref], cwd=root)
         prepared.append(destination)
     return prepared
 
