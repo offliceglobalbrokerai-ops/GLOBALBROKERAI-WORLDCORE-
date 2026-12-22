@@ -176,6 +176,8 @@ class AICoreOne:
         if isinstance(max_pending, bool) or not isinstance(max_pending, int) or max_pending < workers:
             raise ValueError("max_pending must be an integer >= max_workers")
         self.max_workers = workers
+        self.runtime_worker_limit = workers
+        self._reserved_global_workers = 0
         self.max_pending = max_pending
         self._global_slots = BoundedSemaphore(max_pending)
         # One shared executor prevents virtual nodes from multiplying local
@@ -333,6 +335,8 @@ class AICoreOne:
                 if node_id is not None and node_id not in self._nodes:
                     raise NodeNotFound(node_id)
                 raise CapabilityDenied(f"no enrolled node can run {capability!r}")
+            if self._reserved_global_workers >= self.runtime_worker_limit:
+                raise CapacityError("runtime resource budget has no free worker slots")
             if not self._global_slots.acquire(blocking=False):
                 raise CapacityError("global AI CORE ONE queue capacity reached")
 
@@ -357,6 +361,7 @@ class AICoreOne:
 
             assert node.slots is not None and node.executor is not None
             assert node.active_slots is not None
+            self._reserved_global_workers += 1
             slot = self._next_slot
             self._next_slot = (self._next_slot + 1) % LOGICAL_SLOT_COUNT
             lane, sublane = divmod(slot, SUBLANE_COUNT)
@@ -378,6 +383,7 @@ class AICoreOne:
                 future = node.executor.submit(handler, dict(payload))
             except BaseException:
                 node.pending -= 1
+                self._reserved_global_workers = max(0, self._reserved_global_workers - 1)
                 node.active_slots.release()
                 node.slots.release()
                 self._global_slots.release()
@@ -389,6 +395,9 @@ class AICoreOne:
                 current = self._tasks.pop(task_id, None)
                 if current is not None:
                     node.pending = max(0, node.pending - 1)
+                    self._reserved_global_workers = max(
+                        0, self._reserved_global_workers - 1
+                    )
             node.active_slots.release()
             node.slots.release()
             self._global_slots.release()
@@ -397,6 +406,15 @@ class AICoreOne:
         # the worker completed before callback registration.
         future.add_done_callback(finished)
         return receipt, future
+
+    def set_runtime_worker_limit(self, limit: int) -> None:
+        """Apply a live admission limit without killing already-running work."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= self.max_workers:
+            raise ValueError("runtime worker limit must be between 1 and max_workers")
+        with self._lock:
+            if self._closed:
+                raise CoreClosed("AI CORE ONE is shut down")
+            self.runtime_worker_limit = limit
 
     def cancel(self, task_id: str) -> bool:
         """Cancel queued work; running handlers must cooperate with their own stop policy."""
@@ -436,6 +454,8 @@ class AICoreOne:
             "topology": self.logical_topology(),
             "device_profile": self.profile.as_dict(),
             "max_workers": self.max_workers,
+            "runtime_worker_limit": self.runtime_worker_limit,
+            "reserved_global_workers": self._reserved_global_workers,
             "max_pending": self.max_pending,
             "virtual_node_count": len(nodes),
             "enrolled_host_ids": sorted({n.descriptor.host_id for n in nodes}),
