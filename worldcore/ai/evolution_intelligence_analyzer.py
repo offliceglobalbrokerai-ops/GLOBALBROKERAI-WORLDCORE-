@@ -163,7 +163,8 @@ class EvolutionIntelligenceAnalyzer:
             (item for item in comparisons if item.name == experiment.target_metric),
             None,
         )
-        if target is not None and target.change_pct is not None:
+        has_gate_errors = any(item.severity == "error" for item in insights)
+        if target is not None and target.change_pct is not None and not has_gate_errors:
             improves = (
                 target.change_pct >= experiment.minimum_improvement_pct
                 if experiment.direction == "higher"
@@ -188,7 +189,10 @@ class EvolutionIntelligenceAnalyzer:
                         "to test generalization rather than assume it."
                     ),
                 ))
-        elif target is not None and target.baseline == 0 and target.candidate > 0:
+        elif (
+            target is not None and target.baseline == 0 and target.candidate > 0
+            and not has_gate_errors
+        ):
             hypotheses.append(FollowUpHypothesis(
                 statement="Verify the nonzero result with a workload whose baseline is nonzero.",
                 target_metric=experiment.target_metric,
