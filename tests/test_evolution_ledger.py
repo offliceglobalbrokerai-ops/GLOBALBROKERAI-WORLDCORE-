@@ -28,6 +28,7 @@ def record_triplet(ledger, experiment, *, base, candidate, replication,
     ):
         ledger.record_measurement(
             experiment.experiment_id,
+            owner_id="developer-1",
             role=role,
             run_id=run_id,
             commit_ref=commit,
@@ -100,7 +101,7 @@ def test_environment_must_be_identical_across_runs(tmp_path):
         ("replication", "replicate", "candidate-sha", 120, "cpu-a"),
     ):
         ledger.record_measurement(
-            experiment.experiment_id, role=role, run_id=run_id, commit_ref=commit,
+            experiment.experiment_id, owner_id="developer-1", role=role, run_id=run_id, commit_ref=commit,
             metrics={"throughput_ops_s": value}, correctness_passed=True,
             security_passed=True, environment={"python": "3.11", "cpu": cpu},
         )
@@ -123,7 +124,7 @@ def test_lower_is_better_metric_uses_inverse_improvement(tmp_path):
         ("replication", "replicate", "candidate-sha", 82),
     ):
         ledger.record_measurement(
-            experiment.experiment_id, role=role, run_id=run_id, commit_ref=commit,
+            experiment.experiment_id, owner_id="developer-1", role=role, run_id=run_id, commit_ref=commit,
             metrics={"latency_ms": value}, correctness_passed=True,
             security_passed=True, environment=env,
         )
@@ -148,7 +149,7 @@ def test_measurements_are_immutable_after_decision(tmp_path):
     ledger.evaluate(experiment.experiment_id, owner_id="developer-1")
     with pytest.raises(ValueError, match="immutable"):
         ledger.record_measurement(
-            experiment.experiment_id, role="baseline", run_id="late",
+            experiment.experiment_id, owner_id="developer-1", role="baseline", run_id="late",
             commit_ref="baseline-sha", metrics={"throughput_ops_s": 1},
             correctness_passed=True, security_passed=True,
             environment={"workload": "fixed"},
@@ -169,7 +170,7 @@ def test_invalid_metric_values_are_rejected(tmp_path, bad):
     experiment = make_experiment(ledger)
     with pytest.raises(ValueError):
         ledger.record_measurement(
-            experiment.experiment_id, role="baseline", run_id="invalid-run",
+            experiment.experiment_id, owner_id="developer-1", role="baseline", run_id="invalid-run",
             commit_ref="baseline-sha", metrics={"throughput_ops_s": bad},
             correctness_passed=True, security_passed=True,
             environment={"workload": "fixed"},
@@ -185,13 +186,13 @@ def test_duplicate_measurement_role_and_run_id_are_rejected(tmp_path):
         environment={"workload": "fixed"},
     )
     ledger.record_measurement(
-        experiment.experiment_id, role="baseline", run_id="unique-run", **kwargs
+        experiment.experiment_id, owner_id="developer-1", role="baseline", run_id="unique-run", **kwargs
     )
     with pytest.raises(sqlite3.IntegrityError):
         ledger.record_measurement(
-            experiment.experiment_id, role="baseline", run_id="second-run", **kwargs
+            experiment.experiment_id, owner_id="developer-1", role="baseline", run_id="second-run", **kwargs
         )
     with pytest.raises(Exception):
         ledger.record_measurement(
-            experiment.experiment_id, role="candidate", run_id="unique-run", **kwargs
+            experiment.experiment_id, owner_id="developer-1", role="candidate", run_id="unique-run", **kwargs
         )
