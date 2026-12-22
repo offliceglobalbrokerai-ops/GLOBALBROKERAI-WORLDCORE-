@@ -157,3 +157,19 @@ candidate and independent replication run to a single experiment record.
 The two new suites currently define 19 test functions and 25 parameterized
 test cases in total. They have been added to the focused local validation
 scripts; they have not yet been executed in this GitHub-only workflow.
+
+## Implementation update — benchmark-to-ledger adapter
+
+`worldcore/ai/evolution_runner.py` now connects the registered benchmark
+harness to the SQLite evidence ledger. It verifies experiment ownership and
+the expected baseline/candidate commit reference before running a benchmark,
+then records throughput, median/p95 latency and traced memory under the
+selected experiment role.
+
+Correctness and security results remain explicit inputs from separate test
+and security runs; benchmark speed cannot mark either gate as passed. The
+adapter does not execute untrusted code or modify source control.
+
+The three new suites now contain 22 test functions and 28 test cases, including
+parameterized cases. All three are included in both local validation scripts.
+They are prepared but have not yet been executed in this workflow.
