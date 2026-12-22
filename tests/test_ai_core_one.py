@@ -234,3 +234,39 @@ def test_virtual_node_enforces_its_own_worker_limit():
     release.set()
     assert future.result(timeout=2) == "ok"
     core.shutdown()
+
+
+def test_scheduler_skips_least_loaded_node_when_its_worker_slots_are_full():
+    core = AICoreOne(max_workers=4, max_pending=8)
+    node_a = core.create_virtual_node(
+        host_id="host-a", capabilities=("hold",), max_workers=3, max_pending=4
+    )
+    node_b = core.create_virtual_node(
+        host_id="host-b", capabilities=("hold",), max_workers=1, max_pending=2
+    )
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+    calls_lock = threading.Lock()
+
+    def blocked(payload):
+        with calls_lock:
+            calls.append(payload["id"])
+            if len(calls) >= 3:
+                started.set()
+        release.wait(timeout=3)
+        return payload["id"]
+
+    core.register_handler(node_a.node_id, "hold", blocked)
+    core.register_handler(node_b.node_id, "hold", blocked)
+    _, a1 = core.submit("hold", {"id": 1}, node_id=node_a.node_id)
+    _, a2 = core.submit("hold", {"id": 2}, node_id=node_a.node_id)
+    _, b1 = core.submit("hold", {"id": 3}, node_id=node_b.node_id)
+    assert started.wait(timeout=2)
+
+    receipt, a3 = core.submit("hold", {"id": 4})
+    assert receipt.node_id == node_a.node_id
+
+    release.set()
+    assert [future.result(timeout=2) for future in (a1, a2, b1, a3)] == [1, 2, 3, 4]
+    core.shutdown()
