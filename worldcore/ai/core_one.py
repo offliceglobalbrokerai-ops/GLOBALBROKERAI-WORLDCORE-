@@ -144,6 +144,7 @@ class _NodeRuntime:
     handlers: dict[str, Callable[[Mapping[str, Any]], Any]] = field(default_factory=dict)
     executor: ThreadPoolExecutor | None = None
     slots: BoundedSemaphore | None = None
+    active_slots: BoundedSemaphore | None = None
     pending: int = 0
     remote_client: Any = None
     remote_host: str | None = None
@@ -252,6 +253,7 @@ class AICoreOne:
                 descriptor=descriptor,
                 executor=self._executor,
                 slots=BoundedSemaphore(pending_limit),
+                active_slots=BoundedSemaphore(max_workers),
             )
             return descriptor
 
@@ -338,6 +340,13 @@ class AICoreOne:
             if not node.slots.acquire(blocking=False):
                 self._global_slots.release()
                 raise CapacityError(f"virtual node {node.descriptor.node_id} is at capacity")
+            assert node.active_slots is not None
+            if not node.active_slots.acquire(blocking=False):
+                node.slots.release()
+                self._global_slots.release()
+                raise CapacityError(
+                    f"virtual node {node.descriptor.node_id} reached its worker limit"
+                )
             slot = self._next_slot
             self._next_slot = (self._next_slot + 1) % LOGICAL_SLOT_COUNT
             lane, sublane = divmod(slot, SUBLANE_COUNT)
@@ -359,6 +368,7 @@ class AICoreOne:
                 future = node.executor.submit(handler, dict(payload))
             except BaseException:
                 node.pending -= 1
+                node.active_slots.release()
                 node.slots.release()
                 self._global_slots.release()
                 raise
@@ -369,6 +379,7 @@ class AICoreOne:
                 current = self._tasks.pop(task_id, None)
                 if current is not None:
                     node.pending = max(0, node.pending - 1)
+            node.active_slots.release()
             node.slots.release()
             self._global_slots.release()
 
