@@ -100,10 +100,10 @@ def test_payload_is_data_and_remote_transport_is_not_claimed():
 def test_virtual_nodes_share_the_global_worker_ceiling():
     core = AICoreOne(max_workers=1, max_pending=4)
     first_node = core.create_virtual_node(
-        host_id="host-a", capabilities=("hold",), max_workers=4, max_pending=2
+        host_id="host-a", capabilities=("hold",), max_workers=1, max_pending=2
     )
     second_node = core.create_virtual_node(
-        host_id="host-b", capabilities=("hold",), max_workers=4, max_pending=2
+        host_id="host-b", capabilities=("hold",), max_workers=1, max_pending=2
     )
     started = threading.Event()
     release = threading.Event()
@@ -148,4 +148,54 @@ def test_remote_worker_client_is_scheduled_through_core_one():
     receipt, future = core.submit("compute", {"number": 8})
     assert receipt.node_id == node.node_id
     assert future.result(timeout=2) == ("127.0.0.1", 9443, "compute", 9)
+    core.shutdown()
+
+
+def test_cancel_queued_task_does_not_deadlock_completion_callback():
+    core = AICoreOne(max_workers=1, max_pending=3)
+    node = core.create_virtual_node(
+        host_id="cancel-host", capabilities=("hold",), max_workers=1, max_pending=3
+    )
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked(payload):
+        if payload["id"] == 1:
+            started.set()
+            release.wait(timeout=3)
+        return payload["id"]
+
+    core.register_handler(node.node_id, "hold", blocked)
+    first_receipt, first = core.submit("hold", {"id": 1}, node_id=node.node_id)
+    assert started.wait(timeout=2)
+    second_receipt, second = core.submit("hold", {"id": 2}, node_id=node.node_id)
+    assert core.cancel(second_receipt.task_id) is True
+    assert second.cancelled()
+    release.set()
+    assert first.result(timeout=2) == 1
+    core.shutdown()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"memory_bytes": -1},
+        {"memory_bytes": True},
+        {"cpu_count": 0},
+        {"cpu_count": True},
+    ],
+)
+def test_device_profile_rejects_invalid_resource_values(kwargs):
+    with pytest.raises(ValueError):
+        detect_device_profile(**kwargs)
+
+
+def test_virtual_node_rejects_capability_string_and_excess_worker_count():
+    core = AICoreOne(max_workers=1, max_pending=2)
+    with pytest.raises(TypeError, match="tuple or list"):
+        core.create_virtual_node(host_id="bad", capabilities="hash")
+    with pytest.raises(ValueError, match="controller worker limit"):
+        core.create_virtual_node(
+            host_id="bad", capabilities=("hash",), max_workers=2
+        )
     core.shutdown()
