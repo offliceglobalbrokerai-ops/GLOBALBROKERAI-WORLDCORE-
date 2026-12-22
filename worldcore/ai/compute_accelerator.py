@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, Future, wait
 from dataclasses import dataclass
+from threading import Event
 from time import monotonic
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Sequence
 
 from worldcore.ai.core_one import AICoreOne, CapacityError, TaskReceipt
 
@@ -65,6 +66,7 @@ class AdaptiveComputeAccelerator:
         *,
         workload_kind: str = "mixed",
         payload_bytes_per_item: int = 0,
+        node_id: str | None = None,
     ) -> AccelerationPlan:
         if workload_kind not in self._INITIAL_BATCH_SIZES:
             raise ValueError("workload_kind must be cpu, io, network, or mixed")
@@ -74,6 +76,13 @@ class AdaptiveComputeAccelerator:
             raise ValueError("payload_bytes_per_item must be a non-negative integer")
         workers = max(1, core.max_workers)
         max_in_flight = max(1, min(core.max_pending, workers * 2))
+        if node_id is not None:
+            node = next(
+                (item for item in core.snapshot()["nodes"] if item["node_id"] == node_id),
+                None,
+            )
+            if node is not None:
+                max_in_flight = min(max_in_flight, node["max_pending"])
         measured = self._throughput.get(workload_kind)
         if measured is None:
             batch_size = self._INITIAL_BATCH_SIZES[workload_kind]
@@ -127,12 +136,14 @@ class AdaptiveComputeAccelerator:
             plan = self.plan(
                 core, workload_kind=workload_kind,
                 payload_bytes_per_item=payload_bytes_per_item,
+                node_id=node_id,
             )
             return AcceleratedBatchResult(plan, (), ())
         plan = self.plan(
             core,
             workload_kind=workload_kind,
             payload_bytes_per_item=payload_bytes_per_item,
+            node_id=node_id,
         )
         chunks = [
             materialized[index:index + plan.batch_size]
@@ -140,15 +151,17 @@ class AdaptiveComputeAccelerator:
         ]
         results: list[Any] = [None] * len(chunks)
         receipts: list[TaskReceipt | None] = [None] * len(chunks)
-        active: dict[Future[Any], tuple[int, float]] = {}
+        active: dict[Future[Any], tuple[int, float, Event]] = {}
         next_chunk = 0
 
         def collect_one() -> None:
             completed, _ = wait(tuple(active), return_when=FIRST_COMPLETED)
             for future in completed:
-                index, started = active.pop(future)
+                index, started, released = active.pop(future)
                 try:
                     results[index] = future.result()
+                    if not released.wait(timeout=5):
+                        raise RuntimeError("AI CORE ONE did not release a completed task slot")
                 except BaseException:
                     for pending in active:
                         pending.cancel()
@@ -170,7 +183,11 @@ class AdaptiveComputeAccelerator:
                         raise
                     break
                 receipts[next_chunk] = receipt
-                active[future] = (next_chunk, monotonic())
+                released = Event()
+                # Core's release callback was registered first; this event is
+                # set only after its queue slots have been returned.
+                future.add_done_callback(lambda _done, event=released: event.set())
+                active[future] = (next_chunk, monotonic(), released)
                 next_chunk += 1
             if active:
                 collect_one()
