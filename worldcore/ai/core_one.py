@@ -301,18 +301,18 @@ class AICoreOne:
                 node.running += 1
             self._tasks[task_id] = (receipt, future)
 
-            def finished(done: Future[Any]) -> None:
-                with self._lock:
-                    current = self._tasks.pop(task_id, None)
-                    if current is not None:
-                        node.pending = max(0, node.pending - 1)
-                        if done.running():
-                            node.running = max(0, node.running - 1)
-                node.slots.release()
-                self._global_slots.release()
+        def finished(done: Future[Any]) -> None:
+            with self._lock:
+                current = self._tasks.pop(task_id, None)
+                if current is not None:
+                    node.pending = max(0, node.pending - 1)
+            node.slots.release()
+            self._global_slots.release()
 
-            future.add_done_callback(finished)
-            return receipt, future
+        # Register outside the lock: add_done_callback may run immediately if
+        # the worker completed before callback registration.
+        future.add_done_callback(finished)
+        return receipt, future
 
     def cancel(self, task_id: str) -> bool:
         """Cancel queued work; running handlers must cooperate with their own stop policy."""
