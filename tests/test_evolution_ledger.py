@@ -1,4 +1,4 @@
-import math
+import sqlite3
 
 import pytest
 
@@ -94,10 +94,19 @@ def test_independent_replication_must_agree_with_candidate(tmp_path):
 def test_environment_must_be_identical_across_runs(tmp_path):
     ledger = EvolutionLedger(tmp_path / "evolution.db")
     experiment = make_experiment(ledger)
-    record_triplet(ledger, experiment, base=100, candidate=120, replication=120)
-    ledger2 = EvolutionLedger(tmp_path / "different.db")
-    other = make_experiment(ledger2)
-    assert other.experiment_id != experiment.experiment_id
+    for role, run_id, commit, value, cpu in (
+        ("baseline", "base", "baseline-sha", 100, "cpu-a"),
+        ("candidate", "candidate", "candidate-sha", 120, "cpu-b"),
+        ("replication", "replicate", "candidate-sha", 120, "cpu-a"),
+    ):
+        ledger.record_measurement(
+            experiment.experiment_id, role=role, run_id=run_id, commit_ref=commit,
+            metrics={"throughput_ops_s": value}, correctness_passed=True,
+            security_passed=True, environment={"python": "3.11", "cpu": cpu},
+        )
+    result = ledger.evaluate(experiment.experiment_id, owner_id="developer-1")
+    assert result.status == "rejected"
+    assert "environment_mismatch" in result.decision["reasons"]
 
 
 def test_lower_is_better_metric_uses_inverse_improvement(tmp_path):
@@ -178,7 +187,7 @@ def test_duplicate_measurement_role_and_run_id_are_rejected(tmp_path):
     ledger.record_measurement(
         experiment.experiment_id, role="baseline", run_id="unique-run", **kwargs
     )
-    with pytest.raises(Exception):
+    with pytest.raises(sqlite3.IntegrityError):
         ledger.record_measurement(
             experiment.experiment_id, role="baseline", run_id="second-run", **kwargs
         )
