@@ -5,6 +5,7 @@ from .authority import (
 )
 from .audit import AuditIntegrityError, AuditLog
 from .contracts import Capability, Decision, OperationRequest, Principal
+from .credentials import AgentCredentialStore, CredentialStoreError
 from .composition import Mechanism, MechanismRegistry
 from .orchestration import AgentDelegation, AgentProfile, DelegationError, OmegaOrchestrator
 from .ipc import AgentIPCServer, IPCError, worker_ipc_request
@@ -16,10 +17,10 @@ from .supervisor import (
 )
 
 __all__ = [
-    "AgentDelegation", "AgentIPCServer", "AgentProcessSupervisor", "AgentProfile",
+    "AgentCredentialStore", "AgentDelegation", "AgentIPCServer", "AgentProcessSupervisor", "AgentProfile",
     "ApprovalAuthority", "ApprovalDecision", "ApprovalNonceStore", "ApprovalQuorum",
     "ApprovalVote", "AuditIntegrityError", "AuditLog", "Capability", "Decision",
-    "DelegationError", "IPCError", "Mechanism", "MechanismRegistry", "OmegaDirector",
+    "CredentialStoreError", "DelegationError", "IPCError", "Mechanism", "MechanismRegistry", "OmegaDirector",
     "OmegaOrchestrator", "OmegaStatus", "OperationRequest", "PolicyEngine", "Principal",
     "RevocationRegistry", "SecurityConstitution", "SupervisorError", "WorkerLaunch",
     "WorkerLimits", "WorkerStatus", "create_vote", "public_key_bytes",
