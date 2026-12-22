@@ -26,6 +26,10 @@ from worldcore.ai.evolution_knowledge_engine import (
     EvolutionKnowledgeEngine, EvolutionKnowledgeRecord,
 )
 
+from worldcore.ai.evolution_experiment_generator import (
+    EvolutionExperimentGenerator, EvolutionExperimentProposal,
+)
+
 __all__ = [
     "AIOrchestrator", "GenerationRequest", "GenerationResult",
     "AICoreOne", "DeviceProfile", "detect_device_profile",
@@ -40,4 +44,5 @@ __all__ = [
     "EvolutionAnalysis", "EvolutionInsight", "EvolutionIntelligenceAnalyzer",
     "FollowUpHypothesis", "MetricComparison",
     "EvolutionKnowledgeEngine", "EvolutionKnowledgeRecord",
+    "EvolutionExperimentGenerator", "EvolutionExperimentProposal",
 ]
