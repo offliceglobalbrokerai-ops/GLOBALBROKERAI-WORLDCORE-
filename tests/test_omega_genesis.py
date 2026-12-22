@@ -254,10 +254,13 @@ def test_approval_for_one_operation_cannot_authorize_another():
 
 
 def test_production_quorum_requires_persistent_nonce_store():
-    key = Ed25519PrivateKey.generate()
-    authority = ApprovalAuthority("production-a", "production-domain", public_key_bytes(key))
+    keys = [Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()]
+    authorities = [
+        ApprovalAuthority(f"production-{i}", f"production-domain-{i}", public_key_bytes(key))
+        for i, key in enumerate(keys)
+    ]
     with pytest.raises(ValueError, match="persistent ApprovalNonceStore is required"):
-        ApprovalQuorum([authority])
+        ApprovalQuorum(authorities)
 
 
 def test_approval_nonce_store_is_atomic_across_processes(tmp_path):
