@@ -58,7 +58,13 @@ def _tasks(issues: Sequence[int] | None = None) -> tuple[AgentTask, ...]:
     return tasks
 
 
-def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list[Path]:
+def prepare(
+    root: Path,
+    worktree_root: Path,
+    tasks: Sequence[AgentTask],
+    *,
+    base: str = DEFAULT_BASE,
+) -> list[Path]:
     """Preflight every remote ref before attaching isolated worktrees; never overwrite."""
     root = root.resolve()
     target_root = (
@@ -83,7 +89,8 @@ def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list
     # Refresh remote-tracking refs once, then validate the entire fleet before creating
     # any worktree. A stale/diverged branch must never be silently checked out.
     _run(["git", "fetch", "origin"], cwd=root, timeout=120)
-    base_ref = f"refs/remotes/origin/{DEFAULT_BASE}"
+    _run(["git", "check-ref-format", "--branch", base], cwd=root)
+    base_ref = f"refs/remotes/origin/{base}"
     _run(["git", "rev-parse", "--verify", base_ref], cwd=root)
     registered = _run(["git", "worktree", "list", "--porcelain"], cwd=root).stdout
     for task in tasks:
@@ -96,19 +103,31 @@ def prepare(root: Path, worktree_root: Path, tasks: Sequence[AgentTask]) -> list
             _run(["git", "merge-base", "--is-ancestor", base_ref, remote_ref], cwd=root)
         except subprocess.CalledProcessError as exc:
             raise RuntimeError(
-                f"Agent branch {task.branch} is stale or diverged from {DEFAULT_BASE}; "
+                f"Agent branch {task.branch} is stale or diverged from {base}; "
                 "synchronize it explicitly before prepare"
             ) from exc
         branch_marker = f"branch refs/heads/{task.branch}"
         if branch_marker in registered:
             raise RuntimeError(f"Agent branch is already checked out in another worktree: {task.branch}")
+        local_ref = f"refs/heads/{task.branch}"
+        try:
+            _run(["git", "show-ref", "--verify", "--quiet", local_ref], cwd=root)
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise RuntimeError(
+                f"Local agent branch already exists; inspect it before prepare: {task.branch}"
+            )
 
     target_root.mkdir(parents=True, exist_ok=True)
     prepared: list[Path] = []
     for task in tasks:
         destination = target_root / f"issue-{task.issue}"
         remote_ref = f"refs/remotes/origin/{task.branch}"
-        _run(["git", "worktree", "add", str(destination), remote_ref], cwd=root)
+        _run(
+            ["git", "worktree", "add", "--track", "-b", task.branch, str(destination), remote_ref],
+            cwd=root,
+        )
         prepared.append(destination)
     return prepared
 
@@ -232,7 +251,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         tasks = _tasks(args.issues)
         if args.command == "prepare":
-            paths = prepare(args.repo, args.worktree_root, tasks)
+            paths = prepare(args.repo, args.worktree_root, tasks, base=args.base)
             for path in paths:
                 print(f"prepared: {path}")
             return 0
