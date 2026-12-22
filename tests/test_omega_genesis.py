@@ -151,7 +151,11 @@ def _director(tmp_path, audit=None):
 
 
 def test_omega_controls_agent_delegation_and_revocation(tmp_path):
-    omega = _director(tmp_path)
+    registry = RevocationRegistry(tmp_path / "revocations.sqlite3")
+    omega = OmegaDirector(
+        revocations=registry, audit=AuditLog(tmp_path / "audit.jsonl"),
+        state_database=tmp_path / "omega-state.sqlite3",
+    )
     omega.register_agent(AgentProfile("agent-7", "security analyst", frozenset({"read_logs", "classify_event"})))
     grant = omega.assign("task-1", "agent-7", "triage security event", frozenset({"read_logs"}), frozenset({"logs:security"}))
     assert grant.capability.issuer == "OMEGA-OMNISHIELD-GENESIS"
@@ -166,7 +170,7 @@ def test_omega_controls_agent_delegation_and_revocation(tmp_path):
         omega.assign("task-3", "agent-7", "long job", frozenset({"read_logs"}), frozenset({"logs"}), timedelta(days=2))
     revoked = omega.revoke("task-1", "task completed")
     assert revoked.state == "REVOKED"
-    assert omega._OmegaDirector__orchestrator.revocations.is_revoked(grant.capability.capability_id)
+    assert registry.is_revoked(grant.capability.capability_id)
     assert omega.get_task("task-1").state == "REVOKED"
 
 
@@ -216,10 +220,9 @@ def test_revoked_task_state_persists_across_restart(tmp_path):
     state = tmp_path / "state.sqlite3"
     revocations_db = tmp_path / "revocations.sqlite3"
     audit_path = tmp_path / "audit.jsonl"
+    registry = RevocationRegistry(revocations_db)
     first = OmegaDirector(
-        revocations=RevocationRegistry(revocations_db),
-        audit=AuditLog(audit_path),
-        state_database=state,
+        revocations=registry, audit=AuditLog(audit_path), state_database=state,
     )
     first.register_agent(AgentProfile("agent", "worker", frozenset({"read"})))
     first.assign("task", "agent", "test", frozenset({"read"}), frozenset({"resource"}))
@@ -230,7 +233,7 @@ def test_revoked_task_state_persists_across_restart(tmp_path):
         state_database=state,
     )
     assert restarted.get_task("task").state == "REVOKED"
-    assert restarted._OmegaDirector__orchestrator.revocations.is_revoked("task:task")
+    assert registry.is_revoked("task:task")
 
 
 def test_invalid_signature_does_not_consume_approval_nonce(tmp_path):
@@ -398,3 +401,40 @@ def test_orchestrator_requires_nonblank_revocation_reason(tmp_path):
     omega.assign("revocation-task", "revocation-agent", "test", frozenset({"read"}), frozenset({"resource:one"}))
     with pytest.raises(DelegationError, match="revocation reason is required"):
         omega.revoke("revocation-task", "   ")
+
+
+def test_omega_state_store_rejects_memory_database(tmp_path):
+    with pytest.raises(ValueError, match="durable OMEGA state database"):
+        OmegaDirector(
+            revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+            state_database=":memory:",
+        )
+
+
+def test_omega_state_store_fails_closed_on_corrupt_database(tmp_path):
+    database = tmp_path / "corrupt-omega-state.sqlite3"
+    database.write_bytes(b"not-a-valid-sqlite-database")
+    with pytest.raises(sqlite3.DatabaseError):
+        OmegaDirector(
+            revocations=RevocationRegistry(tmp_path / "revocations.sqlite3"),
+            state_database=database,
+        )
+
+
+def test_custom_omega_policy_uses_same_revocation_registry(tmp_path):
+    registry = RevocationRegistry(tmp_path / "revocations.sqlite3")
+    policy = PolicyEngine()
+    omega = OmegaDirector(
+        policy, revocations=registry, state_database=tmp_path / "state.sqlite3",
+    )
+    assert omega.policy.revocations is registry
+
+
+def test_omega_rejects_conflicting_policy_revocation_registry(tmp_path):
+    first = RevocationRegistry(tmp_path / "first.sqlite3")
+    second = RevocationRegistry(tmp_path / "second.sqlite3")
+    with pytest.raises(ValueError, match="share one revocation registry"):
+        OmegaDirector(
+            PolicyEngine(revocations=first), revocations=second,
+            state_database=tmp_path / "state.sqlite3",
+        )
