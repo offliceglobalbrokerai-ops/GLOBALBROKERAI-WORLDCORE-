@@ -104,6 +104,35 @@ worker limits. Network loss or timeout is reported as a failed task; automatic r
 is deliberately not performed because a remote handler may have completed before
 the connection failed.
 
+## Controller-side lifecycle tracking
+
+After constructing the `RemoteWorkerClient`, use the registry to require an
+authenticated heartbeat before treating the device as online:
+
+```python
+from worldcore.ai.remote_worker_registry import RemoteWorkerRegistry
+
+registry = RemoteWorkerRegistry(stale_after=30)
+status = await registry.enroll(
+    worker_id,
+    client,
+    host="192.168.1.50",
+    port=9443,
+    required_capabilities=["sha256"],
+)
+print(status.state)  # online only after a successful authenticated probe
+
+# Periodically refresh explicitly enrolled devices:
+status = await registry.refresh(worker_id)
+print(registry.snapshot())
+```
+
+The registry distinguishes `online`, `stale`, and `offline`. A stale record
+means its last authenticated heartbeat exceeded the configured age; an offline
+record means the latest refresh failed. A later successful refresh restores online
+state. The registry is process-local and intentionally does not persist credentials
+or automatically replay failed compute tasks.
+
 ## Current limitations
 
 - The CLI starts a worker; controller pairing is currently exposed through the
