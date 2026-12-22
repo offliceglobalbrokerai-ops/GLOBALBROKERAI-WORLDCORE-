@@ -8,7 +8,7 @@ from worldcore.ai.remote_worker_registry import (
 from worldcore.ai.network_worker import (
     ComputeWorkerAgent, RemoteWorkerClient, build_client_ssl_context,
 )
-from worldcore.ai.compute_accelerator import (
+from worldcore.ai.result_verifier import (\n    AgentReview, AgentResultVerifier, VerificationError,\n    VerificationReport, canonical_result_digest,\n)\nfrom worldcore.ai.compute_accelerator import (
     AccelerationPlan, AcceleratedBatchResult, AdaptiveComputeAccelerator,
 )
 from worldcore.ai.resource_governor import (
@@ -38,7 +38,7 @@ __all__ = [
     "AICoreOne", "DeviceProfile", "detect_device_profile",
     "ComputeWorkerAgent", "RemoteWorkerClient", "build_client_ssl_context",
     "RemoteWorkerRegistry", "RemoteWorkerRegistryError", "RemoteWorkerStatus",
-    "AccelerationPlan", "AcceleratedBatchResult", "AdaptiveComputeAccelerator",
+    "AccelerationPlan", "AcceleratedBatchResult", "AdaptiveComputeAccelerator",\n    "AgentReview", "AgentResultVerifier", "VerificationError",\n    "VerificationReport", "canonical_result_digest",
     "DeviceResourceGovernor", "ResourceBudget", "ResourceSample",
     "EvolutionLedger", "Experiment", "Measurement",
     "BenchmarkError", "BenchmarkHarness", "BenchmarkResult",
