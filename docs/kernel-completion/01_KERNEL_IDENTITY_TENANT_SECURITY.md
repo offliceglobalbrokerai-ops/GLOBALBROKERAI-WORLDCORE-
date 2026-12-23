@@ -25,7 +25,7 @@
 - **Capability:** namespaced operation such as `plugin.execute`, `storage.read` or `calendar.write`.
 - **Execution:** one immutable request fingerprint owned by one tenant and module.
 
-All IDs must be validated, bounded, normalized once and compared canonically. Reject whitespace variants, path separators, Unicode confusables where identifiers are security-sensitive, overlong values and ambiguous aliases. Do not silently normalize two different security identities to the same value after persistence.
+All IDs must be validated, bounded, normalized once and compared canonically. Reject whitespace variants, path separators, Unicode confusables where identifiers are security-sensitive, overlong values and ambiguous aliases. The kernel tenant boundary now accepts only 1–128 character ASCII identifiers beginning with an alphanumeric character and continuing with alphanumerics, dot, underscore, colon or hyphen; module and capability identifiers are validated before tenant authorization lookup. Do not silently normalize two different security identities to the same value after persistence.
 
 ## 3. Authorization decision contract
 

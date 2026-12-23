@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import wraps
 from pathlib import Path
+import re
 from threading import RLock
 
 
@@ -183,6 +184,7 @@ class Kernel:
     def require_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> None:
         """Authorize only when this tenant owns an explicit persisted grant."""
         self._validate_tenant_id(tenant_id)
+        CapabilityPolicy._validate(module_id, capability)
         entry = self.registry.get(module_id)
         reason = None
         if entry is None:
@@ -209,9 +211,14 @@ class Kernel:
 
     @staticmethod
     def _validate_tenant_id(tenant_id: str) -> None:
-        if (not isinstance(tenant_id, str) or not tenant_id
-                or tenant_id != tenant_id.strip() or len(tenant_id) > 128):
-            raise ValueError("tenant_id must be canonical, non-empty and at most 128 characters")
+        # Tenant identifiers are opaque selectors, not paths or free-form labels.
+        # Keep a bounded ASCII grammar so control characters, separators and
+        # visually ambiguous Unicode identities cannot cross the storage boundary.
+        if (
+            not isinstance(tenant_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", tenant_id)
+        ):
+            raise ValueError("tenant_id must be a canonical ASCII identifier (1-128 characters)")
 
     @_lifecycle_synchronized
     def unregister_module(self, module_id: str) -> RegisteredModule:

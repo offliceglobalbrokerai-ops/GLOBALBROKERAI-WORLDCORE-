@@ -209,3 +209,37 @@ def test_tenant_grant_changes_and_audit_entries_commit_atomically(tmp_path):
     assert revoked_audit[0]["action"] == "kernel.tenant_capability.revoked"
     assert revoked_audit[0]["payload"]["tenant_id"] == "tenant.alpha"
     assert kernel.audit_integrity()["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "tenant_id",
+    [
+        "../tenant",
+        "tenant/alpha",
+        "tenant alpha",
+        "tenant\\x00alpha",
+        "tenant\\nalpha",
+        "équipe",
+        "x" * 129,
+        "",
+    ],
+)
+def test_tenant_identity_rejects_noncanonical_values(tmp_path, tenant_id):
+    kernel = Kernel(tmp_path / "tenant-id-validation.sqlite3")
+    with pytest.raises(ValueError, match="tenant_id"):
+        kernel.grant_tenant_capability(
+            tenant_id, "plugin.sample", "plugin.execute"
+        )
+
+
+def test_tenant_authorization_validates_module_and_capability_before_lookup(tmp_path):
+    kernel = Kernel(tmp_path / "tenant-capability-validation.sqlite3")
+    for module_id, capability in [
+        ("../module", "plugin.execute"),
+        ("plugin.sample", "../execute"),
+        ("plugin.sample", "bad capability"),
+    ]:
+        with pytest.raises(ValueError, match="valid lowercase identifiers"):
+            kernel.require_tenant_capability(
+                "tenant.alpha", module_id, capability
+            )
