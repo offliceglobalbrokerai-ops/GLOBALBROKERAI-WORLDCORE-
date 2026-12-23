@@ -147,6 +147,7 @@ class PluginProcessSupervisor:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
 
         output_exceeded = Event()
+        termination_failed = Event()
         output_lock = Lock()
         output_bytes = 0
         stdout_buffer = bytearray()
@@ -161,6 +162,10 @@ class PluginProcessSupervisor:
             except ProcessLookupError:
                 pass
             except OSError:
+                # Killing only the direct child is not equivalent to terminating
+                # its process group. Record the failure so execution cannot be
+                # reported as safely cleaned up.
+                termination_failed.set()
                 try:
                     process.kill()
                 except OSError:
@@ -221,6 +226,10 @@ class PluginProcessSupervisor:
                 except OSError:
                     pass
 
+        if termination_failed.is_set():
+            raise SandboxExecutionError(
+                "sandbox could not verify process-tree termination"
+            )
         if timed_out:
             raise SandboxExecutionError("plugin process exceeded its time limit")
         if stdout_reader.is_alive() or stderr_reader.is_alive() or stdin_writer.is_alive():
