@@ -47,6 +47,12 @@ class PersonalIntegrationStore:
 
     def scopes(self, user_id: str) -> frozenset[str]:
         with self._connect() as db:
+            current = int(time.time())
+            db.execute(
+                "DELETE FROM personal_action_confirmations WHERE expires_at<=? "
+                "OR (consumed_at IS NOT NULL AND consumed_at<?)",
+                (current, current - 86400),
+            )
             rows = db.execute(
                 "SELECT scopes_json FROM personal_integration_grants "
                 "WHERE user_id=? AND revoked_at IS NULL",
