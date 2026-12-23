@@ -296,3 +296,16 @@ def test_audit_integrity_rejects_oversized_persisted_payload(tmp_path):
     result = kernel.audit_integrity()
     assert result["ok"] is False
     assert result["reason"] == "malformed_audit_payload"
+
+
+def test_publish_committed_event_requires_validated_event(tmp_path):
+    kernel = Kernel(tmp_path / "publish-event-validation.sqlite3")
+
+    with pytest.raises(TypeError, match="validated Kernel Event"):
+        kernel.publish_committed_event({"name": "kernel.fake"})
+
+    with pytest.raises(TypeError, match="committed must be a boolean"):
+        kernel.publish_committed_event(
+            __import__("worldcore.kernel", fromlist=["Event"]).Event("kernel.valid"),
+            committed=1,
+        )
