@@ -109,3 +109,30 @@ def test_kernel_startup_rejects_plugin_manifest_without_matching_module(tmp_path
         )
     with pytest.raises(RuntimeError, match="does not match"):
         Kernel(database)
+
+
+def test_closed_kernel_store_rejects_reuse(tmp_path):
+    kernel = Kernel(tmp_path / "closed-store.sqlite3")
+    kernel.close()
+    with pytest.raises(RuntimeError, match="store is closed"):
+        kernel.list_modules() if hasattr(kernel, "list_modules") else kernel.store.list_modules()
+
+
+def test_kernel_store_migrates_existing_database_to_schema_one(tmp_path):
+    database = tmp_path / "schema-migration.sqlite3"
+    import sqlite3
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """CREATE TABLE kernel_modules (
+            module_id TEXT PRIMARY KEY, version TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('registered', 'enabled', 'disabled')),
+            dependencies TEXT NOT NULL DEFAULT '[]'
+        )"""
+    )
+    connection.commit()
+    connection.close()
+
+    kernel = Kernel(database)
+    with kernel.store._lock, kernel.store._connect() as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
