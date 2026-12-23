@@ -769,3 +769,50 @@ def test_execution_priority_aging_validates_clock_and_interval(tmp_path):
         kernel.store.list_ready_executions(aging_interval_seconds=True)
     with pytest.raises(ValueError, match="as_of"):
         kernel.store.list_ready_executions(as_of="2026-12-18T10:00:00")
+
+
+def test_capability_revocation_cancels_active_execution(tmp_path):
+    from types import SimpleNamespace
+
+    kernel = _kernel(tmp_path)
+
+    class RevocationAwareGateway:
+        def __init__(self):
+            self.started = threading.Event()
+            self.cancelled = threading.Event()
+
+        def execute(self, request, *, execution_id=None):
+            self.started.set()
+            if not self.cancelled.wait(timeout=3):
+                raise TimeoutError("revocation did not stop execution")
+            raise SandboxExecutionCancelled("capability revoked")
+
+        def cancel(self, execution_id):
+            self.cancelled.set()
+            return True
+
+    gateway = RevocationAwareGateway()
+    supervisor = ExecutionSupervisor(kernel, gateway)
+    errors = []
+
+    def run():
+        try:
+            supervisor.run("exec-revoked", _request(tmp_path))
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert gateway.started.wait(timeout=2)
+
+    assert kernel.revoke_capability("plugin.sample", "plugin.execute") is True
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionCancelled)
+    assert supervisor.get("exec-revoked")["status"] == "cancelled"
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+    assert kernel.resources.usage("plugin.sample").memory_mb == 0
+
+    supervisor.close()
