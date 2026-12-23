@@ -1,4 +1,5 @@
 import time
+from threading import Event
 
 import pytest
 
@@ -93,7 +94,7 @@ def test_omega_reports_degraded_when_orchestrator_is_closed():
 
 
 def test_omega_returns_to_running_after_transient_worker_recovery():
-    recovered = __import__("threading").Event()
+    recovered = Event()
 
     class RecoveringWorker:
         def __init__(self):
