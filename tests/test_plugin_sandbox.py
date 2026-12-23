@@ -556,7 +556,9 @@ def test_orphan_recovery_preserves_process_owned_by_live_worker(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [record], removed.append
     )
-    assert report == {"status": "complete", "terminated": 0, "stale": 0, "active": 1, "unresolved": 0}
+    assert report == {
+        "status": "complete", "terminated": 0, "stale": 0, "active": 1, "unresolved": 0
+    }
     assert removed == []
 
 
