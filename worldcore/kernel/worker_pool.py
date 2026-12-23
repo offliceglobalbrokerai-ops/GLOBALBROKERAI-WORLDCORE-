@@ -117,6 +117,9 @@ class KernelWorkerPool:
         if future is None:
             return False
         if future.cancel():
+            cancel_queued = getattr(self.supervisor, "cancel_queued", None)
+            if callable(cancel_queued):
+                cancel_queued(execution_id)
             return True
         # The Future may have completed and its ID may have been submitted
         # again between the first lookup and this cancellation request.
