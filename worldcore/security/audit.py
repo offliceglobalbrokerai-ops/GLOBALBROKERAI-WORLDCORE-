@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import sqlite3
 import time
 from pathlib import Path
@@ -22,7 +23,9 @@ class SecurityAuditJournal:
         self._anchor = None
         if self.database_path == ":memory:":
             self._memory_uri = f"file:worldcore_audit_{uuid4().hex}?mode=memory&cache=shared"
-            self._anchor = sqlite3.connect(self._memory_uri, uri=True, timeout=10, check_same_thread=False)
+            self._anchor = sqlite3.connect(
+                self._memory_uri, uri=True, timeout=10, check_same_thread=False
+            )
         else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
@@ -64,17 +67,23 @@ class SecurityAuditJournal:
                actor_id: str | None = None, request_id: str | None = None,
                details: dict[str, Any] | None = None,
                occurred_at: float | None = None) -> dict[str, Any]:
-        for name, value in (("event_type", event_type), ("resource", resource), ("outcome", outcome)):
+        for name, value in (
+            ("event_type", event_type), ("resource", resource), ("outcome", outcome)
+        ):
             if not isinstance(value, str) or not value.strip() or len(value) > 160:
                 raise ValueError(f"{name} must be a non-empty string of at most 160 characters")
         if actor_id is not None and (not isinstance(actor_id, str) or len(actor_id) > 200):
             raise ValueError("actor_id must be at most 200 characters")
         if request_id is not None and (not isinstance(request_id, str) or len(request_id) > 64):
             raise ValueError("request_id must be at most 64 characters")
+        if details is not None and not isinstance(details, dict):
+            raise ValueError("details must be an object")
         details_json = _canonical(details or {})
         if len(details_json) > 4096:
             raise ValueError("details exceed 4096 encoded characters")
         timestamp = time.time() if occurred_at is None else float(occurred_at)
+        if not math.isfinite(timestamp) or timestamp < 0:
+            raise ValueError("occurred_at must be a finite non-negative timestamp")
         event_id = str(uuid4())
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -101,7 +110,9 @@ class SecurityAuditJournal:
         previous_hash = GENESIS_HASH
         checked = 0
         with self._connect() as db:
-            rows = db.execute("SELECT * FROM security_audit_events ORDER BY sequence ASC").fetchall()
+            rows = db.execute(
+                "SELECT * FROM security_audit_events ORDER BY sequence ASC"
+            ).fetchall()
         for row in rows:
             payload = {
                 "event_id": row["event_id"], "occurred_at": row["occurred_at"],
