@@ -322,6 +322,6 @@ def test_tenant_plugin_execution_api_fails_closed_without_reviewed_sandbox(
     assert response.status_code == 503
     assert application.state.kernel.registry.get(
         "tenant." + hashlib.sha256(
-            f"{tenant_id}\\0crm.connector".encode()
+            f"{tenant_id}:crm.connector".encode()
         ).hexdigest()
     ) is None
