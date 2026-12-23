@@ -174,8 +174,6 @@ class AIOrchestrator:
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop admission and optionally cancel work that has not started."""
         with self._lock:
-            if self._closed:
-                return
             self._closed = True
         self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
 
