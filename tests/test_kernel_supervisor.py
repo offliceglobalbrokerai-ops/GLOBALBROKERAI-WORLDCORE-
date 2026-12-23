@@ -31,7 +31,7 @@ def _kernel(tmp_path):
     kernel = Kernel(tmp_path / "kernel.sqlite3")
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
-    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.grant_tenant_capability("tenant.example", "plugin.sample", "plugin.execute")
     kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
     return kernel
 
@@ -803,7 +803,7 @@ def test_capability_revocation_cancels_active_execution(tmp_path):
     worker.start()
     assert gateway.started.wait(timeout=2)
 
-    assert kernel.revoke_capability("plugin.sample", "plugin.execute") is True
+    assert kernel.revoke_tenant_capability("tenant.example", "plugin.sample", "plugin.execute") is True
     worker.join(timeout=2)
 
     assert not worker.is_alive()
@@ -858,3 +858,64 @@ def test_cancel_queued_execution_is_durable(tmp_path):
     assert prepared["status"] == "queued"
     assert supervisor.cancel_queued("queued-cancel") is True
     assert supervisor.get("queued-cancel")["status"] == "cancelled"
+
+
+
+def test_tenant_capability_revocation_cancels_only_matching_tenant(tmp_path):
+    kernel = _kernel(tmp_path)
+
+    class TenantAwareGateway:
+        def __init__(self):
+            self.started = {"tenant.example": threading.Event(), "tenant.other": threading.Event()}
+            self.cancelled = []
+            self.release = threading.Event()
+
+        def execute(self, request, *, execution_id=None):
+            self.started[request.tenant_id].set()
+            if not self.release.wait(timeout=3):
+                raise TimeoutError("test execution was not released")
+            if request.tenant_id == "tenant.example":
+                raise SandboxExecutionCancelled("tenant grant revoked")
+            from types import SimpleNamespace
+            return SimpleNamespace(
+                plugin_id=request.plugin_id, return_code=0, output={"tenant": request.tenant_id}
+            )
+
+        def cancel(self, execution_id):
+            self.cancelled.append(execution_id)
+            return True
+
+    kernel.grant_tenant_capability("tenant.other", "plugin.sample", "plugin.execute")
+    gateway = TenantAwareGateway()
+    supervisor = ExecutionSupervisor(kernel, gateway)
+    from dataclasses import replace
+    request_a = _request(tmp_path)
+    request_b = replace(_request(tmp_path), tenant_id="tenant.other")
+    errors = []
+
+    def run(execution_id, request):
+        try:
+            supervisor.run(execution_id, request)
+        except Exception as exc:
+            errors.append(exc)
+
+    first = threading.Thread(target=run, args=("tenant-a-exec", request_a))
+    second = threading.Thread(target=run, args=("tenant-b-exec", request_b))
+    first.start()
+    second.start()
+    assert gateway.started["tenant.example"].wait(timeout=2)
+    assert gateway.started["tenant.other"].wait(timeout=2)
+
+    assert kernel.revoke_tenant_capability(
+        "tenant.example", "plugin.sample", "plugin.execute"
+    )
+    assert gateway.cancelled == ["tenant-a-exec"]
+    gateway.release.set()
+    first.join(timeout=2)
+    second.join(timeout=2)
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert len(errors) == 1
+    assert isinstance(errors[0], SandboxExecutionCancelled)
+    assert supervisor.get("tenant-b-exec")["status"] == "succeeded"
+    supervisor.close()

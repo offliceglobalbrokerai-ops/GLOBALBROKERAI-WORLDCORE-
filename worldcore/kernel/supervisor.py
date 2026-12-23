@@ -56,9 +56,10 @@ class ExecutionSupervisor:
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
         self._active_lock = RLock()
-        self._active_executions: dict[str, tuple[str, str]] = {}
+        self._active_executions: dict[str, tuple[str, str, str]] = {}
         self._unsubscribe_events = [
             kernel.events.subscribe("kernel.capability.revoked", self._on_capability_revoked),
+            kernel.events.subscribe("kernel.tenant_capability.revoked", self._on_tenant_capability_revoked),
             kernel.events.subscribe("kernel.module.disabled", self._on_module_disabled),
             kernel.events.subscribe("kernel.module.unregistered", self._on_module_disabled),
         ]
@@ -123,16 +124,19 @@ class ExecutionSupervisor:
             error_code="cancelled_before_start",
         )
 
-    def _cancel_matching(self, module_id: object, capability: object = None) -> None:
+    def _cancel_matching(
+        self, module_id: object, capability: object = None, tenant_id: object = None
+    ) -> None:
         if not isinstance(module_id, str):
             return
         with self._active_lock:
             execution_ids = [
                 execution_id
-                for execution_id, (active_module, active_capability)
+                for execution_id, (active_tenant, active_module, active_capability)
                 in self._active_executions.items()
                 if active_module == module_id
                 and (capability is None or active_capability == capability)
+                and (tenant_id is None or active_tenant == tenant_id)
             ]
         for execution_id in execution_ids:
             try:
@@ -144,6 +148,12 @@ class ExecutionSupervisor:
     def _on_capability_revoked(self, event: Any) -> None:
         self._cancel_matching(
             event.payload.get("module_id"), event.payload.get("capability")
+        )
+
+    def _on_tenant_capability_revoked(self, event: Any) -> None:
+        self._cancel_matching(
+            event.payload.get("module_id"), event.payload.get("capability"),
+            event.payload.get("tenant_id"),
         )
 
     def _on_module_disabled(self, event: Any) -> None:
@@ -212,7 +222,7 @@ class ExecutionSupervisor:
             # revocation handlers. A revoke racing this transition can no
             # longer disappear between lease acquisition and active tracking.
             self._active_executions[execution_id] = (
-                request.module_id, request.permission
+                request.tenant_id, request.module_id, request.permission
             )
             try:
                 claimed = self.store.claim_execution(

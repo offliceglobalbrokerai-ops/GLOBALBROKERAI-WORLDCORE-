@@ -260,7 +260,7 @@ def test_cancelling_queued_future_persists_cancelled_execution(tmp_path):
     kernel = Kernel(tmp_path / "queued-cancel.sqlite3")
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
-    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.grant_tenant_capability("tenant.sample", "plugin.sample", "plugin.execute")
     kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
     supervisor = ExecutionSupervisor(
         kernel, KernelExecutionGateway(kernel, PluginProcessSupervisor())
