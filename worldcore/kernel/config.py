@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Callable
 
 _KEY = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 _FORBIDDEN = ("secret", "password", "token", "credential", "private", "api_key", "apikey")
@@ -13,8 +13,12 @@ _MAX_VALUE_BYTES = 8192
 class KernelConfigManager:
     """Stores small JSON settings; credentials and secret material are rejected."""
 
-    def __init__(self, store: Any) -> None:
+    def __init__(
+        self, store: Any,
+        mutation_commit: Callable[[tuple, str, dict[str, object]], bool] | None = None,
+    ) -> None:
         self.store = store
+        self.mutation_commit = mutation_commit
 
     @staticmethod
     def _validate_key(key: str) -> None:
@@ -52,7 +56,14 @@ class KernelConfigManager:
         self._validate_key(key)
         self._validate_value(value)
         updated_at = datetime.now(UTC).isoformat()
-        self.store.save_config(key, value, updated_at)
+        if self.mutation_commit is None:
+            self.store.save_config(key, value, updated_at)
+        else:
+            self.mutation_commit(
+                ("save_config", key, value, updated_at),
+                "kernel.config.updated",
+                {"key": key},
+            )
         result = self.store.get_config(key)
         if result is None:
             raise RuntimeError("configuration write could not be read back")
@@ -67,4 +78,10 @@ class KernelConfigManager:
 
     def delete(self, key: str) -> bool:
         self._validate_key(key)
-        return self.store.delete_config(key)
+        if self.mutation_commit is None:
+            return self.store.delete_config(key)
+        return self.mutation_commit(
+            ("delete_config", key),
+            "kernel.config.deleted",
+            {"key": key},
+        )
