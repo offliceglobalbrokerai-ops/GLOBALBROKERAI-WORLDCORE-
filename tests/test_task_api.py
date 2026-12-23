@@ -129,21 +129,32 @@ def test_personal_tasks_are_isolated_between_accounts(tmp_path):
 
 
 
-def test_omega_api_exposes_explicit_local_worker_controls(tmp_path):
+def test_omega_api_requires_platform_operator_and_exposes_worker_controls(
+    tmp_path, monkeypatch
+):
     orchestrator = AIOrchestrator()
     client = TestClient(create_app(tmp_path / "omega-api.sqlite3", orchestrator))
     try:
-        initial = client.get("/omega/status")
+        assert client.get("/omega/status").status_code == 401
+        headers = authenticated_client(client)
+        token = headers["Authorization"].split(" ", 1)[1]
+        user = client.app.state.auth_service.authenticate(token)
+        assert user is not None
+        assert client.get("/omega/status", headers=headers).status_code == 403
+
+        monkeypatch.setenv("WORLDCORE_OMEGA_ADMINS", str(user["user_id"]))
+        initial = client.get("/omega/status", headers=headers)
         assert initial.status_code == 200
         assert initial.json()["authority"] == "OMEGA"
         assert initial.json()["status"] == "ready"
+        assert initial.json()["capacity_policy"]["max_running_per_scope"] == 2
 
-        started = client.post("/omega/workers/start")
+        started = client.post("/omega/workers/start", headers=headers)
         assert started.status_code == 200
         assert started.json()["status"] == "running"
-        assert client.post("/omega/workers/start").status_code == 409
+        assert client.post("/omega/workers/start", headers=headers).status_code == 409
 
-        stopped = client.post("/omega/workers/stop")
+        stopped = client.post("/omega/workers/stop", headers=headers)
         assert stopped.status_code == 200
         assert stopped.json()["shutdown_complete"] is True
         assert stopped.json()["status"] == "stopped"
@@ -151,12 +162,15 @@ def test_omega_api_exposes_explicit_local_worker_controls(tmp_path):
         orchestrator.shutdown()
 
 
-
-def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path):
+def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path, monkeypatch):
     orchestrator = AIOrchestrator()
     application = create_app(tmp_path / "omega-shutdown.sqlite3", orchestrator)
     with TestClient(application) as client:
-        assert client.post("/omega/workers/start").status_code == 200
+        headers = authenticated_client(client)
+        token = headers["Authorization"].split(" ", 1)[1]
+        user = application.state.auth_service.authenticate(token)
+        monkeypatch.setenv("WORLDCORE_OMEGA_ADMINS", str(user["user_id"]))
+        assert client.post("/omega/workers/start", headers=headers).status_code == 200
         assert application.state.omega_control_plane.snapshot()["status"] == "running"
 
     state = application.state.omega_control_plane.snapshot()
