@@ -13,12 +13,17 @@ class KernelHealthMonitor:
         self.kernel = kernel
 
     def report(self) -> dict[str, object]:
-        if self.kernel.closed:
-            return {
-                "status": "degraded",
-                "ok": False,
-                "checks": {"kernel": {"ok": False, "state": "closed"}},
-            }
+        """Take one consistent diagnostic snapshot relative to kernel shutdown."""
+        with self.kernel._mutation_lock:
+            if self.kernel._closed:
+                return {
+                    "status": "degraded",
+                    "ok": False,
+                    "checks": {"kernel": {"ok": False, "state": "closed"}},
+                }
+            return self._report_open_kernel()
+
+    def _report_open_kernel(self) -> dict[str, object]:
         checks: dict[str, dict[str, object]] = {}
         try:
             storage = self.kernel.store.integrity_check()
