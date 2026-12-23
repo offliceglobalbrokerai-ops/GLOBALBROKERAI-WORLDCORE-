@@ -1,5 +1,6 @@
 import os
 import sys
+from pathlib import Path
 import pytest
 
 from worldcore.kernel.cgroup_v2 import (
@@ -83,3 +84,42 @@ def test_cgroup_manager_rejects_non_linux_platform(monkeypatch, tmp_path):
     monkeypatch.setattr("worldcore.kernel.cgroup_v2.sys.platform", "darwin")
     with pytest.raises(CgroupV2UnavailableError, match="Linux"):
         CgroupV2Manager(tmp_path)
+
+
+def _configured_fake_manager(tmp_path, monkeypatch):
+    _fake_cgroup_root(tmp_path)
+    original_write_text = Path.write_text
+
+    def emulate_kernel_control_file(path, data, *args, **kwargs):
+        if path.name == "cgroup.subtree_control":
+            data = " ".join(token.removeprefix("+") for token in data.split())
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", emulate_kernel_control_file)
+    monkeypatch.setattr("worldcore.kernel.cgroup_v2.sys.platform", "linux")
+    return CgroupV2Manager(tmp_path)
+
+
+def test_attach_verifies_process_membership_readback(tmp_path, monkeypatch):
+    manager = _configured_fake_manager(tmp_path, monkeypatch)
+    group = manager.create("execution-readback", CgroupV2Limits())
+    (group / "cgroup.procs").write_text("")
+    manager.attach(group, 4321)
+    assert (group / "cgroup.procs").read_text() == "4321"
+
+
+def test_attach_fails_closed_when_membership_is_not_confirmed(tmp_path, monkeypatch):
+    manager = _configured_fake_manager(tmp_path, monkeypatch)
+    group = manager.create("execution-readback-failure", CgroupV2Limits())
+    procs = group / "cgroup.procs"
+    procs.write_text("")
+    original_read_text = Path.read_text
+
+    def hide_membership(path, *args, **kwargs):
+        if path.name == "cgroup.procs":
+            return ""
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", hide_membership)
+    with pytest.raises(CgroupV2UnavailableError, match="membership"):
+        manager.attach(group, 4321)

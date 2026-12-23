@@ -129,7 +129,16 @@ class CgroupV2Manager:
             raise ValueError("pid must be a positive integer")
         self._validate_group(group)
         try:
-            (group / "cgroup.procs").write_text(str(pid), encoding="ascii")
+            procs = group / "cgroup.procs"
+            procs.write_text(str(pid), encoding="ascii")
+            members = {
+                int(value) for value in procs.read_text(encoding="ascii").split()
+                if value.isdecimal()
+            }
+            if pid not in members:
+                raise CgroupV2UnavailableError(
+                    "cgroup v2 did not confirm launcher process membership"
+                )
         except OSError as exc:
             raise CgroupV2UnavailableError("failed to attach launcher to execution cgroup") from exc
 
