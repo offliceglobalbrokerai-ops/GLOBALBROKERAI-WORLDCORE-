@@ -982,3 +982,16 @@ def test_supervisor_can_cancel_prepared_execution_before_worker_claim(tmp_path):
     assert supervisor.get("cancel-before-claim")["status"] == "cancelled"
     assert kernel.store.audit_integrity()["ok"] is True
     assert supervisor.run("cancel-before-claim", request)["status"] == "cancelled"
+
+
+def test_execution_metrics_are_aggregate_and_tenant_safe(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    supervisor.prepare("metrics-queued", _request(tmp_path))
+    metrics = supervisor.metrics()
+
+    assert metrics["execution_counts"]["queued"] == 1
+    assert metrics["execution_counts"]["running"] == 0
+    assert metrics["active_workers"] == 0
+    assert "tenant.example" not in repr(metrics)
+    assert metrics["lease_renewal_failures"] == 0

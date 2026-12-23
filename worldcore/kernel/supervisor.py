@@ -57,6 +57,11 @@ class ExecutionSupervisor:
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
         self._active_lock = RLock()
+        self._metrics_lock = RLock()
+        self._lease_renewal_failures = 0
+        self._lease_losses = 0
+        self._cancellation_requests = 0
+        self._cancellations_confirmed = 0
         self._active_executions: dict[str, tuple[str, str, str]] = {}
         # Complete recovery before subscribing callbacks so a failed startup
         # lock cannot leak partially initialized subscriptions.
@@ -186,6 +191,25 @@ class ExecutionSupervisor:
     def _on_module_disabled(self, event: Any) -> None:
         self._cancel_matching(event.payload.get("module_id"))
 
+    def metrics(self) -> dict[str, object]:
+        """Return bounded aggregate execution and lease metrics without tenant labels."""
+        with self._metrics_lock:
+            lease_renewal_failures = self._lease_renewal_failures
+            lease_losses = self._lease_losses
+            cancellation_requests = self._cancellation_requests
+            cancellations_confirmed = self._cancellations_confirmed
+        with self._active_lock:
+            active_workers = len(self._active_executions)
+        return {
+            "execution_counts": self.store.execution_status_counts(),
+            "active_workers": active_workers,
+            "recovered_on_startup": self.recovered_on_startup,
+            "lease_renewal_failures": lease_renewal_failures,
+            "lease_losses": lease_losses,
+            "cancellation_requests": cancellation_requests,
+            "cancellations_confirmed": cancellations_confirmed,
+        }
+
     def close(self) -> None:
         """Unsubscribe lifecycle hooks when this supervisor is permanently retired."""
         for unsubscribe in self._unsubscribe_events:
@@ -198,15 +222,21 @@ class ExecutionSupervisor:
             return False
         with self._active_lock:
             active = execution_id in self._active_executions
+        with self._metrics_lock:
+            self._cancellation_requests += 1
         if active:
-            return self.gateway.cancel(execution_id)
-        record = self.store.get_execution(execution_id)
-        if record is None or record["status"] != "queued":
-            return False
-        # The compare-and-set closes the race with a worker claiming the row:
-        # either cancellation wins while queued, or the worker becomes active
-        # and a subsequent cancellation targets its process.
-        return self.cancel_queued(execution_id)
+            confirmed = bool(self.gateway.cancel(execution_id))
+        else:
+            record = self.store.get_execution(execution_id)
+            if record is None or record["status"] != "queued":
+                confirmed = False
+            else:
+                # The compare-and-set closes the race with a worker claiming the row.
+                confirmed = self.cancel_queued(execution_id)
+        if confirmed:
+            with self._metrics_lock:
+                self._cancellations_confirmed += 1
+        return confirmed
 
     def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
         stop = Event()
@@ -222,6 +252,9 @@ class ExecutionSupervisor:
                 except Exception:
                     renewed = False
                 if not renewed:
+                    with self._metrics_lock:
+                        self._lease_renewal_failures += 1
+                        self._lease_losses += 1
                     lease_lost.set()
                     try:
                         self.gateway.cancel(execution_id)

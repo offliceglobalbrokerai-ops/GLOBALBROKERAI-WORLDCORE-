@@ -946,6 +946,22 @@ class KernelStore:
             "lease_expires_at": row["lease_expires_at"],
         } for row in rows]
 
+    def execution_status_counts(self) -> dict[str, int]:
+        """Return aggregate execution counts without tenant IDs or request data."""
+        counts = {
+            "queued": 0, "running": 0, "succeeded": 0,
+            "failed": 0, "cancelled": 0, "interrupted": 0,
+        }
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT status,COUNT(*) AS total FROM kernel_executions GROUP BY status"
+            ).fetchall()
+        for row in rows:
+            status = str(row["status"])
+            if status in counts:
+                counts[status] = int(row["total"])
+        return counts
+
     def get_execution(self, execution_id: str) -> dict[str, object] | None:
         """Fetch one execution by its primary key."""
         with self._lock, self._connect() as connection:
