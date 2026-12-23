@@ -35,3 +35,64 @@ def test_tenant_plugin_audit_and_delete_are_scoped(tmp_path):
     store.delete("org-a", "billing.view", "user-a")
     assert store.get("org-a", "billing.view") is None
     assert store.get("org-b", "billing.view") is not None
+
+
+@pytest.mark.parametrize(
+    "tenant,plugin,version,description,permissions,actor",
+    [
+        (None, "plugin.one", "1.0", "x", [], "user"),
+        ("org", [], "1.0", "x", [], "user"),
+        ("org", "plugin.one", None, "x", [], "user"),
+        ("org", "plugin.one", "1.0", None, [], "user"),
+        ("org", "plugin.one", "1.0", "x", None, "user"),
+        ("org", "plugin.one", "1.0", "x", [["bad"]], "user"),
+        ("org", "plugin.one", "1.0", "x", ["read", "read"], "user"),
+        ("org", "plugin.one", "1.0", "x", [], {}),
+    ],
+)
+def test_register_rejects_malformed_metadata_without_type_errors(
+    tmp_path, tenant, plugin, version, description, permissions, actor
+):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    with pytest.raises(ValueError):
+        store.register(tenant, plugin, version, description, permissions, actor)
+
+
+@pytest.mark.parametrize(
+    "tenant,plugin,permission,actor",
+    [
+        (None, "plugin.one", "read", "user"),
+        ("org", [], "read", "user"),
+        ("org", "plugin.one", [], "user"),
+        ("org", "plugin.one", "read", None),
+    ],
+)
+def test_grant_rejects_malformed_identity_and_permission(
+    tmp_path, tenant, plugin, permission, actor
+):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    with pytest.raises(ValueError):
+        store.grant(tenant, plugin, permission, actor)
+
+
+@pytest.mark.parametrize(
+    "tenant,plugin,permission,actor",
+    [
+        (None, "plugin.one", "read", "user"),
+        ("org", [], "read", "user"),
+        ("org", "plugin.one", {}, "user"),
+        ("org", "plugin.one", "read", None),
+    ],
+)
+def test_revoke_rejects_malformed_identity_and_permission(
+    tmp_path, tenant, plugin, permission, actor
+):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    with pytest.raises(ValueError):
+        store.revoke(tenant, plugin, permission, actor)
+
+
+def test_delete_rejects_malformed_identity(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    with pytest.raises(ValueError):
+        store.delete("org", [], "user")
