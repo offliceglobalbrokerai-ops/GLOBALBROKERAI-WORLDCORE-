@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from threading import Event, Lock, Thread
+from time import monotonic
 from typing import Any
 
 from worldcore.ai.worker import TaskWorker
@@ -105,8 +106,10 @@ class TaskWorkerSupervisor:
             self._stopped = True
             self._stop.set()
             threads = tuple(self._threads)
+        deadline = None if timeout is None else monotonic() + timeout
         for thread in threads:
-            thread.join(timeout=timeout)
+            remaining = None if deadline is None else max(0.0, deadline - monotonic())
+            thread.join(timeout=remaining)
         return all(not thread.is_alive() for thread in threads)
 
     def snapshot(self) -> dict[str, Any]:
