@@ -15,7 +15,12 @@ class TenantAccessService:
         self.organizations = organizations
 
     def resolve(self, organization_id: str, user_id: str, minimum_role: str = "member") -> TenantContext:
-        if not organization_id or not user_id:
+        if (
+            not isinstance(organization_id, str)
+            or not organization_id.strip()
+            or not isinstance(user_id, str)
+            or not user_id.strip()
+        ):
             raise PermissionError("An authenticated user and organization are required")
         role = self.organizations.require(organization_id, user_id, minimum_role)
         return TenantContext(organization_id=organization_id, user_id=user_id, role=role)
