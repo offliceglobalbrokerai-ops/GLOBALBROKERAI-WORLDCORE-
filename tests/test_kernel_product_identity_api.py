@@ -1,8 +1,11 @@
+import base64
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 from cryptography.fernet import Fernet
 
-from worldcore.kernel_product.identity import IdentityStore
+from worldcore.kernel_product.identity import IdentityStore, _totp
 from worldcore.kernel_product import server
 
 
@@ -66,7 +69,7 @@ def test_identity_api_recovery_codes_reset_password_and_revoke_session(client):
     }).status_code == 200
 
 
-def test_identity_api_mfa_enrollment_and_confirmation(client):
+def test_identity_api_mfa_enrollment_and_confirmation(client, monkeypatch):
     client.post("/api/identity/register", json={
         "email": "mfa-api@example.com", "password": "a sufficiently long password"
     })
@@ -78,6 +81,21 @@ def test_identity_api_mfa_enrollment_and_confirmation(client):
     assert enrollment.status_code == 200
     assert enrollment.json()["otpauth_uri"].startswith("otpauth://totp/")
     assert client.post("/api/identity/mfa/confirm", headers=headers, json={"code": "abcdef"}).status_code == 400
+    secret_text = enrollment.json()["secret"]
+    secret = base64.b32decode(secret_text + "=" * ((8 - len(secret_text) % 8) % 8))
+    counter = int(time.time() // 30)
+    confirmed = client.post(
+        "/api/identity/mfa/confirm", headers=headers, json={"code": _totp(secret, counter)}
+    )
+    assert confirmed.status_code == 204
+    next_counter = counter + 1
+    monkeypatch.setattr("worldcore.kernel_product.identity.time.time", lambda: next_counter * 30 + 1)
+    mfa_login = client.post("/api/identity/login", json={
+        "email": "mfa-api@example.com",
+        "password": "a sufficiently long password",
+        "mfa_code": _totp(secret, next_counter),
+    })
+    assert mfa_login.status_code == 200
 
 
 def test_api_bootstraps_owner_once_and_enforces_session_role_changes(client, monkeypatch):
@@ -101,6 +119,9 @@ def test_api_bootstraps_owner_once_and_enforces_session_role_changes(client, mon
         json={"role": "operator"},
     )
     assert changed.status_code == 204
+    audit = client.get("/api/identity/audit", headers={"Authorization": "Bearer " + owner_token})
+    assert audit.status_code == 200
+    assert any(event["action"] == "authorization.role_changed" for event in audit.json()["entries"])
     assert client.post("/api/identity/bootstrap-owner", json={
         "email": "second-owner@example.com",
         "password": "another sufficiently long password",
