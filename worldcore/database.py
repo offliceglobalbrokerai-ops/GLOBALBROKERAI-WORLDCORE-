@@ -352,6 +352,10 @@ class TaskStore:
         tenant_id: str | None = None,
     ) -> dict[str, Any] | None:
         """Cancel queued work immediately or request cooperative running cancellation."""
+        if (owner_id is None) == (tenant_id is None):
+            raise ValueError("exactly one owner_id or tenant_id scope is required")
+        if not (owner_id or tenant_id):
+            raise ValueError("task cancellation scope must not be empty")
         clauses = ["task_id=?"]
         values: list[object] = [task_id]
         if tenant_id is not None:
@@ -482,6 +486,10 @@ class TaskStore:
     ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
             raise ValueError("limit must be an integer between 1 and 200")
+        if (owner_id is None) == (tenant_id is None):
+            raise ValueError("exactly one owner_id or tenant_id scope is required")
+        if not (owner_id or tenant_id):
+            raise ValueError("dead-letter scope must not be empty")
         clauses: list[str] = []
         values: list[object] = []
         if tenant_id is not None:
