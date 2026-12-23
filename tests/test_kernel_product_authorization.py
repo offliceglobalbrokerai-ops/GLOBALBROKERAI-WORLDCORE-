@@ -11,18 +11,25 @@ def policy():
     return AuthorizationPolicy()
 
 
-def test_viewer_can_read_status_but_cannot_control_workers(policy):
+def test_viewer_can_read_global_status_but_worker_reads_need_tenant_scope(policy):
     viewer = Principal(actor_id="local-viewer", role="viewer")
     assert policy.allows(viewer, "kernel.status.read")
-    assert policy.allows(viewer, "kernel.workers.read")
+    assert not policy.allows(viewer, "kernel.workers.read")
     assert not policy.allows(viewer, "kernel.workers.control")
 
 
-def test_operator_can_control_workers_but_not_change_security_policy(policy):
-    operator = Principal(actor_id="local-operator", role="operator")
-    assert policy.allows(operator, "kernel.workers.control")
+def test_operator_can_control_workers_only_inside_explicit_tenant_scope(policy):
+    operator = Principal(
+        actor_id="local-operator", role="operator", tenant_id="tenant-a"
+    )
+    assert policy.allows(
+        operator, "kernel.workers.control", resource_tenant_id="tenant-a"
+    )
+    assert not policy.allows(
+        operator, "kernel.workers.control", resource_tenant_id="tenant-b"
+    )
+    assert not policy.allows(operator, "kernel.workers.control")
     assert not policy.allows(operator, "kernel.policy.manage")
-    assert not policy.allows(operator, "kernel.credentials.manage")
 
 
 def test_security_admin_can_manage_security_but_not_users_or_roles(policy):
@@ -34,17 +41,23 @@ def test_security_admin_can_manage_security_but_not_users_or_roles(policy):
 
 
 def test_owner_has_explicit_full_product_permissions(policy):
-    owner = Principal(actor_id="product-owner", role="owner")
+    owner = Principal(actor_id="product-owner", role="owner", tenant_id="tenant-a")
     assert policy.allows(owner, "kernel.users.manage")
     assert policy.allows(owner, "kernel.roles.manage")
     assert policy.allows(owner, "kernel.credentials.manage")
+    assert policy.allows(
+        owner, "kernel.audit.read", resource_tenant_id="tenant-a"
+    )
 
 
 def test_unknown_permission_and_unknown_role_fail_closed(policy):
     viewer = Principal(actor_id="viewer", role="viewer")
     assert not policy.allows(viewer, "kernel.arbitrary.execute")
+    assert not policy.allows(viewer, [])
     with pytest.raises(ValueError, match="unknown role"):
         Principal(actor_id="actor", role="superuser")
+    with pytest.raises(ValueError, match="unknown role"):
+        Principal(actor_id="actor", role=None)
 
 
 def test_tenant_scoped_permission_requires_matching_tenant(policy):
@@ -52,8 +65,14 @@ def test_tenant_scoped_permission_requires_matching_tenant(policy):
     assert policy.allows(
         actor, "kernel.workers.read", resource_tenant_id="tenant-a"
     )
+    assert policy.allows(
+        actor, "kernel.audit.read", resource_tenant_id="tenant-a"
+    )
     assert not policy.allows(
         actor, "kernel.workers.read", resource_tenant_id="tenant-b"
+    )
+    assert not policy.allows(
+        actor, "kernel.audit.read", resource_tenant_id="tenant-b"
     )
     global_actor = Principal(actor_id="global-viewer", role="viewer")
     assert not policy.allows(
