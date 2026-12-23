@@ -86,6 +86,7 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
+                dependency_constraints=entry.dependency_constraints,
             )
         except Exception:
             if previous is not None:
@@ -105,6 +106,7 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
+                dependency_constraints=entry.dependency_constraints,
             )
         except Exception:
             if previous is not None:
