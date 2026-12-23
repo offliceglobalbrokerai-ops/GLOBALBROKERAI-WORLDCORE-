@@ -436,9 +436,9 @@ class KernelDashboard:
         self.worker_metric_vars = {}
         metric_specs = (
             ("persisted_total", "PERSISTED RECORDS"),
-            ("recent_queued", "RECENT QUEUED"),
-            ("recent_running", "RECENT RUNNING"),
-            ("recent_failed", "RECENT FAILED"),
+            ("recent_queued", "QUEUED (LIVE / DB)"),
+            ("recent_running", "RUNNING (LIVE / DB)"),
+            ("recent_failed", "FAILED (RECENT DB)"),
             ("runtime_connection", "LIVE RUNTIME"),
             ("worker_capacity", "WORKER CAPACITY"),
             ("sandbox_state", "SANDBOX"),
