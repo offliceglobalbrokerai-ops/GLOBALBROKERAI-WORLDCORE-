@@ -145,7 +145,9 @@ class MFAManager:
     def status(self, user_id: str) -> dict[str, bool]:
         return {"enabled": self.is_enabled(user_id), "required": False}
 
-    def begin_enrollment(self, user_id: str, email: str, *, now: int | None = None) -> dict[str, str]:
+    def begin_enrollment(
+        self, user_id: str, email: str, *, now: int | None = None
+    ) -> dict[str, str]:
         secret = secrets.token_bytes(20)
         encoded = base64.b32encode(secret).decode("ascii").rstrip("=")
         encrypted = self._encrypt(secret)
@@ -354,6 +356,11 @@ class MFAManager:
                 "WHERE user_id=? AND enabled=1", (user_id,)
             )
             if cur.rowcount:
+                db.execute(
+                    "UPDATE auth_mfa_challenges SET consumed_at=? "
+                    "WHERE user_id=? AND consumed_at IS NULL",
+                    (int(time.time()), user_id),
+                )
                 db.execute("DELETE FROM auth_mfa_recovery_codes WHERE user_id=?", (user_id,))
                 db.execute(
                     "UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
