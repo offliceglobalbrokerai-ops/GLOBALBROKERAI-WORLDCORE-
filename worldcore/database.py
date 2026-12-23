@@ -88,11 +88,13 @@ class TaskStore:
 
     def set_task_state(
         self, task_id: str, status: str, *, result: str | None = None,
-        error: str | None = None, claim_token: str | None = None,
+        error: str | None = None, claim_token: str,
     ) -> dict[str, Any] | None:
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
             raise ValueError("Only succeeded or failed are valid completion states")
+        if not isinstance(claim_token, str) or not claim_token:
+            raise ValueError("A valid claim_token is required to complete a task")
         expected = transitions[status]
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -105,13 +107,13 @@ class TaskStore:
                 raise ValueError("A queued task must be claimed before completion")
             if current["status"] != expected:
                 return None
-            if claim_token is not None and current["claim_token"] != claim_token:
+            if current["claim_token"] != claim_token:
                 return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?, claimed_at = NULL,
                    claim_token = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ? AND (? IS NULL OR claim_token = ?)""",
-                (status, result, error, task_id, expected, claim_token, claim_token),
+                   WHERE task_id = ? AND status = ? AND claim_token = ?""",
+                (status, result, error, task_id, expected, claim_token),
             )
             if cursor.rowcount != 1:
                 return None
