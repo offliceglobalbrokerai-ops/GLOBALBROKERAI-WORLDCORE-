@@ -535,10 +535,6 @@ class IdentityStore:
             or len(target_user_id) > 128
         ):
             raise IdentityError("invalid target user identifier")
-        if tenant_id is not None and (
-            not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128
-        ):
-            raise IdentityError("invalid workspace identifier")
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -659,6 +655,15 @@ class IdentityStore:
         self, actor_session_token: str, target_user_id: str, tenant_id: str | None
     ) -> None:
         """Assign or remove a user's single workspace membership with owner authorization."""
+        if tenant_id is not None and (
+            not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128
+        ):
+            raise IdentityError("invalid workspace identifier")
+        if (
+            not isinstance(target_user_id, str) or not target_user_id.strip()
+            or len(target_user_id) > 128
+        ):
+            raise IdentityError("invalid target user identifier")
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
