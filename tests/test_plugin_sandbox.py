@@ -586,5 +586,7 @@ def test_orphan_recovery_retains_records_when_boot_identity_is_ambiguous(monkeyp
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [record], removed.append
     )
-    assert report == {"status": "partial", "terminated": 0, "stale": 0, "active": 0, "unresolved": 1}
+    assert report == {
+        "status": "partial", "terminated": 0, "stale": 0, "active": 0, "unresolved": 1
+    }
     assert removed == []
