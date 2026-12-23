@@ -88,6 +88,8 @@ class TenantPluginPackageManager:
                     (operation["tenant_id"], operation["plugin_id"], operation["version"]),
                 ).fetchone()
             if record is not None:
+                if Path(record["install_path"]).resolve() != original:
+                    raise RuntimeError("tenant package recovery journal does not match package metadata")
                 if staged.exists() and not original.exists():
                     original.parent.mkdir(parents=True, exist_ok=True)
                     staged.rename(original)
