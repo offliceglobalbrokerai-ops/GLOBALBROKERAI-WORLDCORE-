@@ -13,7 +13,8 @@ import signal
 import subprocess
 import time
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from contextlib import nullcontext
+from collections.abc import Callable, ContextManager, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Lock, Thread
@@ -184,6 +185,7 @@ class PluginProcessSupervisor:
         package_root: str | Path,
         tenant_id: str = "",
         expected_generation: int | None = None,
+        launch_guard: Callable[[], ContextManager[object]] | None = None,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -233,26 +235,33 @@ class PluginProcessSupervisor:
             if self._termination_generation[scope] != generation:
                 raise SandboxExecutionError("plugin execution was cancelled before launch")
 
+        guard = launch_guard() if launch_guard is not None else nullcontext()
         try:
-            process = subprocess.Popen(
-                [*self._launcher, "--", str(root), str(relative)],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                shell=False,
-                cwd=root,
-                env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
-                start_new_session=(os.name == "posix"),
-            )
+            # A durable metadata-store guard can hold SQLite's write reservation
+            # across Popen and local active-registry insertion. Revocation then
+            # linearizes before launch or after this process is visible to the
+            # local supervisor; it cannot slip through the launch gap.
+            with guard:
+                process = subprocess.Popen(
+                    [*self._launcher, "--", str(root), str(relative)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    shell=False,
+                    cwd=root,
+                    env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
+                    start_new_session=(os.name == "posix"),
+                )
+                with self._active_lock:
+                    if self._termination_generation[scope] != generation:
+                        self._terminate_process_tree(process)
+                        process.wait()
+                        raise SandboxExecutionError(
+                            "plugin execution was cancelled during process launch"
+                        )
+                    self._active[scope].add(process)
         except OSError as exc:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
-
-        with self._active_lock:
-            if self._termination_generation[scope] != generation:
-                self._terminate_process_tree(process)
-                process.wait()
-                raise SandboxExecutionError("plugin execution was cancelled during process launch")
-            self._active[scope].add(process)
 
         output_exceeded = Event()
         output_lock = Lock()
