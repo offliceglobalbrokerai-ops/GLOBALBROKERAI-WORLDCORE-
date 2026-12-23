@@ -290,3 +290,35 @@ def test_lease_renewal_rejects_invalid_timeout_values(tmp_path):
                 task["task_id"], claim["claim_token"],
                 lease_timeout_seconds=invalid,
             )
+
+
+def test_worker_bounds_heartbeat_join_for_long_lease(tmp_path, monkeypatch):
+    import pytest
+    import worldcore.ai.worker as worker_module
+
+    joined_with = []
+    instances = []
+
+    class StuckHeartbeat:
+        def __init__(self, *args, **kwargs):
+            instances.append(self)
+
+        def start(self):
+            return None
+
+        def join(self, timeout=None):
+            joined_with.append(timeout)
+
+        def is_alive(self):
+            return True
+
+    monkeypatch.setattr(worker_module, "Thread", StuckHeartbeat)
+    store, worker = make_worker(tmp_path / "long-lease-heartbeat.db")
+    worker.lease_timeout_seconds = 604800
+    task = store.create_task(prompt="bounded shutdown", provider="fake", model="x")
+
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        worker.run_task(task["task_id"])
+
+    assert len(instances) == 1
+    assert joined_with[0] <= 5.0
