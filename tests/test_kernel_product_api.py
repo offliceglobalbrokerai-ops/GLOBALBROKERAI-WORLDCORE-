@@ -319,6 +319,7 @@ def test_worker_runtime_api_reports_only_current_tenant_operational_state(monkey
                 "max_pending": 16,
                 "max_pending_per_tenant": 8,
                 "closed": False,
+                "accepting": True,
                 "bounded": True,
                 "counts_consistent": False,
             }
@@ -346,6 +347,8 @@ def test_worker_runtime_api_reports_only_current_tenant_operational_state(monkey
         payload = response.json()
         assert payload["runtime_connected"] is True
         assert payload["worker_pool_open"] is True
+        assert payload["worker_pool_accepting"] is True
+        assert payload["worker_admission_control"] is True
         assert payload["sandbox_configured"] is True
         assert payload["sandbox_verified"] is False
         assert payload["public_execution_submission"] is False
@@ -396,6 +399,15 @@ def test_worker_admission_api_requires_owner_and_records_audit(monkeypatch):
             "kernel.worker.admission_changed",
             {"tenant_id": "tenant-a", "accepting": False},
         )]
+        resumed = client.put(
+            "/api/kernel/workers/admission",
+            json={"accepting": True},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert resumed.status_code == 200
+        assert resumed.json()["status"] == "accepting"
+        assert pool.accepting is True
+        assert events[-1][2] == {"tenant_id": "tenant-a", "accepting": True}
     finally:
         app.dependency_overrides.pop(server.identity_principal, None)
         monkeypatch.setattr(server, "_worker_pool", None)
