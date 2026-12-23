@@ -131,6 +131,15 @@ def test_terminate_and_remove_uses_kernel_cgroup_kill_and_waits_for_empty(tmp_pa
     group = manager.create("execution-kill-cleanup", CgroupV2Limits())
     (group / "cgroup.kill").write_text("")
     (group / "cgroup.events").write_text("populated 0\\nfrozen 0\\n")
+    original_rmdir = Path.rmdir
+
+    def emulate_cgroupfs_rmdir(path):
+        if path == group:
+            for name in ("cpu.max", "memory.max", "pids.max", "cgroup.kill", "cgroup.events"):
+                (path / name).unlink(missing_ok=True)
+        return original_rmdir(path)
+
+    monkeypatch.setattr(Path, "rmdir", emulate_cgroupfs_rmdir)
     manager.terminate_and_remove(group)
     assert not group.exists()
 
