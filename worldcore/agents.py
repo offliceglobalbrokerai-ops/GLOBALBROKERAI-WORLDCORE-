@@ -7,6 +7,7 @@ Runtime handlers must be explicitly injected by the host application.
 from __future__ import annotations
 
 import asyncio
+import inspect
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any, Awaitable, Callable
@@ -117,8 +118,11 @@ class AgentFleet:
     def register_handler(self, agent_id: str, handler: TaskHandler) -> None:
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
-        if not callable(handler):
-            raise TypeError("handler must be callable")
+        is_async_handler = inspect.iscoroutinefunction(handler) or inspect.iscoroutinefunction(
+            getattr(handler, "__call__", None)
+        )
+        if not callable(handler) or not is_async_handler:
+            raise TypeError("handler must be an async callable")
         self._handlers[agent_id] = handler
 
     async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
