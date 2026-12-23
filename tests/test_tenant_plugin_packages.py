@@ -125,6 +125,20 @@ def test_signature_required_install_verifies_before_accepting_package(tmp_path):
     assert result["executed"] is False
 
 
+def test_publisher_signature_rejects_wrong_ed25519_signature_length(tmp_path):
+    trust = PublisherTrustRegistry(tmp_path / "trust-invalid-length.sqlite")
+    trust.register_publisher("acme", "Acme Publisher", "admin")
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    trust.register_key("acme", "release-1", base64.b64encode(public).decode(), "admin")
+    trust.activate_key("acme", "release-1", "reviewer")
+    with pytest.raises(PermissionError, match="signature verification failed"):
+        trust.verify_package("acme", "release-1", b"package", base64.b64encode(b"short").decode())
+
+
 def test_signature_required_install_rejects_tampered_package(tmp_path):
     db = tmp_path / "worldcore.sqlite"
     metadata = TenantPluginStore(db)

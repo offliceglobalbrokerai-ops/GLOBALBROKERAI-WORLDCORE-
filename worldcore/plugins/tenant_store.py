@@ -17,16 +17,23 @@ _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 class TenantPluginStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
-        self._memory_db = (
-            sqlite3.connect(":memory:", timeout=10, check_same_thread=False)
+        self._memory_uri = (
+            f"file:worldcore_tenant_plugins_{uuid4().hex}?mode=memory&cache=shared"
             if self.database_path == ":memory:" else None
+        )
+        self._memory_anchor = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else None
         )
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        db = self._memory_db or sqlite3.connect(self.database_path, timeout=10)
+        db = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else sqlite3.connect(self.database_path, timeout=10)
+        )
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         return db

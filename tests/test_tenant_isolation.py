@@ -11,6 +11,17 @@ def setup(path):
     tenants = TenantAccessService(access)
     return organizations, access, tenants
 
+def test_tenant_plugin_store_rejects_missing_actor_on_permission_changes():
+    from worldcore.plugins.tenant_store import TenantPluginStore
+
+    store = TenantPluginStore(":memory:")
+    store.register("tenant-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "actor-a")
+    with pytest.raises(ValueError, match="tenant_id and actor_id"):
+        store.grant("tenant-a", "crm.connector", "crm.read", "")
+    with pytest.raises(ValueError, match="tenant_id and actor_id"):
+        store.delete("tenant-a", "crm.connector", "")
+
+
 def test_in_memory_tenant_plugin_store_keeps_tenants_separate():
     from worldcore.plugins.tenant_store import TenantPluginStore
 
