@@ -99,7 +99,10 @@ def health() -> dict[str, str]:
 def kernel_status(
     principal: Principal = Depends(require_status_read),
 ) -> dict:
-    return _product.status(tenant_id=principal.tenant_id, tenant_scope=True)
+    report = _product.status(tenant_id=principal.tenant_id, tenant_scope=True)
+    if principal.role != "owner":
+        report["database"]["modules"] = None
+    return report
 
  
 
