@@ -1,6 +1,7 @@
 """Public WORLDCORE kernel interfaces."""
 
 from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.permissions import ModulePermissionService, ModulePermissionStore
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
@@ -16,6 +17,8 @@ from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, Wor
 
 __all__ = [
     "CapabilityPolicy",
+    "ModulePermissionService",
+    "ModulePermissionStore",
     "Event",
     "EventBus",
     "ExecutionAlreadyInProgress",
