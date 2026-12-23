@@ -7,6 +7,7 @@ import json
 import math
 import time
 
+from worldcore.ai.supervisor import TaskWorkerSupervisor
 from worldcore.ai.worker import TaskWorker
 from worldcore.app import create_app
 
@@ -15,6 +16,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="worldcore-worker")
     parser.add_argument("--database", default="data/worldcore.db")
     parser.add_argument("--once", action="store_true", help="process at most one queued task")
+    parser.add_argument(
+        "--workers", type=int, default=1,
+        help="number of local worker threads (1-64)",
+    )
     parser.add_argument(
         "--interval", type=float, default=2.0,
         help="idle polling interval in seconds",
@@ -28,8 +33,10 @@ def main() -> int:
         help="task lease duration; must exceed request timeout",
     )
     args = parser.parse_args()
-    if not math.isfinite(args.interval) or args.interval <= 0:
-        parser.error("--interval must be a finite number greater than zero")
+    if isinstance(args.workers, bool) or not 1 <= args.workers <= 64:
+        parser.error("--workers must be between 1 and 64")
+    if not math.isfinite(args.interval) or args.interval <= 0 or args.interval > 3600:
+        parser.error("--interval must be finite and between 0 and 3600 seconds")
     if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
         parser.error("--request-timeout must be a finite number greater than zero")
     if (
@@ -48,20 +55,23 @@ def main() -> int:
         request_timeout=args.request_timeout,
         lease_seconds=args.lease_seconds,
     )
+    supervisor = TaskWorkerSupervisor(
+        worker,
+        workers=args.workers,
+        poll_interval=args.interval,
+    )
     try:
         if args.once:
             result = worker.run_once()
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0
+        supervisor.start()
         while True:
-            result = worker.run_once()
-            if result is not None:
-                print(json.dumps(result, sort_keys=True), flush=True)
-            else:
-                time.sleep(args.interval)
+            time.sleep(args.interval)
     except KeyboardInterrupt:
         return 0
     finally:
+        supervisor.stop(timeout=args.request_timeout + args.interval + 5)
         worker.orchestrator.shutdown()
 
 
