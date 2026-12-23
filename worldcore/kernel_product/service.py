@@ -37,8 +37,6 @@ def _redact_sensitive(value: Any) -> Any:
     return value
 
 
-@dataclass(frozen=True)
-
 def execution_lease_state(execution: dict, *, now: datetime | None = None) -> str:
     """Describe persisted lease expiry without claiming a worker process is alive."""
     if execution.get("status") != "running":
