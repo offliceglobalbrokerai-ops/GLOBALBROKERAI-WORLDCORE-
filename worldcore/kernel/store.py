@@ -299,49 +299,68 @@ class KernelStore:
             )
         return cursor.rowcount == 1
 
+    @staticmethod
+    def _append_event_connection(
+        connection: sqlite3.Connection, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str, actor_id: str,
+    ) -> bool:
+        """Append the event projection and hash-linked audit row in the caller's transaction."""
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        event = connection.execute(
+            "SELECT event_name,payload,occurred_at FROM kernel_events WHERE event_id=?",
+            (event_id,),
+        ).fetchone()
+        audit = connection.execute(
+            "SELECT actor_id,action,payload,occurred_at FROM kernel_audit_log WHERE event_id=?",
+            (event_id,),
+        ).fetchone()
+        if event is not None or audit is not None:
+            if (
+                event is not None and audit is not None
+                and event["event_name"] == event_name
+                and event["payload"] == encoded
+                and audit["actor_id"] == actor_id
+                and audit["action"] == event_name
+                and audit["payload"] == encoded
+            ):
+                return False
+            raise ValueError("event_id already exists with different or incomplete audit content")
+        connection.execute(
+            """INSERT INTO kernel_events(event_id,event_name,payload,occurred_at)
+               VALUES (?,?,?,?)""",
+            (event_id, event_name, encoded, occurred_at),
+        )
+        previous = connection.execute(
+            "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+        audit_body = {
+            "event_id": event_id,
+            "actor_id": actor_id,
+            "action": event_name,
+            "payload": json.loads(encoded),
+            "occurred_at": occurred_at,
+            "previous_hash": previous_hash,
+        }
+        canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"))
+        entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        connection.execute(
+            """INSERT INTO kernel_audit_log
+               (event_id,actor_id,action,payload,occurred_at,previous_hash,entry_hash)
+               VALUES (?,?,?,?,?,?,?)""",
+            (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
+        )
+        return True
+
     def append_event(
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            existing = connection.execute(
-                """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
-                   JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
-                (event_id,),
-            ).fetchone()
-            if existing is not None:
-                if (existing["event_name"] != event_name or existing["payload"] != encoded
-                        or existing["actor_id"] != actor_id):
-                    raise ValueError("event_id already exists with different audit content")
-                return False
-            connection.execute(
-                """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
-                   VALUES (?, ?, ?, ?)""",
-                (event_id, event_name, encoded, occurred_at),
+            return self._append_event_connection(
+                connection, event_id, event_name, payload, occurred_at, actor_id
             )
-            previous = connection.execute(
-                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
-            ).fetchone()
-            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
-            audit_body = {
-                "event_id": event_id,
-                "actor_id": actor_id,
-                "action": event_name,
-                "payload": json.loads(encoded),
-                "occurred_at": occurred_at,
-                "previous_hash": previous_hash,
-            }
-            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
-            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-            connection.execute(
-                """INSERT INTO kernel_audit_log
-                   (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
-            )
-            return True
 
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
@@ -671,6 +690,64 @@ class KernelStore:
                 (status, encoded, error_code, updated_at, execution_id, owner_token, updated_at),
             )
             return cursor.rowcount == 1
+
+    def transition_execution_owned_with_event(
+        self, execution_id: str, owner_token: str, expected_status: str, status: str,
+        updated_at: str, *, event_id: str, event_name: str,
+        event_payload: dict[str, object], actor_id: str,
+        result: dict[str, object] | None = None, error_code: str | None = None,
+    ) -> bool:
+        """Commit a lease-owned terminal state and its event/audit projection atomically."""
+        if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
+            raise ValueError("owner_token must be a non-empty string of at most 256 characters")
+        _validate_timestamp(updated_at, "updated_at")
+        if expected_status != "running" or status not in {
+            "succeeded", "failed", "cancelled", "interrupted"
+        }:
+            raise ValueError("owned transitions must move running work to a terminal state")
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("execution result must be a JSON object")
+        if error_code is not None and (
+            not isinstance(error_code, str) or not error_code.strip() or len(error_code) > 128
+        ):
+            raise ValueError("error_code must be a non-empty string of at most 128 characters")
+        if status == "succeeded" and (result is None or error_code is not None):
+            raise ValueError("succeeded executions require a result and cannot have an error_code")
+        if status != "succeeded" and (result is not None or error_code is None):
+            raise ValueError("unsuccessful terminal executions require an error_code and no result")
+        if not isinstance(event_payload, dict):
+            raise ValueError("event_payload must be a JSON object")
+        try:
+            json.dumps(event_payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("event_payload must contain finite JSON values only") from exc
+        if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 256:
+            raise ValueError("event_id must be a non-empty string of at most 256 characters")
+        if not isinstance(event_name, str) or not event_name.strip() or len(event_name) > 160:
+            raise ValueError("event_name must be a non-empty string of at most 160 characters")
+        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 256:
+            raise ValueError("actor_id must be a non-empty string of at most 256 characters")
+        encoded_result = (
+            json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if result is not None else None
+        )
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """UPDATE kernel_executions
+                   SET status=?,result=?,error_code=?,updated_at=?,
+                       owner_token=NULL,lease_expires_at=NULL
+                   WHERE execution_id=? AND status='running' AND owner_token=?
+                     AND lease_expires_at IS NOT NULL
+                     AND julianday(lease_expires_at)>julianday(?)""",
+                (status, encoded_result, error_code, updated_at, execution_id, owner_token, updated_at),
+            )
+            if cursor.rowcount != 1:
+                return False
+            self._append_event_connection(
+                connection, event_id, event_name, event_payload, updated_at, actor_id
+            )
+            return True
 
     def claim_execution(
         self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,

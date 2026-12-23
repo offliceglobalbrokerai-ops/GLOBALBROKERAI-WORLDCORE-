@@ -509,3 +509,19 @@ to run and dispatch capacity becomes available. It does not reserve capacity,
 preempt running work, guarantee tenant-level fairness, or create an automatic
 scheduler. Invalid timestamps and non-positive or boolean intervals are
 rejected. Persisted priority remains unchanged.
+
+## Atomic terminal state and audit commit
+
+Lease-owned terminal execution transitions use
+`KernelStore.transition_execution_owned_with_event()`. The execution row,
+event projection and hash-linked audit row are committed in one SQLite
+`BEGIN IMMEDIATE` transaction. If event or audit persistence fails, the
+terminal state transition rolls back and the worker lease remains available for
+conservative recovery; the store does not leave a terminal execution without
+its corresponding audit event. The same transaction is used for successful,
+failed, cancelled and interrupted worker completion. This is a single-database
+atomicity guarantee, not a distributed transaction or cross-region consensus
+protocol.
+
+The implementation and regression tests have been committed, but they have
+not yet been executed in this environment.
