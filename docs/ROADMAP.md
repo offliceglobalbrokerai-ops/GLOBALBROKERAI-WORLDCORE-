@@ -298,3 +298,16 @@ These source changes are committed to `feature/asia-world-core-x`. Test addition
 - [ ] Add reviewed locale translation bundles and language coverage validation
 - [ ] Add independently reviewed country-to-currency defaults and localized pricing catalogues
 - [ ] Add market-specific tax, payment and data-residency activation only after evidence and approvals
+
+
+## AI PERSONAL X service wiring
+
+- [x] Add per-account integration scope consent storage without storing provider tokens
+- [x] Add provider catalogue API with explicit `not_connected` state
+- [x] Add deterministic command planning API using current account grants
+- [x] Add user-bound, expiring, single-use server-side confirmation records
+- [x] Invalidate pending confirmations when provider consent is revoked
+- [x] Keep screen and app-control permissions denied until native adapters exist
+- [ ] Implement OAuth callback, encrypted provider-token storage and provider-specific connection lifecycle
+- [ ] Implement native Android/Windows voice, screen, file and window-control adapters
+- [ ] Implement provider execution adapters and end-to-end consent/revocation tests
