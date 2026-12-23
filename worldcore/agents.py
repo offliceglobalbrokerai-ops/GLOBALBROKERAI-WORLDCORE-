@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import math
 import sqlite3
 from dataclasses import asdict, dataclass
 from enum import StrEnum
@@ -21,6 +22,7 @@ class TaskState(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,8 @@ class AgentTask:
     task_id: str
     agent_id: str
     objective: str
+    tenant_id: str = "default"
+    owner_id: str = "system"
     state: TaskState = TaskState.QUEUED
     result: Any = None
     error: str | None = None
@@ -100,16 +104,60 @@ class AgentFleet:
         database_path: str = ":memory:",
         lease_timeout_seconds: int = 900,
         handler_timeout_seconds: float = 300.0,
+        max_task_attempts: int = 3,
+        retry_base_seconds: float = 2.0,
+        retry_max_seconds: float = 300.0,
+        max_running_per_tenant: int = 2,
     ) -> None:
-        if not isinstance(max_concurrency, int) or max_concurrency < 1:
+        if (
+            not isinstance(max_concurrency, int)
+            or isinstance(max_concurrency, bool)
+            or max_concurrency < 1
+        ):
             raise ValueError("max_concurrency must be a positive integer")
-        if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
+        if (
+            not isinstance(lease_timeout_seconds, int)
+            or isinstance(lease_timeout_seconds, bool)
+            or not 1 <= lease_timeout_seconds <= 604800
+        ):
             raise ValueError("lease_timeout_seconds must be between 1 and 604800")
-        if handler_timeout_seconds <= 0:
-            raise ValueError("handler_timeout_seconds must be positive")
+        if (
+            not isinstance(handler_timeout_seconds, (int, float))
+            or isinstance(handler_timeout_seconds, bool)
+            or not math.isfinite(handler_timeout_seconds)
+            or handler_timeout_seconds <= 0
+        ):
+            raise ValueError("handler_timeout_seconds must be finite and positive")
+        if (
+            not isinstance(max_task_attempts, int)
+            or isinstance(max_task_attempts, bool)
+            or not 1 <= max_task_attempts <= 10
+        ):
+            raise ValueError("max_task_attempts must be between 1 and 10")
+        if (
+            not isinstance(retry_base_seconds, (int, float))
+            or isinstance(retry_base_seconds, bool)
+            or not isinstance(retry_max_seconds, (int, float))
+            or isinstance(retry_max_seconds, bool)
+            or not math.isfinite(retry_base_seconds)
+            or not math.isfinite(retry_max_seconds)
+            or retry_base_seconds < 0
+            or retry_max_seconds < retry_base_seconds
+        ):
+            raise ValueError("invalid retry backoff bounds")
+        if (
+            not isinstance(max_running_per_tenant, int)
+            or isinstance(max_running_per_tenant, bool)
+            or max_running_per_tenant < 1
+        ):
+            raise ValueError("max_running_per_tenant must be a positive integer")
         self.max_concurrency = max_concurrency
+        self.max_running_per_tenant = max_running_per_tenant
         self.lease_timeout_seconds = lease_timeout_seconds
         self.handler_timeout_seconds = handler_timeout_seconds
+        self.max_task_attempts = max_task_attempts
+        self.retry_base_seconds = retry_base_seconds
+        self.retry_max_seconds = retry_max_seconds
         self.store = AgentTaskStore(database_path)
         self.store.recover_stale_tasks(lease_timeout_seconds)
         self._agents = {agent.agent_id: agent for agent in AGENTS}
@@ -125,17 +173,27 @@ class AgentFleet:
             raise TypeError("handler must be an async callable")
         self._handlers[agent_id] = handler
 
-    async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
+    async def submit(
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str = "default", owner_id: str = "system",
+        max_attempts: int | None = None,
+    ) -> AgentTask:
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
         try:
-            row = self.store.create_task(task_id, agent_id, objective)
+            row = self.store.create_task(
+                task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id,
+                max_attempts=(self.max_task_attempts if max_attempts is None else max_attempts),
+            )
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
         return self._from_record(row)
 
     async def run_one(self) -> AgentTask | None:
-        claimed = self.store.claim_next()
+        claimed = self.store.claim_next(
+            max_running=self.max_concurrency,
+            max_running_per_tenant=self.max_running_per_tenant,
+        )
         if claimed is None:
             return None
         task_id = str(claimed["task_id"])
@@ -152,7 +210,8 @@ class AgentFleet:
 
         stop_heartbeat = asyncio.Event()
         lease_lost = asyncio.Event()
-        interval = max(0.1, self.lease_timeout_seconds / 3)
+        # Poll the durable claim fence frequently enough to stop cancelled work promptly.
+        interval = min(1.0, max(0.1, self.lease_timeout_seconds / 3))
 
         async def renew_lease() -> None:
             while not stop_heartbeat.is_set():
@@ -198,8 +257,10 @@ class AgentFleet:
         except Exception as exc:
             if lease_lost.is_set():
                 return None
-            row = self.store.finish_task(
-                task_id, claim_token, "failed", error=type(exc).__name__
+            row = self.store.fail_task(
+                task_id, claim_token, type(exc).__name__,
+                retry_base_seconds=self.retry_base_seconds,
+                retry_max_seconds=self.retry_max_seconds,
             )
             return self._from_record(row) if row is not None else None
         finally:
@@ -207,55 +268,72 @@ class AgentFleet:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
 
+    async def cancel_task(
+        self, task_id: str, *, tenant_id: str, owner_id: str
+    ) -> AgentTask | None:
+        row = self.store.cancel_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        )
+        return self._from_record(row) if row is not None else None
+
     async def run_pending(self) -> list[AgentTask]:
-        semaphore = asyncio.Semaphore(self.max_concurrency)
+        """Drain currently eligible work with a fixed number of worker loops.
 
-        async def run_bounded() -> AgentTask | None:
-            async with semaphore:
-                return await self.run_one()
+        Each loop claims one task at a time and continues after completion. This
+        matters when per-tenant quotas temporarily make some queued tasks
+        ineligible: a completed worker can claim the next task without requiring
+        another external dispatch call.
+        """
+        worker_count = min(self.max_concurrency, self.store.count_queued())
+        if worker_count == 0:
+            return []
+        results: list[AgentTask] = []
 
-        count = self.store.count_queued()
-        results = await asyncio.gather(*(run_bounded() for _ in range(count)))
-        return [item for item in results if item is not None]
+        async def worker_loop() -> None:
+            while True:
+                item = await self.run_one()
+                if item is None:
+                    return
+                results.append(item)
+
+        await asyncio.gather(*(worker_loop() for _ in range(worker_count)))
+        return results
 
     def _from_record(self, row: dict[str, Any]) -> AgentTask:
         return AgentTask(
             task_id=str(row["task_id"]),
             agent_id=str(row["agent_id"]),
             objective=str(row["objective"]),
+            tenant_id=str(row.get("tenant_id", "default")),
+            owner_id=str(row.get("owner_id", "system")),
             state=TaskState(str(row["state"])),
             result=row.get("result"),
             error=row.get("error"),
         )
 
     def status(self) -> dict[str, Any]:
-        tasks = self.store.list_tasks(500)
+        # Aggregate operational metrics only. Per-task identifiers, errors and
+        # ownership metadata are available exclusively through owner-scoped APIs.
         counts = self.store.counts_by_state()
         return {
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
+            "max_running_per_tenant": self.max_running_per_tenant,
             "queued_count": counts.get("queued", 0),
             "running_count": counts.get("running", 0),
             "succeeded_count": counts.get("succeeded", 0),
             "failed_count": counts.get("failed", 0),
+            "cancelled_count": counts.get("cancelled", 0),
             "task_count": sum(counts.values()),
-            "tasks": [
-                {
-                    "task_id": str(task["task_id"]),
-                    "agent_id": str(task["agent_id"]),
-                    "state": str(task["state"]),
-                    "created_at": str(task["created_at"]),
-                    "updated_at": str(task["updated_at"]),
-                    "error": task.get("error"),
-                }
-                for task in tasks
-            ],
             "agents": [asdict(agent) for agent in AGENTS],
             "execution_mode": "durable_sqlite_queue_explicit_handler_adapter_required",
             "durable_storage": self.store.database_path != ":memory:",
             "lease_timeout_seconds": self.lease_timeout_seconds,
             "handler_timeout_seconds": self.handler_timeout_seconds,
+            "max_task_attempts": self.max_task_attempts,
+            "retry_base_seconds": self.retry_base_seconds,
+            "retry_max_seconds": self.retry_max_seconds,
         }
 
 def list_agents() -> list[dict[str, str]]:

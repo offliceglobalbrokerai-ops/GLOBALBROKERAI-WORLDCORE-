@@ -48,21 +48,57 @@ class OmegaControlPlane:
             kernel.enable_module(self.module_id)
 
     async def submit_agent_task(
-        self, task_id: str, agent_id: str, objective: str
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str, owner_id: str,
     ):
-        """Submit a durable specialist task under OMEGA authority."""
+        """Submit a durable specialist task with explicit tenant ownership."""
         self._require_authority()
-        return await self.agent_fleet.submit(task_id, agent_id, objective)
+        return await self.agent_fleet.submit(
+            task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id
+        )
 
     async def run_agent_tasks(self):
         """Run queued specialist tasks using only explicitly registered handlers."""
         self._require_authority()
         return await self.agent_fleet.run_pending()
 
-    def list_agent_tasks(self):
-        """Return persisted specialist task state without exposing claim tokens."""
+    def list_agent_tasks(
+        self, *, tenant_id: str, owner_id: str, limit: int = 100
+    ):
+        """Return only tasks visible to the explicitly selected owner and tenant."""
         self._require_authority()
-        return self.agent_fleet.store.list_tasks(500)
+        return self.agent_fleet.store.list_tasks(
+            limit, tenant_id=tenant_id, owner_id=owner_id
+        )
+
+    def get_agent_task(self, task_id: str, *, tenant_id: str, owner_id: str):
+        """Return a task only when both tenant and owner match."""
+        self._require_authority()
+        return self.agent_fleet.store.get_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        )
+
+    async def cancel_agent_task(
+        self, task_id: str, *, tenant_id: str, owner_id: str
+    ):
+        """Cancel only an active task belonging to the authenticated owner."""
+        self._require_authority()
+        return await self.agent_fleet.cancel_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        )
+
+    def list_agent_task_events(
+        self, task_id: str, *, tenant_id: str, owner_id: str, limit: int = 100
+    ):
+        """Return lifecycle audit events only to the matching task owner."""
+        self._require_authority()
+        if self.agent_fleet.store.get_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        ) is None:
+            return []
+        return self.agent_fleet.store.list_task_events(
+            task_id, tenant_id=tenant_id, owner_id=owner_id, limit=limit
+        )
 
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
@@ -79,6 +115,7 @@ class OmegaControlPlane:
             }
             for name, service in sorted(self._services.items())
         }
+        fleet_status = self.agent_fleet.status()
         return {
             "authority": {
                 "module_id": self.module_id,
@@ -101,8 +138,8 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": fleet_status,
+            "agent_count": fleet_status["agent_count"],
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),

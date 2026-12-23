@@ -43,6 +43,12 @@ class TaskCreate(BaseModel):
     model: str = Field(min_length=1, max_length=200)
 
 
+class AgentTaskCreate(BaseModel):
+    task_id: str = Field(min_length=1, max_length=128)
+    agent_id: str = Field(min_length=1, max_length=100)
+    objective: str = Field(min_length=1, max_length=20_000)
+
+
 class AuthRegister(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
@@ -214,7 +220,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/omega/agent-tasks")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -345,6 +351,184 @@ def create_app(
     def omega_status() -> dict[str, object]:
         """Return the central OMEGA control-plane status and truthful readiness."""
         return omega.status()
+
+    @application.post("/omega/agent-tasks", status_code=201, tags=["omega-agents"])
+    async def submit_personal_agent_task(payload: AgentTaskCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            task = await omega.submit_agent_task(
+                payload.task_id, payload.agent_id, payload.objective,
+                tenant_id="personal", owner_id=str(user["user_id"]),
+            )
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "task_id": task.task_id, "agent_id": task.agent_id,
+            "tenant_id": task.tenant_id, "owner_id": task.owner_id,
+            "state": task.state.value,
+        }
+
+    @application.get("/omega/agent-tasks", tags=["omega-agents"])
+    def list_personal_agent_tasks(
+        request: Request, limit: int = Query(default=50, ge=1, le=200)
+    ):
+        user, _ = require_account(request)
+        return {"tasks": omega.list_agent_tasks(
+            tenant_id="personal", owner_id=str(user["user_id"]), limit=limit
+        )}
+
+    @application.get("/omega/agent-tasks/{task_id}", tags=["omega-agents"])
+    def get_personal_agent_task(task_id: str, request: Request):
+        user, _ = require_account(request)
+        task = omega.get_agent_task(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return task
+
+    @application.delete(
+        "/omega/agent-tasks/{task_id}", tags=["omega-agents"]
+    )
+    async def cancel_personal_agent_task(task_id: str, request: Request):
+        user, _ = require_account(request)
+        task = await omega.cancel_agent_task(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Active task not found")
+        return {"task_id": task.task_id, "state": task.state.value}
+
+    @application.get(
+        "/omega/agent-tasks/{task_id}/events", tags=["omega-agents"]
+    )
+    def list_personal_agent_task_events(
+        task_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        task = omega.get_agent_task(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"events": omega.list_agent_task_events(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"]), limit=limit
+        )}
+
+    @application.post(
+        "/organizations/{organization_id}/omega/agent-tasks",
+        status_code=201, tags=["tenant-omega-agents"],
+    )
+    async def submit_tenant_agent_task(
+        organization_id: str, payload: AgentTaskCreate, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            task = await omega.submit_agent_task(
+                payload.task_id, payload.agent_id, payload.objective,
+                tenant_id=context.organization_id, owner_id=str(user["user_id"]),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "task_id": task.task_id, "agent_id": task.agent_id,
+            "tenant_id": task.tenant_id, "owner_id": task.owner_id,
+            "state": task.state.value,
+        }
+
+    @application.get(
+        "/organizations/{organization_id}/omega/agent-tasks/{task_id}/events",
+        tags=["tenant-omega-agents"],
+    )
+    def list_tenant_agent_task_events(
+        organization_id: str, task_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = omega.get_agent_task(
+            task_id, tenant_id=context.organization_id, owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"events": omega.list_agent_task_events(
+            task_id, tenant_id=context.organization_id,
+            owner_id=str(user["user_id"]), limit=limit
+        )}
+
+    @application.delete(
+        "/organizations/{organization_id}/omega/agent-tasks/{task_id}",
+        tags=["tenant-omega-agents"],
+    )
+    async def cancel_tenant_agent_task(
+        organization_id: str, task_id: str, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = await omega.cancel_agent_task(
+            task_id, tenant_id=context.organization_id,
+            owner_id=str(user["user_id"]),
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Active task not found")
+        return {"task_id": task.task_id, "state": task.state.value}
+
+    @application.get(
+        "/organizations/{organization_id}/omega/agent-tasks",
+        tags=["tenant-omega-agents"],
+    )
+    def list_tenant_agent_tasks(
+        organization_id: str, request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"tasks": omega.list_agent_tasks(
+            tenant_id=context.organization_id, owner_id=str(user["user_id"]),
+            limit=limit,
+        )}
+
+    @application.get(
+        "/organizations/{organization_id}/omega/agent-tasks/{task_id}",
+        tags=["tenant-omega-agents"],
+    )
+    def get_tenant_agent_task(
+        organization_id: str, task_id: str, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = omega.get_agent_task(
+            task_id, tenant_id=context.organization_id,
+            owner_id=str(user["user_id"]),
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return task
 
     @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
     def omega_enable_module(module_id: str) -> dict[str, object]:

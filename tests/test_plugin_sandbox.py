@@ -119,3 +119,43 @@ def test_supervisor_bounds_serialized_request_size(tmp_path):
             entrypoint="main.py",
             payload={"large": "x" * 100},
         )
+
+
+
+def test_supervisor_rejects_non_finite_timeout_and_invalid_byte_limits():
+    for value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="finite"):
+            PluginProcessSupervisor(timeout_seconds=value)
+    for value in (1.5, True, 0, -1):
+        with pytest.raises(ValueError):
+            PluginProcessSupervisor(max_output_bytes=value)
+        with pytest.raises(ValueError):
+            PluginProcessSupervisor(max_input_bytes=value)
+
+
+def test_supervisor_rejects_non_finite_json_request(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    with pytest.raises(SandboxExecutionError, match="strict JSON"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={"value": float("nan")},
+        )
+
+
+def test_supervisor_rejects_non_finite_json_response(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{\"value\": NaN}')"]
+    )
+    with pytest.raises(SandboxExecutionError, match="invalid JSON"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )

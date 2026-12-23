@@ -324,17 +324,22 @@ def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
 
         omega.agent_fleet.register_handler("agent-15", handler)
         queued = await omega.submit_agent_task(
-            "omega-task-1", "agent-15", "Run quality verification"
+            "omega-task-1", "agent-15", "Run quality verification",
+            tenant_id="personal", owner_id="user-omega-test",
         )
         assert queued.state.value == "queued"
         completed = await omega.run_agent_tasks()
         assert len(completed) == 1
         assert completed[0].state.value == "succeeded"
-        assert omega.list_agent_tasks()[0]["result"] == {
+        assert omega.list_agent_tasks(
+            tenant_id="personal", owner_id="user-omega-test"
+        )[0]["result"] == {
             "task_id": "omega-task-1", "agent_id": "agent-15"
         }
         restored = OmegaControlPlane(Kernel(tmp_path / "omega-agent-tasks.sqlite3"))
-        assert restored.list_agent_tasks()[0]["state"] == "succeeded"
+        assert restored.list_agent_tasks(
+            tenant_id="personal", owner_id="user-omega-test"
+        )[0]["state"] == "succeeded"
 
     import asyncio
     asyncio.run(scenario())
