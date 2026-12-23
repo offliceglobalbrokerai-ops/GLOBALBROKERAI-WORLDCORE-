@@ -70,7 +70,7 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
         "result", "error", "updated_at", "tenant_id", "owner_id",
         "lease_token", "lease_expires_at", "attempt_count", "priority",
     } <= columns
-    assert applied == [(1,), (5,), (6,)]
+    assert applied == [(1,), (5,), (6,), (7,)]
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
@@ -313,3 +313,70 @@ def test_concurrent_task_creation_cannot_bypass_scope_quota(tmp_path):
 
     assert sum(result is not None for result in results) == 1
     assert len(stores[0].list_tasks(owner_id="same-user")) == 1
+
+
+
+def test_task_scheduler_round_robins_between_accounts_and_preserves_priority(tmp_path):
+    store = TaskStore(tmp_path / "fair-scheduler.db")
+    a_low = store.create_task(
+        prompt="a-low", provider="local", model="test",
+        owner_id="account-a", priority=0,
+    )
+    a_high = store.create_task(
+        prompt="a-high", provider="local", model="test",
+        owner_id="account-a", priority=50,
+    )
+    b_task = store.create_task(
+        prompt="b", provider="local", model="test",
+        owner_id="account-b", priority=0,
+    )
+
+    first = store.claim_task(max_running_per_scope=2)
+    second = store.claim_task(max_running_per_scope=2)
+    third = store.claim_task(max_running_per_scope=2)
+
+    assert first["task_id"] == a_high["task_id"]
+    assert second["task_id"] == b_task["task_id"]
+    assert third["task_id"] == a_low["task_id"]
+
+
+def test_task_scheduler_enforces_per_scope_running_limit(tmp_path):
+    store = TaskStore(tmp_path / "scope-running-limit.db")
+    first = store.create_task(
+        prompt="first", provider="local", model="test", owner_id="busy-account"
+    )
+    second = store.create_task(
+        prompt="second", provider="local", model="test", owner_id="busy-account"
+    )
+    other = store.create_task(
+        prompt="other", provider="local", model="test", owner_id="other-account"
+    )
+
+    claimed = store.claim_task(max_running_per_scope=1)
+    assert claimed["task_id"] == first["task_id"]
+    assert store.claim_task(
+        second["task_id"], owner_id="busy-account", max_running_per_scope=1
+    ) is None
+    assert store.claim_task(max_running_per_scope=1)["task_id"] == other["task_id"]
+
+
+def test_task_scheduler_fair_cursor_survives_store_reopen(tmp_path):
+    path = tmp_path / "scheduler-persistence.db"
+    store = TaskStore(path)
+    a = store.create_task(
+        prompt="a", provider="local", model="test", owner_id="a"
+    )
+    b = store.create_task(
+        prompt="b", provider="local", model="test", owner_id="b"
+    )
+    assert store.claim_task()["task_id"] == a["task_id"]
+
+    reopened = TaskStore(path)
+    assert reopened.claim_task()["task_id"] == b["task_id"]
+
+
+@pytest.mark.parametrize("limit", [0, -1, 65, True, 1.5])
+def test_claim_rejects_invalid_per_scope_concurrency_limit(tmp_path, limit):
+    store = TaskStore(tmp_path / "invalid-scope-limit.db")
+    with pytest.raises(ValueError, match="max_running_per_scope"):
+        store.claim_task(max_running_per_scope=limit)
