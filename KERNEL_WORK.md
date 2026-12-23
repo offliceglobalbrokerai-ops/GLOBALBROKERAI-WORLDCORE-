@@ -11,3 +11,8 @@ Fail closed if any mandatory enforcement is unavailable or unverified. Add host-
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. Do not enable plugin execution until independent runtime evidence exists.
+
+## Prepared next stage — after primary work is accepted
+After sandbox substreams are accepted, reconcile host probes, namespaces, seccomp, cgroups, filesystem and network enforcement into a verified capability matrix; keep execution disabled where unverified.
+
+This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
