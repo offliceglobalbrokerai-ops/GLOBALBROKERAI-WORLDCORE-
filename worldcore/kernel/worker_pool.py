@@ -61,7 +61,7 @@ class KernelWorkerPool:
         )
         self._lock = Lock()
         self._closed = False
-        self._accepting = True
+        self._paused_tenants: set[str] = set()
         self._futures: dict[str, Future] = {}
         self._future_tenants: dict[str, str] = {}
         self._future_modules: dict[str, str | None] = {}
@@ -95,8 +95,6 @@ class KernelWorkerPool:
         with self._lock:
             if self._closed:
                 raise WorkerPoolClosed("worker pool is shut down")
-            if not self._accepting:
-                raise WorkerPoolPaused("worker pool is not accepting new submissions")
             if execution_id in self._futures:
                 raise ValueError("execution_id is already submitted to this worker pool")
             tenant_id = getattr(request, "tenant_id", None)
@@ -109,6 +107,8 @@ class KernelWorkerPool:
                 raise ValueError(
                     "request tenant_id must be a non-empty string of at most 128 characters"
                 )
+            if tenant_id in self._paused_tenants:
+                raise WorkerPoolPaused("tenant worker admission is paused")
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
                 raise WorkerPoolFull("tenant worker-pool capacity reached")
@@ -225,7 +225,7 @@ class KernelWorkerPool:
                 if self._future_tenants.get(execution_id) == tenant_id
             ]
             closed = self._closed
-            accepting = self._accepting
+            accepting = not self._closed and tenant_id not in self._paused_tenants
         return {
             "pending": len(entries),
             "queued": sum(1 for future in entries if not future.running() and not future.done()),
@@ -239,19 +239,26 @@ class KernelWorkerPool:
             "counts_consistent": False,
         }
 
-    def set_accepting(self, accepting: bool) -> None:
-        """Pause or resume new submissions without affecting queued or running work."""
+    def set_accepting(self, accepting: bool, *, tenant_id: str) -> None:
+        """Pause or resume one tenant without affecting other tenants or existing work."""
         if not isinstance(accepting, bool):
             raise ValueError("accepting must be a boolean")
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or tenant_id != tenant_id.strip() or len(tenant_id) > 128
+        ):
+            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         with self._lock:
             if self._closed and accepting:
                 raise WorkerPoolClosed("a shut down worker pool cannot be resumed")
-            self._accepting = accepting and not self._closed
+            if accepting:
+                self._paused_tenants.discard(tenant_id)
+            else:
+                self._paused_tenants.add(tenant_id)
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
         with self._lock:
-            self._accepting = False
             self._closed = True
         self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
 
@@ -261,7 +268,7 @@ class KernelWorkerPool:
             futures = tuple(self._futures.values())
             tenant_pending = dict(self._tenant_pending)
             closed = self._closed
-            accepting = self._accepting
+            accepting = not self._closed and not self._paused_tenants
         # Future state is sampled without holding the submission lock; counts
         # are intentionally documented as an approximate point-in-time view.
         queued = sum(1 for future in futures if not future.running() and not future.done())
