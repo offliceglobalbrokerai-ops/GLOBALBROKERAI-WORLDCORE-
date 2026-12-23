@@ -2271,11 +2271,13 @@ def create_app(
 
     @application.post("/auth/mfa/confirm", tags=["account-mfa"])
     def mfa_confirm(payload: MFACode, request: Request) -> dict[str, object]:
-        user, _ = require_account(request)
+        user, session_token = require_account(request)
         try:
             codes = application.state.auth_service.mfa.confirm_enrollment(
                 str(user["user_id"]), payload.code
             )
+            if not application.state.auth_service.mark_session_mfa_verified(session_token):
+                raise HTTPException(status_code=401, detail="Account session expired")
             return {"enabled": True, "recovery_codes": codes}
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
