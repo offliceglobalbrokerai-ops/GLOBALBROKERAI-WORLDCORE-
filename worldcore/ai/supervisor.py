@@ -108,8 +108,9 @@ class TaskWorkerSupervisor:
             or not isinstance(timeout, (int, float))
             or not _is_finite_number(timeout)
             or timeout < 0
+            or timeout > 86_400
         ):
-            raise ValueError("timeout must be a finite non-negative number")
+            raise ValueError("timeout must be finite and between 0 and 86400 seconds")
         with self._lock:
             self._stopped = True
             self._stop.set()
