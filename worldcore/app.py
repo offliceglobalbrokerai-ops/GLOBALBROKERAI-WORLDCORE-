@@ -257,19 +257,19 @@ def create_app(
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
+    omega = OmegaControlPlane(kernel)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
     if kernel.registry.get(runtime_module_id) is None:
-        kernel.register_module(runtime_module_id, "1.0.0")
+        omega.register_module(runtime_module_id, "1.0.0")
     runtime_entry = kernel.registry.get(runtime_module_id)
     if runtime_entry is not None and runtime_entry.state is not ModuleState.ENABLED:
-        kernel.enable_module(runtime_module_id)
+        omega.enable_module(runtime_module_id)
     if runtime_capability not in kernel.list_capabilities(runtime_module_id).get(runtime_module_id, []):
-        kernel.grant_capability(runtime_module_id, runtime_capability)
+        omega.grant_capability(runtime_module_id, runtime_capability)
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
-    omega = OmegaControlPlane(kernel)
     application.state.omega = omega
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
