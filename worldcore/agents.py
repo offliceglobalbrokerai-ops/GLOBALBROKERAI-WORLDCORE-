@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import math
 import sqlite3
 from dataclasses import asdict, dataclass
 from enum import StrEnum
@@ -112,11 +113,16 @@ class AgentFleet:
             raise ValueError("max_concurrency must be a positive integer")
         if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
             raise ValueError("lease_timeout_seconds must be between 1 and 604800")
-        if handler_timeout_seconds <= 0:
-            raise ValueError("handler_timeout_seconds must be positive")
+        if not math.isfinite(handler_timeout_seconds) or handler_timeout_seconds <= 0:
+            raise ValueError("handler_timeout_seconds must be finite and positive")
         if not isinstance(max_task_attempts, int) or not 1 <= max_task_attempts <= 10:
             raise ValueError("max_task_attempts must be between 1 and 10")
-        if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
+        if (
+            not math.isfinite(retry_base_seconds)
+            or not math.isfinite(retry_max_seconds)
+            or retry_base_seconds < 0
+            or retry_max_seconds < retry_base_seconds
+        ):
             raise ValueError("invalid retry backoff bounds")
         if not isinstance(max_running_per_tenant, int) or max_running_per_tenant < 1:
             raise ValueError("max_running_per_tenant must be a positive integer")
@@ -152,7 +158,7 @@ class AgentFleet:
         try:
             row = self.store.create_task(
                 task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id,
-                max_attempts=max_attempts or self.max_task_attempts,
+                max_attempts=(self.max_task_attempts if max_attempts is None else max_attempts),
             )
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
@@ -281,7 +287,8 @@ class AgentFleet:
         )
 
     def status(self) -> dict[str, Any]:
-        tasks = self.store.list_tasks(500)
+        # Aggregate operational metrics only. Per-task identifiers, errors and
+        # ownership metadata are available exclusively through owner-scoped APIs.
         counts = self.store.counts_by_state()
         return {
             "agent_count": len(self._agents),
@@ -294,17 +301,6 @@ class AgentFleet:
             "failed_count": counts.get("failed", 0),
             "cancelled_count": counts.get("cancelled", 0),
             "task_count": sum(counts.values()),
-            "tasks": [
-                {
-                    "task_id": str(task["task_id"]),
-                    "agent_id": str(task["agent_id"]),
-                    "state": str(task["state"]),
-                    "created_at": str(task["created_at"]),
-                    "updated_at": str(task["updated_at"]),
-                    "error": task.get("error"),
-                }
-                for task in tasks
-            ],
             "agents": [asdict(agent) for agent in AGENTS],
             "execution_mode": "durable_sqlite_queue_explicit_handler_adapter_required",
             "durable_storage": self.store.database_path != ":memory:",
