@@ -99,11 +99,6 @@ class KernelExecutionGateway:
             json.dumps(request.payload, allow_nan=False)
         except (TypeError, ValueError) as exc:
             raise ValueError("execution payload must contain finite JSON values only") from exc
-        if not self.supervisor.enabled:
-            raise SandboxUnavailableError(
-                "execution denied: no independently reviewed external sandbox is configured"
-            )
-
         # Capability policy is deny-by-default and requires an enabled module.
         # Tenant-scoped grants are mandatory. Legacy module-wide grants never
         # authorize cross-tenant execution.
@@ -145,6 +140,14 @@ class KernelExecutionGateway:
                 except Exception:
                     pass
                 raise PermissionError("execution denied by central policy") from exc
+        if not self.supervisor.enabled:
+            try:
+                self._audit(request, execution_id, "deny", "sandbox_unavailable")
+            except Exception:
+                pass
+            raise SandboxUnavailableError(
+                "execution denied: no independently reviewed external sandbox is configured"
+            )
         # The allow record must be durable before any resource reservation or
         # sandbox side effect. Audit unavailability therefore fails closed.
         try:
