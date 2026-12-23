@@ -5,6 +5,7 @@ code, or grant access to the process-wide plugin runtime.
 """
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from contextlib import contextmanager
@@ -26,6 +27,7 @@ class TenantPluginStore:
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
             or timeout_seconds < 0
             or timeout_seconds > 60
         ):
@@ -37,6 +39,8 @@ class TenantPluginStore:
 
     def _initialize(self) -> None:
         with self._connect() as db:
+            # Keep table creation, indexes and legacy-column upgrades atomic.
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugins (
                 tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL, version TEXT NOT NULL,
                 description TEXT NOT NULL, permissions TEXT NOT NULL,
