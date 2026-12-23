@@ -814,3 +814,27 @@ def test_capability_revocation_cancels_active_execution(tmp_path):
     assert kernel.resources.usage("plugin.sample").memory_mb == 0
 
     supervisor.close()
+
+
+def test_capability_revocation_during_claim_is_latched_before_sandbox_start(
+    tmp_path, monkeypatch
+):
+    kernel = _kernel(tmp_path)
+    process_supervisor = PluginProcessSupervisor([
+        sys.executable, "-c", "raise SystemExit('must not launch')"
+    ])
+    gateway = KernelExecutionGateway(kernel, process_supervisor)
+    supervisor = ExecutionSupervisor(kernel, gateway)
+    original_claim = kernel.store.claim_execution
+
+    def revoke_immediately_after_claim(*args, **kwargs):
+        claimed = original_claim(*args, **kwargs)
+        kernel.revoke_capability("plugin.sample", "plugin.execute")
+        return claimed
+
+    monkeypatch.setattr(kernel.store, "claim_execution", revoke_immediately_after_claim)
+    with pytest.raises(PermissionError):
+        supervisor.run("revoke-during-claim", _request(tmp_path))
+    assert supervisor.get("revoke-during-claim")["status"] == "failed"
+    assert "revoke-during-claim" not in process_supervisor._starting_ids
+    assert "revoke-during-claim" not in process_supervisor._cancelled_ids
