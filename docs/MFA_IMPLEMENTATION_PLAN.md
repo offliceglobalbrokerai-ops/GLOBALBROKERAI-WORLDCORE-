@@ -1,6 +1,6 @@
 # WORLDCORE MFA implementation plan
 
-**Status:** Initial TOTP enrollment and MFA login challenge implemented in source; automated tests added but not executed. Recovery-code rotation/disable API is implemented. Privileged organization/admin enforcement and production readiness remain open.
+**Status:** TOTP enrollment, MFA login challenge, recovery-code rotation/disable API and organization owner/admin account gating are implemented in source. Automated tests are added but not executed. Shared multi-worker rate limiting, key rotation procedure, independent security review and production readiness remain open.
 **Target branch:** `worldcore-development`
 **Scope:** first-party, local-first account MFA without a mandatory paid identity provider.
 
@@ -71,4 +71,4 @@
 - Ten random recovery codes are returned once; only salted PBKDF2 hashes are stored. Challenges lock after five failed attempts.
 - Recovery-code rotation and MFA disablement require password re-authentication and a fresh TOTP. Disablement revokes existing sessions.
 - API endpoints: `GET /auth/mfa/status`, `POST /auth/mfa/enroll`, `POST /auth/mfa/confirm`, `POST /auth/mfa/verify`, `POST /auth/mfa/recovery-codes/rotate`, `POST /auth/mfa/disable`.
-- Tests were added but not executed. Organization owner/admin enforcement, shared multi-worker rate limiting, key rotation procedure and independent security review remain open; MFA is not yet production-certified.
+- Tests were added but not executed. Shared multi-worker rate limiting, key rotation procedure and independent security review remain open; MFA is not yet production-certified.
