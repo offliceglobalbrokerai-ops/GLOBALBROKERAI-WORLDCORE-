@@ -84,6 +84,13 @@ class AuthService:
 
     def authenticate(self,session_token: str) -> dict[str,Any]|None: return self.sessions.resolve(session_token)
     def logout(self,session_token: str) -> bool: return self.sessions.revoke(session_token)
+    def list_sessions(self,user_id: str) -> list[dict[str,Any]]:
+        return self.sessions.list_for_user(user_id)
+    def revoke_session(self,user_id: str,session_id: str) -> bool:
+        return self.sessions.revoke_for_user(user_id,session_id)
+    def revoke_all_sessions(self,user_id: str) -> int:
+        return self.sessions.revoke_all(user_id)
+    def logout(self,session_token: str) -> bool: return self.sessions.revoke(session_token)
     def update_display_name(self,user_id: str,display_name: str) -> dict[str,Any]|None:
         return self.users.update_display_name(user_id,display_name)
     def issue_email_verification(self,user_id: str) -> str:
