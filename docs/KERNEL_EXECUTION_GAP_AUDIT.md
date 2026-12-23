@@ -70,3 +70,29 @@ This audit is a bounded static review, not a complete repository-wide security a
 The development branch now contains a bounded in-process worker dispatcher with explicit overload rejection. The plugin process supervisor drains stdout and stderr concurrently and terminates the child process group when either stream exceeds its configured output cap, rather than collecting unbounded output through `communicate()`.
 
 These are implementation changes with source-level verification only. The test cases have been added but have not been executed in this audit. The worker pool does not provide distributed scheduling, and the launcher is not itself proof of OS sandbox isolation. Startup recovery still requires an exclusive single-owner deployment protocol; it must not be enabled independently by multiple live service processes.
+
+
+## Follow-up implementation status — Linux sandbox launcher
+
+Follow-up source change on `feature/asia-world-core-x` adds
+`worldcore/plugins/linux_sandbox_launcher.py`, an opt-in bubblewrap launcher.
+It requests isolated user, PID, network, IPC, UTS and cgroup namespaces; a
+read-only runtime and plugin package; private `/tmp`; no inherited application
+environment; no Linux capabilities; and disabled nested user namespaces.
+It accepts only Python entrypoints inside the package and returns a non-zero
+status when bubblewrap or required host support is unavailable. The supervisor
+continues to enforce process timeout, output limits, cancellation and JSON
+protocol validation.
+
+New tests cover argument validation, traversal and symlink escape rejection,
+Python-only entrypoints, required bubblewrap isolation flags, and missing
+bubblewrap fail-closed behavior. These tests were authored but have **not**
+been executed in this update.
+
+Remaining P0/P1 work: add and verify a dedicated seccomp syscall allowlist;
+wire delegated cgroup v2 limits into application configuration and verify
+CPU/memory/PID enforcement on a real host; add adversarial integration tests
+on a full Linux kernel; verify descendant termination and namespace behavior;
+and obtain an independent security review. Termux/proot is not considered proof
+of OS sandbox support. Until those checks pass, this is an implemented
+isolation boundary under development, not a production-certified sandbox.
