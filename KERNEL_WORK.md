@@ -14,3 +14,8 @@ Add tests for forged tenant IDs, non-member, viewer/member/admin boundaries, cro
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. Never use client-supplied actor identity as authority.
+
+## Prepared next stage — after primary work is accepted
+After tenant substreams are accepted, reconcile actor-to-tenant identity, ownership, storage and API boundaries into one authorization matrix; add cross-tenant integration tests.
+
+This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
