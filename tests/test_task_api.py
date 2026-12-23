@@ -175,7 +175,9 @@ def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path, monkeypa
         assert application.state.omega_control_plane.snapshot()["status"] == "running"
 
     state = application.state.omega_control_plane.snapshot()
-    assert state["status"] == "stopped"
+    assert state["status"] == "degraded"
+    assert state["orchestration"]["closed"] is True
+    assert state["workers"]["stopping"] is True
     assert state["workers"]["alive"] == 0
     orchestrator.shutdown()
 
