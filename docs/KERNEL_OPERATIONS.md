@@ -52,13 +52,28 @@ The event bus is synchronous and in-process. Each subscriber receives an isolate
 
 Use `Kernel.health.report()` for a read-only diagnostic snapshot and `Kernel.audit_integrity()`
 for event/audit consistency. Create verified, consistent backups with `Kernel.backup_to(path)`;
-this uses SQLite's online backup API rather than copying a live database file. Close long-lived
-kernels with `Kernel.close()` or a `with Kernel(...)` context manager. Back up the SQLite database using SQLite's backup API or a
-consistent filesystem snapshot; do not copy a live database file without accounting for
-its journal/WAL state.
+this uses SQLite's online backup API rather than copying a live database file. Close long-lived kernels with `Kernel.close()` or a `with Kernel(...)` context manager.
+Do not copy a live database file directly; use the online backup API.
 
 ## Explicit non-goals
 
 The kernel does not execute plugin or agent code, make legal or financial decisions, own
 tenant authorization, authenticate end users, process payments, or claim multi-region
 consensus. Those responsibilities remain in their respective domain services.
+
+
+## Remaining production gates
+
+The local kernel is not a distributed control plane. Before production or multi-tenant deployment:
+
+1. Run the full Ruff and pytest suite on the supported Python versions and record reproducible results.
+2. Perform a threat-model review and independent security review of all callers and direct store access.
+3. Add external audit anchoring, protected backup retention and tested restore/recovery procedures.
+4. Replace synchronous in-process event delivery with a durable outbox/consumer design where cross-process delivery is required.
+5. Define tenant/principal-scoped authorization in domain services; kernel capability grants alone do not provide tenant isolation.
+6. Integrate and verify an OS-enforced sandbox before any plugin or agent execution is introduced.
+7. Design and test forward migrations for every future schema version; schema version 1 only identifies the current initial schema.
+8. Load-test audit append/verification. Full-chain verification on each append is intentionally conservative and scales linearly with journal size.
+9. Verify multi-process contention, crash recovery, backup restoration and supported Android/Termux environments.
+
+Do not claim multi-region, eight-billion-user capacity, production readiness, durable external event delivery or plugin execution isolation from this local kernel implementation.
