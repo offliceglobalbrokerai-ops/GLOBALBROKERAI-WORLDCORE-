@@ -304,3 +304,33 @@ def test_omega_exposes_configured_retry_backoff_policy(tmp_path, monkeypatch):
     policy = application.state.omega_control_plane.snapshot()["reliability_policy"]
     assert policy["retry_base_seconds"] == 1.5
     assert policy["retry_max_seconds"] == 12.0
+
+def test_task_and_pico_apis_use_account_sessions_when_operator_token_is_configured(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "operator-secret-for-legacy-routes")
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "readonly-secret-for-legacy-routes")
+    client = TestClient(create_app(tmp_path / "account-session-api.sqlite3"))
+    headers = authenticated_client(client)
+
+    assert client.post(
+        "/tasks",
+        json={"prompt": "must be authenticated", "provider": "ollama", "model": "qwen"},
+    ).status_code == 401
+    created = client.post(
+        "/tasks",
+        headers=headers,
+        json={"prompt": "account task", "provider": "ollama", "model": "qwen"},
+    )
+    assert created.status_code == 201
+
+    assert client.post(
+        "/pico/analyze",
+        json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, 2, 3]},
+    ).status_code == 401
+    analyzed = client.post(
+        "/pico/analyze",
+        headers=headers,
+        json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, 2, 3]},
+    )
+    assert analyzed.status_code == 200
