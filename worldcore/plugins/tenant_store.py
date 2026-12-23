@@ -108,14 +108,21 @@ class TenantPluginStore:
         ):
             raise ValueError("invalid permission identifier")
         with self._connect() as db:
-            row = db.execute("SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
             if row is None:
                 raise KeyError("Plugin not found")
             if permission not in row["permissions"].split(","):
                 raise ValueError("permission is not declared in plugin manifest")
-            db.execute("INSERT OR IGNORE INTO tenant_plugin_grants VALUES (?,?,?,?,?)",
-                       (tenant_id, plugin_id, permission, actor_id, self._now()))
-            self._audit(db, tenant_id, plugin_id, "permission_granted", permission, actor_id)
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO tenant_plugin_grants VALUES (?,?,?,?,?)",
+                (tenant_id, plugin_id, permission, actor_id, self._now()),
+            )
+            if cursor.rowcount:
+                self._audit(db, tenant_id, plugin_id, "permission_granted", permission, actor_id)
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def revoke(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
@@ -127,6 +134,7 @@ class TenantPluginStore:
         ):
             raise ValueError("tenant, actor, plugin and permission identifiers are required")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             declaration = db.execute(
                 "SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
                 (tenant_id, plugin_id),
@@ -135,8 +143,12 @@ class TenantPluginStore:
                 raise KeyError("Plugin not found")
             if permission not in declaration["permissions"].split(","):
                 raise ValueError("permission is not declared in plugin manifest")
-            db.execute("DELETE FROM tenant_plugin_grants WHERE tenant_id=? AND plugin_id=? AND permission=?", (tenant_id, plugin_id, permission))
-            self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
+            cursor = db.execute(
+                "DELETE FROM tenant_plugin_grants WHERE tenant_id=? AND plugin_id=? AND permission=?",
+                (tenant_id, plugin_id, permission),
+            )
+            if cursor.rowcount:
+                self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def delete(self, tenant_id: str, plugin_id: str, actor_id: str) -> bool:
