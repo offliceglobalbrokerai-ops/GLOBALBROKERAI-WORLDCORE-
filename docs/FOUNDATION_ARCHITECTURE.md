@@ -113,6 +113,7 @@ The target of eight billion potential users is a product/design ambition, not cu
 - Events are emitted only after commit; a handler failure cannot roll back already committed state.
 - Idempotency keys protect externally retried commands and webhook deliveries.
 - Long-running work uses durable jobs, leases, fencing tokens, heartbeat renewal, bounded retries and dead-letter handling.
+- Tenant task workers must apply the authenticated organization scope again at claim time; route-level ownership checks alone are not sufficient.
 - Secrets are never stored in ordinary configuration, prompts, event payloads or logs.
 - Tenant-owned rows and objects carry immutable owner/tenant scope. Repository access requires scope by default; unscoped administrative access is a separate audited interface.
 
