@@ -115,7 +115,9 @@ class Kernel:
         if changed:
             event = Event("kernel.capability.granted", {"module_id": module_id, "capability": capability})
             try:
-                committed = self._commit_mutation(event, ("save_grant", module_id, capability))
+                committed = self._commit_mutation(
+                    event, ("save_grant", module_id, capability), actor_id=actor_id
+                )
             except Exception:
                 self.policy.revoke(module_id, capability)
                 raise
@@ -132,7 +134,9 @@ class Kernel:
         if changed:
             event = Event("kernel.capability.revoked", {"module_id": module_id, "capability": capability})
             try:
-                committed = self._commit_mutation(event, ("delete_grant", module_id, capability))
+                committed = self._commit_mutation(
+                    event, ("delete_grant", module_id, capability), actor_id=actor_id
+                )
             except Exception:
                 self.policy.grant(module_id, capability)
                 raise
@@ -152,7 +156,9 @@ class Kernel:
         self.policy.revoke_all(module_id)
         event = Event("kernel.module.unregistered", {"module_id": module_id})
         try:
-            committed = self._commit_mutation(event, ("delete_module", module_id))
+            committed = self._commit_mutation(
+                event, ("delete_module", module_id), actor_id=actor_id
+            )
         except Exception:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
