@@ -51,10 +51,13 @@ def test_tenant_resolution_rejects_unknown_minimum_role(minimum_role):
         service.resolve("org-1", "user-1", minimum_role)
 
 
-def test_tenant_resolution_rejects_invalid_role_returned_by_membership_service():
+@pytest.mark.parametrize("returned_role", ["global_admin", None, [], {}, 1])
+def test_tenant_resolution_rejects_invalid_role_returned_by_membership_service(
+    returned_role,
+):
     class InvalidRoleOrganizations:
         def require(self, organization_id, user_id, minimum_role):
-            return "global_admin"
+            return returned_role
 
     service = TenantAccessService(InvalidRoleOrganizations())
     with pytest.raises(PermissionError, match="invalid role"):
