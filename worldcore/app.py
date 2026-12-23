@@ -427,7 +427,7 @@ def create_app(
     @application.post("/kernel/modules", status_code=201, tags=["kernel"])
     def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
         try:
-            item = kernel.register_module(
+            item = omega.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies)
             )
         except ValueError as exc:
@@ -442,7 +442,7 @@ def create_app(
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
     def enable_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.enable_module(module_id)
+            item = omega.enable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -452,7 +452,7 @@ def create_app(
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
     def disable_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.disable_module(module_id)
+            item = omega.disable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -476,7 +476,7 @@ def create_app(
     @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
     def unregister_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.unregister_module(module_id)
+            item = omega.unregister_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -646,7 +646,7 @@ def create_app(
                 description=payload.description,
                 permissions=tuple(payload.permissions),
             )
-            application.state.plugin_engine.register(manifest)
+            omega.register_plugin(manifest)
             kernel.store.save_plugin_manifest(
                 manifest.plugin_id, manifest.version, manifest.description, manifest.permissions
             )
@@ -663,20 +663,17 @@ def create_app(
     @application.delete("/plugins/{plugin_id}", tags=["plugins"])
     def unregister_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.unregister(plugin_id)
+            omega.unregister_module(plugin_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.store.delete_plugin_manifest(plugin_id)
-        kernel.store.delete_module(plugin_id)
-        kernel.record_event("kernel.plugin.unregistered", {"plugin_id": plugin_id})
         return {"plugin_id": plugin_id, "unregistered": True}
 
     @application.post("/plugins/{plugin_id}/enable", tags=["plugins"])
     def enable_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.enable(plugin_id)
+            omega.enable_module(plugin_id)
             registered = kernel.registry.get(plugin_id)
             if registered is not None:
                 kernel.store.save_module(
@@ -690,7 +687,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/disable", tags=["plugins"])
     def disable_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.disable(plugin_id)
+            omega.disable_module(plugin_id)
             registered = kernel.registry.get(plugin_id)
             if registered is not None:
                 kernel.store.save_module(
@@ -704,8 +701,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/permissions/grant", tags=["plugins"])
     def grant_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
-            application.state.plugin_engine.grant_permission(plugin_id, payload.permission)
-            kernel.store.save_grant(plugin_id, payload.permission)
+            omega.grant_capability(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
@@ -715,8 +711,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/permissions/revoke", tags=["plugins"])
     def revoke_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
-            application.state.plugin_engine.revoke_permission(plugin_id, payload.permission)
-            kernel.store.delete_grant(plugin_id, payload.permission)
+            omega.revoke_capability(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)

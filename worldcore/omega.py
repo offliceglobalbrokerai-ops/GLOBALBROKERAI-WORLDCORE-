@@ -88,13 +88,54 @@ class OmegaControlPlane:
             normalized[name] = service
         self._services = normalized
 
+    def register_module(
+        self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
+    ):
+        """Register declarative module metadata under OMEGA authority."""
+        self._require_authority()
+        return self.kernel.register_module(module_id, version, dependencies)
+
+    def register_plugin(self, manifest):
+        """Register a plugin through its manifest-aware engine and persist it."""
+        self._require_authority()
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is None:
+            raise RuntimeError("Plugin Engine is not bound to OMEGA")
+        registered = plugin_engine.register(manifest)
+        self.kernel.store.save_plugin_manifest(
+            registered.plugin_id, registered.version, registered.description, registered.permissions
+        )
+        entry = self.kernel.registry.get(registered.plugin_id)
+        if entry is not None:
+            self.kernel.store.save_module(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            )
+        return registered
+
+    def unregister_module(self, module_id: str):
+        """Remove a module through its domain lifecycle manager."""
+        self._require_authority()
+        self._reject_self_control(module_id)
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            manifest = plugin_engine.unregister(module_id)
+            self.kernel.store.delete_plugin_manifest(module_id)
+            self.kernel.store.delete_module(module_id)
+            self.kernel.record_event("kernel.plugin.unregistered", {"plugin_id": module_id})
+            return manifest
+        return self.kernel.unregister_module(module_id)
+
     def enable_module(self, module_id: str):
         """Enable a registered module under OMEGA's supervisory authority."""
         self._require_authority()
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
-            return plugin_engine.enable(module_id)
+            entry = plugin_engine.enable(module_id)
+            self.kernel.store.save_module(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            )
+            return entry
         return self.kernel.enable_module(module_id)
 
     def disable_module(self, module_id: str):
@@ -103,7 +144,11 @@ class OmegaControlPlane:
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
-            return plugin_engine.disable(module_id)
+            entry = plugin_engine.disable(module_id)
+            self.kernel.store.save_module(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            )
+            return entry
         return self.kernel.disable_module(module_id)
 
     def grant_capability(self, module_id: str, capability: str) -> bool:
@@ -111,8 +156,11 @@ class OmegaControlPlane:
         self._require_authority()
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            changed = not self.kernel.policy.is_allowed(module_id, capability)
             plugin_engine.grant_permission(module_id, capability)
-            return True
+            if changed:
+                self.kernel.store.save_grant(module_id, capability)
+            return changed
         return self.kernel.grant_capability(module_id, capability)
 
     def revoke_capability(self, module_id: str, capability: str) -> bool:
@@ -120,7 +168,10 @@ class OmegaControlPlane:
         self._require_authority()
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
-            return plugin_engine.revoke_permission(module_id, capability)
+            changed = plugin_engine.revoke_permission(module_id, capability)
+            if changed:
+                self.kernel.store.delete_grant(module_id, capability)
+            return changed
         return self.kernel.revoke_capability(module_id, capability)
 
     def _require_authority(self) -> None:
