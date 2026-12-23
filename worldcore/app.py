@@ -943,9 +943,21 @@ def create_app(
     @application.post("/omega/workers/start", tags=["omega"])
     def omega_start_workers(request: Request) -> dict[str, object]:
         """Explicitly start the bounded local AI worker fleet."""
-        require_omega_operator(request)
+        operator = require_omega_operator(request)
+        kernel.record_event(
+            "omega.workers.start_requested",
+            {"operator_id": str(operator["user_id"])},
+        )
         try:
-            return omega.start()
+            state = omega.start()
+            kernel.record_event(
+                "omega.workers.started",
+                {
+                    "operator_id": str(operator["user_id"]),
+                    "worker_count": state["workers"]["workers"],
+                },
+            )
+            return state
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=409,
@@ -955,8 +967,21 @@ def create_app(
     @application.post("/omega/workers/stop", tags=["omega"])
     def omega_stop_workers(request: Request) -> dict[str, object]:
         """Request graceful shutdown of the local AI worker fleet."""
-        require_omega_operator(request)
-        return omega.stop(timeout=5.0)
+        operator = require_omega_operator(request)
+        kernel.record_event(
+            "omega.workers.stop_requested",
+            {"operator_id": str(operator["user_id"])},
+        )
+        state = omega.stop(timeout=5.0)
+        kernel.record_event(
+            "omega.workers.stop_completed",
+            {
+                "operator_id": str(operator["user_id"]),
+                "shutdown_complete": state["shutdown_complete"],
+                "alive_workers": state["workers"]["alive"],
+            },
+        )
+        return state
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
