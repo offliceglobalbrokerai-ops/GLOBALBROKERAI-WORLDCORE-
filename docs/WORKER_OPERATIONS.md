@@ -19,6 +19,15 @@ The default application registers only the local Ollama provider. Start Ollama
 separately and explicitly choose `provider="ollama"` when creating a task.
 There is no hosted or paid-provider fallback. Stop the worker with Ctrl+C.
 
-This initial worker is a local single-process service. Do not expose the API or
-worker control to an untrusted network; authentication, authorization, crash
-leases and multi-worker operations are still pending.
+The worker uses SQLite-backed claims and leases, durable bounded retries,
+lease heartbeats, cooperative cancellation and metadata-only dead-letter
+records. A bounded local worker fleet can be configured with `--workers`,
+`--max-attempts`, `--max-running-per-scope`,
+`--retry-base-seconds` and `--retry-max-seconds`. The fleet is still
+process-local; processes sharing one SQLite database coordinate claims through
+its transaction boundary, but this is not a cross-host distributed queue.
+Authenticated account and organization APIs expose scoped cancellation and
+dead-letter listings. OMEGA worker start/stop controls require a configured
+platform operator. Do not expose the API or worker control to an untrusted
+network; review [AI Workforce Reliability](AI_WORKFORCE_RELIABILITY.md)
+before operating outside a local development environment.
