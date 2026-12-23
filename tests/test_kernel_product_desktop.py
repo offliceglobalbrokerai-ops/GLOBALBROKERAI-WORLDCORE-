@@ -1,4 +1,4 @@
-from worldcore.kernel_product.worker_metrics import (\n    fetch_worker_runtime, request_worker_cancellation, worker_dashboard_metrics,\n)
+from worldcore.kernel_product.worker_metrics import (\n    fetch_worker_runtime,\n    request_worker_cancellation,\n    worker_dashboard_metrics,\n)
 
 
 def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtime():
