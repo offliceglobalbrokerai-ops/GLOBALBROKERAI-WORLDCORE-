@@ -222,6 +222,12 @@ class TenantPluginPackageManager:
                 raise PermissionError("runtime denied: installed plugin manifest does not match its registry record")
             if not installed_manifest.entrypoint:
                 raise PermissionError("runtime denied: plugin package has no declared entrypoint")
+            try:
+                entrypoint_path = (installed_root / installed_manifest.entrypoint).resolve(strict=True)
+            except OSError as exc:
+                raise PermissionError("runtime denied: declared plugin entrypoint is missing") from exc
+            if not entrypoint_path.is_file() or not entrypoint_path.is_relative_to(installed_root):
+                raise PermissionError("runtime denied: declared plugin entrypoint is outside the package")
             result.update({
                 "package_root": str(installed_root),
                 "entrypoint": installed_manifest.entrypoint,
