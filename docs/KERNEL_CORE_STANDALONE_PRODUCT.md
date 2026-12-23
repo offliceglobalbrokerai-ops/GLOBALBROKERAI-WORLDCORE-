@@ -64,6 +64,37 @@ The standalone package includes `worldcore.kernel_product.credentials`:
 
 These are primitives for a future account store. They do not yet create users, persist password hashes, manage sessions, implement recovery or MFA, or replace the current environment-configured bearer token in the HTTP server. Do not treat their presence as a complete account system.
 
+## Local identity and account security
+
+The local identity service is stored separately from the kernel runtime database. Set `WORLDCORE_IDENTITY_DB` to choose its SQLite file; the default is `data/kernel_identity.sqlite3`. The service creates the schema on first use and attempts to restrict the database file to owner read/write permissions on POSIX systems.
+
+Implemented account and session features:
+
+- Public local account registration creates the least-privileged `viewer` role. Registration cannot choose a role or tenant.
+- Passwords are stored as salted scrypt hashes. Failed password attempts trigger a 15-minute account lock after five consecutive failures.
+- Login issues a cryptographically random bearer token. Only its SHA-256 digest is persisted. Sessions expire after 12 hours and can be individually logged out or revoked together after a password recovery.
+- Recovery uses one-time high-entropy recovery codes. Codes are shown once, stored only as digests, and password recovery invalidates every active session.
+- MFA uses RFC 6238 TOTP. The shared secret is encrypted with Fernet and requires `WORLDCORE_IDENTITY_ENCRYPTION_KEY` to contain a valid Fernet key. Enrollment returns a provisioning URI for an authenticator app. Replayed TOTP counters are rejected.
+- Account, login, session, recovery, MFA, and role-change events are written to a hash-linked audit table. The audit verifier detects modifications to the recorded chain; it is not an external immutable archive and cannot protect against an attacker who can rewrite the entire database and recompute the chain.
+
+### First owner setup
+
+Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 bytes) in the local server environment. Call `POST /api/identity/bootstrap-owner` with the email, a password of at least 12 UTF-8 bytes, and that token. Bootstrap succeeds only while no owner account exists; ordinary viewer registrations do not consume the bootstrap. The token must be kept secret and removed from the environment after the owner has been created. There is no public role escalation: role changes require a live owner session and are audited.
+
+### Identity API
+
+- `POST /api/identity/register`
+- `POST /api/identity/bootstrap-owner` (one time, bootstrap secret required)
+- `POST /api/identity/login` (TOTP required when MFA is enabled)
+- `POST /api/identity/logout`
+- `GET /api/identity/me`
+- `POST /api/identity/recovery/codes` (authenticated; codes are returned once)
+- `POST /api/identity/recovery/reset` (one-time code; revokes sessions)
+- `POST /api/identity/mfa/enroll` and `POST /api/identity/mfa/confirm`
+- `PUT /api/identity/users/{user_id}/role` (live owner session only)
+
+The HTTP service remains loopback-only. The older `/api/kernel/status` endpoint still uses its separate environment-configured local bearer token; it has not yet been migrated to account sessions. Identity routes do use the account/session store. Session listing, user deletion, email delivery for recovery, MFA disable/recovery workflow, password-change while logged in, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
+
 ## Safety boundary
 
 This desktop application is an inspection and reporting interface, not yet a privileged kernel administrator. The following capabilities remain unavailable:
