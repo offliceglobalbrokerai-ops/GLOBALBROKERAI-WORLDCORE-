@@ -52,10 +52,16 @@ class KernelHealthMonitor:
             sandbox_configured = False
             sandbox_config_valid = False
         checks["execution"] = {
+            # Kernel health describes the local control plane. Plugin execution is
+            # deliberately unavailable until an independently trusted host verifier
+            # proves OS isolation; launcher syntax alone is never readiness evidence.
             "ok": sandbox_config_valid,
             "mode": "metadata_only",
+            "availability": "unavailable",
+            "execution_enabled": False,
+            "enforcement": "unverified",
             "sandbox_launcher_configured": sandbox_configured,
-            "note": "A configured launcher is not proof of OS isolation; the kernel does not execute plugin code.",
+            "note": "Plugin execution is disabled; a configured launcher is not proof of OS isolation.",
         }
         try:
             audit = self.kernel.audit_integrity()
