@@ -191,6 +191,12 @@ def identity_set_role(target_user_id: str, payload: RoleChangeRequest, credentia
     except IdentityError as exc:
         raise HTTPException(status_code=403, detail='Role change denied.') from exc
 
+@app.get('/api/identity/audit')
+def identity_audit(principal: Principal = Depends(identity_principal)) -> dict:
+    if principal.role != 'owner':
+        raise HTTPException(status_code=403, detail='Owner permission required for global identity audit.')
+    return _identity.audit_events()
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run local Kernel Core status API.")
     parser.add_argument("--host", default="127.0.0.1")
