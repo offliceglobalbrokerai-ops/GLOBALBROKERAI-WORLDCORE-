@@ -69,6 +69,16 @@ class TenantPluginStore:
                 "CREATE INDEX IF NOT EXISTS idx_tenant_plugin_executions "
                 "ON tenant_plugin_executions(machine_id, boot_id)"
             )
+            execution_columns = {
+                row["name"] for row in db.execute(
+                    "PRAGMA table_info(tenant_plugin_executions)"
+                ).fetchall()
+            }
+            for column in ("owner_pid", "owner_start_ticks", "owner_uid"):
+                if column not in execution_columns:
+                    db.execute(
+                        f"ALTER TABLE tenant_plugin_executions ADD COLUMN {column} INTEGER"
+                    )
 
     @staticmethod
     def _now() -> str:
