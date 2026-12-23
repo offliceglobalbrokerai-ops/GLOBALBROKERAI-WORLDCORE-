@@ -293,6 +293,67 @@ class KernelProduct:
                 "executions": [],
             }
 
+    def tenant_resource_snapshot(
+        self, resource: str, tenant_id: str, *, limit: int = 100
+    ) -> dict[str, Any]:
+        """Read only explicitly tenant-keyed worker or audit records; fail closed otherwise."""
+        if resource not in {"workers", "audit"}:
+            raise ValueError("unsupported tenant resource")
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+            raise ValueError("a valid tenant identifier is required")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        table = "kernel_executions" if resource == "workers" else "kernel_audit_log"
+        path = self.database_path
+        if not path.is_file():
+            raise FileNotFoundError("kernel database is unavailable")
+        uri = path.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=2)) as connection:
+            connection.row_factory = sqlite3.Row
+            exists = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if exists is None:
+                return {"tenant_id": tenant_id, "resource": resource, "records": [], "count": 0}
+            columns = {
+                row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if "tenant_id" not in columns:
+                raise PermissionError("tenant isolation is not available for this kernel resource")
+            allowed = (
+                ("execution_id", "module_id", "status", "priority", "created_at",
+                 "updated_at", "heartbeat_at", "lease_expires_at", "error_code")
+                if resource == "workers"
+                else ("audit_seq", "event_id", "actor_id", "action", "payload", "occurred_at",
+                      "previous_hash", "entry_hash")
+            )
+            selected = [field for field in allowed if field in columns]
+            if not selected:
+                return {"tenant_id": tenant_id, "resource": resource, "records": [], "count": 0}
+            order = "created_at DESC" if resource == "workers" and "created_at" in columns else (
+                "audit_seq DESC" if resource == "audit" and "audit_seq" in columns else selected[0]
+            )
+            rows = connection.execute(
+                "SELECT " + ", ".join(selected) + f" FROM {table} "
+                "WHERE tenant_id=? ORDER BY " + order + " LIMIT ?",
+                (tenant_id, limit),
+            ).fetchall()
+            records = [dict(row) for row in rows]
+            for record in records:
+                if "payload" in record:
+                    try:
+                        record["payload"] = _redact_sensitive(json.loads(record["payload"]))
+                    except (TypeError, ValueError):
+                        record["payload"] = {"unreadable": True}
+            return {
+                "tenant_id": tenant_id,
+                "resource": resource,
+                "scope": "tenant",
+                "count": len(records),
+                "records": records,
+                "isolation": "enforced_by_kernel_database_tenant_id",
+            }
+
     @staticmethod
     def _verify_audit(
         connection: sqlite3.Connection, tables: set[str]
