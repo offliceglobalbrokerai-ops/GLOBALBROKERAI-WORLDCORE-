@@ -128,6 +128,12 @@ class TenantPluginRuntimePolicy:
             plugin_id=plugin_id,
             version=version,
             package_root=package_root,
+            tenant_id=tenant_id,
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
+
+    def terminate_plugin(self, *, tenant_id: str, plugin_id: str) -> int:
+        """Terminate active executions for one tenant plugin and invalidate concurrent launches."""
+        return self.supervisor.terminate_plugin(tenant_id, plugin_id)
+
