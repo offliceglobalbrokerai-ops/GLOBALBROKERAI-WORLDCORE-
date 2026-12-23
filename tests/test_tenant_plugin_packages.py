@@ -14,14 +14,17 @@ from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.publisher_trust import PublisherTrustRegistry
 
 
-def package(plugin_id, version, permissions):
+def package(plugin_id, version, permissions, entrypoint=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("plugin.json", json.dumps({
             "plugin_id": plugin_id, "version": version,
             "description": "test package", "permissions": permissions,
+            "entrypoint": entrypoint,
         }))
         archive.writestr("README.md", "metadata-only package")
+        if entrypoint:
+            archive.writestr(entrypoint, "# launcher-owned plugin entrypoint\\n")
     return stream.getvalue()
 
 
