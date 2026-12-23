@@ -26,9 +26,14 @@ seconds. Expired claims are bounded by a default maximum of three attempts
 (configurable from 1 through 100). When a running task's lease expires after
 its final allowed claim, the next claim transaction marks it failed with the
 sanitized error code `LeaseExpiredMaxAttempts`, clears its lease, and does not
-reclaim it. This cap applies to abandoned/expired leases; provider exceptions
-are recorded as failed immediately rather than retried automatically. The
-lease must exceed the request timeout. When a process dies, another
+reclaim it. The same attempt budget governs transient provider retries. The worker retries
+only provider availability, timeout and transport failures; invalid provider
+selection and request validation failures are terminal. Retry delays use
+bounded exponential backoff, defaulting to two seconds initially and 300
+seconds maximum. The schedule is persisted in `next_attempt_at`, so process
+restarts do not reset it. When the budget is exhausted, the task is failed and
+a metadata-only dead-letter record is stored. The lease must exceed the request
+timeout. When a process dies, another
 worker can reclaim the task after expiry. This is at-least-once execution: a
 provider call may be repeated if a process dies after the provider completed but
 before the result was committed. External side effects must therefore be
@@ -77,9 +82,13 @@ result = worker.run_once()  # None when the queue is empty
 The worker remains synchronous and local-first. The CLI starts a bounded
 supervisor for continuous processing; `--once` still processes at most one
 task and does not start worker threads. Expired claims are recovered
-automatically on the next claim attempt; there is no background reaper, lease
-heartbeat, distributed scheduler, or cancellation API. Keep the API bound to
-localhost until authentication and authorization are implemented.
+automatically on the next claim attempt. Active workers renew leases with a
+fenced heartbeat while provider calls are running. Cancellation immediately
+terminates queued tasks and marks active tasks for cooperative cancellation;
+an in-flight synchronous provider call cannot be forcibly interrupted and is
+finalized as cancelled when it returns. There is no background reaper or
+cross-host distributed scheduler. Keep the API bound to localhost until
+authentication and authorization are implemented.
 
 
 OMEGA is the explicit application-level lifecycle authority for the local
@@ -89,6 +98,9 @@ OMEGA controller; workers start only after an explicit
 `POST /omega/workers/start`. Shutdown stops the worker fleet before an
 application-owned orchestrator is closed.
 
+
+Schema migration 9 adds durable retry due times, cancellation requests,
+heartbeat timestamps, a due-retry index and a dead-letter metadata table.
 
 The queue uses schema migration 7 for durable round-robin scheduling between
 personal accounts and organizations. Migration 8 adds an expression index for
