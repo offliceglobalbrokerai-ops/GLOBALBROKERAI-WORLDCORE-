@@ -33,8 +33,13 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self._services: dict[str, object] = {}
+        agent_database_path = (
+            ":memory:"
+            if kernel.store.database_path == ":memory:"
+            else f"{kernel.store.database_path}.agents.sqlite3"
+        )
         self.agent_fleet = AgentFleet(
-            max_concurrency=4, database_path=kernel.store.database_path
+            max_concurrency=4, database_path=agent_database_path
         )
         current = kernel.registry.get(self.module_id)
         if current is None:
