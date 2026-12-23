@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from worldcore.account_preferences import AccountPreferences
 from worldcore.auth import AuthService
 from worldcore.auth.rate_limit import AuthRateLimiter
 
@@ -52,6 +53,8 @@ from worldcore.currency_registry import CurrencyRegistry
 from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
+from worldcore.jurisdictions import JurisdictionRegistry
+from worldcore.jurisdiction_catalog import load_country_catalog
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 from worldcore.organization_jurisdiction_governance import OrganizationJurisdictionGovernance
@@ -488,6 +491,9 @@ def create_app(
         orchestrator.register_provider(OllamaProvider())
         application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.auth_service = AuthService(str(database_path))
+    application.state.account_preferences = AccountPreferences(database_path)
+    application.state.jurisdiction_registry = JurisdictionRegistry(database_path)
+    load_country_catalog(application.state.jurisdiction_registry)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -2574,6 +2580,52 @@ def create_app(
         ):
             raise HTTPException(status_code=401, detail="Recent password and MFA verification required")
         return {"disabled": application.state.auth_service.mfa.disable(str(user["user_id"]))}
+
+    @application.get("/auth/preferences", tags=["account-preferences"])
+    def get_account_preferences(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        preferences = application.state.account_preferences.get(str(user["user_id"]))
+        country_code = preferences["country_code"]
+        profile = (
+            application.state.jurisdiction_registry.get(country_code, "COUNTRY")
+            if country_code else None
+        )
+        preferences["market"] = {
+            "status": profile["status"] if profile else None,
+            "sales_status": profile["sales_status"] if profile else "not_configured",
+            "payment_status": profile["payment_status"] if profile else "not_configured",
+            "tax_status": profile["tax_status"] if profile else "not_configured",
+        }
+        return preferences
+
+    @application.get("/auth/preferences/options", tags=["account-preferences"])
+    def get_account_preference_options(request: Request) -> dict[str, object]:
+        require_account(request)
+        return application.state.account_preferences.options()
+
+    @application.patch("/auth/preferences", tags=["account-preferences"])
+    def update_account_preferences(
+        payload: AccountPreferencesPatch, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            preferences = application.state.account_preferences.update(
+                str(user["user_id"]), payload.model_dump(exclude_unset=True)
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        country_code = preferences["country_code"]
+        profile = (
+            application.state.jurisdiction_registry.get(country_code, "COUNTRY")
+            if country_code else None
+        )
+        preferences["market"] = {
+            "status": profile["status"] if profile else None,
+            "sales_status": profile["sales_status"] if profile else "not_configured",
+            "payment_status": profile["payment_status"] if profile else "not_configured",
+            "tax_status": profile["tax_status"] if profile else "not_configured",
+        }
+        return preferences
 
     @application.patch("/auth/profile", tags=["account"])
     def update_account_profile(payload: AuthProfileUpdate, request: Request) -> dict[str, object]:
