@@ -402,7 +402,7 @@ def test_audit_corruption_fails_closed_for_kernel_mutations(tmp_path):
         kernel.register_module("must.not.persist", "1.0.0")
     assert kernel.registry.get("must.not.persist") is None
     assert "must.not.persist" not in {
-        item["module_id"] for item in Kernel(database).list_modules()
+        item.module_id for item in Kernel(database).list_modules()
     }
 
     with pytest.raises(RuntimeError, match="audit integrity check failed"):
