@@ -115,6 +115,15 @@ class OrganizationStore:
             ).fetchone()
         return dict(row)
 
+    def has_privileged_membership(self, user_id: str) -> bool:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM organization_members "
+                "WHERE user_id=? AND role IN ('owner','admin') LIMIT 1",
+                (user_id,),
+            ).fetchone()
+        return row is not None
+
     def list_members(self, organization_id: str) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
