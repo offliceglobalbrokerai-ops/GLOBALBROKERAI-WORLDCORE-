@@ -489,6 +489,8 @@ class TaskStore:
             raise ValueError("limit must be an integer between 1 and 200")
         if (owner_id is None) == (tenant_id is None):
             raise ValueError("exactly one owner_id or tenant_id scope is required")
+        if not (owner_id or tenant_id):
+            raise ValueError("dead-letter scope must not be empty")
         scope_key = (
             "tenant:" + tenant_id if tenant_id is not None
             else "owner:" + str(owner_id)
