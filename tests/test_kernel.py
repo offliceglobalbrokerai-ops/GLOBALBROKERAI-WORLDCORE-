@@ -428,3 +428,80 @@ def test_kernel_startup_fails_closed_when_sqlite_integrity_check_fails(
 
     with pytest.raises(RuntimeError, match="SQLite integrity check failed"):
         Kernel(tmp_path / "sqlite-integrity-failure.sqlite3")
+
+
+def test_kernel_store_migrates_grants_to_foreign_key_with_cascade(tmp_path):
+    from worldcore.kernel.store import KernelStore
+
+    database = tmp_path / "legacy-grants.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_modules (
+                module_id TEXT PRIMARY KEY,
+                version TEXT NOT NULL,
+                state TEXT NOT NULL,
+                dependencies TEXT NOT NULL DEFAULT '[]'
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE kernel_grants (
+                module_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                PRIMARY KEY(module_id, capability)
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_modules VALUES (?, ?, ?, ?)",
+            ("legacy.module", "1.0.0", "registered", "[]"),
+        )
+        connection.execute(
+            "INSERT INTO kernel_grants VALUES (?, ?)",
+            ("legacy.module", "storage.read"),
+        )
+
+    KernelStore(database)
+    with sqlite3.connect(database) as connection:
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(kernel_grants)"
+        ).fetchall()
+        assert any(
+            row[2] == "kernel_modules" and row[3] == "module_id"
+            and row[4] == "module_id" and row[6].upper() == "CASCADE"
+            for row in foreign_keys
+        )
+        assert connection.execute(
+            "SELECT module_id, capability FROM kernel_grants"
+        ).fetchall() == [("legacy.module", "storage.read")]
+        connection.execute(
+            "DELETE FROM kernel_modules WHERE module_id = ?", ("legacy.module",)
+        )
+        assert connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0] == 0
+
+
+def test_kernel_store_refuses_migration_with_orphaned_legacy_grants(tmp_path):
+    from worldcore.kernel.store import KernelStore
+
+    database = tmp_path / "orphan-grants.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_modules (
+                module_id TEXT PRIMARY KEY,
+                version TEXT NOT NULL,
+                state TEXT NOT NULL,
+                dependencies TEXT NOT NULL DEFAULT '[]'
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE kernel_grants (
+                module_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                PRIMARY KEY(module_id, capability)
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_grants VALUES (?, ?)",
+            ("missing.module", "storage.read"),
+        )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        KernelStore(database)
