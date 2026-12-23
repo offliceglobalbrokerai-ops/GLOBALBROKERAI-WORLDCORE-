@@ -187,7 +187,7 @@ class TaskStore:
         return cursor.rowcount
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
-        if not isinstance(limit, int) or not 1 <= limit <= 500:
+        if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._lock, self._connect() as connection:
             if tenant_id is None:
