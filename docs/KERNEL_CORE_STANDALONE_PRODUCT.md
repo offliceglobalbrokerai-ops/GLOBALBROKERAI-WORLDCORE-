@@ -44,14 +44,14 @@ The new `worldcore.kernel_product.authorization` policy evaluates an authenticat
 
 Unknown roles, unknown permissions, malformed identities, and tenant-scope mismatches fail closed. Tenant-scoped checks require an explicit matching tenant ID; there is no implicit cross-tenant access. The policy module does not authenticate users, create sessions, or grant operating-system permissions.
 
-The current HTTP API still has one locally configured bearer credential, resolved to one actor and role from process environment settings:
+The HTTP API has two deliberately separate authentication surfaces. The legacy `/api/kernel/status` endpoint still uses one locally configured bearer credential, resolved to one actor and role from process environment settings:
 
 - `WORLDCORE_KERNEL_API_TOKEN`: required secret, at least 32 UTF-8 bytes.
 - `WORLDCORE_KERNEL_API_ACTOR_ID`: optional actor identifier; defaults to `local-api`.
 - `WORLDCORE_KERNEL_API_ROLE`: optional role; defaults to `viewer`.
 - `WORLDCORE_KERNEL_API_TENANT_ID`: optional tenant scope.
 
-The API validates actor and role configuration and applies `kernel.status.read` before returning inventory. The role policy is a reusable authorization boundary, not a complete user directory or session-management system. Do not assign privileged roles to this single-token endpoint as a substitute for individual user authentication and audited administration.
+The legacy status API validates actor and role configuration and applies `kernel.status.read` before returning inventory. The newer `/api/identity/*` routes use individual account sessions described below. The legacy token is not an individual user identity and must not be used as a substitute for audited account administration.
 
 ## Credential primitives
 
@@ -62,7 +62,7 @@ The standalone package includes `worldcore.kernel_product.credentials`:
 - API tokens can be generated with the operating system's cryptographic random source and stored as SHA-256 digests; this is appropriate only for high-entropy generated tokens, not human passwords.
 - Digest verification uses constant-time comparison.
 
-These are primitives for a future account store. They do not yet create users, persist password hashes, manage sessions, implement recovery or MFA, or replace the current environment-configured bearer token in the HTTP server. Do not treat their presence as a complete account system.
+These primitives are integrated into the local identity store described below. The identity API is still a local-first initial implementation, not a complete hosted identity provider or externally reviewed authentication service.
 
 ## Local identity and account security
 
@@ -72,10 +72,10 @@ Implemented account and session features:
 
 - Public local account registration creates the least-privileged `viewer` role. Registration cannot choose a role or tenant.
 - Passwords are stored as salted scrypt hashes. Failed password attempts trigger a 15-minute account lock after five consecutive failures.
-- Login issues a cryptographically random bearer token. Only its SHA-256 digest is persisted. Sessions expire after 12 hours and can be individually logged out or revoked together after a password recovery.
+- Login issues a cryptographically random bearer token. Only its SHA-256 digest is persisted. Sessions expire after 12 hours; users can log out, inspect their own session metadata, revoke other sessions while preserving the current session, or have all sessions revoked after password recovery.
 - Recovery uses one-time high-entropy recovery codes. Codes are shown once, stored only as digests, and password recovery invalidates every active session.
 - MFA uses RFC 6238 TOTP. The shared secret is encrypted with Fernet and requires `WORLDCORE_IDENTITY_ENCRYPTION_KEY` to contain a valid Fernet key. Enrollment returns a provisioning URI for an authenticator app. Replayed TOTP counters are rejected.
-- Account, login, session, recovery, MFA, and role-change events are written to a hash-linked audit table. The audit verifier detects modifications to the recorded chain; it is not an external immutable archive and cannot protect against an attacker who can rewrite the entire database and recompute the chain.
+- Account, login, session, recovery, MFA, and role-change events are written to a hash-linked audit table. SQLite triggers reject ordinary update/delete operations on audit rows. The verifier detects changes to the recorded chain; this is not an external immutable archive and cannot protect against an attacker who can replace the entire database or schema.
 
 ### First owner setup
 
@@ -96,7 +96,7 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `PUT /api/identity/users/{user_id}/role` (live owner session only)
 - `GET /api/identity/audit` (global audit view; owner session only)
 
-The HTTP service remains loopback-only. The older `/api/kernel/status` endpoint still uses its separate environment-configured local bearer token; it has not yet been migrated to account sessions. Identity routes do use the account/session store. Session listing, user deletion, email delivery for recovery, MFA disable/recovery workflow, password-change while logged in, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
+The HTTP service remains loopback-only. The older `/api/kernel/status` endpoint still uses its separate environment-configured local bearer token; it has not yet been migrated to account sessions. Identity routes use the account/session store. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, tenant invitation/membership administration, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
 
 ## Safety boundary
 
@@ -108,7 +108,7 @@ This desktop application is an inspection and reporting interface, not yet a pri
 - Remote administration or network exposure.
 - Claiming that sandbox isolation, audit integrity, or production health has been independently verified.
 
-Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding mutating controls, implement individual authenticated identities and sessions, durable role assignment, tenant-aware authorization at every resource boundary, tamper-evident audit, transaction boundaries, concurrency/race protection, recovery behavior, and independently reviewed OS-level sandbox enforcement. UI state must never be treated as the security authority.
+Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding kernel-mutating controls, enforce tenant-aware authorization at every kernel resource boundary, connect kernel actions to the identity audit chain, add transaction boundaries and concurrency/race protection, define recovery behavior, and independently review OS-level sandbox enforcement. UI state must never be treated as the security authority.
 
 ## Local API and CLI
 
@@ -142,7 +142,7 @@ The scripts are build recipes; they are not evidence that executable installers 
 The control center is an expanded functional inspection GUI, not a finished commercial administration product. Remaining release gates include:
 
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
-2. Add individual local user/session management, secure credential storage, password or device-bound authentication, recovery, and audited role assignment.
+2. Harden the initial local identity service with email verification, password-change and MFA recovery workflows, tenant membership administration, and independent authentication/security review.
 3. Enforce tenant authorization at each worker, event, audit, and resource access boundary.
 4. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel reads persisted execution records but does not control worker lifecycle. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
 5. Implement transactional configuration and lifecycle operations with durable audit and recovery.
