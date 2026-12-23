@@ -147,6 +147,24 @@ def _task_fair_scheduler(connection: sqlite3.Connection) -> bool:
     return True
 
 
+def _task_scope_active_index(connection: sqlite3.Connection) -> bool:
+    if not _table_exists(connection, "tasks"):
+        return False
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_tasks_scope_active
+        ON tasks(
+            CASE
+                WHEN tenant_id IS NOT NULL THEN 'tenant:' || tenant_id
+                WHEN owner_id IS NOT NULL THEN 'owner:' || owner_id
+                ELSE 'global'
+            END,
+            status,
+            lease_expires_at
+        )
+    """)
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -189,6 +207,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "fair_scope_aware_task_scheduler",
         "task_scheduler_state:singleton,last_scope_key;index:tenant-owner-status-lease",
         _task_fair_scheduler,
+    ),
+    (
+        8,
+        "indexed_scope_capacity_checks",
+        "expression-index:scope-key,status,lease-expiry",
+        _task_scope_active_index,
     ),
 )
 
