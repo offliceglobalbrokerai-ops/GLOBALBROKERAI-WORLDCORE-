@@ -89,8 +89,10 @@ def test_audit_corruption_blocks_future_event_writes(tmp_path):
 
 
 def test_kernel_database_rejects_newer_schema_version(tmp_path):
+    import sqlite3
+
     database = tmp_path / "future-schema.sqlite3"
-    connection = __import__("sqlite3").connect(database)
+    connection = sqlite3.connect(database)
     connection.execute("PRAGMA user_version = 99")
     connection.close()
 
@@ -119,8 +121,9 @@ def test_closed_kernel_store_rejects_reuse(tmp_path):
 
 
 def test_kernel_store_migrates_existing_database_to_schema_one(tmp_path):
-    database = tmp_path / "schema-migration.sqlite3"
     import sqlite3
+
+    database = tmp_path / "schema-migration.sqlite3"
     connection = sqlite3.connect(database)
     connection.execute(
         """CREATE TABLE kernel_modules (
