@@ -13,6 +13,12 @@ class KernelHealthMonitor:
         self.kernel = kernel
 
     def report(self) -> dict[str, object]:
+        if self.kernel.closed:
+            return {
+                "status": "degraded",
+                "ok": False,
+                "checks": {"kernel": {"ok": False, "state": "closed"}},
+            }
         checks: dict[str, dict[str, object]] = {}
         try:
             storage = self.kernel.store.integrity_check()
