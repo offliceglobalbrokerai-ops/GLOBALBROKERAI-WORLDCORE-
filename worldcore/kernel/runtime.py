@@ -337,11 +337,6 @@ class Kernel:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def _persist(self, entry: RegisteredModule) -> None:
-        self.store.save_module(
-            entry.module_id, entry.version, entry.state.value, entry.dependencies
-        )
-
     def _restore(self) -> None:
         """Verify durable state, then restore metadata in dependency order."""
         audit = self.store.audit_integrity()
