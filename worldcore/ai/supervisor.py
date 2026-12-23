@@ -53,6 +53,9 @@ class TaskWorkerSupervisor:
         self._processed = 0
         self._succeeded = 0
         self._failed = 0
+        self._retried = 0
+        self._cancelled = 0
+        self._dead_lettered = 0
         self._idle_polls = 0
         self._worker_errors = 0
         self._consecutive_errors = 0
@@ -96,6 +99,12 @@ class TaskWorkerSupervisor:
                             self._succeeded += 1
                         elif result.get("status") == "failed":
                             self._failed += 1
+                            if result.get("error") == "TaskCancelled":
+                                self._cancelled += 1
+                            else:
+                                self._dead_lettered += 1
+                        elif result.get("status") == "queued" and result.get("error"):
+                            self._retried += 1
                         self._consecutive_errors = 0
             except Exception as exc:
                 with self._lock:
@@ -136,6 +145,9 @@ class TaskWorkerSupervisor:
                 "processed": self._processed,
                 "succeeded": self._succeeded,
                 "failed": self._failed,
+                "retried": self._retried,
+                "cancelled": self._cancelled,
+                "dead_lettered": self._dead_lettered,
                 "idle_polls": self._idle_polls,
                 "worker_errors": self._worker_errors,
                 "consecutive_errors": self._consecutive_errors,
