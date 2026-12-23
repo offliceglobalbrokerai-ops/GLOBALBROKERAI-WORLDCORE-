@@ -33,7 +33,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self._services: dict[str, object] = {}
-        self.agent_fleet = AgentFleet(max_concurrency=4)
+        self.agent_fleet = AgentFleet(max_concurrency=4, database_path=kernel.store.database_path)
         current = kernel.registry.get(self.module_id)
         if current is None:
             current = kernel.register_module(self.module_id, self.version)
