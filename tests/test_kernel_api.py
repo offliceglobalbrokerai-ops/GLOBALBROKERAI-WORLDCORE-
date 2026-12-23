@@ -293,3 +293,35 @@ def test_plugin_registry_mutations_fail_closed_without_admin_token(
         },
     )
     assert response.status_code == 503
+
+
+def test_task_endpoints_fail_closed_without_admin_token(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    local_client = TestClient(create_app(tmp_path / "tasks-no-admin.sqlite3"))
+
+    assert local_client.get("/tasks").status_code == 503
+    assert local_client.get("/tasks/example-task").status_code == 503
+    assert local_client.post(
+        "/tasks",
+        json={"prompt": "private task", "provider": "local", "model": "test"},
+    ).status_code == 503
+
+
+def test_task_endpoints_reject_read_only_token(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-secret")
+    local_client = TestClient(create_app(tmp_path / "tasks-read-only.sqlite3"))
+    headers = {"Authorization": "Bearer read-secret"}
+
+    assert local_client.get("/tasks", headers=headers).status_code == 403
+    assert local_client.get("/tasks/example-task", headers=headers).status_code == 403
+    assert local_client.post(
+        "/tasks",
+        headers=headers,
+        json={"prompt": "private task", "provider": "local", "model": "test"},
+    ).status_code == 403
