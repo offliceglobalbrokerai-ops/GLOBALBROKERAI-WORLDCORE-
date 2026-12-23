@@ -79,3 +79,13 @@ Two cohesive work packages were implemented on integration/worldcore-unification
 - GLOBAL TENANT ISOLATION X (plugin data boundary): in-memory SQLite connections persist across store operations for tenant metadata and package inventory; tenant mutation methods validate actor/scope inputs; tenant isolation regression tests were added.
 
 Tests in this GitHub-only write session were NOT RUN. The Linux external sandbox launcher and OS-level isolation remain NOT VERIFIED. No GitHub Actions were added or invoked; main was not modified.
+
+
+## 2026-12-23 — identity and authentication hardening
+
+Two implementation chapters were added on integration/worldcore-unification-20261222:
+
+- ACCOUNT IDENTITY & SESSION INTEGRITY X: shared-cache in-memory SQLite support for AuthStore; password reset token consumption, password replacement and session revocation are now one transaction; targeted service regressions added.
+- SHARED AUTH RATE LIMITING X: SQLite-backed bounded sliding-window limiter shared by app workers using the same database; atomically checks peer-IP and normalized-email fingerprints; targeted tests cover cross-instance sharing, expiry, multi-key atomicity, in-memory use and key hashing.
+
+Tests were not executed in this GitHub-only session. This does not claim a globally distributed rate limiter; independently hosted regions require a shared gateway or dedicated distributed store. No GitHub Actions were added or invoked; main was not modified.

@@ -20,7 +20,7 @@ from worldcore.personal.assistant import process_request
 from worldcore.personal.catalog import get_provider, list_providers
 from worldcore.personal.consent_store import PersonalConsentStore
 from worldcore.personal.policy import PermissionContext
-from worldcore.auth.rate_limit import AuthRateLimiter
+from worldcore.auth.rate_limit import SQLiteAuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.core_one import AICoreOne, detect_device_profile
@@ -566,7 +566,9 @@ def create_app(
         os.environ.get("WORLDCORE_STORAGE_ROOT", "data/objects"),
         max_object_bytes=storage_max_bytes,
     )
-    application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
+    application.state.auth_rate_limiter = SQLiteAuthRateLimiter(
+        str(database_path), limit=10, window_seconds=60
+    )
     application.state.task_store = TaskStore(database_path)
     application.state.workforce_store = WorkforceStore(database_path)
     application.state.pico_store = PicoStore(database_path)
@@ -2728,14 +2730,18 @@ def create_app(
             role_result = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
         return {"governance": governance_result, "global_roles": role_result}
 
-    def check_auth_rate(request: Request) -> None:
+    def check_auth_rate(request: Request, email: str) -> None:
+        import hashlib
+
         client_host = request.client.host if request.client else "unknown"
-        if not application.state.auth_rate_limiter.allow(client_host):
+        email_fingerprint = hashlib.sha256(email.strip().casefold().encode("utf-8")).hexdigest()
+        keys = [f"ip:{client_host}", f"email:{email_fingerprint}"]
+        if not application.state.auth_rate_limiter.allow_many(keys):
             raise HTTPException(status_code=429, detail="Too many authentication attempts; try again later")
 
     @application.post("/auth/register", status_code=201, tags=["account"])
     def register_account(payload: AuthRegister, request: Request) -> dict[str, object]:
-        check_auth_rate(request)
+        check_auth_rate(request, payload.email)
         try:
             return application.state.auth_service.register(**payload.model_dump())
         except ValueError as exc:
@@ -2744,7 +2750,7 @@ def create_app(
 
     @application.post("/auth/login", tags=["account"])
     def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
-        check_auth_rate(request)
+        check_auth_rate(request, payload.email)
         logged_in = application.state.auth_service.login(**payload.model_dump())
         if logged_in is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")

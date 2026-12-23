@@ -41,3 +41,16 @@ if logged_in:
 ```
 
 Only Python's standard library and SQLite are required for the account persistence primitives. The HTTP application additionally uses the repository's FastAPI dependencies.
+
+
+## Account identity and session integrity hardening — 2026-12-23
+
+- `AuthStore(":memory:")` now uses a uniquely named shared-cache SQLite database with a retained anchor connection, so independent operations in one service see the same schema and records.
+- Password-reset token consumption, password-hash replacement and revocation of all active sessions execute in one `BEGIN IMMEDIATE` transaction. A reset cannot burn a valid token while leaving the password unchanged due to a later independent write.
+- Public account responses continue to exclude password hashes and raw one-time tokens. Session lookup rejects expired, revoked or inactive-account sessions.
+
+## Shared authentication rate limiting — 2026-12-23
+
+The FastAPI application now uses a SQLite-backed sliding-window limiter stored in the application database. Separate application workers sharing the same database coordinate through transactions rather than maintaining independent in-process counters. Each registration/login attempt is checked against both the peer IP key and a SHA-256 fingerprint of the normalized email address. Raw email addresses and IP keys are not stored in the limiter table. The two keys are checked and recorded atomically; the event table is bounded and the limiter fails closed on storage errors or capacity exhaustion.
+
+This is shared across workers only when they use the same SQLite database file on a filesystem with SQLite locking semantics. It is not a distributed limiter for independently hosted regions or unreliable network filesystems. Reverse-proxy deployments must still configure trusted proxy handling at the server boundary; forwarded headers are not trusted by this implementation.

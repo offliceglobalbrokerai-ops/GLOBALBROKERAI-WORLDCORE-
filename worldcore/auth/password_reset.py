@@ -18,7 +18,9 @@ class PasswordReset:
         validate_password(new_password)
         current=int(time.time()) if now is None else now
         try:
-            uid=self.store.consume_one_time_token(token_hash=token_digest(token),purpose="password_reset",now=current)
-            if uid is None: return False
-            return self.store.update_password_hash(uid,hash_password(new_password))
+            return self.store.consume_password_reset(
+                token_hash=token_digest(token),
+                password_hash=hash_password(new_password),
+                now=current,
+            )
         except ValueError: return False

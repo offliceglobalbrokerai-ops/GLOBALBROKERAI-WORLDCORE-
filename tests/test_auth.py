@@ -74,3 +74,30 @@ def test_invalid_reset_password_does_not_consume_valid_token(tmp_path):
     with pytest.raises(ValueError):
         auth.reset_password(token,"too-short")
     assert auth.reset_password(token,"new-valid-password")
+
+
+
+def test_auth_service_supports_in_memory_database_across_connections():
+    auth = AuthService(":memory:")
+    user = auth.register(
+        email="memory@example.com",
+        display_name="Memory",
+        password="a-long-secure-password",
+    )
+    logged_in = auth.login(email="memory@example.com", password="a-long-secure-password")
+    assert logged_in is not None
+    _, token = logged_in
+    assert auth.authenticate(token)["user_id"] == user["user_id"]
+
+
+def test_password_reset_is_atomic_and_revokes_all_sessions(tmp_path):
+    auth = AuthService(str(tmp_path / "atomic-reset.sqlite3"))
+    user = auth.register(email="atomic@example.com", display_name="Atomic", password="old-long-password")
+    _, session_a = auth.login(email="atomic@example.com", password="old-long-password")
+    _, session_b = auth.login(email="atomic@example.com", password="old-long-password")
+    reset_token = auth.issue_password_reset("atomic@example.com")
+    assert auth.reset_password(reset_token, "new-long-password")
+    assert auth.authenticate(session_a) is None
+    assert auth.authenticate(session_b) is None
+    assert auth.login(email="atomic@example.com", password="new-long-password") is not None
+    assert not auth.reset_password(reset_token, "another-new-password")
