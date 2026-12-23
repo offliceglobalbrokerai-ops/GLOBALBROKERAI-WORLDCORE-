@@ -31,14 +31,16 @@ def test_restore_registers_modules_independent_of_alphabetical_order(tmp_path):
 
 def test_restore_fails_closed_on_orphaned_capability_grant(tmp_path):
     database = tmp_path / "orphan-grant.sqlite3"
-    kernel = Kernel(database)
-    with kernel.store._lock, kernel.store._connect() as connection:
+    Kernel(database)
+    # Simulate an out-of-band writer that explicitly disabled FK enforcement.
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
         connection.execute(
             "INSERT INTO kernel_grants(module_id, capability) VALUES (?, ?)",
             ("missing_module", "files.read"),
         )
 
-    with pytest.raises(RuntimeError, match="unknown module"):
+    with pytest.raises(RuntimeError, match="integrity check failed"):
         Kernel(database)
 
 
