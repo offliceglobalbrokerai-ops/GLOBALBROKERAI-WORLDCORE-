@@ -330,6 +330,50 @@ class IdentityStore:
             db.commit()
             return count
 
+    def list_sessions(self, user_id: str) -> list[dict]:
+        """List session metadata for one account without exposing bearer credentials."""
+        self.initialize()
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT session_id,created_at,expires_at,revoked_at,last_seen_at "
+                "FROM identity_sessions WHERE user_id=? ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
+            return [
+                {
+                    "session_id": row["session_id"],
+                    "created_at": row["created_at"],
+                    "expires_at": datetime.fromtimestamp(row["expires_at"], timezone.utc).isoformat(),
+                    "last_seen_at": row["last_seen_at"],
+                    "revoked_at": row["revoked_at"],
+                    "active": row["revoked_at"] is None and row["expires_at"] > time.time(),
+                }
+                for row in rows
+            ]
+
+    def revoke_other_sessions(self, user_id: str, current_token: str) -> int:
+        """Revoke every active session except the authenticated current session."""
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute(
+                "SELECT session_id FROM identity_sessions "
+                "WHERE user_id=? AND token_digest=? AND revoked_at IS NULL AND expires_at>?",
+                (user_id, hash_api_token(current_token), time.time()),
+            ).fetchone()
+            if current is None:
+                db.rollback()
+                raise IdentityError("current session is invalid")
+            result = db.execute(
+                "UPDATE identity_sessions SET revoked_at=? "
+                "WHERE user_id=? AND revoked_at IS NULL AND session_id<>?",
+                (_utc_now(), user_id, current["session_id"]),
+            )
+            count = result.rowcount
+            self._audit(db, user_id, "sessions.other_sessions_revoked", {"count": count})
+            db.commit()
+            return count
+
     def create_recovery_codes(self, user_id: str, *, count: int = 8) -> list[str]:
         if not 1 <= count <= 12:
             raise ValueError("recovery code count must be between 1 and 12")
