@@ -80,9 +80,15 @@ class WorkforceRequestCreate(BaseModel):
 
 
 class AuthRegister(BaseModel):
+    model_config = {"extra": "forbid"}
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=12, max_length=1024)
+    language: str | None = Field(default=None, min_length=2, max_length=35)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    time_zone: str | None = Field(default=None, min_length=1, max_length=80)
+    customer_type: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class AuthLogin(BaseModel):
@@ -2483,8 +2489,24 @@ def create_app(
     @application.post("/auth/register", status_code=201, tags=["account"])
     def register_account(payload: AuthRegister, request: Request) -> dict[str, object]:
         check_auth_rate(request)
+        preference_fields = {
+            "language", "country_code", "currency_code", "time_zone", "customer_type"
+        }
+        preference_values = payload.model_dump(
+            include=preference_fields, exclude_unset=True
+        )
         try:
-            return application.state.auth_service.register(**payload.model_dump())
+            application.state.account_preferences.validate_updates(preference_values)
+            user = application.state.auth_service.register(
+                email=payload.email,
+                display_name=payload.display_name,
+                password=payload.password,
+            )
+            if preference_values:
+                application.state.account_preferences.update(
+                    str(user["user_id"]), preference_values
+                )
+            return user
         except ValueError as exc:
             status_code = 409 if "already exists" in str(exc) else 422
             raise HTTPException(status_code=status_code, detail=str(exc)) from exc
