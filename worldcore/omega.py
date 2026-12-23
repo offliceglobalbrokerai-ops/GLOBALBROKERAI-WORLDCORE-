@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from worldcore.kernel import Kernel, ModuleState
+from worldcore.kernel import Kernel, ModuleState, ModuleDescriptor
+from worldcore.kernel.events import Event
 from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
 
@@ -103,96 +104,154 @@ class OmegaControlPlane:
         return self.kernel.register_module(module_id, version, dependencies)
 
     def register_plugin(self, manifest):
-        """Register a plugin through its manifest-aware engine and persist it."""
+        """Register declarative plugin metadata and audit it in one transaction."""
         self._require_authority()
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is None:
             raise RuntimeError("Plugin Engine is not bound to OMEGA")
         registered = plugin_engine.register(manifest)
-        self.kernel.store.save_plugin_manifest(
-            registered.plugin_id, registered.version, registered.description, registered.permissions
-        )
         entry = self.kernel.registry.get(registered.plugin_id)
-        if entry is not None:
-            self.kernel.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
+        event = Event("kernel.plugin.registered", {"plugin_id": registered.plugin_id})
+        try:
+            committed = self.kernel.commit_lifecycle_mutation(
+                event,
+                ("register_plugin", registered.plugin_id, registered.version,
+                 registered.description, registered.permissions,
+                 entry.state.value, entry.dependencies),
+                actor_id="omega",
             )
-        self.kernel.record_event("kernel.plugin.registered", {"plugin_id": registered.plugin_id}, actor_id="omega")
+        except Exception:
+            plugin_engine.unregister(registered.plugin_id)
+            raise
+        if committed:
+            self.kernel.events.publish(event)
         return registered
 
     def unregister_module(self, module_id: str):
-        """Remove a module through its domain lifecycle manager."""
+        """Remove a plugin and its grants/manifests with one audited commit."""
         self._require_authority()
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             entry = self.kernel.registry.get(module_id)
-            plugin_engine.unregister(module_id)
-            self.kernel.store.delete_plugin_manifest(module_id)
-            self.kernel.store.delete_module(module_id)
-            self.kernel.record_event("kernel.plugin.unregistered", {"plugin_id": module_id})
+            grants = self.kernel.policy.list_grants(module_id).get(module_id, [])
+            manifest = plugin_engine.unregister(module_id)
+            event = Event("kernel.plugin.unregistered", {"plugin_id": module_id})
+            try:
+                committed = self.kernel.commit_lifecycle_mutation(
+                    event, ("delete_plugin", module_id), actor_id="omega"
+                )
+            except Exception:
+                self.kernel.registry.register(
+                    ModuleDescriptor(module_id, entry.version, entry.dependencies),
+                    dependencies=entry.dependencies,
+                )
+                if entry.state is not ModuleState.REGISTERED:
+                    self.kernel.registry.restore(module_id, entry.state)
+                plugin_engine.restore_manifest(manifest)
+                for capability in grants:
+                    self.kernel.policy.grant(module_id, capability)
+                raise
+            if committed:
+                self.kernel.events.publish(event)
             return entry
         return self.kernel.unregister_module(module_id)
 
     def enable_module(self, module_id: str):
-        """Enable a registered module under OMEGA's supervisory authority."""
+        """Enable a plugin under OMEGA and commit its state with the audit event."""
         self._require_authority()
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            previous = self.kernel.registry.get(module_id)
             entry = plugin_engine.enable(module_id)
-            self.kernel.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
-            )
-            self.kernel.record_event("kernel.plugin.enabled", {"plugin_id": module_id}, actor_id="omega")
+            event = Event("kernel.plugin.enabled", {"plugin_id": module_id})
+            try:
+                committed = self.kernel.commit_lifecycle_mutation(
+                    event,
+                    ("save_module", entry.module_id, entry.version,
+                     entry.state.value, entry.dependencies),
+                    actor_id="omega",
+                )
+            except Exception:
+                self.kernel.registry.restore(module_id, previous.state)
+                raise
+            if committed:
+                self.kernel.events.publish(event)
             return entry
         return self.kernel.enable_module(module_id)
 
     def disable_module(self, module_id: str):
-        """Disable a registered module under OMEGA's supervisory authority."""
+        """Disable a plugin under OMEGA and commit its state with the audit event."""
         self._require_authority()
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            previous = self.kernel.registry.get(module_id)
             entry = plugin_engine.disable(module_id)
-            self.kernel.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
-            )
-            self.kernel.record_event("kernel.plugin.disabled", {"plugin_id": module_id}, actor_id="omega")
+            event = Event("kernel.plugin.disabled", {"plugin_id": module_id})
+            try:
+                committed = self.kernel.commit_lifecycle_mutation(
+                    event,
+                    ("save_module", entry.module_id, entry.version,
+                     entry.state.value, entry.dependencies),
+                    actor_id="omega",
+                )
+            except Exception:
+                self.kernel.registry.restore(module_id, previous.state)
+                raise
+            if committed:
+                self.kernel.events.publish(event)
             return entry
         return self.kernel.disable_module(module_id)
 
     def grant_capability(self, module_id: str, capability: str) -> bool:
-        """Grant a module capability through the central policy authority."""
+        """Grant a declared plugin permission through an atomic OMEGA commit."""
         self._require_authority()
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             changed = not self.kernel.policy.is_allowed(module_id, capability)
+            if not changed:
+                return False
             plugin_engine.grant_permission(module_id, capability)
-            if changed:
-                self.kernel.store.save_grant(module_id, capability)
-                self.kernel.record_event(
-                    "kernel.capability.granted",
-                    {"module_id": module_id, "capability": capability},
-                    actor_id="omega",
+            event = Event(
+                "kernel.capability.granted",
+                {"module_id": module_id, "capability": capability},
+            )
+            try:
+                committed = self.kernel.commit_lifecycle_mutation(
+                    event, ("save_grant", module_id, capability), actor_id="omega"
                 )
-            return changed
+            except Exception:
+                plugin_engine.revoke_permission(module_id, capability)
+                raise
+            if committed:
+                self.kernel.events.publish(event)
+            return True
         return self.kernel.grant_capability(module_id, capability)
 
     def revoke_capability(self, module_id: str, capability: str) -> bool:
-        """Revoke a module capability through the central policy authority."""
+        """Revoke a plugin permission through an atomic OMEGA commit."""
         self._require_authority()
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             changed = plugin_engine.revoke_permission(module_id, capability)
-            if changed:
-                self.kernel.store.delete_grant(module_id, capability)
-                self.kernel.record_event(
-                    "kernel.capability.revoked",
-                    {"module_id": module_id, "capability": capability},
-                    actor_id="omega",
+            if not changed:
+                return False
+            event = Event(
+                "kernel.capability.revoked",
+                {"module_id": module_id, "capability": capability},
+            )
+            try:
+                committed = self.kernel.commit_lifecycle_mutation(
+                    event, ("delete_grant", module_id, capability), actor_id="omega"
                 )
-            return changed
+            except Exception:
+                plugin_engine.grant_permission(module_id, capability)
+                raise
+            if committed:
+                self.kernel.events.publish(event)
+            return True
         return self.kernel.revoke_capability(module_id, capability)
 
     def _require_authority(self) -> None:
