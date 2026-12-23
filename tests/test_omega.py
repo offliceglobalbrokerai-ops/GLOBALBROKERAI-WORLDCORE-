@@ -31,6 +31,8 @@ def test_omega_status_reports_modules_and_does_not_claim_production_readiness(tm
     assert report["module_count"] == 2
     assert report["enabled_count"] == 1
     assert report["production_ready"] is False
+    assert report["agent_count"] == 40
+    assert report["agent_fleet"]["execution_mode"] == "explicit_handler_adapter_required"
     assert report["readiness"] == "development"
     assert report["module_execution_mode"] == "declarative_metadata_only"
 
