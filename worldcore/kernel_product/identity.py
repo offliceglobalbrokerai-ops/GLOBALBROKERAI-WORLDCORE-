@@ -770,6 +770,41 @@ class IdentityStore:
             )
             db.commit()
 
+    def record_security_event(
+        self, actor_session_token: str, action: str, detail: dict
+    ) -> None:
+        """Append a security event only for a currently live authenticated session."""
+        if (
+            not isinstance(action, str)
+            or not action.startswith("kernel.worker.")
+            or len(action) > 128
+            or not isinstance(detail, dict)
+        ):
+            raise IdentityError("invalid security event")
+        try:
+            encoded = json.dumps(
+                detail, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise IdentityError("invalid security event detail") from exc
+        if len(encoded.encode("utf-8")) > 8192:
+            raise IdentityError("security event detail is too large")
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            actor = db.execute(
+                "SELECT u.user_id FROM identity_sessions s "
+                "JOIN identity_users u ON u.user_id=s.user_id "
+                "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
+                (hash_api_token(actor_session_token), time.time()),
+            ).fetchone()
+            if actor is None:
+                db.rollback()
+                raise IdentityError("security event requires a live session")
+            self._audit(db, actor["user_id"], action, detail)
+            db.commit()
+
     def audit_events(self, *, limit: int = 100) -> dict:
         self.initialize()
         limit = max(1, min(int(limit), 500))
