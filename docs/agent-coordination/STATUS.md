@@ -99,3 +99,13 @@ Two implementation chapters were added on integration/worldcore-unification-2026
 - PUBLIC API GOVERNANCE X: UUID request IDs, response propagation, bounded request-body enforcement including chunked streams, deterministic 413 error envelope and request-boundary tests. Existing route-specific FastAPI error contracts remain unchanged.
 
 Tests were added but NOT RUN in this GitHub-only session. Audit persistence is best-effort at the HTTP boundary and is not independently immutable against a database owner; signed external checkpoints, protected backups and retention automation remain future work. No GitHub Actions were added or invoked; main was not modified.
+
+
+## 2026-12-23 — database integrity and SQLite recovery
+
+Two implementation chapters were added on integration/worldcore-unification-20261222:
+
+- DATABASE INTEGRITY X: read-only SQLite `integrity_check` and `foreign_key_check` inspection with a structured health report.
+- SQLITE BACKUP & RESTORE X: online SQLite backup API, staged validation, SHA-256/size manifest, verification and atomic restore that does not replace the destination when verification fails.
+
+Focused tests were added but NOT RUN in this GitHub-only session. The backup covers one SQLite database only; the separate LocalObjectStorage object directory, other databases and secrets require coordinated deployment-level backups. Manifests need independent protection, backups are not encrypted, and restore requires the target database to be offline. No GitHub Actions were added or invoked; main was not modified.
