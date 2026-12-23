@@ -106,3 +106,29 @@ def test_api_bootstraps_owner_once_and_enforces_session_role_changes(client, mon
         "password": "another sufficiently long password",
         "bootstrap_token": secret,
     }).status_code == 403
+
+
+def test_global_identity_audit_is_owner_only_and_verifies_chain(client, monkeypatch):
+    secret = "audit-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    client.post("/api/identity/bootstrap-owner", json={
+        "email": "audit-owner@example.com",
+        "password": "owner password sufficiently long",
+        "bootstrap_token": secret,
+    })
+    owner_token = client.post("/api/identity/login", json={
+        "email": "audit-owner@example.com", "password": "owner password sufficiently long"
+    }).json()["access_token"]
+    owner_headers = {"Authorization": "Bearer " + owner_token}
+    audit = client.get("/api/identity/audit", headers=owner_headers)
+    assert audit.status_code == 200
+    assert audit.json()["integrity"] == "valid"
+    viewer = client.post("/api/identity/register", json={
+        "email": "audit-viewer@example.com", "password": "a sufficiently long password"
+    }).json()
+    viewer_token = client.post("/api/identity/login", json={
+        "email": viewer["email"], "password": "a sufficiently long password"
+    }).json()["access_token"]
+    assert client.get("/api/identity/audit", headers={
+        "Authorization": "Bearer " + viewer_token
+    }).status_code == 403
