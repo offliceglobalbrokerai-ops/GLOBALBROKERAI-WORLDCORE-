@@ -423,3 +423,19 @@ def test_resilient_event_delivery_continues_after_handler_failure(tmp_path):
     assert received[0].payload["module_id"] == "delivered_module"
     assert kernel.event_delivery_status()["ok"] is False
     assert kernel.health.report()["checks"]["event_bus"]["ok"] is False
+
+
+def test_kernel_reads_do_not_observe_uncommitted_registry_mutations(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "read-serialization.sqlite3")
+    original_commit = kernel.commit_lifecycle_mutation
+
+    def fail_commit(*args, **kwargs):
+        raise OSError("injected commit failure")
+
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_commit)
+    with pytest.raises(OSError, match="injected commit failure"):
+        kernel.register_module("transient_module", "1.0.0")
+    assert kernel.list_modules() == []
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", original_commit)
+    kernel.register_module("stable_module", "1.0.0")
+    assert [item.module_id for item in kernel.list_modules()] == ["stable_module"]
