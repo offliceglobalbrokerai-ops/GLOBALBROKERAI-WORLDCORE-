@@ -44,11 +44,23 @@ class PluginProcessSupervisor:
         max_output_bytes: int = 65_536,
         max_input_bytes: int = 1_048_576,
     ) -> None:
-        if not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+        if (
+            not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
             raise ValueError("timeout_seconds must be finite and positive")
-        if not isinstance(max_output_bytes, int) or isinstance(max_output_bytes, bool) or max_output_bytes <= 0:
+        if (
+            not isinstance(max_output_bytes, int)
+            or isinstance(max_output_bytes, bool)
+            or max_output_bytes <= 0
+        ):
             raise ValueError("max_output_bytes must be a positive integer")
-        if not isinstance(max_input_bytes, int) or isinstance(max_input_bytes, bool) or max_input_bytes <= 0:
+        if (
+            not isinstance(max_input_bytes, int)
+            or isinstance(max_input_bytes, bool)
+            or max_input_bytes <= 0
+        ):
             raise ValueError("max_input_bytes must be a positive integer")
         self._launcher = tuple(launcher or ())
         self.timeout_seconds = timeout_seconds
@@ -207,6 +219,7 @@ class PluginProcessSupervisor:
         stdout = bytes(stdout_buffer)
         if process.returncode != 0:
             raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
+
         def reject_non_finite(value: str):
             raise ValueError(f"non-finite JSON number: {value}")
 
