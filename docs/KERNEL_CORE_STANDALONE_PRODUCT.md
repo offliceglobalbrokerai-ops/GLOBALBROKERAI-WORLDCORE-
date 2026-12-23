@@ -53,6 +53,17 @@ The current HTTP API still has one locally configured bearer credential, resolve
 
 The API validates actor and role configuration and applies `kernel.status.read` before returning inventory. The role policy is a reusable authorization boundary, not a complete user directory or session-management system. Do not assign privileged roles to this single-token endpoint as a substitute for individual user authentication and audited administration.
 
+## Credential primitives
+
+The standalone package includes `worldcore.kernel_product.credentials`:
+
+- Passwords are hashed with scrypt using a fresh random salt and fixed, bounded work parameters.
+- Password verification rejects malformed or unsupported hash parameters rather than accepting caller-selected expensive settings.
+- API tokens can be generated with the operating system's cryptographic random source and stored as SHA-256 digests; this is appropriate only for high-entropy generated tokens, not human passwords.
+- Digest verification uses constant-time comparison.
+
+These are primitives for a future account store. They do not yet create users, persist password hashes, manage sessions, implement recovery or MFA, or replace the current environment-configured bearer token in the HTTP server. Do not treat their presence as a complete account system.
+
 ## Safety boundary
 
 This desktop application is an inspection and reporting interface, not yet a privileged kernel administrator. The following capabilities remain unavailable:
