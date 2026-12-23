@@ -26,7 +26,11 @@ def authenticated_local_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> Principal:
     """Authenticate the local bearer secret and resolve its configured actor role."""
-    if credentials is not None and credentials.scheme.casefold() == "bearer":
+    if (
+        credentials is not None
+        and credentials.scheme.casefold() == "bearer"
+        and _identity.database_path.is_file()
+    ):
         try:
             user = _identity.authenticate(credentials.credentials)
             return Principal(
