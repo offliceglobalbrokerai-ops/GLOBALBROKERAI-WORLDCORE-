@@ -185,3 +185,17 @@ def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
     assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
     response = client.post("/kernel/modules/versioned-child/enable")
     assert response.status_code == 409
+
+
+
+def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_path):
+    from worldcore.app import create_app
+
+    local_client = TestClient(create_app(tmp_path / "kernel-status.sqlite3"))
+    response = local_client.get("/kernel/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["execution"] == "disabled-fail-closed"
+    assert body["execution_recovery_enabled"] is False
+    assert body["worker_pool"]["bounded"] is True
+    assert body["worker_pool"]["max_workers"] > 0
