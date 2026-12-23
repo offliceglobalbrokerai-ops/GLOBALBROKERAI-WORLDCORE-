@@ -11,7 +11,11 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from worldcore.kernel_product.service import KernelProduct, execution_lease_state
 from worldcore.kernel_product.identity import IdentityError, IdentityStore
-from worldcore.kernel_product.worker_metrics import (\n    fetch_worker_runtime,\n    request_worker_cancellation,\n    worker_dashboard_metrics,\n)
+from worldcore.kernel_product.worker_metrics import (
+    fetch_worker_runtime,
+    request_worker_cancellation,
+    worker_dashboard_metrics,
+)
 
 
 class KernelDashboard:
