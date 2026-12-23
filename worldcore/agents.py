@@ -21,6 +21,7 @@ class TaskState(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True)
@@ -159,7 +160,8 @@ class AgentFleet:
 
         stop_heartbeat = asyncio.Event()
         lease_lost = asyncio.Event()
-        interval = max(0.1, self.lease_timeout_seconds / 3)
+        # Poll the durable claim fence frequently enough to stop cancelled work promptly.
+        interval = min(1.0, max(0.1, self.lease_timeout_seconds / 3))
 
         async def renew_lease() -> None:
             while not stop_heartbeat.is_set():
@@ -213,6 +215,14 @@ class AgentFleet:
             stop_heartbeat.set()
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
+
+    async def cancel_task(
+        self, task_id: str, *, tenant_id: str, owner_id: str
+    ) -> AgentTask | None:
+        row = self.store.cancel_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        )
+        return self._from_record(row) if row is not None else None
 
     async def run_pending(self) -> list[AgentTask]:
         semaphore = asyncio.Semaphore(self.max_concurrency)
