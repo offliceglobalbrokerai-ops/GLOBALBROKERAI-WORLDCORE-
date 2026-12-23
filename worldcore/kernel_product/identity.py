@@ -380,7 +380,7 @@ class IdentityStore:
                 raise IdentityError("account not found")
             self._audit(db, user_id, "mfa.enrollment_started", {})
             db.commit()
-        return {"secret": encoded, "issuer": "GLOBALBROKERAI Kernel Core"}
+        return {"secret": encoded, "issuer": "GLOBALBROKERAI Kernel Core", "otpauth_uri": f"otpauth://totp/GLOBALBROKERAI%20Kernel%20Core:{user_id}?secret={encoded}&issuer=GLOBALBROKERAI%20Kernel%20Core&algorithm=SHA1&digits=6&period=30"}
 
     def confirm_mfa_enrollment(self, user_id: str, code: str) -> None:
         self.initialize()
@@ -406,6 +406,38 @@ class IdentityStore:
                 (counter, _utc_now(), user_id),
             )
             self._audit(db, user_id, "mfa.enabled", {})
+            db.commit()
+
+    def set_role(self, actor_id: str, actor_role: str, target_user_id: str, new_role: str) -> None:
+        """Change a role only for an explicitly authorized local administrative actor."""
+        from worldcore.kernel_product.authorization import AuthorizationPolicy, Principal, ROLE_PERMISSIONS
+
+        if new_role not in ROLE_PERMISSIONS:
+            raise IdentityError("unknown role")
+        try:
+            AuthorizationPolicy().require(
+                Principal(actor_id=actor_id, role=actor_role), "kernel.roles.manage"
+            )
+        except (ValueError, PermissionError) as exc:
+            raise IdentityError("role change is not authorized") from exc
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            target = db.execute(
+                "SELECT user_id,role FROM identity_users WHERE user_id=?", (target_user_id,)
+            ).fetchone()
+            if not target:
+                db.commit()
+                raise IdentityError("account not found")
+            previous_role = target["role"]
+            db.execute(
+                "UPDATE identity_users SET role=?,updated_at=? WHERE user_id=?",
+                (new_role, _utc_now(), target_user_id),
+            )
+            self._audit(
+                db, actor_id, "authorization.role_changed",
+                {"target_user_id": target_user_id, "previous_role": previous_role, "new_role": new_role},
+            )
             db.commit()
 
     def audit_events(self, *, limit: int = 100) -> dict:
