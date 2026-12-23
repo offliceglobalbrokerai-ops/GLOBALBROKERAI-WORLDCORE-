@@ -64,3 +64,31 @@ def test_omega_status_does_not_expose_task_identifiers(tmp_path):
         assert report["agent_fleet"]["queued_count"] == 1
 
     asyncio.run(scenario())
+
+
+def test_runtime_rejects_boolean_and_non_numeric_limits():
+    import pytest
+    from worldcore.agents import AgentFleet
+    from worldcore.agent_store import AgentTaskStore
+    from worldcore.plugins.sandbox import PluginProcessSupervisor
+
+    for kwargs in (
+        {"max_concurrency": True},
+        {"lease_timeout_seconds": True},
+        {"handler_timeout_seconds": True},
+        {"handler_timeout_seconds": "10"},
+        {"max_task_attempts": True},
+        {"retry_base_seconds": True},
+        {"retry_base_seconds": "2"},
+        {"max_running_per_tenant": True},
+    ):
+        with pytest.raises((TypeError, ValueError)):
+            AgentFleet(**kwargs)
+
+    store = AgentTaskStore()
+    with pytest.raises(ValueError):
+        store.claim_next(max_running=True, max_running_per_tenant=1)
+    with pytest.raises(ValueError):
+        store.recover_stale_tasks(True)
+    with pytest.raises(ValueError):
+        PluginProcessSupervisor(timeout_seconds=True)
