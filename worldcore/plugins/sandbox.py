@@ -167,7 +167,10 @@ class PluginProcessSupervisor:
         """
         current_host = linux_process_identity(os.getpid())
         if current_host is None:
-            return {"status": "unsupported", "terminated": 0, "stale": 0, "unresolved": len(records)}
+            return {
+                "status": "unsupported", "terminated": 0, "stale": 0,
+                "active": 0, "unresolved": len(records),
+            }
         terminated = stale = unresolved = active = 0
         for record in records:
             execution_id = record.get("execution_id")
