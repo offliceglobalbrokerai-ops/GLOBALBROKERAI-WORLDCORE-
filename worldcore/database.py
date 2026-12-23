@@ -52,7 +52,9 @@ class TaskStore:
                 (task_id, prompt, provider, model, tenant_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+        task = dict(row)
+        task.pop("claim_token", None)
+        return task
 
     def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
         """Atomically claim one queued task, optionally by ID."""
