@@ -5,7 +5,7 @@
 Each authenticated account may save:
 - a BCP 47 language tag (for example `cs-CZ` or `en`);
 - an ISO 3166-1 alpha-2 country preference;
-- an ISO 4217 three-letter display-currency preference;
+- a three-letter display-currency code (format checked; authoritative ISO 4217 membership is not yet validated);
 - an IANA timezone;
 - a customer entry type: consumer, entrepreneur, family, student, company, provider or creator.
 
