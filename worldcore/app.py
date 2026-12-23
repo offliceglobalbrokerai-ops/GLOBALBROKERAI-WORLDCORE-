@@ -1323,6 +1323,14 @@ def create_app(
             descriptor = application.state.tenant_plugin_packages.runtime_descriptor(
                 ctx.organization_id, plugin_id, payload.version
             )
+            # Accounting defaults are deliberately conservative and only
+            # fill an absent tenant/module scope; operator limits take priority.
+            application.state.kernel.resources.ensure_module_limits(
+                application.state.tenant_plugin_runtime_module_id,
+                tenant_id=ctx.organization_id,
+                cpu_units=2,
+                memory_mb=128,
+            )
             execution_id = secrets.token_urlsafe(24)
             execution_request = ExecutionRequest(
                 tenant_id=ctx.organization_id,
