@@ -1,7 +1,9 @@
 """OMEGA central control-plane regression tests."""
 
 import pytest
+from fastapi.testclient import TestClient
 
+from worldcore.app import create_app
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omega import OmegaControlPlane
 
@@ -151,3 +153,49 @@ def test_omega_reports_all_pinned_external_components_without_claiming_runtime_i
     }
     assert all(item["commit"] and item["integration_state"] for item in components)
     assert any(item["integration_state"] == "private_bridge_not_connected" for item in components)
+
+
+
+def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    application = create_app(tmp_path / "omega-api.sqlite3")
+    client = TestClient(application)
+
+    status = client.get("/omega/status")
+    assert status.status_code == 200
+    report = status.json()
+    assert report["authority"]["module_id"] == "worldcore.omega"
+    assert report["external_component_count"] == 11
+    assert report["service_count"] >= 15
+
+    registered = client.post(
+        "/kernel/modules",
+        json={"module_id": "worldcore.api-test", "version": "1.0.0", "dependencies": []},
+    )
+    assert registered.status_code == 201
+    assert client.post("/kernel/modules/worldcore.api-test/enable").status_code == 200
+    assert client.post("/kernel/modules/worldcore.api-test/disable").status_code == 200
+    assert client.delete("/kernel/modules/worldcore.api-test").status_code == 200
+
+    plugin = client.post(
+        "/plugins",
+        json={
+            "plugin_id": "worldcore.api-plugin",
+            "version": "1.0.0",
+            "description": "API integration test",
+            "permissions": ["storage.read"],
+        },
+    )
+    assert plugin.status_code == 201
+    assert client.post(
+        "/plugins/worldcore.api-plugin/permissions/grant",
+        json={"permission": "storage.read"},
+    ).status_code == 200
+    assert client.post("/plugins/worldcore.api-plugin/enable").status_code == 200
+    assert client.post("/plugins/worldcore.api-plugin/disable").status_code == 200
+    assert client.post(
+        "/plugins/worldcore.api-plugin/permissions/revoke",
+        json={"permission": "storage.read"},
+    ).status_code == 200
+    assert client.delete("/plugins/worldcore.api-plugin").status_code == 200
