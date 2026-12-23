@@ -6,7 +6,7 @@ safely on this host.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 REQUIRED_PRODUCTION_GATES = (
@@ -25,11 +25,16 @@ REQUIRED_PRODUCTION_GATES = (
 
 def evaluate_production_readiness(
     evidence: Mapping[str, Any] | None = None,
+    *,
+    evidence_verifier: Callable[[str, Mapping[str, Any]], bool] | None = None,
 ) -> dict[str, object]:
     """Return ready only when every required gate has explicit verified evidence.
 
     Missing, malformed, or merely configured evidence is never treated as
-    verified. This function does not perform OS security checks itself.
+    verified. A caller-supplied evidence record is only a claim: it is accepted
+    only when a trusted, host-controlled verifier validates it. The verifier
+    must not be exposed to untrusted API clients. This function does not
+    perform OS security checks itself.
     """
     supplied = evidence if isinstance(evidence, Mapping) else {}
     gates: dict[str, dict[str, str]] = {}
@@ -42,18 +47,24 @@ def evaluate_production_readiness(
             isinstance(raw.get(field), str) and raw[field].strip()
             for field in evidence_fields
         )
-        if status != "verified" or not traceable:
+        verified = False
+        if status == "verified" and traceable and evidence_verifier is not None:
+            try:
+                verified = evidence_verifier(name, raw)
+            except Exception:
+                verified = False
+        if not verified:
             gates[name] = {
                 "status": "unverified",
                 "reason": (
                     "missing_traceable_evidence"
-                    if status == "verified"
+                    if status == "verified" and traceable
                     else "missing_verified_evidence"
                 ),
             }
             blockers.append(name)
         else:
-            gates[name] = {"status": "verified", "reason": "traceable_evidence_supplied"}
+            gates[name] = {"status": "verified", "reason": "trusted_verifier_accepted"}
     ready = not blockers
     return {
         "status": "ready" if ready else "not_ready",
