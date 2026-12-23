@@ -105,6 +105,7 @@ def test_omega_routes_plugin_lifecycle_and_permissions_through_plugin_engine(tmp
     assert "kernel.plugin.disabled" in audit_names
     assert "kernel.capability.granted" in audit_names
     assert "kernel.capability.revoked" in audit_names
+    assert restored_kernel.audit_integrity()["ok"] is True
 
 
 def test_omega_rejects_plugin_permissions_not_declared_in_manifest(tmp_path):
