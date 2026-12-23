@@ -401,9 +401,14 @@ def test_audit_corruption_fails_closed_for_kernel_mutations(tmp_path):
     with pytest.raises(RuntimeError, match="audit integrity check failed"):
         kernel.register_module("must.not.persist", "1.0.0")
     assert kernel.registry.get("must.not.persist") is None
-    assert "must.not.persist" not in {
-        item.module_id for item in Kernel(database).list_modules()
-    }
+    with sqlite3.connect(database) as connection:
+        persisted = connection.execute(
+            "SELECT COUNT(*) FROM kernel_modules WHERE module_id=?",
+            ("must.not.persist",),
+        ).fetchone()[0]
+    assert persisted == 0
 
     with pytest.raises(RuntimeError, match="audit integrity check failed"):
         kernel.record_event("kernel.test.after_corruption", {"attempted": True})
+    with pytest.raises(RuntimeError, match="refusing startup"):
+        Kernel(database)
