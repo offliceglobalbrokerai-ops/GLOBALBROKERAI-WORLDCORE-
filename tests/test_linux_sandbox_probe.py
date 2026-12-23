@@ -1,7 +1,6 @@
 """Unit tests for the Linux sandbox host acceptance probe."""
 from __future__ import annotations
 
-import os
 import sys
 
 import pytest
