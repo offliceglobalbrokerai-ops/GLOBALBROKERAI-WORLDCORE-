@@ -362,7 +362,10 @@ class KernelProduct:
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
             ).fetchone()
             if exists is None:
-                return {"tenant_id": tenant_id, "resource": resource, "records": [], "count": 0}
+                return {
+                    "tenant_id": tenant_id, "resource": resource, "scope": "tenant",
+                    "records": [], "count": 0,
+                }
             columns = {
                 row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
             }
