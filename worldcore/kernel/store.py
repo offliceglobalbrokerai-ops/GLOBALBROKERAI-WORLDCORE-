@@ -5,12 +5,18 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
+
+
+_EVENT_NAME = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
+_HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
 class KernelStore:
@@ -251,6 +257,23 @@ class KernelStore:
                     "reason": "event_audit_mismatch",
                 }
             try:
+                event_id = row["event_id"]
+                event_name = row["event_name"]
+                occurred_at = row["occurred_at"]
+                timestamp = datetime.fromisoformat(occurred_at)
+                if (
+                    not isinstance(event_id, str) or not event_id
+                    or len(event_id) > 128 or not event_id.isprintable()
+                    or not isinstance(event_name, str) or len(event_name) > 160
+                    or not _EVENT_NAME.fullmatch(event_name)
+                    or timestamp.tzinfo is None or timestamp.utcoffset() is None
+                    or not isinstance(row["previous_hash"], str)
+                    or not _HASH.fullmatch(row["previous_hash"])
+                    or not isinstance(row["entry_hash"], str)
+                    or not _HASH.fullmatch(row["entry_hash"])
+                    or not isinstance(row["audit_seq"], int) or row["audit_seq"] < 1
+                ):
+                    raise ValueError("persisted audit metadata is invalid")
                 raw_payload = row["payload"]
                 if not isinstance(raw_payload, str) or len(raw_payload.encode("utf-8")) > 65536:
                     raise ValueError("audit payload exceeds the event limit")
@@ -271,7 +294,7 @@ class KernelStore:
             except (TypeError, ValueError, json.JSONDecodeError, UnicodeError):
                 return {
                     "ok": False, "entries": len(rows),
-                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_metadata",
                 }
             try:
                 canonical = json.dumps(
