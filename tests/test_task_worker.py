@@ -112,3 +112,18 @@ def test_active_worker_heartbeat_prevents_stale_recovery(tmp_path):
     thread.join(timeout=3)
     assert not thread.is_alive()
     assert completed[0]["status"] == "succeeded"
+
+
+
+def test_worker_claim_is_scoped_to_requested_tenant(tmp_path):
+    store, worker = make_worker(tmp_path / "tenant-task-claim.db")
+    task = store.create_task(
+        prompt="tenant private", provider="fake", model="x", tenant_id="org-a"
+    )
+
+    assert worker.run_task(task["task_id"], tenant_id="org-b") is None
+    assert store.get_task(task["task_id"], tenant_id="org-a")["status"] == "queued"
+
+    completed = worker.run_task(task["task_id"], tenant_id="org-a")
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "done:tenant private"
