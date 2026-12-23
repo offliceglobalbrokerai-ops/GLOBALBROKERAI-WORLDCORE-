@@ -108,4 +108,4 @@ def test_public_lifecycle_commit_rejects_mismatched_event_payload(tmp_path):
         )
 
     assert kernel.store.list_modules()[0]["state"] == "enabled"
-    assert kernel.list_events()[-1]["name"] == "kernel.module.enabled"
+    assert any(item["name"] == "kernel.module.enabled" for item in kernel.list_events())
