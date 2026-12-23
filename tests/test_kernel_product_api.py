@@ -57,6 +57,7 @@ def test_kernel_product_status_api_accepts_configured_viewer(monkeypatch):
     assert payload["execution_enabled"] is False
     assert payload["sandbox_verified"] is False
     assert payload["components_expected"] == 8
+    assert payload["database"]["modules"] is None
 
 
 def test_kernel_product_status_api_rejects_invalid_role_configuration(monkeypatch):
