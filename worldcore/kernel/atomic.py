@@ -10,7 +10,9 @@ import re
 _MODULE_ID = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 _CAPABILITY_ID = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 _CONFIG_KEY = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
-_FORBIDDEN_CONFIG_PARTS = ("secret", "password", "token", "credential", "private", "api_key", "apikey")
+_FORBIDDEN_CONFIG_PARTS = (
+    "secret", "password", "token", "credential", "private", "api_key", "apikey"
+)
 
 
 def _validate_identifier(value: object, pattern: re.Pattern[str], label: str) -> str:
@@ -197,8 +199,11 @@ def _validate_database_preconditions(connection, action: str, args: tuple, event
         else:
             if current is None:
                 raise KeyError(f"module is not registered in persistent state: {module_id}")
-            if current["version"] != version or tuple(json.loads(current["dependencies"])) != dependencies:
-                raise ValueError("module update cannot change its persisted identity or dependencies")
+            persisted_dependencies = tuple(json.loads(current["dependencies"]))
+            if current["version"] != version or persisted_dependencies != dependencies:
+                raise ValueError(
+                    "module update cannot change its persisted identity or dependencies"
+                )
             if bool(manifest) != is_plugin_event:
                 raise ValueError("module event type does not match persisted plugin identity")
         return
@@ -311,7 +316,9 @@ def persist_mutation(
         elif action == "delete_plugin":
             plugin_id = args[0]
             connection.execute("DELETE FROM kernel_grants WHERE module_id=?", (plugin_id,))
-            connection.execute("DELETE FROM kernel_plugin_manifests WHERE plugin_id=?", (plugin_id,))
+            connection.execute(
+                "DELETE FROM kernel_plugin_manifests WHERE plugin_id=?", (plugin_id,)
+            )
             connection.execute("DELETE FROM kernel_modules WHERE module_id=?", (plugin_id,))
         elif action == "save_config":
             key, value, updated_at = args
