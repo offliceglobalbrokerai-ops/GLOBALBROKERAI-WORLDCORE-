@@ -48,10 +48,15 @@ class OrganizationAccessService:
         org=self.store.create_organization(name=name,created_by=actor)
         self.audit(org["organization_id"],actor,"organization.created"); return org
     def invite(self,org,actor,email,role="member",lifetime=604800):
-        self.require(org,actor,"admin"); email=email.strip().casefold()
+        self.require(org,actor,"admin")
+        if not isinstance(email, str):
+            raise ValueError("Valid invitation email required")
+        email=email.strip().casefold()
         if not email or len(email)>254 or "@" not in email: raise ValueError("Valid invitation email required")
-        if role not in {"admin","member","viewer"}: raise ValueError("Invalid invitation role")
-        if not 300<=lifetime<=2592000: raise ValueError("Invalid invitation lifetime")
+        if not isinstance(role, str) or role not in {"admin","member","viewer"}:
+            raise ValueError("Invalid invitation role")
+        if type(lifetime) is not int or not 300<=lifetime<=2592000:
+            raise ValueError("Invalid invitation lifetime")
         if self.store.get_organization(org) is None: raise KeyError("Organization not found")
         token=secrets.token_urlsafe(32); iid=secrets.token_hex(16); expiry=int(time.time())+lifetime
         with self.db() as c:
@@ -60,6 +65,12 @@ class OrganizationAccessService:
         self.audit(org,actor,"member.invitation_created",details={"email":email,"role":role})
         return {"invitation_id":iid,"organization_id":org,"email":email,"role":role,"expires_at":expiry,"invitation_token":token}
     def accept(self,token,user,email):
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError("Valid invitation token required")
+        if not isinstance(user, str) or not user.strip():
+            raise ValueError("Valid authenticated user required")
+        if not isinstance(email, str) or not email.strip():
+            raise ValueError("Valid account email required")
         with self.db() as c:
             row=c.execute("SELECT * FROM organization_invitations WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
                           (self.digest(token.strip()),int(time.time()))).fetchone()
@@ -70,14 +81,22 @@ class OrganizationAccessService:
             org=row["organization_id"]
         self.audit(org,user,"member.invitation_accepted",subject=user); return membership
     def change_role(self,org,actor,target,role):
-        actor_role=self.require(org,actor,"admin"); target_role=self.role(org,target)
+        actor_role=self.require(org,actor,"admin")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Valid target user ID required")
+        if not isinstance(role, str) or role not in {"owner","admin","member","viewer"}:
+            raise ValueError("Unknown organization role")
+        target_role=self.role(org,target)
         if target_role is None: raise KeyError("Membership not found")
         if actor_role!="owner" and (target_role=="owner" or role=="owner"):
             raise PermissionError("Only owner may manage ownership")
         result=self.store.set_member_role(org,target,role)
         self.audit(org,actor,"member.role_changed",subject=target,details={"role":role}); return result
     def remove(self,org,actor,target):
-        actor_role=self.require(org,actor,"admin"); target_role=self.role(org,target)
+        actor_role=self.require(org,actor,"admin")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Valid target user ID required")
+        target_role=self.role(org,target)
         if target_role is None: return False
         if actor_role!="owner" and target_role=="owner": raise PermissionError("Only owner may remove an owner")
         done=self.store.remove_member(org,target)
