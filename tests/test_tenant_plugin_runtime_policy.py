@@ -10,6 +10,10 @@ class Metadata:
     def __init__(self, declaration=None):
         self.declaration = declaration
         self.last_revoke_actor = None
+        self.execution_generation = 0
+
+    def get_execution_generation(self, tenant_id, plugin_id):
+        return self.execution_generation
 
     def get(self, tenant_id, plugin_id):
         return self.declaration if tenant_id == "tenant-a" and plugin_id == "reporter" else None
@@ -21,6 +25,7 @@ class Metadata:
         self.declaration["granted_permissions"] = [
             item for item in self.declaration["granted_permissions"] if item != permission
         ]
+        self.execution_generation += 1
         return self.declaration
 
 
@@ -244,3 +249,21 @@ def test_runtime_permission_revoke_uses_authenticated_actor_for_audit():
     )
     assert gate.metadata_store.declaration["granted_permissions"] == []
     assert gate.metadata_store.last_revoke_actor == "authenticated-admin"
+
+
+
+def test_runtime_rejects_authorization_invalidated_by_other_process():
+    gate, supervisor = policy()
+    gate.package_store.get_install_path = Mock(
+        side_effect=lambda *args: (
+            setattr(gate.metadata_store, "execution_generation", 1)
+            or "/trusted/tenant-package/reporter/1.2.0"
+        )
+    )
+
+    with pytest.raises(PermissionError, match="concurrent revoke"):
+        gate.execute(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read", entrypoint="main.py", payload={},
+        )
+    supervisor.execute.assert_not_called()
