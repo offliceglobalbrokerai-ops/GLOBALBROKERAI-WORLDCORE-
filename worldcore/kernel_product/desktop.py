@@ -74,6 +74,7 @@ class KernelDashboard:
         self.overview_tab = ttk.Frame(self.tabs, padding=14)
         self.components_tab = ttk.Frame(self.tabs, padding=14)
         self.runtime_tab = ttk.Frame(self.tabs, padding=14)
+        self.workers_tab = ttk.Frame(self.tabs, padding=14)
         self.security_tab = ttk.Frame(self.tabs, padding=14)
         self.diagnostics_tab = ttk.Frame(self.tabs, padding=14)
         self.audit_tab = ttk.Frame(self.tabs, padding=14)
@@ -83,6 +84,7 @@ class KernelDashboard:
             (self.overview_tab, "Overview"),
             (self.components_tab, "Components"),
             (self.runtime_tab, "Runtime"),
+            (self.workers_tab, "Workers"),
             (self.security_tab, "Security"),
             (self.diagnostics_tab, "Diagnostics"),
             (self.audit_tab, "Audit & Events"),
@@ -93,6 +95,7 @@ class KernelDashboard:
         self._build_overview()
         self._build_components()
         self._build_runtime()
+        self._build_workers()
         self._build_security()
         self._build_diagnostics()
         self._build_audit()
@@ -180,6 +183,38 @@ class KernelDashboard:
             wraplength=900,
         ).pack(anchor="w", pady=(0, 10))
         self.runtime_text = self._text_panel(frame, height=22)
+
+    def _build_workers(self) -> None:
+        frame = self.workers_tab
+        ttk.Label(frame, text="Worker and execution inventory", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        ttk.Label(
+            frame,
+            text=(
+                "Live view of persisted execution records. Tenant identifiers, request "
+                "payloads, lease tokens and execution results are not exposed. "
+                "This panel cannot start, stop or modify workers."
+            ),
+            wraplength=900,
+        ).pack(anchor="w", pady=(0, 10))
+        columns = ("status", "module", "priority", "created", "heartbeat", "lease", "error")
+        self.worker_tree = ttk.Treeview(frame, columns=columns, show="headings", height=18)
+        headings = {
+            "status": "STATUS", "module": "MODULE", "priority": "PRIORITY",
+            "created": "CREATED", "heartbeat": "LAST HEARTBEAT",
+            "lease": "LEASE EXPIRES", "error": "ERROR CODE",
+        }
+        widths = {
+            "status": 105, "module": 160, "priority": 75, "created": 155,
+            "heartbeat": 155, "lease": 155, "error": 145,
+        }
+        for column in columns:
+            self.worker_tree.heading(column, text=headings[column])
+            self.worker_tree.column(column, width=widths[column], anchor="w")
+        self.worker_tree.pack(fill="both", expand=True)
+        self.worker_summary = ttk.Label(frame, text="No execution records loaded.", style="Muted.TLabel")
+        self.worker_summary.pack(anchor="w", pady=(8, 0))
 
     def _build_security(self) -> None:
         frame = self.security_tab
@@ -302,6 +337,36 @@ class KernelDashboard:
             )
         self._set_text(self.component_detail, json.dumps(metadata, indent=2))
 
+    def _populate_workers(self) -> None:
+        if not hasattr(self, "worker_tree"):
+            return
+        for item in self.worker_tree.get_children():
+            self.worker_tree.delete(item)
+        executions = self.database_report.get("executions", [])
+        active = 0
+        failed = 0
+        for index, execution in enumerate(executions):
+            status = str(execution.get("status", "unknown"))
+            active += status in {"queued", "running"}
+            failed += status in {"failed", "interrupted"}
+            self.worker_tree.insert(
+                "", "end", iid=str(index),
+                values=(
+                    status.upper(), execution.get("module_id", ""),
+                    execution.get("priority", 0), execution.get("created_at", ""),
+                    execution.get("heartbeat_at") or "—",
+                    execution.get("lease_expires_at") or "—",
+                    execution.get("error_code") or "—",
+                ),
+            )
+        self.worker_summary.configure(
+            text=(
+                f"Records shown: {len(executions)}  ·  Active: {active}  ·  "
+                f"Failed/interrupted: {failed}  ·  Database: "
+                f"{'READ ONLY' if self.database_report.get('available') else 'UNAVAILABLE'}"
+            )
+        )
+
     def refresh(self) -> None:
         self.report = self.product.status()
         self.database_report = self.product.database_snapshot()
@@ -365,6 +430,7 @@ class KernelDashboard:
             "recent_executions": self.database_report.get("executions", []),
         }
         self._set_text(self.runtime_text, json.dumps(runtime_view, indent=2))
+        self._populate_workers()
         audit_view = {
             "audit_integrity": self.database_report.get(
                 "audit_integrity", {"available": False, "reason": "database_unavailable"}
