@@ -10,3 +10,8 @@ Inspect actual source first. Implement code and regression tests, not only docum
 
 ## Done means
 Implementation exists, focused tests pass locally on a supported environment, and platform limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, verify release gate logic against actual test evidence and host enforcement state; keep deployment blocked while any mandatory gate is unverified.
+
+Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
