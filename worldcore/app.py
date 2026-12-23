@@ -454,6 +454,7 @@ def create_app(
     orchestrator = ai_orchestrator or AIOrchestrator()
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
+        application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.auth_service = AuthService(str(database_path))
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
