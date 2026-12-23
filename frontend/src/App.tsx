@@ -42,7 +42,7 @@ function App() {
     }
   }, [provider]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (showWorkspace) void refresh(); }, [refresh, showWorkspace]);
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
