@@ -25,3 +25,7 @@ A child is complete only when implementation exists, focused tests pass in a sup
 After acceptance, run cross-tenant negative tests against the resource-boundary workstream and submit a unified actor/tenant identity handoff.
 
 Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator implementation update — PARTIAL
+Reviewed `worldcore/tenant_access.py`, `worldcore/organization_access.py`, `worldcore/app.py`, and `tests/test_tenant_access.py`. Existing organization task/plugin routes bind actor from `require_account(request)`, resolve membership, and scope store operations to `context.organization_id`; tenant task execution passes the same tenant ID and authenticated user ID to capability/audit calls. No actor/tenant spoofing bypass was confirmed in those inspected routes. Hardened `TenantAccessService.resolve` to reject unknown minimum roles and invalid roles returned by the membership service; added negative tests. Commits: `28f251a8a3cd25bd81f6110f322b51d8a8580180`, `a991030b3354fbd55bb24478a9c765f27ad43826`. Tests were NOT executed. Run `python -m pytest -q tests/test_tenant_access.py` and the relevant tenant API tests locally before COMPLETE. Residual risk: full route coverage still requires a complete API authorization matrix.
