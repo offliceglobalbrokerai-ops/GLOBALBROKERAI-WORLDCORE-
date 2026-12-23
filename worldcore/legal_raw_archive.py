@@ -184,11 +184,36 @@ class LegalRawArchive:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            try:
-                os.link(temporary_name, target)
-            except FileExistsError:
-                if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
-                    raise OSError("concurrent archive object failed integrity verification")
+            link = getattr(os, "link", None)
+            if callable(link):
+                try:
+                    link(temporary_name, target)
+                except FileExistsError:
+                    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                        raise OSError("concurrent archive object failed integrity verification")
+            else:
+                # Some platforms (notably restricted/mobile Python builds) do not
+                # expose os.link. Create the final object exclusively so concurrent
+                # writers cannot overwrite an existing content-addressed object.
+                try:
+                    object_fd = os.open(
+                        target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
+                    )
+                except FileExistsError:
+                    if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                        raise OSError("concurrent archive object failed integrity verification")
+                else:
+                    try:
+                        with os.fdopen(object_fd, "wb") as stream:
+                            stream.write(payload)
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                    except Exception:
+                        try:
+                            target.unlink()
+                        except FileNotFoundError:
+                            pass
+                        raise
             return target.relative_to(self.storage_root).as_posix()
         finally:
             try:
