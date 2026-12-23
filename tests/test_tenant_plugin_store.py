@@ -138,3 +138,28 @@ def test_repeated_grant_and_revoke_only_audit_actual_state_changes(tmp_path):
     revoked = [event for event in events if event["action"] == "permission_revoked"]
     assert len(revoked) == 1
     assert revoked[0]["actor_id"] == "admin-a"
+
+
+
+def test_revoke_epoch_is_durable_across_store_instances(tmp_path):
+    database = tmp_path / "plugins.sqlite"
+    first = TenantPluginStore(database)
+    second = TenantPluginStore(database)
+    first.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    first.grant("org-a", "report.export", "reports.read", "admin-a")
+
+    assert first.get_execution_generation("org-a", "report.export") == 0
+    second.revoke("org-a", "report.export", "reports.read", "admin-b")
+
+    assert first.get_execution_generation("org-a", "report.export") == 1
+    assert second.get_execution_generation("org-a", "report.export") == 1
+
+
+def test_repeated_revoke_does_not_increment_epoch_without_state_change(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    store.revoke("org-a", "report.export", "reports.read", "admin-a")
+    store.revoke("org-a", "report.export", "reports.read", "admin-b")
+
+    assert store.get_execution_generation("org-a", "report.export") == 1
