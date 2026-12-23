@@ -347,3 +347,23 @@ def test_kernel_status_reflects_degraded_health(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.json()["status"] == "degraded"
     assert response.json()["health"] == degraded
+
+
+def test_kernel_status_separates_control_plane_from_production_readiness(tmp_path):
+    from worldcore.app import create_app
+
+    local_client = TestClient(
+        create_app(tmp_path / "kernel-production-readiness.sqlite3"),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
+    response = local_client.get("/kernel/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    # The local metadata/control plane can be healthy while untrusted plugin
+    # execution remains disabled and production security is not certified.
+    assert payload["status"] in {"ready", "degraded"}
+    assert payload["production_status"] == "not_ready"
+    assert payload["production_ready"] is False
+    assert "host_os_sandbox" in payload["production_blockers"]
+    assert payload["health"]["checks"]["execution"]["execution_enabled"] is False
