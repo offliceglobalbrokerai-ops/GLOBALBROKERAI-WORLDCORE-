@@ -11,3 +11,8 @@ Run syntax/compile checks, focused Kernel/OMEGA/sandbox/worker tests and full re
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. A draft PR or passing focused tests is not proof the entire Kernel is complete.
+
+## Prepared next stage — after primary work is accepted
+After test substreams are accepted, run the consolidated local Kernel suite, classify every failure, verify release gates and produce a single evidence-backed completion report. Do not use GitHub Actions.
+
+This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
