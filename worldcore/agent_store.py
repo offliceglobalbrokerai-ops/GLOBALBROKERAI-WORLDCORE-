@@ -75,8 +75,6 @@ class AgentTaskStore:
                 }
                 tenant_expr = "tenant_id" if "tenant_id" in legacy_columns else "'default'"
                 owner_expr = "owner_id" if "owner_id" in legacy_columns else "'system'"
-                fields = ["task_id","agent_id",tenant_expr,"owner_expr","objective","state",
-                          "result","error","created_at","updated_at","claimed_at","claim_token"]
                 self._connection.execute(
                     f"""INSERT INTO omega_agent_tasks(
                         task_id,agent_id,tenant_id,owner_id,objective,state,result,error,
