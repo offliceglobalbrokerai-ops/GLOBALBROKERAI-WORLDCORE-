@@ -46,7 +46,9 @@ and are eligible for recovery after the lease migration.
 
 For continuous local processing, `worldcore-worker` uses an explicit
 `TaskWorkerSupervisor`. Configure a bounded thread count with `--workers`
-(1-64); the default is one. Threads share the SQLite atomic claim boundary,
+(1-64); the default is one. Configure the maximum number of simultaneously
+active claims per account or organization with `--max-running-per-scope`
+(1-64); the default is two. Threads share the SQLite atomic claim boundary,
 so a task is claimed by only one current lease owner. Construction does not
 start threads: the supervisor requires an explicit `start()` call and
 `stop()` requests shutdown and joins its threads. Its snapshot reports
@@ -83,3 +85,19 @@ worker fleet. Its status and lifecycle endpoints are documented in
 OMEGA controller; workers start only after an explicit
 `POST /omega/workers/start`. Shutdown stops the worker fleet before an
 application-owned orchestrator is closed.
+
+
+The queue uses schema migration 7 for durable round-robin scheduling between
+personal accounts and organizations. The scheduler chooses the next eligible
+scope after the previously served scope, wrapping at the end, then selects the
+highest-priority task within that scope with FIFO tie-breaking. The cursor and
+lease claim are committed in the same SQLite write transaction. Expired leases
+do not count against the per-scope running limit. Direct task execution also
+enforces the scope limit. Tasks with neither owner nor tenant are in the global
+unowned scope and do not consume an account concurrency allowance.
+
+OMEGA exposes this policy in `GET /omega/status`. All OMEGA status and control
+routes require a valid account session and a user ID explicitly listed in
+`WORLDCORE_OMEGA_ADMINS` (comma-separated). An organization administrator is
+not automatically a platform OMEGA operator. The operator must also satisfy
+the existing MFA policy where applicable.
