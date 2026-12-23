@@ -75,3 +75,14 @@ Follow-up input hardening: role validation now checks type before set membership
 - Implementation commit: `66d7fb32e684bd5e3f1fc88ca35e659c2fa09760`.
 - Test commit: `d8c8e098ad764f8a7c796b919ccab46615db34b6`.
 - Test execution: NOT RUN. Changes are source-reviewed only.
+
+
+## Atomic invitation acceptance — 2026-12-23
+
+- `OrganizationAccessService.accept` now starts `BEGIN IMMEDIATE` before reading the invitation, serializing concurrent acceptors.
+- Invitation validation, membership insertion, conditional single-use claim, and the acceptance audit event now execute in the same SQLite transaction and database connection.
+- A duplicate membership or invalid invitation rolls the transaction back; it cannot leave a consumed invitation without its corresponding membership/audit event.
+- Added a two-thread regression test asserting exactly one successful acceptance, one audit event, and one membership.
+- Implementation commit: `d198517c0c30defd2c3dc3b3d859f22042d80d16`.
+- Concurrency test commit: `8d5a61cd27143770f7e8e7886d7161637ab85793`.
+- Test execution: NOT RUN. The behavior is source-reviewed, not runtime-verified.
