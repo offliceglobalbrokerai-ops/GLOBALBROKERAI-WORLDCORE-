@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from worldcore.kernel_product.service import KernelProduct, execution_lease_state
 from worldcore.kernel_product.identity import IdentityError, IdentityStore
-from worldcore.kernel_product.worker_metrics import fetch_worker_runtime, worker_dashboard_metrics
+from worldcore.kernel_product.worker_metrics import (\n    fetch_worker_runtime, request_worker_cancellation, worker_dashboard_metrics,\n)
 
 
 class KernelDashboard:
@@ -125,7 +125,7 @@ class KernelDashboard:
         footer.pack(fill="x", pady=(10, 0))
         ttk.Label(
             footer,
-            text="SAFE MODE · No module execution · No privilege changes · No remote access",
+            text="SAFE MODE · No module execution · Audited cancellation requests only · No remote access",
             style="Muted.TLabel",
         ).pack(side="left")
         self.last_refresh = ttk.Label(footer, text="", style="Muted.TLabel")
