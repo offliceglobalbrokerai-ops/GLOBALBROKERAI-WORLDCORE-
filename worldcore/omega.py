@@ -87,6 +87,19 @@ class OmegaControlPlane:
             task_id, tenant_id=tenant_id, owner_id=owner_id
         )
 
+    def list_agent_task_events(
+        self, task_id: str, *, tenant_id: str, owner_id: str, limit: int = 100
+    ):
+        """Return lifecycle audit events only to the matching task owner."""
+        self._require_authority()
+        if self.agent_fleet.store.get_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        ) is None:
+            return []
+        return self.agent_fleet.store.list_task_events(
+            task_id, tenant_id=tenant_id, owner_id=owner_id, limit=limit
+        )
+
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
         authority = self.kernel.registry.get(self.module_id)
