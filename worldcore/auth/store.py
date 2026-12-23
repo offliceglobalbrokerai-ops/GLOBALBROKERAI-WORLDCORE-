@@ -88,16 +88,27 @@ class AuthStore:
                 db.execute("UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND revoked_at IS NULL",(user_id,))
         return cur.rowcount == 1
 
-    def create_session(self, *, user_id: str, token_hash: str, expires_at: int) -> str:
+    def create_session(
+        self, *, user_id: str, token_hash: str, expires_at: int,
+        mfa_verified: bool = False,
+    ) -> str:
         sid=str(uuid4())
         with self._lock, self._connect() as db:
-            db.execute("INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at) VALUES(?,?,?,?)",(sid,user_id,token_hash,expires_at))
+            db.execute(
+                "INSERT INTO auth_sessions(session_id,user_id,token_hash,expires_at,mfa_verified) "
+                "VALUES(?,?,?,?,?)",
+                (sid, user_id, token_hash, expires_at, int(mfa_verified)),
+            )
         return sid
 
     def get_session_user(self, token_hash: str, now: int) -> dict[str, Any] | None:
         with self._lock, self._connect() as db:
-            row=db.execute("""SELECT u.user_id,u.email,u.display_name,u.email_verified,u.is_active,u.created_at,u.updated_at
+            row=db.execute("""SELECT u.user_id,u.email,u.display_name,u.email_verified,u.is_active,
+                       u.created_at,u.updated_at,
+                       COALESCE(m.enabled,0) AS mfa_enabled,
+                       s.mfa_verified AS mfa_verified
                 FROM auth_sessions s JOIN users u ON u.user_id=s.user_id
+                LEFT JOIN auth_mfa_accounts m ON m.user_id=u.user_id
                 WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.is_active=1""",(token_hash,now)).fetchone()
         return dict(row) if row else None
 
