@@ -41,6 +41,11 @@ class Kernel:
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store, self._commit_config_mutation)
         self.health = KernelHealthMonitor(self)
+        audit_status = self.store.audit_integrity()
+        if not audit_status["ok"]:
+            raise RuntimeError(
+                "kernel audit integrity check failed; refusing startup"
+            )
         self._restore()
 
     @_serialized_mutation
