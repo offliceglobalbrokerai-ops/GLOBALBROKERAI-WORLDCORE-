@@ -12,6 +12,13 @@ from uuid import uuid4
 from worldcore.schema_migrations import run_migrations
 
 
+def _is_finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 class TaskStore:
     """Small SQLite repository. No network connection or external database is required."""
 
@@ -71,7 +78,7 @@ class TaskStore:
         if (
             isinstance(lease_seconds, bool)
             or not isinstance(lease_seconds, (int, float))
-            or not math.isfinite(lease_seconds)
+            or not _is_finite_number(lease_seconds)
             or lease_seconds <= 0
         ):
             raise ValueError("lease_seconds must be a finite positive number")
