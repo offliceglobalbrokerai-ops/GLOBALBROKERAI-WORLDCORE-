@@ -54,6 +54,29 @@ class ResourceManager:
             self._module_limits[key] = limits
         return limits
 
+    def ensure_module_limits(
+        self, module_id: str, *, cpu_units: int, memory_mb: int,
+        tenant_id: str = "default",
+    ) -> ResourceLimits:
+        """Install conservative defaults only when an explicit scope is absent.
+
+        Existing operator-defined limits are never overwritten. The operation
+        is atomic so concurrent first executions cannot race to replace policy.
+        """
+        self._validate_scope(tenant_id, module_id)
+        self._validate_amount(cpu_units, "cpu_units")
+        self._validate_amount(memory_mb, "memory_mb")
+        if cpu_units > self._capacity.cpu_units or memory_mb > self._capacity.memory_mb:
+            raise ValueError("module limits cannot exceed global capacity")
+        key = (tenant_id, module_id)
+        with self._lock:
+            existing = self._module_limits.get(key)
+            if existing is not None:
+                return existing
+            limits = ResourceLimits(cpu_units, memory_mb)
+            self._module_limits[key] = limits
+            return limits
+
     def reserve(
         self, module_id: str, *, cpu_units: int, memory_mb: int,
         tenant_id: str = "default",
