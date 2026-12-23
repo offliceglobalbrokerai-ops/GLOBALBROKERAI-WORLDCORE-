@@ -201,11 +201,27 @@ class KernelProduct:
                         entry["payload"] = _redact_sensitive(json.loads(entry["payload"]))
                     except (TypeError, ValueError):
                         entry["payload"] = {"unreadable": True}
+                execution_columns = (
+                    {
+                        row["name"] for row in connection.execute(
+                            "PRAGMA table_info(kernel_executions)"
+                        ).fetchall()
+                    } if "kernel_executions" in tables else set()
+                )
+                execution_fields = [
+                    "execution_id", "module_id", "status", "created_at", "updated_at"
+                ]
+                for field, fallback in (
+                    ("priority", "0 AS priority"),
+                    ("heartbeat_at", "NULL AS heartbeat_at"),
+                    ("lease_expires_at", "NULL AS lease_expires_at"),
+                    ("error_code", "NULL AS error_code"),
+                ):
+                    execution_fields.append(field if field in execution_columns else fallback)
                 executions = rows(
                     "kernel_executions",
-                    "SELECT execution_id, module_id, status, priority, created_at, updated_at, "
-                    "heartbeat_at, lease_expires_at, error_code "
-                    "FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
+                    "SELECT " + ", ".join(execution_fields)
+                    + " FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
                     (event_limit,),
                 )
                 config_keys = rows(
