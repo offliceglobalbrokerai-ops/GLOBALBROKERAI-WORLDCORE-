@@ -1,6 +1,6 @@
 # WORLDCORE MFA implementation plan
 
-**Status:** DESIGN APPROVED FOR IMPLEMENTATION — not implemented, not tested, not production-ready.
+**Status:** Initial TOTP enrollment and MFA login challenge implemented in source; automated tests added but not executed. Recovery-code rotation/disable API is implemented. Privileged organization/admin enforcement and production readiness remain open.
 **Target branch:** `worldcore-development`
 **Scope:** first-party, local-first account MFA without a mandatory paid identity provider.
 
@@ -59,3 +59,16 @@
 - Existing non-MFA account behavior remains backward-compatible.
 - Security tests run locally with the repository's documented test command; GitHub Actions are not required.
 - Documentation explicitly distinguishes implemented, tested, and production-deployed status.
+
+
+## Source implementation added
+
+- TOTP enrollment uses 160-bit random secrets and AES-256-GCM encryption.
+- The encryption key is read only from `WORLDCORE_MFA_ENCRYPTION_KEY` as URL-safe base64 for 32 random bytes; missing/invalid configuration fails closed.
+- Enrollment is pending for ten minutes and requires a valid TOTP before activation.
+- Password login for MFA-enabled accounts returns only a five-minute, single-use challenge; no bearer session is issued until TOTP or a one-time recovery code succeeds.
+- TOTP uses six digits, 30-second steps, HMAC-SHA1 and a ±1 step window; accepted steps cannot be replayed.
+- Ten random recovery codes are returned once; only salted PBKDF2 hashes are stored. Challenges lock after five failed attempts.
+- Recovery-code rotation and MFA disablement require password re-authentication and a fresh TOTP. Disablement revokes existing sessions.
+- API endpoints: `GET /auth/mfa/status`, `POST /auth/mfa/enroll`, `POST /auth/mfa/confirm`, `POST /auth/mfa/verify`, `POST /auth/mfa/recovery-codes/rotate`, `POST /auth/mfa/disable`.
+- Tests were added but not executed. Organization owner/admin enforcement, shared multi-worker rate limiting, key rotation procedure and independent security review remain open; MFA is not yet production-certified.
