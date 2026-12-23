@@ -328,11 +328,14 @@ def test_worker_pool_exposes_only_tenant_scoped_control_context():
 
 
 def test_worker_pool_control_context_does_not_expose_unscoped_module_data():
-    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
     future = pool.submit("legacy-request", _request("tenant-a"))
+    assert supervisor.started.wait(timeout=2)
     context = pool.task_context("legacy-request")
     assert context is not None
     assert context["tenant_id"] == "tenant-a"
     assert context["module_id"] is None
-    future.cancel()
-    pool.shutdown(wait=True, cancel_pending=True)
+    supervisor.release.set()
+    assert future.result(timeout=2)["status"] == "succeeded"
+    pool.shutdown()
