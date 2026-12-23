@@ -256,6 +256,14 @@ def test_module_access_api_requires_an_explicit_grant(client, monkeypatch, tmp_p
         "email": "member-modules@example.com",
         "password": "member password sufficiently long",
     }).json()
+    workspace = client.post("/api/tenants", headers={"Authorization": "Bearer " + owner}, json={
+        "name": "Module Workspace"
+    }).json()
+    assert client.put(
+        "/api/tenants/members/" + member["user_id"],
+        headers={"Authorization": "Bearer " + owner},
+        json={"tenant_id": workspace["tenant_id"]},
+    ).status_code == 204
     token = client.post("/api/identity/login", json={
         "email": "member-modules@example.com",
         "password": "member password sufficiently long",
