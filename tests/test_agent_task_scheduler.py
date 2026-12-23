@@ -46,3 +46,17 @@ def test_scheduler_rejects_invalid_capacity_values(tmp_path):
             pass
         else:
             raise AssertionError("invalid scheduler capacity must be rejected")
+
+
+def test_global_running_cap_is_shared_across_store_connections(tmp_path):
+    database = tmp_path / "shared-queue.sqlite3"
+    first_store = AgentTaskStore(database)
+    second_store = AgentTaskStore(database)
+    first_store.create_task("shared-a", "agent-03", "A", tenant_id="tenant-a")
+    second_store.create_task("shared-b", "agent-03", "B", tenant_id="tenant-b")
+
+    first = first_store.claim_next(max_running=1, max_running_per_tenant=1)
+    second = second_store.claim_next(max_running=1, max_running_per_tenant=1)
+
+    assert first is not None
+    assert second is None
