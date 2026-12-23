@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from threading import BoundedSemaphore, RLock
 from typing import Any
 
-from worldcore.ai.providers import AIProvider, ProviderUnavailable
+from worldcore.ai.providers import AIProvider, ProviderResponse, ProviderUnavailable
 
 
 class NoProviderConfigured(RuntimeError):
@@ -121,6 +121,8 @@ class AIOrchestrator:
             model=request.model,
             timeout=float(request.timeout),
         )
+        if not isinstance(response, ProviderResponse):
+            raise ProviderUnavailable("Provider returned an invalid response object")
         if not isinstance(response.text, str):
             raise ProviderUnavailable("Provider returned non-text content")
         if response.provider != request.provider:
