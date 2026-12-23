@@ -3767,6 +3767,63 @@ def create_app(
         user, _ = require_account(request)
         return application.state.notification_store.set_preferences(tenant_id="personal", user_id=str(user["user_id"]), in_app_enabled=payload.in_app_enabled)
 
+
+    @application.get("/organizations/{organization_id}/notifications", tags=["notifications"])
+    def list_business_notifications(
+        organization_id: str, request: Request,
+        unread_only: bool = False, limit: int = Query(default=50, ge=1, le=100),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"notifications": application.state.notification_store.list_for_user(
+            tenant_id=context.organization_id, user_id=context.user_id,
+            unread_only=unread_only, limit=limit,
+        )}
+
+    @application.post("/organizations/{organization_id}/notifications", status_code=201, tags=["notifications"])
+    def create_business_notification(
+        organization_id: str, payload: NotificationCreate, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            result = application.state.notification_store.create(
+                tenant_id=context.organization_id, user_id=context.user_id,
+                **payload.model_dump(),
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=409, detail="In-app notifications are disabled")
+        return result
+
+    @application.patch("/organizations/{organization_id}/notifications/{notification_id}/read", tags=["notifications"])
+    def mark_business_notification_read(
+        organization_id: str, notification_id: str, request: Request,
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        result = application.state.notification_store.mark_read(
+            notification_id, tenant_id=context.organization_id, user_id=context.user_id,
+        )
+        if result is None:
+            raise HTTPException(status_code=404, detail="Notification not found")
+        return result
+
     return application
 
 
