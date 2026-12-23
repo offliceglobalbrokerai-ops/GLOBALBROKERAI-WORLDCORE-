@@ -446,7 +446,18 @@ def create_app(
             if item.module_id != application.state.ai_runtime_module_id
         ]
         return {
+            # "status" describes the local control plane only. Production
+            # readiness has stricter, independently evidenced security gates.
             "status": "ready" if health.get("status") == "healthy" else "degraded",
+            "production_status": health.get("production_readiness", {}).get(
+                "status", "not_ready"
+            ),
+            "production_ready": health.get("production_readiness", {}).get(
+                "ready", False
+            ),
+            "production_blockers": health.get("production_readiness", {}).get(
+                "blockers", []
+            ),
             "health": health,
             "modules_total": len(modules),
             "modules_enabled": sum(item.state is ModuleState.ENABLED for item in modules),
