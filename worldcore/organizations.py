@@ -52,6 +52,8 @@ class OrganizationStore:
             """)
 
     def create_organization(self, *, name: str, created_by: str) -> dict[str, Any]:
+        if not isinstance(name, str) or not isinstance(created_by, str):
+            raise ValueError("Organization name and creator ID must be text")
         clean_name, user_id = name.strip(), created_by.strip()
         if not clean_name or len(clean_name) > 200:
             raise ValueError("Organization name must contain 1 to 200 characters")
@@ -96,8 +98,12 @@ class OrganizationStore:
         return [dict(row) for row in rows]
 
     def add_member(self, organization_id: str, user_id: str, role: str = "member") -> dict[str, Any]:
+        if not isinstance(organization_id, str) or not organization_id.strip():
+            raise ValueError("Organization ID must be non-empty text")
+        if not isinstance(user_id, str):
+            raise ValueError("User ID must be text")
         clean_user = user_id.strip()
-        if role not in ROLES or role == "owner":
+        if not isinstance(role, str) or role not in ROLES or role == "owner":
             raise ValueError("New members may be admin, member, or viewer; transfer ownership separately")
         if not clean_user or len(clean_user) > 200:
             raise ValueError("User ID must contain 1 to 200 characters")
@@ -126,7 +132,12 @@ class OrganizationStore:
         return [dict(row) for row in rows]
 
     def set_member_role(self, organization_id: str, user_id: str, role: str) -> dict[str, Any]:
-        if role not in ROLES:
+        if (
+            not isinstance(organization_id, str) or not organization_id.strip()
+            or not isinstance(user_id, str) or not user_id.strip()
+        ):
+            raise ValueError("Organization ID and user ID must be non-empty text")
+        if not isinstance(role, str) or role not in ROLES:
             raise ValueError("Unknown organization role")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -154,6 +165,11 @@ class OrganizationStore:
         return dict(row)
 
     def remove_member(self, organization_id: str, user_id: str) -> bool:
+        if (
+            not isinstance(organization_id, str) or not organization_id.strip()
+            or not isinstance(user_id, str) or not user_id.strip()
+        ):
+            raise ValueError("Organization ID and user ID must be non-empty text")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
