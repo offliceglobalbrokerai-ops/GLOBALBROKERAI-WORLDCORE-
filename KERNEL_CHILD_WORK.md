@@ -174,3 +174,10 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added `tests/test_organization_api.py` to `run_kernel_tests.sh` focused regressions.
 - Commits: store transaction/audit fix b85d39961cd5c571c80a32113022f63e08b66d50; store regression c8ae11805e3e3b623c043770cd178bd3dd417cc8; deterministic test assertion b71774a36cfac13eb7a861b4cb709d2ff60fea66; API security regression 5e38e8b882a3b6573ec03f3dd8220abcbe36ee3f; runner update e1e7244a28b1613a53e21a22df2b91a704d1e243.
 - Runtime tests remain NOT RUN; no CI Actions used.
+## Confirmed process termination contract — 2026-12-23
+
+- `PluginProcessSupervisor.terminate_plugin()` now increments the cancellation generation, sends termination to every registered process group, waits up to two seconds for each leader, and on POSIX verifies that the process group disappears before reporting success. Failure to confirm termination raises `SandboxExecutionError`; the active registry is not prematurely cleared by the cancellation method.
+- The tenant plugin revoke API maps an unconfirmed termination to HTTP 503 with an explicit message. The grant remains durably revoked; the response does not claim that a process was stopped when that could not be confirmed.
+- Added an API regression for the failure path: the permission remains revoked and the caller receives 503 when supervisor termination cannot be confirmed.
+- Commits: bounded process-tree confirmation c307e66e6506f942d60c562aa09171ecac8603ff; API 503 mapping f26c1664ec2c4b2fbcb5c894ff18f5505ea0f7db; API failure-path regression 5bdb0e45d6c2a5ae419435605a89dc040188a3fa.
+- This remains a process-local supervisor contract; cross-process/multi-host revocation and host-enforced sandbox verification are still open. Runtime tests have not been executed.
