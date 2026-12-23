@@ -15,7 +15,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="worldcore-worker")
     parser.add_argument("--database", default="data/worldcore.db")
     parser.add_argument("--once", action="store_true", help="process at most one queued task")
-    parser.add_argument("--interval", type=float, default=2.0, help="idle polling interval in seconds")
+    parser.add_argument(
+        "--interval", type=float, default=2.0,
+        help="idle polling interval in seconds",
+    )
     args = parser.parse_args()
     if not math.isfinite(args.interval) or args.interval <= 0:
         parser.error("--interval must be a finite number greater than zero")
