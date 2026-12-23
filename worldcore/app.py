@@ -2723,10 +2723,12 @@ def create_app(
             pending["command_text"], permissions, user_confirmed=True
         )
         current_plan = asdict(response.plan)
+        bound_plan = pending["plan"]
+        identity_fields = ("intent", "provider_id", "capability", "risk")
         if (
             not response.decision.allowed
             or current_plan["provider_id"] != pending["provider_id"]
-            or current_plan != pending["plan"]
+            or any(current_plan.get(field) != bound_plan.get(field) for field in identity_fields)
         ):
             raise HTTPException(
                 status_code=403,
