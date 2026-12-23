@@ -1093,7 +1093,13 @@ def create_app(
             ),
             "event_subscribers": kernel.events.subscriber_count(),
             "persistence": "sqlite",
-            "execution": "metadata-only",
+            "execution": (
+                "external-sandbox-enabled"
+                if application.state.plugin_process_supervisor.enabled
+                else "disabled-fail-closed"
+            ),
+            "execution_recovery_enabled": application.state.execution_recovery_enabled,
+            "worker_pool": application.state.kernel_worker_pool.snapshot(),
         }
 
     @application.get("/kernel/modules", tags=["kernel"])
