@@ -219,3 +219,17 @@ Follow-up input hardening: role validation now checks type before set membership
 - Commits: store guard `28f4697b0d7b8ec67712b14ef020945f9e11891b`; supervisor `9a1f4970d9aad9ceaf6e0523a7ae4de4b99db92d`; runtime `cf5b964a228c37b0f30826e476658247cf4c19cd`; runtime tests `99436de82c3e92a686c4909252e84af70f1657ae`; store tests `458659ee4facf428c9bbeafb5fe11d94904be24d`; import cleanups `ef3670abb15378bbf890a9f9f101d0449675811e`, `8935fa4d0419810f5090dfe315c4b8e5e5667cca`.
 - Limitations: active process termination is still local to one supervisor. A separate application worker can serialize its launch against revocation through the shared SQLite DB, but cannot currently terminate another worker's already-running process. This is not multi-host revocation, and SQLite locking is not a distributed execution supervisor.
 - Tests: NOT RUN. No GitHub Actions, merge, or deployment.
+
+
+
+## Active-process revocation monitoring — 2026-12-23
+
+- Added `TenantPluginStore.is_execution_authorized`, which reads the durable epoch and exact grant from the shared SQLite database.
+- `TenantPluginRuntimePolicy` passes this probe into the sandbox supervisor for each tenant plugin execution.
+- The supervisor now polls authorization while the plugin process is running (bounded 100 ms interval). A missing grant, changed epoch, or probe failure terminates the process group and returns a fail-closed execution error.
+- This allows a different application process sharing the same SQLite database to revoke a grant; the worker hosting the plugin notices the durable change and stops its own process tree on the next poll.
+- Added tests for a running process reacting to revocation, and for a second store instance observing the revoke.
+- Commits: store probe `1b2b9d738466c373e05b7398b085ad502dc7bba4`; supervisor monitor `1063ceadd0ecd4c5e346cef41d9129ad96c230d6`; runtime wiring `c839987db6514060e9eef38a9b7b19260deb8d33`; runtime fake `9c37b766567c88285b3b7ee8b9cbe78da076673a`; supervisor test `2f196de4117eb7236110cccbbeb2ead7c94b3ab9`; store test `0896e6dafb989fb6733b7c4fa829142911877907`.
+- Scope: cross-process on a shared SQLite database and a shared host filesystem/process namespace. This is not a multi-host solution, does not work across independent databases, and depends on the worker remaining alive to poll. A crashed worker's orphaned process tree still needs host-level recovery/reconciliation.
+- Polling adds SQLite reads while a plugin runs; interval is currently fixed at 100 ms. Production load/performance is not benchmarked.
+- Tests: NOT RUN. No GitHub Actions, merge, or deployment.
