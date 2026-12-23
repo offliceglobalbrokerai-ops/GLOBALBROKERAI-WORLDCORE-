@@ -196,7 +196,9 @@ class TaskStore:
                     return None
             else:
                 candidate_clauses = [
-                    "(candidate.status = 'queued' OR "
+                    "((candidate.status = 'queued' AND "
+                    "(candidate.next_attempt_at IS NULL OR "
+                    "candidate.next_attempt_at <= " + now + ")) OR "
                     "(candidate.status = 'running' AND "
                     "(candidate.lease_expires_at IS NULL OR "
                     "candidate.lease_expires_at <= " + now + ")))",
@@ -264,6 +266,9 @@ class TaskStore:
                 """UPDATE tasks SET status = 'running',
                    lease_token = ?,
                    lease_expires_at = CAST(strftime('%s','now') AS INTEGER) + ?,
+                   heartbeat_at = CAST(strftime('%s','now') AS INTEGER),
+                   next_attempt_at = NULL,
+                   cancel_requested_at = NULL,
                    attempt_count = COALESCE(attempt_count, 0) + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND (
@@ -286,6 +291,185 @@ class TaskStore:
                 "SELECT * FROM tasks WHERE task_id = ?", (selected_id,)
             ).fetchone()
         return dict(task)
+
+    def heartbeat_task(
+        self, task_id: str, lease_token: str, *, lease_seconds: float = 120.0
+    ) -> dict[str, Any] | None:
+        """Extend only the current, still-live lease and record its heartbeat."""
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, (int, float))
+            or not _is_finite_number(lease_seconds)
+            or not 1 <= lease_seconds <= 2_592_000
+        ):
+            raise ValueError("lease_seconds must be finite and between 1 second and 30 days")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = "CAST(strftime('%s','now') AS INTEGER)"
+            cursor = connection.execute(
+                "UPDATE tasks SET lease_expires_at=" + now + " + ?, "
+                "heartbeat_at=" + now + ", "
+                "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                "WHERE task_id=? AND status='running' AND lease_token=? "
+                "AND lease_expires_at > " + now,
+                (math.ceil(lease_seconds), task_id, lease_token),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return dict(row)
+
+    def is_cancel_requested(self, task_id: str, lease_token: str) -> bool:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM tasks WHERE task_id=? AND status='running' "
+                "AND lease_token=? AND cancel_requested_at IS NOT NULL",
+                (task_id, lease_token),
+            ).fetchone()
+        return row is not None
+
+    def request_task_cancel(
+        self, task_id: str, *, owner_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Cancel queued work immediately or request cooperative running cancellation."""
+        clauses = ["task_id=?"]
+        values: list[object] = [task_id]
+        if tenant_id is not None:
+            clauses.append("tenant_id=?")
+            values.append(tenant_id)
+        elif owner_id is not None:
+            clauses.append("owner_id=? AND tenant_id IS NULL")
+            values.append(owner_id)
+        where = " AND ".join(clauses)
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE " + where, values
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] == "queued":
+                connection.execute(
+                    "UPDATE tasks SET status='failed',error='TaskCancelled',"
+                    "next_attempt_at=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                    "WHERE task_id=? AND status='queued'",
+                    (task_id,),
+                )
+            elif row["status"] == "running":
+                connection.execute(
+                    "UPDATE tasks SET cancel_requested_at=CAST(strftime('%s','now') AS INTEGER),"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                    "WHERE task_id=? AND status='running'",
+                    (task_id,),
+                )
+            result = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return dict(result)
+
+    def retry_task(
+        self, task_id: str, *, lease_token: str, error_code: str,
+        delay_seconds: float, max_attempts: int = 3,
+    ) -> dict[str, Any] | None:
+        """Return a retryable failure to the durable queue or dead-letter it."""
+        if (
+            isinstance(delay_seconds, bool)
+            or not isinstance(delay_seconds, (int, float))
+            or not _is_finite_number(delay_seconds)
+            or delay_seconds < 0
+            or delay_seconds > 86_400
+        ):
+            raise ValueError("delay_seconds must be finite and between 0 and 86400")
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 100
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 100")
+        if not isinstance(error_code, str) or not error_code.isidentifier():
+            raise ValueError("error_code must be a sanitized exception identifier")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = "CAST(strftime('%s','now') AS INTEGER)"
+            current = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=? AND status='running' "
+                "AND lease_token=? AND lease_expires_at > " + now,
+                (task_id, lease_token),
+            ).fetchone()
+            if current is None:
+                return None
+            if current["cancel_requested_at"] is not None:
+                status, error = "failed", "TaskCancelled"
+                connection.execute(
+                    "UPDATE tasks SET status=?,error=?,lease_token=NULL,"
+                    "lease_expires_at=NULL,heartbeat_at=NULL,next_attempt_at=NULL,"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE task_id=?",
+                    (status, error, task_id),
+                )
+            elif int(current["attempt_count"]) >= max_attempts:
+                status, error = "failed", error_code
+                connection.execute(
+                    "UPDATE tasks SET status=?,error=?,lease_token=NULL,"
+                    "lease_expires_at=NULL,heartbeat_at=NULL,next_attempt_at=NULL,"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE task_id=?",
+                    (status, error, task_id),
+                )
+                scope = (
+                    "tenant:" + str(current["tenant_id"])
+                    if current["tenant_id"] is not None
+                    else "owner:" + str(current["owner_id"])
+                    if current["owner_id"] is not None
+                    else "global"
+                )
+                connection.execute(
+                    "INSERT OR IGNORE INTO task_dead_letters"
+                    "(task_id,scope_key,attempt_count,error_code,failed_at) "
+                    "VALUES(?,?,?,?, " + now + ")",
+                    (task_id, scope, current["attempt_count"], error_code),
+                )
+            else:
+                status, error = "queued", error_code
+                connection.execute(
+                    "UPDATE tasks SET status=?,error=?,lease_token=NULL,"
+                    "lease_expires_at=NULL,heartbeat_at=NULL,"
+                    "next_attempt_at=" + now + " + ?,"
+                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                    "WHERE task_id=?",
+                    (status, error, math.ceil(delay_seconds), task_id),
+                )
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return dict(row)
+
+    def list_dead_letters(
+        self, limit: int = 50, *, owner_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("limit must be an integer between 1 and 200")
+        clauses: list[str] = []
+        values: list[object] = []
+        if tenant_id is not None:
+            clauses.append("t.tenant_id=?")
+            values.append(tenant_id)
+        elif owner_id is not None:
+            clauses.append("t.owner_id=? AND t.tenant_id IS NULL")
+            values.append(owner_id)
+        query = (
+            "SELECT d.task_id,d.scope_key,d.attempt_count,d.error_code,d.failed_at "
+            "FROM task_dead_letters d JOIN tasks t ON t.task_id=d.task_id"
+        )
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY d.failed_at DESC,d.task_id LIMIT ?"
+        values.append(limit)
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(query, values).fetchall()
+        return [dict(row) for row in rows]
 
     def set_task_state(
         self,
@@ -332,6 +516,24 @@ class TaskStore:
             )
             if cursor.rowcount != 1:
                 return None
+            if status == "failed" and error != "TaskCancelled":
+                current_scope = connection.execute(
+                    "SELECT tenant_id,owner_id,attempt_count FROM tasks WHERE task_id=?",
+                    (task_id,),
+                ).fetchone()
+                scope_key = (
+                    "tenant:" + str(current_scope["tenant_id"])
+                    if current_scope["tenant_id"] is not None
+                    else "owner:" + str(current_scope["owner_id"])
+                    if current_scope["owner_id"] is not None
+                    else "global"
+                )
+                connection.execute(
+                    "INSERT OR IGNORE INTO task_dead_letters"
+                    "(task_id,scope_key,attempt_count,error_code,failed_at) "
+                    "VALUES(?,?,?,?,CAST(strftime('%s','now') AS INTEGER))",
+                    (task_id, scope_key, current_scope["attempt_count"], error or "TaskFailed"),
+                )
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
