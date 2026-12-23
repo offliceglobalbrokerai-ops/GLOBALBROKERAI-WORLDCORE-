@@ -151,6 +151,25 @@ lifecycle control only. Windows process-tree containment is not provided by
 the in-process supervisor.
 
 
+## Application cgroup configuration
+
+The application can wire the cgroup adapter into its plugin process supervisor
+through environment configuration. Set
+`WORLDCORE_PLUGIN_SANDBOX_LAUNCHER` to a JSON argv array containing exactly
+one `{cgroup_path}` argument, and set
+`WORLDCORE_PLUGIN_CGROUP_ROOT` to an administrator-delegated cgroup v2
+directory. Optional numeric overrides are
+`WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US`,
+`WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US`,
+`WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES`, and
+`WORLDCORE_PLUGIN_CGROUP_PIDS_MAX`. Defaults are 100000/100000 microseconds,
+268435456 bytes, and 64 processes. Supplying any limit without the delegated
+root, a root without a launcher, or a placeholder without the root is rejected
+at startup. Invalid values and missing cgroup controllers also fail closed.
+These settings do not make a launcher safe by themselves: the trusted launcher
+must still attach itself before starting plugin code and enforce the remaining
+sandbox boundaries.
+
 ## Linux cgroup v2 resource-control adapter
 
 `worldcore.kernel.cgroup_v2.CgroupV2Manager` provides a dependency-free
