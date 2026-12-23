@@ -228,9 +228,19 @@ def create_app(
                 )
             return JSONResponse(
                 status_code=503,
-                content={"detail": "Kernel mutations are disabled until WORLDCORE_API_TOKEN is configured"},
+                content={
+                    "detail": (
+                        "Kernel mutations are disabled until WORLDCORE_API_TOKEN is configured"
+                    )
+                },
             )
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (
+            (admin_token or read_token)
+            and request.url.path not in {"/health", "/organizations"}
+            and not request.url.path.startswith(
+                ("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")
+            )
+        ):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
