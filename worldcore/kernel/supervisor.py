@@ -95,6 +95,34 @@ class ExecutionSupervisor:
     def get(self, execution_id: str) -> dict[str, object] | None:
         return self.store.get_execution(execution_id)
 
+    def prepare(
+        self, execution_id: str, request: ExecutionRequest
+    ) -> dict[str, object]:
+        """Persist an idempotent queued execution before dispatch to the worker pool."""
+        if (
+            not isinstance(execution_id, str)
+            or not execution_id.strip()
+            or len(execution_id) > 128
+        ):
+            raise ValueError("execution_id must be a non-empty string of at most 128 characters")
+        request_hash = self._request_hash(request)
+        created = self.store.create_execution(
+            execution_id, request.tenant_id, request.module_id, request_hash, self._now()
+        )
+        record = self.get(execution_id)
+        if record is None:
+            raise RuntimeError("prepared execution record could not be loaded")
+        if not created and record["request_hash"] != request_hash:
+            raise ValueError("execution ID already exists with different request content")
+        return record
+
+    def cancel_queued(self, execution_id: str) -> bool:
+        """Persist cancellation when a queued Future is cancelled before worker start."""
+        return self.store.transition_execution(
+            execution_id, "queued", "cancelled", self._now(),
+            error_code="cancelled_before_start",
+        )
+
     def _cancel_matching(self, module_id: object, capability: object = None) -> None:
         if not isinstance(module_id, str):
             return
@@ -170,11 +198,12 @@ class ExecutionSupervisor:
             existing = self.get(execution_id)
             if existing is None:
                 raise RuntimeError("execution record disappeared")
-            if existing["status"] in {"queued", "running"}:
-                raise ExecutionAlreadyInProgress(execution_id)
             if existing["request_hash"] != request_hash:
                 raise ValueError("execution ID already exists with different request content")
-            return existing
+            if existing["status"] == "running":
+                raise ExecutionAlreadyInProgress(execution_id)
+            if existing["status"] != "queued":
+                return existing
 
         owner_token = secrets.token_urlsafe(32)
         claimed_at = self._now()
