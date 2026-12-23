@@ -343,9 +343,9 @@ def test_worker_pool_control_context_does_not_expose_unscoped_module_data():
 
 
 
-def test_worker_pool_pause_blocks_new_work_without_affecting_existing_tasks():
+def test_worker_pool_pause_blocks_new_work_without_affecting_other_tenants():
     supervisor = BlockingSupervisor()
-    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=3)
     running = pool.submit("pause-running", _request("tenant-a"))
     assert supervisor.started.wait(timeout=2)
     queued = pool.submit("pause-queued", _request("tenant-b"))
@@ -360,10 +360,13 @@ def test_worker_pool_pause_blocks_new_work_without_affecting_existing_tasks():
     assert pool.tenant_snapshot("tenant-a")["accepting"] is False
     with pytest.raises(WorkerPoolPaused):
         pool.submit("pause-rejected", _request("tenant-a"))
+    other_tenant_task = pool.submit("pause-other-tenant", _request("tenant-b"))
+    assert pool.tenant_snapshot("tenant-b")["pending"] == 2
 
     supervisor.release.set()
     assert running.result(timeout=2)["status"] == "succeeded"
     assert queued.result(timeout=2)["status"] == "succeeded"
+    assert other_tenant_task.result(timeout=2)["status"] == "succeeded"
     pool.set_accepting(True, tenant_id="tenant-a")
     assert pool.snapshot()["accepting"] is True
     assert pool.tenant_snapshot("tenant-a")["accepting"] is True
