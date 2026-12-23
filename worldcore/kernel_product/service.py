@@ -13,7 +13,8 @@ from typing import Any
 
 _SENSITIVE_KEY_PARTS = (
     "password", "passwd", "secret", "token", "credential", "private_key",
-    "api_key", "access_key", "authorization", "cookie",
+    "api_key", "apikey", "access_key", "accesskey", "privatekey",
+    "authorization", "cookie",
 )
 
 
