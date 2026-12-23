@@ -492,3 +492,5 @@ class PluginProcessSupervisor:
         except json.JSONDecodeError as exc:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
+            raise SandboxExecutionError("plugin process response must be a JSON object")
+        return SandboxResult(plugin_id, completed_return_code, output)
