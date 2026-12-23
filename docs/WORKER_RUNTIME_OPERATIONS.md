@@ -13,7 +13,7 @@ The global and per-tenant caps are enforced at claim time in the durable SQLite 
 
 ## Recovery
 
-Workers must heartbeat using their current claim token. Cancellation clears the token; stale recovery clears expired claims and either requeues within the attempt budget or marks the task failed. A stale worker cannot complete a task after its claim has been replaced.
+Workers must heartbeat using their current claim token. The store maintains dedicated indexes for due-task ordering and tenant/state counts; upgrades create these indexes idempotently. Terminal error text is type-checked and capped at 500 characters. Cancellation clears the token; stale recovery clears expired claims and either requeues within the attempt budget or marks the task failed. A stale worker cannot complete a task after its claim has been replaced.
 
 ## Monitoring
 
