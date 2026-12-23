@@ -96,3 +96,14 @@ on a full Linux kernel; verify descendant termination and namespace behavior;
 and obtain an independent security review. Termux/proot is not considered proof
 of OS sandbox support. Until those checks pass, this is an implemented
 isolation boundary under development, not a production-certified sandbox.
+
+
+## Follow-up implementation — bounded gateway and mandatory seccomp boundary
+
+The execution gateway now serializes payloads once as finite UTF-8 JSON, enforces a configurable byte ceiling before authorization/audit/resource side effects, and preflights package roots and entrypoints to reject missing paths, traversal and symlink escapes. The per-execution memory reservation is propagated to the cgroup supervisor and capped by the operator's configured memory ceiling.
+
+The Linux launcher now requires `WORLDCORE_PLUGIN_SECCOMP_BPF` to reference a protected regular file containing aligned classic-BPF instructions, passes the open descriptor to bubblewrap's `--seccomp` option, and fails closed if the policy is absent or invalid. WORLDCORE intentionally does not generate or ship a generic permissive syscall allowlist. Operators must compile, test and review a policy for the exact host architecture and Python runtime.
+
+Kernel status now reports whether external sandbox execution is actually enabled, whether recovery is explicitly enabled, and bounded worker-pool capacity. Startup recovery is opt-in and requires explicit single-owner deployment attestation.
+
+New tests cover payload byte limits, UTF-8 encoding, excessive nesting, package path escape, cgroup memory caps, mandatory seccomp configuration and health reporting. These tests are authored but have not been executed in this environment. A real Linux host must still verify bubblewrap option compatibility, seccomp behavior, cgroup CPU/memory/PID enforcement, process-tree termination and restart recovery. Independent security review and production certification remain outstanding.
