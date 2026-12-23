@@ -27,6 +27,7 @@ class TaskWorker:
         request_timeout: float = 60.0,
         lease_seconds: float = 120.0,
         max_attempts: int = 3,
+        max_running_per_scope: int = 2,
     ) -> None:
         if (
             isinstance(request_timeout, bool)
@@ -55,7 +56,16 @@ class TaskWorker:
         self.orchestrator = orchestrator
         self.request_timeout = float(request_timeout)
         self.lease_seconds = float(lease_seconds)
+        if (
+            isinstance(max_running_per_scope, bool)
+            or not isinstance(max_running_per_scope, int)
+            or not 1 <= max_running_per_scope <= 64
+        ):
+            raise ValueError(
+                "max_running_per_scope must be an integer between 1 and 64"
+            )
         self.max_attempts = max_attempts
+        self.max_running_per_scope = max_running_per_scope
 
     def run_task(
         self, task_id: str, *, owner_id: str | None = None,
@@ -67,6 +77,7 @@ class TaskWorker:
             tenant_id=tenant_id,
             lease_seconds=self.lease_seconds,
             max_attempts=self.max_attempts,
+            max_running_per_scope=self.max_running_per_scope,
         )
         if task is None:
             return None
@@ -76,6 +87,7 @@ class TaskWorker:
         task = self.store.claim_task(
             lease_seconds=self.lease_seconds,
             max_attempts=self.max_attempts,
+            max_running_per_scope=self.max_running_per_scope,
         )
         if task is None:
             return None
