@@ -122,3 +122,16 @@ def test_sessions_expire_and_audit_rows_are_append_only(store, monkeypatch):
             db.execute("UPDATE identity_audit SET action='tampered' WHERE sequence=1")
         with pytest.raises(Exception, match="append-only"):
             db.execute("DELETE FROM identity_audit WHERE sequence=1")
+
+
+def test_session_inventory_and_revoke_others_preserve_current_session(store):
+    user = store.register("sessions@example.com", "a sufficiently long password")
+    first = store.login("sessions@example.com", "a sufficiently long password")
+    second = store.login("sessions@example.com", "a sufficiently long password")
+    assert len(store.list_sessions(user["user_id"])) == 2
+    assert store.revoke_other_sessions(user["user_id"], first["access_token"]) == 1
+    assert store.authenticate(first["access_token"])["user_id"] == user["user_id"]
+    with pytest.raises(IdentityError):
+        store.authenticate(second["access_token"])
+    sessions = store.list_sessions(user["user_id"])
+    assert sum(item["active"] for item in sessions) == 1
