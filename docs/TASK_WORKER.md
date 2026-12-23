@@ -6,7 +6,14 @@ application does not start threads, background jobs, or external services.
 
 A worker atomically claims one queued task using a SQLite write transaction,
 routes only to the provider named in the task, and persists the result or a
-sanitized exception class. There is no implicit provider fallback.
+sanitized exception class. There is no implicit provider fallback. The worker
+accepts an explicit finite positive `request_timeout` (60 seconds by default)
+and passes it to the provider for each generation; providers must enforce that
+timeout at their I/O boundary.
+
+The command-line supervisor rejects zero, negative, NaN and infinite polling
+intervals. Its default idle polling interval is two seconds. The worker timeout
+is deliberately separate from the idle polling interval.
 
 The worker can be embedded by a local supervisor:
 
