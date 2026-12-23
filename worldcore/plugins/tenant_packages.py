@@ -34,6 +34,11 @@ class TenantPluginPackageManager:
                 installed_by TEXT NOT NULL, installed_at TEXT NOT NULL,
                 PRIMARY KEY (tenant_id, plugin_id, version))""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_packages ON tenant_plugin_packages(tenant_id, plugin_id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugin_fs_ops (
+                op_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
+                version TEXT NOT NULL, original_path TEXT NOT NULL, staged_path TEXT NOT NULL,
+                created_at TEXT NOT NULL)""")
+        self.recover_filesystem_state()
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database_path, timeout=10)
@@ -63,6 +68,54 @@ class TenantPluginPackageManager:
             raise ValueError("invalid tenant storage path")
         root.mkdir(parents=True, exist_ok=True)
         return root
+
+    def recover_filesystem_state(self) -> dict[str, int]:
+        """Recover interrupted uninstall operations and remove unreferenced package directories."""
+        restored = 0
+        removed = 0
+        with self._connect() as db:
+            operations = db.execute("SELECT * FROM tenant_plugin_fs_ops ORDER BY created_at").fetchall()
+        for operation in operations:
+            original = Path(operation["original_path"]).resolve()
+            staged = Path(operation["staged_path"]).resolve()
+            tenant_root = self._tenant_root(operation["tenant_id"]).resolve()
+            if tenant_root not in original.parents or tenant_root not in staged.parents:
+                raise RuntimeError("tenant package recovery path escaped its storage root")
+            with self._connect() as db:
+                record = db.execute(
+                    "SELECT install_path FROM tenant_plugin_packages "
+                    "WHERE tenant_id=? AND plugin_id=? AND version=?",
+                    (operation["tenant_id"], operation["plugin_id"], operation["version"]),
+                ).fetchone()
+            if record is not None:
+                if staged.exists() and not original.exists():
+                    original.parent.mkdir(parents=True, exist_ok=True)
+                    staged.rename(original)
+                    restored += 1
+                elif not original.exists():
+                    raise RuntimeError("installed package and staged recovery directory are both missing")
+            elif staged.exists():
+                shutil.rmtree(staged)
+                removed += 1
+            with self._connect() as db:
+                db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation["op_id"],))
+
+        with self._connect() as db:
+            referenced = {
+                str(Path(row["install_path"]).resolve())
+                for row in db.execute("SELECT install_path FROM tenant_plugin_packages").fetchall()
+            }
+        installed_root = self.root
+        if installed_root.exists():
+            for candidate in installed_root.glob("*/installed/*/*"):
+                if candidate.is_dir() and str(candidate.resolve()) not in referenced:
+                    shutil.rmtree(candidate)
+                    removed += 1
+            for incoming in installed_root.glob("*/.incoming/*.zip"):
+                if incoming.is_file():
+                    incoming.unlink()
+                    removed += 1
+        return {"restored": restored, "removed": removed}
 
     def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str) -> dict[str, Any]:
         self._validate_scope(tenant_id, plugin_id)
@@ -190,6 +243,13 @@ class TenantPluginPackageManager:
         removal_root = tenant_root / ".removing"
         removal_root.mkdir(parents=True, exist_ok=True)
         staged_path = removal_root / str(uuid4())
+        operation_id = str(uuid4())
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO tenant_plugin_fs_ops VALUES (?,?,?,?,?,?,?)",
+                (operation_id, tenant_id, plugin_id, version, str(path), str(staged_path), self._now()),
+            )
         path.rename(staged_path)
         try:
             with self._connect() as db:
@@ -206,10 +266,13 @@ class TenantPluginPackageManager:
                     (tenant_id, plugin_id, version),
                 )
                 self._audit(db, tenant_id, plugin_id, version, "package_uninstalled", actor_id)
+                db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
         except Exception:
             if staged_path.exists() and not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 staged_path.rename(path)
+            with self._connect() as db:
+                db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
             raise
         shutil.rmtree(staged_path)
         return True
