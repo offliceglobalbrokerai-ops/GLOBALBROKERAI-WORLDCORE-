@@ -116,8 +116,11 @@ def test_kernel_startup_rejects_plugin_manifest_without_matching_module(tmp_path
 def test_closed_kernel_store_rejects_reuse(tmp_path):
     kernel = Kernel(tmp_path / "closed-store.sqlite3")
     kernel.close()
+    with pytest.raises(RuntimeError, match="kernel is closed"):
+        kernel.list_modules()
     with pytest.raises(RuntimeError, match="store is closed"):
         kernel.store.list_modules()
+    kernel.close()
 
 
 def test_kernel_store_migrates_existing_database_to_schema_one(tmp_path):
