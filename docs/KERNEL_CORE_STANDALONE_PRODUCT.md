@@ -38,7 +38,7 @@ The new `worldcore.kernel_product.authorization` policy evaluates an authenticat
 
 | Role | Intended authority |
 |---|---|
-| `viewer` | Read status, components, and module inventory; worker/audit reads require an assigned tenant and module grants |
+| `viewer` | Read status and components; module inventory requires explicit module grants, while worker/audit reads require an assigned tenant |
 | `operator` | Viewer permissions plus tenant-scoped worker lifecycle permission (no lifecycle API is exposed yet) |
 | `security_admin` | Read permissions plus policy, credential, and sandbox administration permissions; module access still requires an explicit grant |
 | `owner` | Explicit full product permissions, including user and role administration |
@@ -104,7 +104,7 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `POST /api/tenants` (owner-only workspace creation)
 - `PUT /api/tenants/members/{user_id}` (owner-only membership assignment/removal)
 
-The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accepts an individual account session when the identity database exists, and retains the separate environment-configured local bearer token as a backward-compatible local fallback. Status summaries are tenant-scoped: worker records are filtered by `kernel_executions.tenant_id`; tenant audit views require an explicit `tenant_id` column or a `tenant_id` property inside the signed audit payload. Records without a tenant key are not exposed through tenant endpoints. Partial tenant audit views are not presented as a verified complete hash chain. The desktop identity panel uses the same local identity database, keeps its session token in process memory, and exposes workspace and module-grant management only to the owner. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, invitations/multiple workspace memberships, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
+The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accepts an individual account session when the identity database exists, and retains the separate environment-configured local bearer token as a backward-compatible local fallback. Status summaries are tenant-scoped: worker records are filtered by `kernel_executions.tenant_id`; tenant audit views require an explicit `tenant_id` column or a `tenant_id` property inside the hash-linked audit payload. Records without a tenant key are not exposed through tenant endpoints. Partial tenant audit views are not presented as a verified complete hash chain. The desktop identity panel uses the same local identity database, keeps its session token in process memory, and exposes workspace and module-grant management only to the owner. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, invitations/multiple workspace memberships, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
 
 ## Safety boundary
 
