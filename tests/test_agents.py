@@ -79,10 +79,11 @@ def test_agent_tasks_persist_across_fleet_restart_and_resume(tmp_path):
         assert completed.result == {"task": "durable-1", "agent": "agent-15"}
 
         restarted_again = AgentFleet(database_path=str(database))
-        saved = restarted_again.list_tasks if hasattr(restarted_again, "list_tasks") else None
         assert restarted_again.status()["queued_count"] == 0
         assert restarted_again.status()["task_count"] == 1
-        assert saved is None
+        assert restarted_again.store.list_tasks(10)[0]["result"] == {
+            "task": "durable-1", "agent": "agent-15"
+        }
 
     asyncio.run(scenario())
 
