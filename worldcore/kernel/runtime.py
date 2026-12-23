@@ -53,7 +53,15 @@ class Kernel:
             ModuleDescriptor(module_id, version, dependencies),
             dependencies=dependencies, dependency_constraints=dependency_constraints,
         )
-        event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
+        event = Event(
+            "kernel.module.registered",
+            {
+                "module_id": module_id,
+                "version": version,
+                "dependencies": list(entry.dependencies),
+                "dependency_constraints": dict(entry.dependency_constraints),
+            },
+        )
         try:
             inserted = self.store.save_module_with_event(
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,

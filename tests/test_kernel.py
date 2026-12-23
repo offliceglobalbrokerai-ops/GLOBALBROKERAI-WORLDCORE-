@@ -525,6 +525,8 @@ def test_dependency_version_constraints_survive_kernel_restart(tmp_path):
     )
     kernel.enable_module("base")
     kernel.enable_module("extension")
+    kernel.disable_module("extension")
+    kernel.enable_module("extension")
 
     restored = Kernel(database)
     module = restored.registry.get("extension")
