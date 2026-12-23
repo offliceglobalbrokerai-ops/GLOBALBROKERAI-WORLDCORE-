@@ -178,3 +178,42 @@ def test_account_locale_and_market_preferences_api(tmp_path):
     assert client.patch(
         "/auth/preferences", headers=headers, json={"time_zone": "Not/A_Zone"}
     ).status_code == 422
+
+
+def test_account_registration_can_save_localized_entry_preferences(tmp_path):
+    client = TestClient(create_app(tmp_path / "localized-registration.sqlite3"))
+    created = client.post("/auth/register", json={
+        "email": "localized@example.com",
+        "display_name": "Localized",
+        "password": "a-long-secure-password",
+        "language": "cs-CZ",
+        "country_code": "CZ",
+        "currency_code": "CZK",
+        "time_zone": "Europe/Prague",
+        "customer_type": "entrepreneur",
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "localized@example.com", "password": "a-long-secure-password",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    preferences = client.get("/auth/preferences", headers=headers).json()
+    assert preferences["language"] == "cs-CZ"
+    assert preferences["country_code"] == "CZ"
+    assert preferences["customer_type"] == "entrepreneur"
+
+
+def test_invalid_registration_preferences_do_not_create_account(tmp_path):
+    client = TestClient(create_app(tmp_path / "invalid-localized-registration.sqlite3"))
+    response = client.post("/auth/register", json={
+        "email": "invalid-locale@example.com",
+        "display_name": "Invalid Locale",
+        "password": "a-long-secure-password",
+        "country_code": "ZZ",
+    })
+    assert response.status_code == 422
+    login = client.post("/auth/login", json={
+        "email": "invalid-locale@example.com",
+        "password": "a-long-secure-password",
+    })
+    assert login.status_code == 401
