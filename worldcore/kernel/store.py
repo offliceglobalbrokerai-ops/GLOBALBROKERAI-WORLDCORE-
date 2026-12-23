@@ -298,9 +298,15 @@ class KernelStore:
                     "ok": False, "entries": len(rows),
                     "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
                 }
-            canonical = json.dumps(
-                body, sort_keys=True, separators=(",", ":"), allow_nan=False
-            )
+            try:
+                canonical = json.dumps(
+                    body, sort_keys=True, separators=(",", ":"), allow_nan=False
+                )
+            except (TypeError, ValueError, OverflowError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
+                }
             calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
                 return {
