@@ -29,7 +29,7 @@ class TenantMetadataStore(Protocol):
     def execution_launch_guard(
         self, tenant_id: str, plugin_id: str, permission: str,
         expected_generation: int,
-    ) -> AbstractContextManager[None]: ...
+    ) -> AbstractContextManager[Any]: ...
     def is_execution_authorized(
         self, tenant_id: str, plugin_id: str, permission: str,
         expected_generation: int,
@@ -38,6 +38,7 @@ class TenantMetadataStore(Protocol):
         self, *, execution_id: str, tenant_id: str, plugin_id: str,
         pid: int, process_group: int, start_ticks: int, uid: int,
         machine_id: str, boot_id: str, permission: str, generation: int,
+        db: Any = None,
     ) -> None: ...
     def list_host_executions(self, machine_id: str) -> list[dict[str, Any]]: ...
     def remove_execution(self, execution_id: str) -> bool: ...
