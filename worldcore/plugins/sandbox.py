@@ -98,7 +98,27 @@ class PluginProcessSupervisor:
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
         raw = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
+        cgroup_root = os.environ.get("WORLDCORE_PLUGIN_CGROUP_ROOT", "").strip()
+        cgroup_environment = {
+            "cpu_quota_us": "WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US",
+            "cpu_period_us": "WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US",
+            "memory_max_bytes": "WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES",
+            "pids_max": "WORLDCORE_PLUGIN_CGROUP_PIDS_MAX",
+        }
+        configured_limits = {
+            field: os.environ[name]
+            for field, name in cgroup_environment.items()
+            if name in os.environ
+        }
+        if not cgroup_root and configured_limits:
+            raise ValueError(
+                "cgroup limit settings require WORLDCORE_PLUGIN_CGROUP_ROOT"
+            )
         if not raw:
+            if cgroup_root:
+                raise ValueError(
+                    "WORLDCORE_PLUGIN_CGROUP_ROOT requires WORLDCORE_PLUGIN_SANDBOX_LAUNCHER"
+                )
             return cls()
         try:
             launcher = json.loads(raw)
@@ -110,7 +130,37 @@ class PluginProcessSupervisor:
             or any(not isinstance(item, str) or not item for item in launcher)
         ):
             raise ValueError("sandbox launcher must be a non-empty JSON argv array")
-        return cls(launcher)
+
+        if not cgroup_root:
+            if sum(item.count("{cgroup_path}") for item in launcher) != 0:
+                raise ValueError(
+                    "launcher {cgroup_path} placeholder requires WORLDCORE_PLUGIN_CGROUP_ROOT"
+                )
+            return cls(launcher)
+
+        from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
+        defaults = CgroupV2Limits()
+        values = {
+            "cpu_quota_us": defaults.cpu_quota_us,
+            "cpu_period_us": defaults.cpu_period_us,
+            "memory_max_bytes": defaults.memory_max_bytes,
+            "pids_max": defaults.pids_max,
+        }
+        for field, raw_value in configured_limits.items():
+            try:
+                values[field] = int(raw_value, 10)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"{cgroup_environment[field]} must be a positive integer"
+                ) from exc
+        limits = CgroupV2Limits(**values)
+        manager = CgroupV2Manager(cgroup_root)
+        return cls(
+            launcher,
+            cgroup_manager=manager,
+            cgroup_limits=limits,
+        )
 
     @property
     def enabled(self) -> bool:
