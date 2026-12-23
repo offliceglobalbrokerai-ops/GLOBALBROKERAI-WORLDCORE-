@@ -276,6 +276,24 @@ def test_personal_task_cancellation_and_dead_letter_api_are_account_scoped(tmp_p
         item["task_id"] != created["task_id"]
         for item in dead.json()["dead_letters"]
     )
+    client.post("/auth/register", json={
+        "email": "other-dead-letter-user@example.com",
+        "display_name": "Other User",
+        "password": "another-long-secure-password",
+    })
+    other_login = client.post("/auth/login", json={
+        "email": "other-dead-letter-user@example.com",
+        "password": "another-long-secure-password",
+    })
+    other_headers = {
+        "Authorization": f"Bearer {other_login.json()['access_token']}"
+    }
+    assert client.get(
+        "/tasks/dead-letters/list", headers=other_headers
+    ).json()["dead_letters"] == []
+    assert client.post(
+        f"/tasks/{permanent['task_id']}/cancel", headers=other_headers
+    ).status_code == 404
 
 
 
