@@ -1,5 +1,5 @@
 import time
-from threading import Event
+from threading import Event, Lock
 
 import pytest
 
@@ -123,6 +123,41 @@ def test_omega_returns_to_running_after_transient_worker_recovery():
         snapshot = omega.snapshot()
         assert snapshot["workers"]["worker_errors"] == 1
         assert snapshot["status"] == "running"
+    finally:
+        omega.stop(timeout=2)
+        orchestrator.shutdown()
+
+
+
+def test_omega_degrades_when_one_worker_exits_unexpectedly():
+    class PartiallyDyingWorker:
+        def __init__(self):
+            self.calls = 0
+            self.lock = Lock()
+
+        def run_once(self):
+            with self.lock:
+                self.calls += 1
+                call_number = self.calls
+            if call_number == 1:
+                raise SystemExit()
+            return None
+
+    orchestrator = AIOrchestrator()
+    omega = OMEGAControlPlane(
+        PartiallyDyingWorker(), orchestrator, workers=2, poll_interval=0.01
+    )
+    try:
+        omega.start()
+        deadline = time.monotonic() + 2
+        while (
+            omega.snapshot()["workers"]["alive"] == 2
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.005)
+        snapshot = omega.snapshot()
+        assert snapshot["workers"]["alive"] == 1
+        assert snapshot["status"] == "degraded"
     finally:
         omega.stop(timeout=2)
         orchestrator.shutdown()
