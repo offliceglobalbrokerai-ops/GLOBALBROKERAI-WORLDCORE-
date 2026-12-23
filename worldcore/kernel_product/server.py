@@ -8,17 +8,22 @@ import os
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from worldcore.kernel_product.authorization import (
+    AuthorizationPolicy,
+    Principal,
+)
 from worldcore.kernel_product.service import KernelProduct
 
 app = FastAPI(title="GLOBALBROKERAI Kernel Core", version="0.1.0")
 _product = KernelProduct()
 _bearer = HTTPBearer(auto_error=False)
+_authorization = AuthorizationPolicy()
 
 
-def require_local_api_token(
+def authenticated_local_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-) -> None:
-    """Require a strong, out-of-band configured bearer token for status data."""
+) -> Principal:
+    """Authenticate the local bearer secret and resolve its configured actor role."""
     configured = os.environ.get("WORLDCORE_KERNEL_API_TOKEN", "")
     if len(configured.encode("utf-8")) < 32:
         raise HTTPException(
@@ -41,6 +46,32 @@ def require_local_api_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    try:
+        return Principal(
+            actor_id=os.environ.get("WORLDCORE_KERNEL_API_ACTOR_ID", "local-api"),
+            role=os.environ.get("WORLDCORE_KERNEL_API_ROLE", "viewer"),
+            tenant_id=os.environ.get("WORLDCORE_KERNEL_API_TENANT_ID") or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local API actor configuration is invalid.",
+        ) from exc
+
+
+def require_status_read(
+    principal: Principal = Depends(authenticated_local_principal),
+) -> Principal:
+    """Apply RBAC before returning any kernel inventory."""
+    try:
+        _authorization.require(principal, "kernel.status.read")
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The configured local actor cannot read kernel status.",
+        ) from exc
+    return principal
+
 
 @app.get("/health")
 def health() -> dict[str, str]:
@@ -48,8 +79,10 @@ def health() -> dict[str, str]:
     return {"status": "ok", "product": "GLOBALBROKERAI Kernel Core"}
 
 
-@app.get("/api/kernel/status", dependencies=[Depends(require_local_api_token)])
-def kernel_status() -> dict:
+@app.get("/api/kernel/status")
+def kernel_status(
+    _principal: Principal = Depends(require_status_read),
+) -> dict:
     return _product.status()
 
 
