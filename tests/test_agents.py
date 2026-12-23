@@ -59,3 +59,73 @@ def test_dispatcher_rejects_invalid_concurrency_and_unknown_handlers():
     fleet = AgentFleet()
     with pytest.raises(KeyError, match="unknown agent"):
         fleet.register_handler("agent-99", lambda *_: None)
+
+
+def test_agent_tasks_persist_across_fleet_restarts(tmp_path):
+    database = tmp_path / "agent-fleet.sqlite3"
+
+    async def scenario():
+        fleet = AgentFleet(database_path=str(database))
+        await fleet.submit(
+            "durable-1", "agent-15", "Run regression suite",
+            actor_id="operator-1", tenant_id="tenant-1",
+        )
+        assert fleet.get_task("durable-1").state is TaskState.QUEUED
+
+        restored = AgentFleet(database_path=str(database))
+        task = restored.get_task("durable-1")
+        assert task.state is TaskState.QUEUED
+        status = restored.status()
+        assert status["queued_count"] == 1
+        assert status["tasks"][0]["actor_id"] == "operator-1"
+        assert status["tasks"][0]["tenant_id"] == "tenant-1"
+
+    asyncio.run(scenario())
+
+
+def test_running_agent_task_is_not_replayed_after_process_restart(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "agent-interrupted.sqlite3"
+
+    async def scenario():
+        fleet = AgentFleet(database_path=str(database))
+        await fleet.submit("interrupted-1", "agent-15", "Run tests")
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "UPDATE omega_agent_tasks SET state='running', lease_token='stale' "
+                "WHERE task_id='interrupted-1'"
+            )
+
+        restored = AgentFleet(database_path=str(database))
+        task = restored.get_task("interrupted-1")
+        assert task.state is TaskState.INTERRUPTED
+        assert "outcome requires reconciliation" in task.error
+        assert restored.status()["queued_count"] == 0
+
+    asyncio.run(scenario())
+
+
+def test_agent_task_queue_cancellation_and_durable_result(tmp_path):
+    database = tmp_path / "agent-cancel.sqlite3"
+
+    async def scenario():
+        fleet = AgentFleet(max_concurrency=2, database_path=str(database))
+        await fleet.submit("cancel-1", "agent-15", "Do not run")
+        assert fleet.cancel("cancel-1") is True
+        assert fleet.get_task("cancel-1").state is TaskState.CANCELLED
+        assert fleet.cancel("cancel-1") is False
+
+        async def handler(task, agent):
+            return {"agent_id": agent.agent_id, "task_id": task.task_id}
+
+        fleet.register_handler("agent-15", handler)
+        await fleet.submit("success-1", "agent-15", "Run safely")
+        completed = await fleet.run_one()
+        assert completed.state is TaskState.SUCCEEDED
+        restored = AgentFleet(database_path=str(database))
+        assert restored.get_task("success-1").result == {
+            "agent_id": "agent-15", "task_id": "success-1"
+        }
+
+    asyncio.run(scenario())
