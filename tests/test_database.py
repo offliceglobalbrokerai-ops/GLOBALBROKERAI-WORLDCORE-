@@ -86,6 +86,10 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
             "SELECT 1 FROM sqlite_master WHERE type='table' "
             "AND name='task_dead_letters'"
         ).fetchone()
+        dead_letter_index = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' "
+            "AND name='idx_task_dead_letters_scope_failed'"
+        ).fetchone()
     assert {
         "result", "error", "updated_at", "tenant_id", "owner_id",
         "lease_token", "lease_expires_at", "attempt_count", "priority",
@@ -97,6 +101,7 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
     assert active_scope_index is not None
     assert retry_index is not None
     assert dead_letter_table is not None
+    assert dead_letter_index is not None
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
