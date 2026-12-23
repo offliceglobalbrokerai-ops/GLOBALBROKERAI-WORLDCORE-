@@ -166,3 +166,11 @@ Follow-up input hardening: role validation now checks type before set membership
 - Commits: generation capture 0d7384080f3493c35d3e99f13a08fb97e0c436f4; policy revoke flow 7d60cb9d3d60bdd728dedff0c9cb4af77fea2eb4; API wiring e0e358c022e4404b946eb4285af3f9a4f4f5f624; revoke tests 687862a36304b3115940b62f8cbdb02ce432911c and fefbd399b4e2bf9a91648de810e29bd546ef70ff; generation validation 36a083e8c6c3d9d9818c34e2074789cbcd396306; validation tests 9e7a32693f5fdfa0457354d0652ba51b64a2c4b2.
 - Test execution remains NOT RUN.
 - Additional revocation input hardening: TenantPluginStore now rejects attempts to revoke a capability absent from the plugin declaration; regression test confirms no grant or audit row is changed. Commits: 8e0c929558e8d47ce3075ce2614d0d24d917bf9a; 840290a2b981bf609a98b58dc75f9f0934acda1b.
+
+## Permission mutation audit idempotence and API verification — 2026-12-23
+
+- TenantPluginStore.grant/revoke now use `BEGIN IMMEDIATE` and write audit events only when the grant row actually changes. Repeated grant/revoke requests are idempotent and do not create misleading duplicate state-change audit events.
+- Added a store regression for duplicate grant/revoke and an authenticated API regression proving a non-member receives 403, a member admin can revoke, the grant is removed, and the audit actor is derived from the authenticated account session rather than request input.
+- Added `tests/test_organization_api.py` to `run_kernel_tests.sh` focused regressions.
+- Commits: store transaction/audit fix b85d39961cd5c571c80a32113022f63e08b66d50; store regression c8ae11805e3e3b623c043770cd178bd3dd417cc8; deterministic test assertion b71774a36cfac13eb7a861b4cb709d2ff60fea66; API security regression 5e38e8b882a3b6573ec03f3dd8220abcbe36ee3f; runner update e1e7244a28b1613a53e21a22df2b91a704d1e243.
+- Runtime tests remain NOT RUN; no CI Actions used.
