@@ -240,3 +240,54 @@ def test_termination_invalidates_process_still_in_launch_window(tmp_path, monkey
     assert isinstance(failures[0], SandboxExecutionError)
     with supervisor._active_lock:
         assert not supervisor._active.get(("tenant-a", "sample.plugin"))
+
+
+def test_termination_is_scoped_to_one_tenant_not_other_tenants(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout_seconds=5,
+        enforcement_verifier=lambda argv: True,
+    )
+    outcomes = {}
+
+    def run_for(tenant_id):
+        try:
+            supervisor.execute(
+                tenant_id=tenant_id,
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+            )
+            outcomes[tenant_id] = "completed"
+        except SandboxExecutionError:
+            outcomes[tenant_id] = "terminated"
+
+    first = threading.Thread(target=run_for, args=("tenant-a",))
+    second = threading.Thread(target=run_for, args=("tenant-b",))
+    first.start()
+    second.start()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        with supervisor._active_lock:
+            ready = all(
+                supervisor._active.get((tenant, "sample.plugin"))
+                for tenant in ("tenant-a", "tenant-b")
+            )
+        if ready:
+            break
+        time.sleep(0.01)
+    assert ready, "both tenant processes did not register"
+
+    assert supervisor.terminate_plugin("tenant-a", "sample.plugin") == 1
+    first.join(timeout=2)
+    assert not first.is_alive()
+    assert second.is_alive()
+    assert outcomes.get("tenant-a") == "terminated"
+
+    assert supervisor.terminate_plugin("tenant-b", "sample.plugin") == 1
+    second.join(timeout=2)
+    assert not second.is_alive()
+    assert outcomes.get("tenant-b") == "terminated"
