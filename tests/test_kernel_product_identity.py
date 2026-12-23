@@ -229,3 +229,29 @@ def test_existing_owner_database_migration_marks_bootstrap_consumed(store, monke
             "another password sufficiently long",
             secret,
         )
+
+
+def test_worker_security_event_requires_live_session_and_preserves_audit_chain(store):
+    store.register("worker-audit@example.com", "a sufficiently long password")
+    session = store.login("worker-audit@example.com", "a sufficiently long password")
+    store.record_security_event(
+        session["access_token"],
+        "kernel.worker.cancel_requested",
+        {"execution_id": "exec-audit-1", "tenant_id": "tenant-a"},
+    )
+    audit = store.audit_events()
+    assert audit["integrity"] == "valid"
+    event = next(
+        item for item in audit["entries"]
+        if item["action"] == "kernel.worker.cancel_requested"
+    )
+    assert event["actor_id"] == session["user"]["user_id"]
+    assert event["detail"]["execution_id"] == "exec-audit-1"
+
+    store.logout(session["access_token"])
+    with pytest.raises(IdentityError, match="live session"):
+        store.record_security_event(
+            session["access_token"],
+            "kernel.worker.cancel_requested",
+            {"execution_id": "exec-audit-2"},
+        )
