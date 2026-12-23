@@ -80,3 +80,11 @@ def test_stale_task_recovery_rejects_invalid_lease_age(tmp_path):
     store, _ = make_worker(tmp_path / "tasks-recovery-validation.db")
     with pytest.raises(ValueError, match="between 1 and 604800"):
         store.recover_stale_tasks(0)
+
+
+def test_lease_heartbeat_accepts_only_the_current_claim_token(tmp_path):
+    store, _ = make_worker(tmp_path / "task-heartbeat.db")
+    task = store.create_task(prompt="heartbeat", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    assert store.renew_task_lease(task["task_id"], claim["claim_token"]) is True
+    assert store.renew_task_lease(task["task_id"], "stale-token") is False
