@@ -22,8 +22,10 @@ class TaskWorker:
         self.orchestrator = orchestrator
         self.lease_timeout_seconds = lease_timeout_seconds
 
-    def run_task(self, task_id: str) -> dict[str, Any] | None:
-        task = self.store.claim_task(task_id)
+    def run_task(
+        self, task_id: str, *, tenant_id: str | None = None
+    ) -> dict[str, Any] | None:
+        task = self.store.claim_task(task_id, tenant_id=tenant_id)
         if task is None:
             return None
         return self._execute(task)
