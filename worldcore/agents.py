@@ -38,6 +38,8 @@ class AgentTask:
     task_id: str
     agent_id: str
     objective: str
+    tenant_id: str = "default"
+    owner_id: str = "system"
     state: TaskState = TaskState.QUEUED
     result: Any = None
     error: str | None = None
@@ -125,11 +127,16 @@ class AgentFleet:
             raise TypeError("handler must be an async callable")
         self._handlers[agent_id] = handler
 
-    async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
+    async def submit(
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str = "default", owner_id: str = "system",
+    ) -> AgentTask:
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
         try:
-            row = self.store.create_task(task_id, agent_id, objective)
+            row = self.store.create_task(
+                task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id
+            )
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
         return self._from_record(row)
@@ -223,6 +230,8 @@ class AgentFleet:
             task_id=str(row["task_id"]),
             agent_id=str(row["agent_id"]),
             objective=str(row["objective"]),
+            tenant_id=str(row.get("tenant_id", "default")),
+            owner_id=str(row.get("owner_id", "system")),
             state=TaskState(str(row["state"])),
             result=row.get("result"),
             error=row.get("error"),
