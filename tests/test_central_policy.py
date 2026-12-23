@@ -88,3 +88,19 @@ def test_audit_failure_fails_closed(tmp_path, monkeypatch):
     result = policy.evaluate(request())
     assert result.allowed is False
     assert result.reason == "decision_audit_unavailable"
+
+
+
+def test_resource_id_is_part_of_exact_policy_scope(tmp_path):
+    store, permissions, policy = make_policy(tmp_path / "policy.sqlite3")
+    store.add_rule(
+        name="allow one document", effect="allow", created_by="admin.root",
+        action="files.read", resource_type="document", resource_id="doc.1",
+        module_id="module.files", tenant_id="tenant.acme",
+    )
+    permissions.grant(
+        module_id="module.files", principal_id="user.alice",
+        capability="files.read", actor_id="admin.root", tenant_id="tenant.acme",
+    )
+    assert policy.evaluate(request(resource_id="doc.1")).allowed
+    assert not policy.evaluate(request(resource_id="doc.2")).allowed
