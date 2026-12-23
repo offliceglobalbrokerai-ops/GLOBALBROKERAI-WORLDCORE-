@@ -772,8 +772,6 @@ def test_execution_priority_aging_validates_clock_and_interval(tmp_path):
 
 
 def test_capability_revocation_cancels_active_execution(tmp_path):
-    from types import SimpleNamespace
-
     kernel = _kernel(tmp_path)
 
     class RevocationAwareGateway:
