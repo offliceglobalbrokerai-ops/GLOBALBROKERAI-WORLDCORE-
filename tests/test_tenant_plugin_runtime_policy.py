@@ -176,3 +176,16 @@ def test_runtime_denies_non_object_package_health():
             tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
             permission="reports.read",
         )
+
+
+def test_runtime_denies_untrusted_package_path_before_supervisor_execution():
+    gate, supervisor = policy()
+    gate.package_store.get_install_path = Mock(
+        side_effect=PermissionError("installed package path does not match tenant package identity")
+    )
+    with pytest.raises(PermissionError, match="does not match"):
+        gate.execute(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read", entrypoint="main.py", payload={},
+        )
+    supervisor.execute.assert_not_called()
