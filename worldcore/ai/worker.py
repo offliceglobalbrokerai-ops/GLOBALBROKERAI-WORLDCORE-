@@ -91,14 +91,16 @@ class TaskWorker:
             raise RuntimeError("task lease was lost before completion") from failure
         if failure is not None:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(failure).__name__, claim_token=claim_token
+                task_id, "failed", error=type(failure).__name__, claim_token=claim_token,
+                lease_timeout_seconds=self.lease_timeout_seconds,
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from failure
             return failed
 
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text, claim_token=claim_token
+            task_id, "succeeded", result=result.text, claim_token=claim_token,
+            lease_timeout_seconds=self.lease_timeout_seconds,
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
