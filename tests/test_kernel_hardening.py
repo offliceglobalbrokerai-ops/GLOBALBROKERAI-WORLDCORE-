@@ -115,7 +115,7 @@ def test_closed_kernel_store_rejects_reuse(tmp_path):
     kernel = Kernel(tmp_path / "closed-store.sqlite3")
     kernel.close()
     with pytest.raises(RuntimeError, match="store is closed"):
-        kernel.list_modules() if hasattr(kernel, "list_modules") else kernel.store.list_modules()
+        kernel.store.list_modules()
 
 
 def test_kernel_store_migrates_existing_database_to_schema_one(tmp_path):
