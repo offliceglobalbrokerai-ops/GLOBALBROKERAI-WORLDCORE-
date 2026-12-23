@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from worldcore.kernel.registry import ModuleState
+from worldcore.kernel.readiness import evaluate_production_readiness
 import json
 import os
 
@@ -69,4 +70,10 @@ class KernelHealthMonitor:
         except Exception as exc:
             checks["audit_chain"] = {"ok": False, "error": type(exc).__name__}
         ok = all(bool(item["ok"]) for item in checks.values())
-        return {"status": "healthy" if ok else "degraded", "ok": ok, "checks": checks}
+        production = evaluate_production_readiness()
+        return {
+            "status": "healthy" if ok else "degraded",
+            "ok": ok,
+            "checks": checks,
+            "production_readiness": production,
+        }
