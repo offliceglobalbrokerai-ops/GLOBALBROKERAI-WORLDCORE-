@@ -23,7 +23,9 @@ The command-line supervisor rejects zero, negative, NaN and infinite polling
 intervals and request timeouts. Its default idle polling interval is two
 seconds; its default provider request timeout is 60 seconds. Configure these
 with `--interval`, `--request-timeout` and `--lease-seconds`. The lease must
-be finite and strictly greater than the request timeout.
+be finite, strictly greater than the request timeout and no longer than 30
+days. Legacy `running` rows without lease metadata are treated as abandoned
+and are eligible for recovery after the lease migration.
 
 The worker can be embedded by a local supervisor:
 
