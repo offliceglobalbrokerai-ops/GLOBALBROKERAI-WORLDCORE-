@@ -7,6 +7,17 @@ from worldcore.ai.providers import ProviderResponse
 from worldcore.app import create_app
 
 
+def authenticated_client(client):
+    client.post("/auth/register", json={
+        "email": "task-user@example.com", "display_name": "Task User",
+        "password": "a-long-secure-password",
+    })
+    login = client.post("/auth/login", json={
+        "email": "task-user@example.com", "password": "a-long-secure-password",
+    })
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 @dataclass
 class FakeProvider:
     name: str = "local-test"
@@ -17,46 +28,55 @@ class FakeProvider:
 
 def test_task_api_creates_lists_and_reads_task(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "api.sqlite3"))
+    headers = authenticated_client(client)
     response = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
+        "/tasks", headers=headers,
+        json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
     )
     assert response.status_code == 201
     task = response.json()
     assert task["status"] == "queued"
-    assert client.get("/tasks").json()["tasks"][0]["task_id"] == task["task_id"]
-    assert client.get(f"/tasks/{task['task_id']}").json() == task
+    assert client.get("/tasks", headers=headers).json()["tasks"][0]["task_id"] == task["task_id"]
+    assert client.get(f"/tasks/{task['task_id']}", headers=headers).json() == task
 
 
 def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "api.sqlite3"))
+    headers = authenticated_client(client)
     assert client.post(
-        "/tasks", json={"prompt": "", "provider": "ollama", "model": "qwen"}
+        "/tasks", headers=headers,
+        json={"prompt": "", "provider": "ollama", "model": "qwen"}
     ).status_code == 422
-    assert client.get("/tasks/not-a-real-id").status_code == 404
+    assert client.get("/tasks/not-a-real-id", headers=headers).status_code == 404
+    assert client.get("/tasks/not-a-real-id").status_code == 401
 
 
 def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
     client = TestClient(create_app(tmp_path / "api.sqlite3", orchestrator))
+    headers = authenticated_client(client)
     created = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "local-test", "model": "fake-model"}
+        "/tasks", headers=headers,
+        json={"prompt": "hello", "provider": "local-test", "model": "fake-model"}
     ).json()
-    response = client.post(f"/tasks/{created['task_id']}/run")
+    response = client.post(f"/tasks/{created['task_id']}/run", headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "succeeded"
     assert response.json()["result"] == "result:hello"
-    assert client.post(f"/tasks/{created['task_id']}/run").status_code == 409
+    assert client.post(f"/tasks/{created['task_id']}/run", headers=headers).status_code == 409
 
 
 def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "api.sqlite3", AIOrchestrator()))
+    headers = authenticated_client(client)
     created = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "paid-cloud", "model": "model"}
+        "/tasks", headers=headers,
+        json={"prompt": "hello", "provider": "paid-cloud", "model": "model"}
     ).json()
-    response = client.post(f"/tasks/{created['task_id']}/run")
+    response = client.post(f"/tasks/{created['task_id']}/run", headers=headers)
     assert response.status_code == 502
-    assert client.get(f"/tasks/{created['task_id']}").json()["status"] == "failed"
+    assert client.get(f"/tasks/{created['task_id']}", headers=headers).json()["status"] == "failed"
 
 
 def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
@@ -78,3 +98,27 @@ def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, "NaN"]},
     )
     assert response.status_code == 422
+
+
+def test_personal_tasks_are_isolated_between_accounts(tmp_path):
+    client = TestClient(create_app(tmp_path / "task-isolation.sqlite3"))
+    first_headers = authenticated_client(client)
+    first = client.post("/tasks", headers=first_headers, json={
+        "prompt": "private task", "provider": "ollama", "model": "qwen",
+    }).json()
+
+    client.post("/auth/register", json={
+        "email": "other-task-user@example.com", "display_name": "Other",
+        "password": "another-long-secure-password",
+    })
+    second_login = client.post("/auth/login", json={
+        "email": "other-task-user@example.com", "password": "another-long-secure-password",
+    })
+    second_headers = {
+        "Authorization": f"Bearer {second_login.json()['access_token']}"
+    }
+    assert client.get(f"/tasks/{first['task_id']}", headers=second_headers).status_code == 404
+    assert client.post(
+        f"/tasks/{first['task_id']}/run", headers=second_headers
+    ).status_code == 404
+    assert client.get("/tasks", headers=second_headers).json()["tasks"] == []
