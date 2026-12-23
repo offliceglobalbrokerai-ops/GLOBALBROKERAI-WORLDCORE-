@@ -59,3 +59,18 @@ def test_plugin_execution_fails_closed_when_host_verifier_errors():
             entrypoint="plugin.py",
             payload={},
         )
+
+
+@pytest.mark.parametrize("timeout", [True, float("nan"), float("inf"), float("-inf"), 0])
+def test_sandbox_rejects_non_finite_or_invalid_timeout(timeout):
+    with pytest.raises(ValueError, match="finite positive number"):
+        PluginProcessSupervisor(timeout_seconds=timeout)
+
+
+@pytest.mark.parametrize("limit_name", ["max_output_bytes", "max_input_bytes"])
+@pytest.mark.parametrize("limit", [True, 0, -1, 1.5])
+def test_sandbox_rejects_non_integer_or_non_positive_byte_limits(
+    limit_name, limit
+):
+    with pytest.raises(ValueError, match="positive integer"):
+        PluginProcessSupervisor(**{limit_name: limit})
