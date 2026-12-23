@@ -116,8 +116,8 @@ class TaskStore:
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND (
                        status = 'queued' OR
-                       (status = 'running' AND lease_expires_at IS NOT NULL
-                        AND lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))
+                       (status = 'running' AND (lease_expires_at IS NULL
+                        OR lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))
                    )""",
                 (lease_token, lease_duration, row["task_id"]),
             )
@@ -145,7 +145,8 @@ class TaskStore:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
-                "SELECT status, lease_token FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT status, lease_token, lease_expires_at FROM tasks WHERE task_id = ?",
+                (task_id,)
             ).fetchone()
             if current is None:
                 return None
@@ -153,11 +154,21 @@ class TaskStore:
                 raise ValueError("A queued task must be claimed before completion")
             if current["status"] != expected or current["lease_token"] != lease_token:
                 return None
+            if (
+                current["lease_expires_at"] is not None
+                and current["lease_expires_at"] <= int(
+                    connection.execute("SELECT CAST(strftime('%s','now') AS INTEGER)")
+                    .fetchone()[0]
+                )
+            ):
+                return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
                    lease_token = NULL, lease_expires_at = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ? AND lease_token IS ?""",
+                   WHERE task_id = ? AND status = ? AND lease_token IS ?
+                   AND (lease_expires_at IS NULL OR lease_expires_at >
+                        CAST(strftime('%s','now') AS INTEGER))""",
                 (status, result, error, task_id, expected, lease_token),
             )
             if cursor.rowcount != 1:
