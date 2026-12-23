@@ -17,12 +17,14 @@ The queue supports:
 - lease renewal while an async handler is running;
 - recovery of expired claims at fleet startup;
 - bounded concurrent dispatch and per-handler execution timeouts;
-- JSON-only persisted results; unsupported result objects fail safely;
+- JSON-only persisted results capped at 1 MiB; objectives are capped at 20,000 characters;
+- a 10,000-task queued-work limit and per-handler execution timeouts;
 - task-content redaction in the OMEGA status summary.
 
 ## Host integration
 
-A host application explicitly registers an async handler for a known agent ID,
+A host application explicitly registers an async handler (synchronous handlers are
+rejected) for a known agent ID,
 submits work through OMEGA, then asks OMEGA to run queued tasks. No default
 external model provider or arbitrary-code execution is implied.
 
