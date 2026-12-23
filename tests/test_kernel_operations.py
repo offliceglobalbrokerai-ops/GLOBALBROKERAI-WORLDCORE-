@@ -109,7 +109,10 @@ def test_kernel_audit_integrity_detects_tampering(tmp_path):
 
 
 def test_kernel_audit_api_and_config_get(tmp_path):
-    client = TestClient(create_app(tmp_path / "kernel-audit-api.sqlite3"))
+    client = TestClient(
+        create_app(tmp_path / "kernel-audit-api.sqlite3"),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     saved = client.put("/kernel/config/runtime.workers", json={"value": 2})
     assert saved.status_code == 200
     assert client.get("/kernel/config/runtime.workers").json()["value"] == 2
