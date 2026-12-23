@@ -101,6 +101,7 @@ class ExecutionSupervisor:
             "payload": request.payload,
             "cpu_units": request.cpu_units,
             "memory_mb": request.memory_mb,
+            "principal_id": request.principal_id,
         }
         encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
