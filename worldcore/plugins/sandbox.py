@@ -8,6 +8,7 @@ plugin execution is disabled.
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import subprocess
@@ -43,12 +44,12 @@ class PluginProcessSupervisor:
         max_output_bytes: int = 65_536,
         max_input_bytes: int = 1_048_576,
     ) -> None:
-        if timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be positive")
-        if max_output_bytes <= 0:
-            raise ValueError("max_output_bytes must be positive")
-        if max_input_bytes <= 0:
-            raise ValueError("max_input_bytes must be positive")
+        if not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be finite and positive")
+        if not isinstance(max_output_bytes, int) or isinstance(max_output_bytes, bool) or max_output_bytes <= 0:
+            raise ValueError("max_output_bytes must be a positive integer")
+        if not isinstance(max_input_bytes, int) or isinstance(max_input_bytes, bool) or max_input_bytes <= 0:
+            raise ValueError("max_input_bytes must be a positive integer")
         self._launcher = tuple(launcher or ())
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
@@ -103,7 +104,12 @@ class PluginProcessSupervisor:
             "entrypoint": str(relative),
             "payload": payload,
         }
-        request_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
+        try:
+            request_bytes = json.dumps(
+                request, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise SandboxExecutionError("plugin request is not strict JSON") from exc
         if len(request_bytes) > self.max_input_bytes:
             raise SandboxExecutionError("plugin request exceeded configured input limit")
 
@@ -201,9 +207,14 @@ class PluginProcessSupervisor:
         stdout = bytes(stdout_buffer)
         if process.returncode != 0:
             raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
+        def reject_non_finite(value: str):
+            raise ValueError(f"non-finite JSON number: {value}")
+
         try:
-            output = json.loads(stdout.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            output = json.loads(
+                stdout.decode("utf-8"), parse_constant=reject_non_finite
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
             raise SandboxExecutionError("plugin process response must be a JSON object")
