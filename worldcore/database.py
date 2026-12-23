@@ -152,15 +152,24 @@ class TaskStore:
             connection.execute(
                 "UPDATE tasks SET status='failed', error='LeaseExpiredMaxAttempts', "
                 "lease_token=NULL, lease_expires_at=NULL, "
+                "heartbeat_at=NULL,next_attempt_at=NULL,cancel_requested_at=NULL,"
                 "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                 "WHERE status='running' AND "
                 "(lease_expires_at IS NULL OR lease_expires_at <= " + now + ") "
                 "AND COALESCE(attempt_count,0) >= ?",
                 (max_attempts,),
             )
+            connection.execute(
+                "INSERT OR IGNORE INTO task_dead_letters"
+                "(task_id,scope_key,attempt_count,error_code,failed_at) "
+                "SELECT task_id, " + scope_expr + ", COALESCE(attempt_count,0), "
+                "'LeaseExpiredMaxAttempts', " + now + " FROM tasks "
+                "WHERE status='failed' AND error='LeaseExpiredMaxAttempts'"
+            )
 
             clauses = [
-                "(status = 'queued' OR "
+                "((status = 'queued' AND (next_attempt_at IS NULL OR "
+                "next_attempt_at <= " + now + ")) OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
                 "lease_expires_at <= " + now + ")))",
                 "COALESCE(attempt_count,0) < ?",
