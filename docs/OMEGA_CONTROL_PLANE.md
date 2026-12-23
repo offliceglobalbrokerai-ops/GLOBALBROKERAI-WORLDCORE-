@@ -37,6 +37,8 @@ coordination boundary across multiple processes.
 All three routes require an authenticated WORLDCORE account whose user ID is
 listed in the comma-separated `WORLDCORE_OMEGA_ADMINS` environment variable.
 Organization membership alone does not grant platform-wide worker control.
+Successful operator start/stop requests and their outcomes are written to the
+kernel audit event stream with the operator ID and aggregate worker counts.
 The `/omega/` routes use account-session authentication rather than the
 legacy global bearer-token path. The account must satisfy the existing MFA
 requirements when MFA is enabled or privileged organization membership
