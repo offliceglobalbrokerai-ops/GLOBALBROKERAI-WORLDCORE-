@@ -470,10 +470,12 @@ def test_orphan_recovery_does_not_kill_reused_pid(monkeypatch):
         sandbox_module, "linux_process_identity",
         lambda pid: host if pid == os.getpid() else reused,
     )
-    monkeypatch.setattr(
-        sandbox_module.os, "killpg",
-        lambda *args: pytest.fail("a reused PID must never be signaled"),
-    )
+    def probe_only(pgid, sig):
+        if sig == 0:
+            raise ProcessLookupError
+        pytest.fail("a reused PID must never be signaled")
+
+    monkeypatch.setattr(sandbox_module.os, "killpg", probe_only)
     removed = []
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [recorded], removed.append
@@ -582,6 +584,43 @@ def test_orphan_recovery_retains_records_when_boot_identity_is_ambiguous(monkeyp
         sandbox_module.os, "killpg",
         lambda *args: pytest.fail("ambiguous host boot identity must not signal"),
     )
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [record], removed.append
+    )
+    assert report == {
+        "status": "partial", "terminated": 0, "stale": 0, "active": 0, "unresolved": 1
+    }
+    assert removed == []
+
+
+
+def test_orphan_recovery_retains_process_group_when_leader_is_gone(monkeypatch):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    record = {
+        "execution_id": "exec-leader-gone", "pid": 43216, "process_group": 43216,
+        "start_ticks": 77, "uid": 1000,
+        "owner_pid": 49996, "owner_start_ticks": 66, "owner_uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    monkeypatch.setattr(
+        sandbox_module, "linux_process_identity",
+        lambda pid: host if pid == os.getpid() else None,
+    )
+
+    def group_probe(pgid, sig):
+        if sig == 0:
+            return None
+        pytest.fail("unverified process group must not be killed")
+
+    monkeypatch.setattr(sandbox_module.os, "killpg", group_probe)
     removed = []
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [record], removed.append
