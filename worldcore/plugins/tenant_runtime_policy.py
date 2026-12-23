@@ -9,11 +9,13 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
+from uuid import uuid4
 
 from worldcore.plugins.sandbox import (
     PluginProcessSupervisor,
     SandboxResult,
     SandboxUnavailableError,
+    linux_process_identity,
 )
 
 
@@ -31,6 +33,13 @@ class TenantMetadataStore(Protocol):
         self, tenant_id: str, plugin_id: str, permission: str,
         expected_generation: int,
     ) -> bool: ...
+    def register_execution(
+        self, *, execution_id: str, tenant_id: str, plugin_id: str,
+        pid: int, process_group: int, start_ticks: int, uid: int,
+        machine_id: str, boot_id: str, permission: str, generation: int,
+    ) -> None: ...
+    def list_host_executions(self, machine_id: str) -> list[dict[str, Any]]: ...
+    def remove_execution(self, execution_id: str) -> bool: ...
 
 
 class TenantPackageStore(Protocol):
@@ -59,6 +68,16 @@ class TenantPluginRuntimePolicy:
         self.metadata_store = metadata_store
         self.package_store = package_store
         self.supervisor = supervisor
+        self.recovery_report: dict[str, int | str] = {"status": "not_configured"}
+        current = linux_process_identity(__import__("os").getpid())
+        if current is not None and all(
+            hasattr(metadata_store, name)
+            for name in ("list_host_executions", "remove_execution")
+        ):
+            records = metadata_store.list_host_executions(str(current["machine_id"]))
+            self.recovery_report = supervisor.recover_orphaned_processes(
+                records, metadata_store.remove_execution
+            )
 
     def authorize(
         self, *, tenant_id: str, plugin_id: str, version: str, permission: str
@@ -155,9 +174,37 @@ class TenantPluginRuntimePolicy:
             authorization_check=lambda: self.metadata_store.is_execution_authorized(
                 tenant_id, plugin_id, permission, generation
             ),
+            process_started=lambda process: self._register_process(
+                process, tenant_id, plugin_id, permission, generation
+            ),
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
+
+    def _register_process(
+        self, process: Any, tenant_id: str, plugin_id: str,
+        permission: str, generation: int,
+    ):
+        identity = linux_process_identity(process.pid)
+        if identity is None:
+            raise SandboxUnavailableError(
+                "durable process recovery requires verified Linux /proc and machine identity"
+            )
+        execution_id = str(uuid4())
+        self.metadata_store.register_execution(
+            execution_id=execution_id,
+            tenant_id=tenant_id,
+            plugin_id=plugin_id,
+            pid=int(identity["pid"]),
+            process_group=int(identity["process_group"]),
+            start_ticks=int(identity["start_ticks"]),
+            uid=int(identity["uid"]),
+            machine_id=str(identity["machine_id"]),
+            boot_id=str(identity["boot_id"]),
+            permission=permission,
+            generation=generation,
+        )
+        return lambda: self.metadata_store.remove_execution(execution_id)
 
     def terminate_plugin(self, *, tenant_id: str, plugin_id: str) -> int:
         """Terminate active executions for one tenant plugin and invalidate concurrent launches."""
