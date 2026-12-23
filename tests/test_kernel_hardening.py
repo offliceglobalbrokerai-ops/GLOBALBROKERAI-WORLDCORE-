@@ -1,6 +1,8 @@
 """Hardening regressions for kernel persistence and recovery."""
 
 
+import sqlite3
+
 import pytest
 
 from worldcore.kernel import Kernel
@@ -85,3 +87,24 @@ def test_audit_corruption_blocks_future_event_writes(tmp_path):
 
     with pytest.raises(RuntimeError, match="integrity check failed"):
         kernel.record_event("kernel.test.next", {"value": "new"})
+
+
+
+def test_sqlite_integrity_check_detects_foreign_key_violations(tmp_path):
+    database = tmp_path / "foreign-key-corruption.sqlite3"
+    kernel = Kernel(database)
+
+    # Simulate corruption introduced by an external writer that disabled FK checks.
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute(
+            "INSERT INTO kernel_grants(module_id, capability) VALUES (?, ?)",
+            ("missing.module", "files.read"),
+        )
+
+    report = kernel.store.integrity_check()
+    assert report["ok"] is False
+    assert report["integrity"] == "ok"
+    assert report["foreign_key_violations"]
+    with pytest.raises(RuntimeError, match="integrity check failed"):
+        Kernel(database)
