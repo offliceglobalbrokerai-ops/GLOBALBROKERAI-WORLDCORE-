@@ -947,6 +947,7 @@ def create_app(
         kernel.record_event(
             "omega.workers.start_requested",
             {"operator_id": str(operator["user_id"])},
+            actor_id=str(operator["user_id"]),
         )
         try:
             state = omega.start()
@@ -956,6 +957,7 @@ def create_app(
                     "operator_id": str(operator["user_id"]),
                     "worker_count": state["workers"]["workers"],
                 },
+                actor_id=str(operator["user_id"]),
             )
             return state
         except RuntimeError as exc:
@@ -971,6 +973,7 @@ def create_app(
         kernel.record_event(
             "omega.workers.stop_requested",
             {"operator_id": str(operator["user_id"])},
+            actor_id=str(operator["user_id"]),
         )
         state = omega.stop(timeout=5.0)
         kernel.record_event(
@@ -980,6 +983,7 @@ def create_app(
                 "shutdown_complete": state["shutdown_complete"],
                 "alive_workers": state["workers"]["alive"],
             },
+            actor_id=str(operator["user_id"]),
         )
         return state
 
