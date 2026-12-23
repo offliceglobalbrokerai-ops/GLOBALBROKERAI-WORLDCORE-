@@ -70,7 +70,9 @@ class SQLiteAuthRateLimiter:
         from uuid import uuid4
 
         if limit < 1 or window_seconds < 1 or max_events < limit:
-            raise ValueError("Rate limit, window and max_events must be positive and max_events >= limit")
+            raise ValueError(
+                "Rate limit, window and max_events must be positive and max_events >= limit"
+            )
         self.limit = limit
         self.window_seconds = window_seconds
         self.max_events = max_events
@@ -93,8 +95,14 @@ class SQLiteAuthRateLimiter:
                     occurred_at REAL NOT NULL
                 )
             """)
-            db.execute("CREATE INDEX IF NOT EXISTS idx_auth_rate_events_key_time ON auth_rate_limit_events(key_hash, occurred_at)")
-            db.execute("CREATE INDEX IF NOT EXISTS idx_auth_rate_events_time ON auth_rate_limit_events(occurred_at)")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_auth_rate_events_key_time "
+                "ON auth_rate_limit_events(key_hash, occurred_at)"
+            )
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_auth_rate_events_time "
+                "ON auth_rate_limit_events(occurred_at)"
+            )
 
     def _connect(self):
         import sqlite3
@@ -136,7 +144,8 @@ class SQLiteAuthRateLimiter:
                     return False
                 for fingerprint in fingerprints:
                     count = db.execute(
-                        "SELECT COUNT(*) FROM auth_rate_limit_events WHERE key_hash=? AND occurred_at > ?",
+                        "SELECT COUNT(*) FROM auth_rate_limit_events "
+                        "WHERE key_hash=? AND occurred_at > ?",
                         (fingerprint, cutoff),
                     ).fetchone()[0]
                     if count >= self.limit:
