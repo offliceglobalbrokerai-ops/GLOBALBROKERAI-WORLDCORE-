@@ -54,8 +54,10 @@ start threads: the supervisor requires an explicit `start()` call and
 `stop()` requests shutdown and joins its threads. Its snapshot reports
 processed, succeeded, failed, idle-poll and worker-error counts without
 exposing prompts or generated content. Worker exceptions are counted by class
-only; a claimed task whose execution cannot be durably finalized is left for
-lease recovery.
+only. The supervisor retains a lifetime error total but clears its consecutive
+error count after the next successful poll, allowing OMEGA to recover from a
+transient provider/runtime failure. A claimed task whose execution cannot be
+durably finalized is left for lease recovery.
 
 The supervisor is process-local. Multiple processes sharing the same SQLite
 database also share its durable round-robin cursor and atomic claim boundary,
