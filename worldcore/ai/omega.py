@@ -77,6 +77,18 @@ class OMEGAControlPlane:
                 "scheduler": "durable_round_robin",
                 "priority_range": [-1000, 1000],
             },
+            "reliability_policy": {
+                "max_attempts": getattr(self._supervisor.worker, "max_attempts", 3),
+                "retry_base_seconds": getattr(
+                    self._supervisor.worker, "retry_base_seconds", 2.0
+                ),
+                "retry_max_seconds": getattr(
+                    self._supervisor.worker, "retry_max_seconds", 300.0
+                ),
+                "lease_heartbeat": "enabled",
+                "cancellation": "cooperative",
+                "dead_letter_store": "sqlite",
+            },
             "providers": list(providers),
             "workers": workers,
             "orchestration": orchestration,
