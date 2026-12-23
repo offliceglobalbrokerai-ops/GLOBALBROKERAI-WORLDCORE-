@@ -37,14 +37,23 @@ def evaluate_production_readiness(
     for name in REQUIRED_PRODUCTION_GATES:
         raw = supplied.get(name)
         status = raw.get("status") if isinstance(raw, Mapping) else None
-        if status != "verified":
+        evidence_fields = ("evidence_ref", "verified_by", "verified_at")
+        traceable = isinstance(raw, Mapping) and all(
+            isinstance(raw.get(field), str) and raw[field].strip()
+            for field in evidence_fields
+        )
+        if status != "verified" or not traceable:
             gates[name] = {
                 "status": "unverified",
-                "reason": "missing_verified_evidence",
+                "reason": (
+                    "missing_traceable_evidence"
+                    if status == "verified"
+                    else "missing_verified_evidence"
+                ),
             }
             blockers.append(name)
         else:
-            gates[name] = {"status": "verified", "reason": "evidence_supplied"}
+            gates[name] = {"status": "verified", "reason": "traceable_evidence_supplied"}
     ready = not blockers
     return {
         "status": "ready" if ready else "not_ready",
