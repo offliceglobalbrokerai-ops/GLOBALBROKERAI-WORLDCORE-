@@ -26,8 +26,17 @@ tokens and token fingerprints are never returned. Revocation is constrained in t
 query by both the authenticated user ID and the target session ID, so a guessed session ID
 cannot revoke another account's session.
 
-This is a service-layer capability. A public device-management route and device metadata
-(client label, last-seen time and trusted-device state) are not claimed by this milestone.
+The HTTP API exposes:
+- `GET /auth/sessions` — list the caller's sessions and identify the current session.
+- `DELETE /auth/sessions/{session_id}` — revoke one of the caller's sessions.
+- `POST /auth/sessions/revoke-all` — revoke every session belonging to the caller, including
+  the session used to make the request.
+
+The routes derive the account ID from the authenticated bearer session. Foreign session IDs
+return the same not-found response as unknown IDs.
+
+Device labels, last-seen telemetry, trusted-device state, refresh-token rotation and a
+cross-device security notification channel are not claimed by this milestone.
 
 ## Integration boundary — not yet production-ready
 
