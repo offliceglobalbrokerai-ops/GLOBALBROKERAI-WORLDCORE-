@@ -99,6 +99,7 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `GET /api/kernel/modules` and `GET /api/kernel/modules/{module_id}` (module inventory filtered by explicit user grants)
 - `GET /api/kernel/workers` and `GET /api/kernel/audit` (tenant-scoped; fail closed if tenant isolation cannot be established)
 - `GET /api/kernel/workers/queue` (tenant-only bounded queue counters; requires a configured worker pool)
+- `GET /api/kernel/workers/runtime` (tenant-safe runtime readiness, current tenant queue, sandbox configured/verified flags, and explicit disabled-capability flags)
 - `POST /api/kernel/workers/{execution_id}/cancel` (operator/owner only, matching tenant, explicit module `operate` grant, live session, and durable identity audit before cancellation)
 - `GET /api/identity/module-access` (current user's module grants)
 - `PUT /api/identity/users/{user_id}/modules/{module_id}` (owner-only module grant)
