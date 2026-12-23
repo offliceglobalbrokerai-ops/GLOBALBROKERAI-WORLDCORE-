@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import stat
 import zipfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from worldcore.plugins.errors import UnsafeArchiveError
 
@@ -22,10 +22,14 @@ def inspect_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     for entry in entries:
         name = entry.filename
         path = PurePosixPath(name)
+        windows_path = PureWindowsPath(name)
         mode = entry.external_attr >> 16
         if (
             not name
             or path.is_absolute()
+            or windows_path.is_absolute()
+            or bool(windows_path.drive)
+            or ":" in name
             or "\\" in name
             or not path.parts
             or any(part in {"", ".", ".."} for part in path.parts)
