@@ -1,5 +1,7 @@
 """SQLite schema migration tests for durable kernel executions."""
 import sqlite3
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 from worldcore.kernel.store import KernelStore
@@ -163,14 +165,12 @@ def test_recovery_accepts_utc_z_timestamp(tmp_path):
         "2026-12-18T12:00:00Z", older_than="2026-12-18T10:00:00Z"
     ) == 0
 
- 
+
 
 def test_execution_relationship_tables_enforce_foreign_keys(tmp_path):
     store = KernelStore(tmp_path / "foreign-keys.sqlite3")
     with store._connect() as connection:
         assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
-        import pytest
-
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
                 """INSERT INTO kernel_execution_dependencies
