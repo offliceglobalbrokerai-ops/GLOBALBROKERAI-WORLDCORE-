@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+from pathlib import Path
 import zipfile
 
 import pytest
@@ -154,3 +155,23 @@ def test_install_rechecks_declaration_before_committing_package_metadata(tmp_pat
     assert manager.list_versions("org-a", "crm.connector") == []
     tenant_root = manager._tenant_root("org-a")
     assert not (tenant_root / "installed" / "crm.connector" / "1.0.0").exists()
+
+
+def test_uninstall_restores_package_directory_when_database_transaction_fails(tmp_path, monkeypatch):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    original_path = Path(manager._record("org-a", "crm.connector", "1.0.0")["install_path"])
+    original_audit = manager._audit
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError("simulated audit write failure")
+
+    monkeypatch.setattr(manager, "_audit", fail_audit)
+    with pytest.raises(RuntimeError, match="simulated"):
+        manager.uninstall("org-a", "crm.connector", "1.0.0", "user-a")
+
+    assert original_path.is_dir()
+    assert manager.list_versions("org-a", "crm.connector")
+    assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
