@@ -21,7 +21,8 @@ seconds. Expired claims are bounded by a default maximum of three attempts
 its final allowed claim, the next claim transaction marks it failed with the
 sanitized error code `LeaseExpiredMaxAttempts`, clears its lease, and does not
 reclaim it. This cap applies to abandoned/expired leases; provider exceptions
-are recorded as failed immediately rather than retried automatically. The lease must exceed the request timeout. When a process dies, another
+are recorded as failed immediately rather than retried automatically. The
+lease must exceed the request timeout. When a process dies, another
 worker can reclaim the task after expiry. This is at-least-once execution: a
 provider call may be repeated if a process dies after the provider completed but
 before the result was committed. External side effects must therefore be
