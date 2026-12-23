@@ -46,6 +46,22 @@ class AuthStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_one_time_tokens(user_id,purpose);
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(auth_sessions)")}
+            if "mfa_verified" not in columns:
+                db.execute(
+                    "ALTER TABLE auth_sessions ADD COLUMN mfa_verified INTEGER NOT NULL DEFAULT 0"
+                )
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS auth_mfa_accounts (
+                    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    encrypted_secret BLOB,
+                    pending_secret BLOB,
+                    pending_expires_at INTEGER,
+                    enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+                    last_totp_step INTEGER NOT NULL DEFAULT -1,
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                )
+            """)
 
     def create_user(self, *, email: str, display_name: str, password_hash: str) -> dict[str, Any]:
         uid = str(uuid4())
