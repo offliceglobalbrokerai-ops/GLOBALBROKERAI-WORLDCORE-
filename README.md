@@ -21,7 +21,9 @@ Kernel execution requests now require an explicit tenant identity. The durable e
 
 ## Project status
 
-The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
+The repository contains an incremental local-first implementation.
+Components are not considered complete until the relevant local automated
+tests pass. GitHub Actions are not required or used for this project.
 
 ## Planned components
 
@@ -239,7 +241,13 @@ These are architecture and delivery-control documents. Proposed entities and end
 
 ## AI Orchestrator
 
-The provider-neutral orchestrator supports bounded asynchronous local submissions, explicit provider selection, overload rejection and lifecycle shutdown. Streaming remains deferred. Durable transient-failure retries are implemented in the persistent task worker with bounded backoff and idempotency-aware at-least-once semantics. See [docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md) and [docs/AI_WORKFORCE_RELIABILITY.md](docs/AI_WORKFORCE_RELIABILITY.md).
+The provider-neutral orchestrator supports bounded asynchronous local
+submissions, explicit provider selection, overload rejection and lifecycle
+shutdown. Streaming remains deferred. Durable transient-failure retries are
+implemented in the persistent task worker with bounded backoff and
+idempotency-aware at-least-once semantics. See
+[docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md) and
+[docs/AI_WORKFORCE_RELIABILITY.md](docs/AI_WORKFORCE_RELIABILITY.md).
 
 
 ## Global account localization
