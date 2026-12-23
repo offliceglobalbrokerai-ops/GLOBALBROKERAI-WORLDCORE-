@@ -89,3 +89,13 @@ Two implementation chapters were added on integration/worldcore-unification-2026
 - SHARED AUTH RATE LIMITING X: SQLite-backed bounded sliding-window limiter shared by app workers using the same database; atomically checks peer-IP and normalized-email fingerprints; targeted tests cover cross-instance sharing, expiry, multi-key atomicity, in-memory use and key hashing.
 
 Tests were not executed in this GitHub-only session. This does not claim a globally distributed rate limiter; independently hosted regions require a shared gateway or dedicated distributed store. No GitHub Actions were added or invoked; main was not modified.
+
+
+## 2026-12-23 — audit integrity and API request governance
+
+Two implementation chapters were added on integration/worldcore-unification-20261222:
+
+- SECURITY AUDIT JOURNAL X: SQLite append-only event journal, serialized hash-chain writes, UPDATE/DELETE prevention triggers, tamper verification and focused tests. HTTP request metadata is journaled without bodies, query strings or credentials.
+- PUBLIC API GOVERNANCE X: UUID request IDs, response propagation, bounded request-body enforcement including chunked streams, deterministic 413 error envelope and request-boundary tests. Existing route-specific FastAPI error contracts remain unchanged.
+
+Tests were added but NOT RUN in this GitHub-only session. Audit persistence is best-effort at the HTTP boundary and is not independently immutable against a database owner; signed external checkpoints, protected backups and retention automation remain future work. No GitHub Actions were added or invoked; main was not modified.
