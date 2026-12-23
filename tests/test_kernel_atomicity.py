@@ -54,3 +54,23 @@ def test_grant_rolls_back_when_audit_insert_fails(tmp_path):
     assert not kernel.policy.is_allowed("atomic_module", "files.read")
     assert kernel.store.list_grants() == []
     assert len(kernel.store.list_events()) == previous_event_count
+
+
+def test_unregister_rolls_back_module_and_grants_when_audit_insert_fails(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.db")
+    kernel.register_module("atomic_module", "1.0.0")
+    kernel.grant_capability("atomic_module", "files.read")
+    published = []
+    kernel.events.subscribe("kernel.module.unregistered", published.append)
+    previous_event_count = len(kernel.store.list_events())
+    _fail_audit_insert(kernel)
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected audit failure"):
+        kernel.unregister_module("atomic_module")
+
+    assert kernel.registry.get("atomic_module") is not None
+    assert kernel.policy.is_allowed("atomic_module", "files.read")
+    assert len(kernel.store.list_modules()) == 1
+    assert kernel.store.list_grants() == [("atomic_module", "files.read")]
+    assert len(kernel.store.list_events()) == previous_event_count
+    assert published == []
