@@ -367,8 +367,9 @@ def test_worker_admission_api_requires_owner_and_records_audit(monkeypatch):
         def __init__(self):
             self.accepting = True
 
-        def set_accepting(self, accepting):
+        def set_accepting(self, accepting, *, tenant_id):
             self.accepting = accepting
+            self.tenant_id = tenant_id
 
     pool = FakePool()
     events = []
@@ -394,6 +395,7 @@ def test_worker_admission_api_requires_owner_and_records_audit(monkeypatch):
             "existing_work_affected": False,
         }
         assert pool.accepting is False
+        assert pool.tenant_id == "tenant-a"
         assert events == [(
             TOKEN,
             "kernel.worker.admission_changed",
