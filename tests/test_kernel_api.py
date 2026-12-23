@@ -1,6 +1,14 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from worldcore.app import app
+
+
+@pytest.fixture(autouse=True)
+def configure_kernel_admin_token(monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "test-kernel-admin-token")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+
 
 module_registry = app.state.module_registry
 
