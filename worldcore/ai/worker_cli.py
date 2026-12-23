@@ -23,17 +23,27 @@ def main() -> int:
         "--request-timeout", type=float, default=60.0,
         help="maximum provider request duration in seconds",
     )
+    parser.add_argument(
+        "--lease-seconds", type=float, default=120.0,
+        help="task lease duration; must exceed request timeout",
+    )
     args = parser.parse_args()
     if not math.isfinite(args.interval) or args.interval <= 0:
         parser.error("--interval must be a finite number greater than zero")
     if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
         parser.error("--request-timeout must be a finite number greater than zero")
+    if (
+        not math.isfinite(args.lease_seconds)
+        or args.lease_seconds <= args.request_timeout
+    ):
+        parser.error("--lease-seconds must be finite and greater than --request-timeout")
 
     application = create_app(database_path=args.database)
     worker = TaskWorker(
         application.state.task_store,
         application.state.ai_orchestrator,
         request_timeout=args.request_timeout,
+        lease_seconds=args.lease_seconds,
     )
     try:
         if args.once:
