@@ -70,6 +70,15 @@ class AuthService:
         token = self.sessions.create(user_id, mfa_verified=True)
         return user, token
 
+    def reauthenticate_with_mfa(self, user_id: str, password: str, code: str) -> bool:
+        user = self.users.get(user_id)
+        if not user:
+            return False
+        record = self.store.get_user_by_email(user["email"])
+        if not record or not verify_password(password, record["password_hash"]):
+            return False
+        return self.mfa.verify_reauthentication(user_id, code)
+
     def authenticate(self,session_token: str) -> dict[str,Any]|None: return self.sessions.resolve(session_token)
     def logout(self,session_token: str) -> bool: return self.sessions.revoke(session_token)
     def update_display_name(self,user_id: str,display_name: str) -> dict[str,Any]|None:
