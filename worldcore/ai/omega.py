@@ -1,0 +1,67 @@
+"""OMEGA local control plane for the AI task workforce.
+
+OMEGA is the explicit lifecycle authority for the local worker fleet. It does
+not choose providers, execute arbitrary tools, or start background work during
+application construction.
+"""
+from __future__ import annotations
+
+from threading import RLock
+from typing import Any
+
+from worldcore.ai.orchestrator import AIOrchestrator
+from worldcore.ai.supervisor import TaskWorkerSupervisor
+from worldcore.ai.worker import TaskWorker
+
+
+class OMEGAControlPlane:
+    """Coordinate worker lifecycle and expose a privacy-safe operational view."""
+
+    def __init__(
+        self,
+        worker: TaskWorker,
+        orchestrator: AIOrchestrator,
+        *,
+        workers: int = 1,
+        poll_interval: float = 2.0,
+    ) -> None:
+        self._orchestrator = orchestrator
+        self._supervisor = TaskWorkerSupervisor(
+            worker, workers=workers, poll_interval=poll_interval
+        )
+        self._lock = RLock()
+
+    def start(self) -> dict[str, Any]:
+        """Explicitly start the worker fleet; repeated starts are rejected."""
+        with self._lock:
+            self._supervisor.start()
+            return self.snapshot()
+
+    def stop(self, *, timeout: float = 5.0) -> dict[str, Any]:
+        """Request graceful shutdown and report whether every worker exited."""
+        stopped = self._supervisor.stop(timeout=timeout)
+        state = self.snapshot()
+        state["shutdown_complete"] = stopped
+        return state
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return aggregate health without prompts, results, or provider secrets."""
+        workers = self._supervisor.snapshot()
+        orchestration = self._orchestrator.capacity_snapshot()
+        providers = self._orchestrator.available_providers()
+        if workers["worker_errors"]:
+            status = "degraded"
+        elif workers["stopping"]:
+            status = "stopped" if workers["alive"] == 0 else "stopping"
+        elif workers["started"]:
+            status = "running"
+        else:
+            status = "ready"
+        return {
+            "authority": "OMEGA",
+            "status": status,
+            "execution_mode": "local",
+            "providers": list(providers),
+            "workers": workers,
+            "orchestration": orchestration,
+        }
