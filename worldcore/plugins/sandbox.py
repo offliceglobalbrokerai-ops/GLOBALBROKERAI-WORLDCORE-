@@ -13,7 +13,7 @@ import signal
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from pathlib import Path
 
 
@@ -147,6 +147,8 @@ class PluginProcessSupervisor:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
 
         output_exceeded = Event()
+        output_lock = Lock()
+        output_bytes = 0
         stdout_buffer = bytearray()
         stderr_buffer = bytearray()
 
@@ -165,18 +167,21 @@ class PluginProcessSupervisor:
                     pass
 
         def drain(stream, buffer: bytearray) -> None:
+            nonlocal output_bytes
             while True:
                 chunk = stream.read(8192)
                 if not chunk:
                     return
-                remaining = self.max_output_bytes - len(buffer)
-                if len(chunk) > remaining:
-                    if remaining > 0:
-                        buffer.extend(chunk[:remaining])
+                with output_lock:
+                    remaining = self.max_output_bytes - output_bytes
+                    accepted = min(len(chunk), max(0, remaining))
+                    if accepted:
+                        buffer.extend(chunk[:accepted])
+                        output_bytes += accepted
+                    exceeded = accepted < len(chunk)
+                if exceeded:
                     output_exceeded.set()
                     terminate_process_tree()
-                    continue
-                buffer.extend(chunk)
 
         def send_request() -> None:
             try:
