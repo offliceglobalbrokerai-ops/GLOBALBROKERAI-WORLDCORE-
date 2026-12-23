@@ -305,7 +305,7 @@ class KernelStore:
         payload: dict[str, object], occurred_at: str, actor_id: str,
     ) -> bool:
         """Append the event projection and hash-linked audit row in the caller's transaction."""
-        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         event = connection.execute(
             "SELECT event_name,payload,occurred_at FROM kernel_events WHERE event_id=?",
             (event_id,),
@@ -319,11 +319,9 @@ class KernelStore:
                 event is not None and audit is not None
                 and event["event_name"] == event_name
                 and event["payload"] == encoded
-                and event["occurred_at"] == occurred_at
                 and audit["actor_id"] == actor_id
                 and audit["action"] == event_name
                 and audit["payload"] == encoded
-                and audit["occurred_at"] == occurred_at
             ):
                 return False
             raise ValueError("event_id already exists with different or incomplete audit content")
@@ -358,15 +356,6 @@ class KernelStore:
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        if not isinstance(payload, dict):
-            raise ValueError("event payload must be a JSON object")
-        if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 256:
-            raise ValueError("event_id must be a non-empty string of at most 256 characters")
-        if not isinstance(event_name, str) or not event_name.strip() or len(event_name) > 160:
-            raise ValueError("event_name must be a non-empty string of at most 160 characters")
-        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 256:
-            raise ValueError("actor_id must be a non-empty string of at most 256 characters")
-        _validate_timestamp(occurred_at, "occurred_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             return self._append_event_connection(
@@ -728,6 +717,10 @@ class KernelStore:
             raise ValueError("unsuccessful terminal executions require an error_code and no result")
         if not isinstance(event_payload, dict):
             raise ValueError("event_payload must be a JSON object")
+        try:
+            json.dumps(event_payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("event_payload must contain finite JSON values only") from exc
         if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 256:
             raise ValueError("event_id must be a non-empty string of at most 256 characters")
         if not isinstance(event_name, str) or not event_name.strip() or len(event_name) > 160:
