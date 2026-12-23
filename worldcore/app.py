@@ -570,14 +570,21 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    omega_workers = int(os.environ.get("WORLDCORE_OMEGA_WORKERS", "1"))
+    omega_max_running_per_scope = int(
+        os.environ.get("WORLDCORE_OMEGA_MAX_RUNNING_PER_SCOPE", "2")
+    )
     ai_task_worker = TaskWorker(
         application.state.task_store,
         orchestrator,
         request_timeout=60.0,
         lease_seconds=120.0,
         max_attempts=3,
+        max_running_per_scope=omega_max_running_per_scope,
     )
-    omega = OMEGAControlPlane(ai_task_worker, orchestrator, workers=1)
+    omega = OMEGAControlPlane(
+        ai_task_worker, orchestrator, workers=omega_workers
+    )
     application.state.omega_control_plane = omega
     application.add_event_handler("shutdown", lambda: omega.stop(timeout=65.0))
     if ai_orchestrator is None:
