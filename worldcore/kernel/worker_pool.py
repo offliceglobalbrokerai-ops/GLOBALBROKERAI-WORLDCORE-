@@ -134,10 +134,31 @@ class KernelWorkerPool:
             return bool(cancel(execution_id))
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
-        """Stop accepting tasks and optionally cancel tasks not yet started."""
+        """Stop accepting tasks and persist cancellation of queued executions."""
         with self._lock:
             self._closed = True
-        self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
+            pending = tuple(self._futures.items()) if cancel_pending else ()
+
+        first_error: BaseException | None = None
+        for execution_id, future in pending:
+            # Future.cancel() is the atomic queued-vs-running decision. Only
+            # when it succeeds may the durable supervisor mark the execution
+            # cancelled; running work remains under normal shutdown handling.
+            if not future.cancel():
+                continue
+            cancel_queued = getattr(self.supervisor, "cancel_queued", None)
+            if callable(cancel_queued):
+                try:
+                    cancel_queued(execution_id)
+                except BaseException as exc:
+                    if first_error is None:
+                        first_error = exc
+
+        # All queued futures were explicitly considered above. Avoid a second
+        # executor-level cancellation path that would bypass durable state.
+        self._executor.shutdown(wait=wait, cancel_futures=False)
+        if first_error is not None:
+            raise first_error
 
     def snapshot(self) -> dict[str, object]:
         """Return a point-in-time view of bounded dispatch and task states."""

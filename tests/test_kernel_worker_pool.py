@@ -302,3 +302,36 @@ def test_cancelling_queued_future_persists_cancelled_execution(tmp_path):
     assert supervisor.get("cancel-queued-pool")["status"] == "cancelled"
     release_blocker.set()
     pool.shutdown(wait=True, cancel_pending=True)
+
+
+
+def test_shutdown_persists_cancellation_for_queued_execution():
+    class ShutdownSupervisor:
+        def __init__(self):
+            self.started = Event()
+            self.release = Event()
+            self.cancelled_queued = []
+
+        def run(self, execution_id, request):
+            if execution_id == "shutdown-blocker":
+                self.started.set()
+                assert self.release.wait(timeout=3)
+            return {"execution_id": execution_id}
+
+        def cancel_queued(self, execution_id):
+            self.cancelled_queued.append(execution_id)
+            return True
+
+    supervisor = ShutdownSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    running = pool.submit("shutdown-blocker", _request("tenant-a"))
+    assert supervisor.started.wait(timeout=2)
+    queued = pool.submit("shutdown-queued", _request("tenant-b"))
+
+    pool.shutdown(wait=False, cancel_pending=True)
+
+    assert queued.cancelled()
+    assert supervisor.cancelled_queued == ["shutdown-queued"]
+    supervisor.release.set()
+    assert running.result(timeout=2)["execution_id"] == "shutdown-blocker"
+    pool.shutdown(wait=True)
