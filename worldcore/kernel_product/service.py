@@ -1,6 +1,10 @@
 """Read-only product facade over the existing WORLDCORE kernel package."""
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import sqlite3
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -31,12 +35,19 @@ _COMPONENTS = (
 
 
 class KernelProduct:
-    """Safe inspection interface for the existing kernel source tree."""
+    """Safe inspection interface for kernel source and its existing SQLite store."""
 
-    def __init__(self, kernel_dir: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        kernel_dir: str | Path | None = None,
+        database_path: str | Path | None = None,
+    ) -> None:
         if kernel_dir is None:
             kernel_dir = Path(__file__).resolve().parents[1] / "kernel"
+        if database_path is None:
+            database_path = os.environ.get("WORLDCORE_KERNEL_DB", "data/worldcore.db")
         self.kernel_dir = Path(kernel_dir)
+        self.database_path = Path(database_path).expanduser()
 
     def components(self) -> list[Component]:
         return [
@@ -52,6 +63,7 @@ class KernelProduct:
     def status(self) -> dict[str, Any]:
         components = self.components()
         present = sum(component.present for component in components)
+        database = self.database_snapshot()
         return {
             "product": "GLOBALBROKERAI Kernel Core",
             "version": "0.1.0",
@@ -63,11 +75,196 @@ class KernelProduct:
             "components_present": present,
             "components_expected": len(components),
             "components": [asdict(component) for component in components],
+            "database": {
+                "path": str(self.database_path),
+                "available": database["available"],
+                "modules": database.get("counts", {}).get("modules", 0),
+                "events": database.get("counts", {}).get("events", 0),
+                "audit_entries": database.get("counts", {}).get("audit_entries", 0),
+            },
             "execution_enabled": False,
             "sandbox_verified": False,
             "notes": [
-                "Inspection shell only; not a security certification.",
+                "Inspection interface only; not a security certification.",
+                "Database access uses SQLite read-only mode and never initializes or migrates the store.",
                 "Execution controls remain disabled until an independently reviewed sandbox is configured.",
                 "Component presence does not imply production readiness or successful runtime tests.",
             ],
+        }
+
+    def database_snapshot(self, *, event_limit: int = 50) -> dict[str, Any]:
+        """Read kernel metadata without creating, migrating, or modifying its database."""
+        path = self.database_path
+        if not path.is_file():
+            return {
+                "available": False,
+                "path": str(path),
+                "reason": "database_file_not_found",
+                "counts": {},
+                "modules": [],
+                "grants": [],
+                "events": [],
+                "audit": [],
+                "config_keys": [],
+                "executions": [],
+            }
+
+        try:
+            uri = path.resolve().as_uri() + "?mode=ro"
+            with sqlite3.connect(uri, uri=True, timeout=2) as connection:
+                connection.row_factory = sqlite3.Row
+                tables = {
+                    row["name"]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+
+                def rows(table: str, query: str, parameters: tuple = ()) -> list[dict]:
+                    if table not in tables:
+                        return []
+                    return [
+                        dict(row)
+                        for row in connection.execute(query, parameters).fetchall()
+                    ]
+
+                modules = rows(
+                    "kernel_modules",
+                    "SELECT module_id, version, state, dependencies FROM kernel_modules ORDER BY module_id",
+                )
+                for module in modules:
+                    try:
+                        module["dependencies"] = json.loads(module["dependencies"])
+                    except (TypeError, ValueError):
+                        module["dependencies"] = []
+                grants = rows(
+                    "kernel_grants",
+                    "SELECT module_id, capability FROM kernel_grants ORDER BY module_id, capability",
+                )
+                events = rows(
+                    "kernel_events",
+                    "SELECT event_id, event_name, payload, occurred_at FROM kernel_events "
+                    "ORDER BY occurred_at DESC, event_id DESC LIMIT ?",
+                    (event_limit,),
+                )
+                for event in events:
+                    try:
+                        event["payload"] = json.loads(event["payload"])
+                    except (TypeError, ValueError):
+                        event["payload"] = {"unreadable": True}
+                audit = rows(
+                    "kernel_audit_log",
+                    "SELECT audit_seq, event_id, actor_id, action, payload, occurred_at, "
+                    "previous_hash, entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT ?",
+                    (event_limit,),
+                )
+                for entry in audit:
+                    try:
+                        entry["payload"] = json.loads(entry["payload"])
+                    except (TypeError, ValueError):
+                        entry["payload"] = {"unreadable": True}
+                executions = rows(
+                    "kernel_executions",
+                    "SELECT execution_id, module_id, status, created_at, updated_at "
+                    "FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
+                    (event_limit,),
+                )
+                config_keys = rows(
+                    "kernel_config",
+                    "SELECT config_key, updated_at FROM kernel_config ORDER BY config_key",
+                )
+
+                counts = {
+                    "modules": len(modules),
+                    "grants": len(grants),
+                    "events": int(connection.execute(
+                        "SELECT COUNT(*) FROM kernel_events"
+                    ).fetchone()[0]) if "kernel_events" in tables else 0,
+                    "audit_entries": int(connection.execute(
+                        "SELECT COUNT(*) FROM kernel_audit_log"
+                    ).fetchone()[0]) if "kernel_audit_log" in tables else 0,
+                    "executions": int(connection.execute(
+                        "SELECT COUNT(*) FROM kernel_executions"
+                    ).fetchone()[0]) if "kernel_executions" in tables else 0,
+                    "config_entries": len(config_keys),
+                }
+                integrity = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+                audit_integrity = self._verify_audit(connection, tables)
+                return {
+                    "available": True,
+                    "path": str(path),
+                    "tables": sorted(tables),
+                    "counts": counts,
+                    "modules": modules,
+                    "grants": grants,
+                    "events": events,
+                    "audit": audit,
+                    "audit_integrity": audit_integrity,
+                    "config_keys": config_keys,
+                    "executions": executions,
+                    "sqlite_integrity": integrity,
+                }
+        except (OSError, sqlite3.Error) as exc:
+            return {
+                "available": False,
+                "path": str(path),
+                "reason": type(exc).__name__,
+                "counts": {},
+                "modules": [],
+                "grants": [],
+                "events": [],
+                "audit": [],
+                "config_keys": [],
+                "executions": [],
+            }
+
+    @staticmethod
+    def _verify_audit(
+        connection: sqlite3.Connection, tables: set[str]
+    ) -> dict[str, Any]:
+        if "kernel_audit_log" not in tables:
+            return {"available": False, "ok": False, "reason": "audit_table_missing"}
+        rows = connection.execute(
+            "SELECT audit_seq, event_id, actor_id, action, payload, occurred_at, "
+            "previous_hash, entry_hash FROM kernel_audit_log ORDER BY audit_seq ASC"
+        ).fetchall()
+        expected_previous = "0" * 64
+        for row in rows:
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                return {
+                    "available": True,
+                    "ok": False,
+                    "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"],
+                }
+            body = {
+                "event_id": row["event_id"],
+                "actor_id": row["actor_id"],
+                "action": row["action"],
+                "payload": payload,
+                "occurred_at": row["occurred_at"],
+                "previous_hash": row["previous_hash"],
+            }
+            canonical = json.dumps(
+                body, sort_keys=True, separators=(",", ":"), default=str
+            )
+            calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if (
+                row["previous_hash"] != expected_previous
+                or row["entry_hash"] != calculated
+            ):
+                return {
+                    "available": True,
+                    "ok": False,
+                    "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"],
+                }
+            expected_previous = row["entry_hash"]
+        return {
+            "available": True,
+            "ok": True,
+            "entries": len(rows),
+            "invalid_sequence": None,
         }
