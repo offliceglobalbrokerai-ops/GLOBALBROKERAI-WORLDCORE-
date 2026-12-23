@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from worldcore.kernel.atomic import persist_mutation
 from worldcore.kernel.runtime import Kernel
 
 
@@ -74,3 +75,35 @@ def test_unregister_rolls_back_module_and_grants_when_audit_insert_fails(tmp_pat
     assert kernel.store.list_grants() == [("atomic_module", "files.read")]
     assert len(kernel.store.list_events()) == previous_event_count
     assert published == []
+
+def test_reused_event_id_requires_identical_timestamp(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.db")
+    operation = ("save_config", "sample", {"enabled": True}, "2026-12-23T05:00:00+00:00")
+    payload = {"key": "sample"}
+    persist_mutation(
+        kernel.store, operation, "stable-event-id", "kernel.config.changed",
+        payload, "2026-12-23T05:00:00+00:00", "test-actor",
+    )
+
+    assert persist_mutation(
+        kernel.store, operation, "stable-event-id", "kernel.config.changed",
+        payload, "2026-12-23T05:00:00+00:00", "test-actor",
+    ) is False
+
+    changed_operation = (
+        "save_config", "sample", {"enabled": False}, "2026-12-23T05:01:00+00:00"
+    )
+    with pytest.raises(ValueError, match="different audit content"):
+        persist_mutation(
+            kernel.store, changed_operation, "stable-event-id",
+            "kernel.config.changed", payload, "2026-12-23T05:01:00+00:00",
+            "test-actor",
+        )
+
+    assert kernel.store.get_config("sample") == {
+        "key": "sample",
+        "value": {"enabled": True},
+        "updated_at": "2026-12-23T05:00:00+00:00",
+    }
+    assert kernel.audit_integrity()["ok"] is True
+
