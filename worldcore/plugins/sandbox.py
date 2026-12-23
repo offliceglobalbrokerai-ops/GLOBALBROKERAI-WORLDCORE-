@@ -36,7 +36,7 @@ class SandboxResult:
     output: dict[str, object]
 
 
-def _linux_process_identity(pid: int) -> dict[str, int | str] | None:
+def linux_process_identity(pid: int) -> dict[str, int | str] | None:
     """Return a verifiable Linux process identity; never infer identity from PID alone."""
     if os.name != "posix" or not Path("/proc").is_dir():
         return None
@@ -154,6 +154,91 @@ class PluginProcessSupervisor:
                         )
                     time.sleep(0.01)
         return len(processes)
+
+    def recover_orphaned_processes(
+        self, records: Sequence[dict[str, object]],
+        remove_record: Callable[[str], object],
+    ) -> dict[str, int | str]:
+        """Recover stale process registrations without trusting a PID by itself.
+
+        Recovery is supported only on Linux with readable /proc and machine identity.
+        Records from another host are never touched. PID reuse, boot changes and
+        missing processes are handled without signaling an unrelated process.
+        """
+        current_host = linux_process_identity(os.getpid())
+        if current_host is None:
+            return {"status": "unsupported", "terminated": 0, "stale": 0, "unresolved": len(records)}
+        terminated = stale = unresolved = 0
+        for record in records:
+            execution_id = record.get("execution_id")
+            if not isinstance(execution_id, str) or not execution_id:
+                unresolved += 1
+                continue
+            if record.get("machine_id") != current_host["machine_id"]:
+                continue
+            if record.get("boot_id") != current_host["boot_id"]:
+                remove_record(execution_id)
+                stale += 1
+                continue
+            pid = record.get("pid")
+            pgid = record.get("process_group")
+            if (
+                isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0
+                or isinstance(pgid, bool) or not isinstance(pgid, int) or pgid != pid
+            ):
+                unresolved += 1
+                continue
+            identity = linux_process_identity(pid)
+            if identity is None:
+                # A missing PID can be stale; an unreadable /proc entry is not
+                # distinguishable from a permission problem, so retain evidence.
+                if not Path(f"/proc/{pid}").exists():
+                    remove_record(execution_id)
+                    stale += 1
+                else:
+                    unresolved += 1
+                continue
+            expected = (
+                record.get("start_ticks"), record.get("uid"),
+                record.get("machine_id"), record.get("boot_id"),
+            )
+            observed = (
+                identity.get("start_ticks"), identity.get("uid"),
+                identity.get("machine_id"), identity.get("boot_id"),
+            )
+            if expected != observed or identity.get("process_group") != pgid:
+                # PID has been reused or no longer identifies the recorded leader.
+                remove_record(execution_id)
+                stale += 1
+                continue
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError:
+                remove_record(execution_id)
+                stale += 1
+                continue
+            except OSError:
+                unresolved += 1
+                continue
+            deadline = time.monotonic() + 2.0
+            while True:
+                try:
+                    os.killpg(pgid, 0)
+                except ProcessLookupError:
+                    remove_record(execution_id)
+                    terminated += 1
+                    break
+                except OSError:
+                    unresolved += 1
+                    break
+                if time.monotonic() >= deadline:
+                    unresolved += 1
+                    break
+                time.sleep(0.01)
+        return {
+            "status": "complete" if unresolved == 0 else "partial",
+            "terminated": terminated, "stale": stale, "unresolved": unresolved,
+        }
 
     def execution_generation(self, tenant_id: str, plugin_id: str) -> int:
         """Capture the cancellation generation before authorization begins."""
