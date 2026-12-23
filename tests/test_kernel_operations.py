@@ -64,7 +64,7 @@ def test_capability_identifiers_are_bounded_and_strict(tmp_path):
 
 
 def test_kernel_config_and_health_api(tmp_path):
-    client = TestClient(create_app(tmp_path / "kernel-api-ops.sqlite3"))
+    client = TestClient(create_app(tmp_path / "kernel-api-ops.sqlite3"), headers={"Authorization": "Bearer test-kernel-admin-token"})
     health = client.get("/kernel/health")
     assert health.status_code == 200
     assert health.json()["checks"]["sqlite"]["ok"] is True
