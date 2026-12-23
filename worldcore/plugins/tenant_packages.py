@@ -115,6 +115,22 @@ class TenantPluginPackageManager:
                 shutil.rmtree(installed["path"], ignore_errors=True)
                 raise ValueError("package permissions do not match organization declaration")
             with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = db.execute(
+                    "SELECT version, permissions FROM tenant_plugins "
+                    "WHERE tenant_id=? AND plugin_id=?",
+                    (tenant_id, plugin_id),
+                ).fetchone()
+                if current is None:
+                    raise KeyError("Organization plugin declaration was removed during installation")
+                current_permissions = [
+                    item for item in current["permissions"].split(",") if item
+                ]
+                if (
+                    current["version"] != manifest.version
+                    or sorted(current_permissions) != sorted(manifest.permissions)
+                ):
+                    raise ValueError("organization plugin declaration changed during installation")
                 db.execute("INSERT INTO tenant_plugin_packages VALUES (?,?,?,?,?,?,?,?)",
                            (tenant_id, plugin_id, manifest.version, installed["path"], actual,
                             json.dumps(manifest.to_dict(), sort_keys=True), actor_id, self._now()))
