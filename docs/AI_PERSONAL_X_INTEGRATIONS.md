@@ -67,3 +67,18 @@ confirmation. Never treat a spoken phrase alone as proof of identity.
 Run `pytest -q tests/personal` and `ruff check worldcore/personal tests/personal`.
 No GitHub Actions workflow is required. This code has not been validated on Android or Windows
 and does not establish approval or live API access for any provider.
+
+
+## Authenticated account API
+
+- `GET /personal/integrations` returns the provider catalogue and per-account local consent state.
+- `POST /personal/integrations/{provider_id}/consent` stores only scopes declared by that provider manifest.
+- `DELETE /personal/integrations/{provider_id}/consent` revokes local scopes and invalidates pending confirmations for that provider.
+- `POST /personal/assistant/plan` parses a command and produces a permission-checked plan. It never accepts a client-supplied `user_confirmed` boolean.
+- `POST /personal/assistant/confirm` consumes a short-lived, user-bound, one-time confirmation record and re-checks current scopes.
+
+The consent store contains no OAuth client secrets or access tokens. `connection_status` remains `not_connected`; granting a local scope is not an OAuth connection or provider approval. Sensitive pending command text is erased when a confirmation is consumed or revoked.
+
+## Execution boundary
+
+The assistant API returns `execution_status=not_executed` even when a plan is authorized. It does not send messages, read calendars, control windows, capture screens, or start music. Those actions require a real provider/native adapter, user-specific connection state, current consent, and an independently tested execution boundary. Screen and app-control permissions default to denied.
