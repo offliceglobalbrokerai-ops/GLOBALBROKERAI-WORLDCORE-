@@ -343,3 +343,30 @@ def test_audit_integrity_rejects_malformed_persisted_event_metadata(
     result = kernel.audit_integrity()
     assert result["ok"] is False
     assert result["reason"] == "malformed_audit_metadata"
+
+
+
+def test_direct_store_event_append_enforces_kernel_event_contract(tmp_path):
+    kernel = Kernel(tmp_path / "direct-event-contract.sqlite3")
+
+    with pytest.raises(ValueError, match="event name"):
+        kernel.store.append_event(
+            "event-1", "INVALID NAME", {}, "2026-01-01T00:00:00+00:00"
+        )
+    with pytest.raises(ValueError, match="secret or credential"):
+        kernel.store.append_event(
+            "event-2", "kernel.test.recorded", {"api_key": "secret"},
+            "2026-01-01T00:00:00+00:00",
+        )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        kernel.store.append_event(
+            "event-3", "kernel.test.recorded", {}, "2026-01-01T00:00:00"
+        )
+    with pytest.raises(ValueError, match="actor_id"):
+        kernel.store.append_event(
+            "event-4", "kernel.test.recorded", {},
+            "2026-01-01T00:00:00+00:00", actor_id="bad\nactor",
+        )
+
+    assert kernel.list_events() == []
+    assert kernel.audit_integrity()["ok"] is True
