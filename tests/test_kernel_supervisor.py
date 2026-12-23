@@ -1031,3 +1031,35 @@ def test_cancel_during_supervisor_startup_is_latched_before_record_creation(tmp_
     assert errors == []
     assert result[0]["status"] == "cancelled"
     assert kernel.store.audit_integrity()["ok"] is True
+
+
+def test_interrupted_execution_is_never_replayed_automatically(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "interrupted-no-replay", "tenant.example", "plugin.sample", "f" * 64,
+        "2026-01-01T00:00:00Z",
+    )
+    kernel.store.transition_execution(
+        "interrupted-no-replay", "queued", "running", "2026-01-01T00:00:01Z",
+    )
+
+    class CountingGateway:
+        def __init__(self):
+            self.calls = 0
+        def execute(self, request, *, execution_id=None):
+            self.calls += 1
+            raise AssertionError("interrupted execution must not be replayed")
+        def cancel(self, execution_id):
+            return False
+        def clear_cancelled(self, execution_id):
+            return None
+
+    gateway = CountingGateway()
+    supervisor = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-01-02T00:00:00Z",
+    )
+    record = supervisor.run("interrupted-no-replay", _request(tmp_path))
+
+    assert record["status"] == "interrupted"
+    assert gateway.calls == 0
