@@ -87,6 +87,8 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `POST /api/identity/bootstrap-owner` (one time, bootstrap secret required)
 - `POST /api/identity/login` (TOTP required when MFA is enabled)
 - `POST /api/identity/logout`
+- `GET /api/identity/sessions` (own session metadata only)
+- `POST /api/identity/sessions/revoke-others` (preserves the current session)
 - `GET /api/identity/me`
 - `POST /api/identity/recovery/codes` (authenticated; codes are returned once)
 - `POST /api/identity/recovery/reset` (one-time code; revokes sessions)
