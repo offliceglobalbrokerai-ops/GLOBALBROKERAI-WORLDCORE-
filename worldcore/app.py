@@ -2271,6 +2271,7 @@ def create_app(
 
     @application.post("/auth/mfa/confirm", tags=["account-mfa"])
     def mfa_confirm(payload: MFACode, request: Request) -> dict[str, object]:
+        check_auth_rate(request)
         user, session_token = require_account(request)
         try:
             codes = application.state.auth_service.mfa.confirm_enrollment(
@@ -2290,9 +2291,15 @@ def create_app(
     @application.post("/auth/mfa/verify", tags=["account-mfa"])
     def mfa_verify(payload: MFAChallengeVerify, request: Request) -> dict[str, object]:
         check_auth_rate(request)
-        completed = application.state.auth_service.complete_mfa_login(
-            payload.challenge_token, payload.code
-        )
+        try:
+            completed = application.state.auth_service.complete_mfa_login(
+                payload.challenge_token, payload.code
+            )
+        except Exception as exc:
+            from worldcore.auth.mfa import MFAConfigurationError
+            if isinstance(exc, MFAConfigurationError):
+                raise HTTPException(status_code=503, detail="MFA encryption is unavailable") from exc
+            raise
         if completed is None:
             raise HTTPException(status_code=401, detail="Invalid or expired MFA challenge")
         user, token = completed
@@ -2307,6 +2314,7 @@ def create_app(
     def mfa_rotate_recovery_codes(
         payload: MFAReauthentication, request: Request
     ) -> dict[str, object]:
+        check_auth_rate(request)
         user, _ = require_account(request)
         if not application.state.auth_service.reauthenticate_with_mfa(
             str(user["user_id"]), payload.password, payload.code
@@ -2323,6 +2331,7 @@ def create_app(
 
     @application.post("/auth/mfa/disable", tags=["account-mfa"])
     def mfa_disable(payload: MFAReauthentication, request: Request) -> dict[str, bool]:
+        check_auth_rate(request)
         user, _ = require_account(request)
         if not application.state.auth_service.reauthenticate_with_mfa(
             str(user["user_id"]), payload.password, payload.code
