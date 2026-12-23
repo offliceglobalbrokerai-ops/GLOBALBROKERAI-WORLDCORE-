@@ -78,3 +78,11 @@ def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, "NaN"]},
     )
     assert response.status_code == 422
+
+def test_task_creation_does_not_expose_internal_claim_token(tmp_path):
+    client = TestClient(create_app(tmp_path / "task-create-token.sqlite3"))
+    response = client.post(
+        "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
+    )
+    assert response.status_code == 201
+    assert "claim_token" not in response.json()
