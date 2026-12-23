@@ -181,3 +181,11 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added an API regression for the failure path: the permission remains revoked and the caller receives 503 when supervisor termination cannot be confirmed.
 - Commits: bounded process-tree confirmation c307e66e6506f942d60c562aa09171ecac8603ff; API 503 mapping f26c1664ec2c4b2fbcb5c894ff18f5505ea0f7db; API failure-path regression 5bdb0e45d6c2a5ae419435605a89dc040188a3fa.
 - This remains a process-local supervisor contract; cross-process/multi-host revocation and host-enforced sandbox verification are still open. Runtime tests have not been executed.
+## ZIP archive canonical-path validation and process-signal failure handling — 2026-12-23
+
+- `worldcore/plugins/archive.py` now rejects non-canonical ZIP path aliases (including repeated separators and dot components), duplicate normalized paths, file-as-parent conflicts, and file/directory collisions before extraction. Existing limits for entry count, total expanded bytes, encrypted entries, absolute/parent traversal paths and symlinks remain in force.
+- Added archive security regressions for normalized path aliases, duplicate paths and file/directory collisions; `run_kernel_tests.sh` now includes `tests/test_plugin_archive_security.py`.
+- `PluginProcessSupervisor` no longer silently treats failure of both process-group signaling and direct process signaling as success. It raises `SandboxExecutionError`; inability to inspect the process group after termination is also reported as an unverified termination failure.
+- Added regressions for denied process signals and denied process-group status probes.
+- Commits: archive validation 56c3934979e0337d9af46588d0c283284b64def8; archive regressions 73bf55fc2d3852d8071ba727af04ad9b24a3508e; process signal failure handling 16febf546d0b6af0baa7dcb50966da67c0a5009a; exception cleanup 420c4c4b43b3be794221e725201ac28577bbeeb3; signal failure regression c6f46b8fbc29bdde6314e91b17df0b19ebc0fb15; runner inclusion b07a09b68f4aa30997097be1d76f161f6ebe0c12; process-group probe regression b9c6779f6b2620f7c0682c30fbf5d758e6e62bb3.
+- Static source review only. Runtime tests and host OS enforcement checks have not been run.
