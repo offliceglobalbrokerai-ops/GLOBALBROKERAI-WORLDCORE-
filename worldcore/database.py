@@ -68,7 +68,8 @@ class TaskStore:
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, owner_id, priority) "
+                "INSERT INTO tasks(task_id, prompt, provider, model, status, "
+                "tenant_id, owner_id, priority) "
                 "VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
                 (task_id, prompt, provider, model, tenant_id, owner_id, priority),
             )
@@ -117,7 +118,7 @@ class TaskStore:
                 "(status = 'queued' OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
                 "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))",
-                "COALESCE(attempt_count,0) < ?"
+                "COALESCE(attempt_count,0) < ?",
             ]
             parameters: list[object] = [max_attempts]
             if task_id is not None:
