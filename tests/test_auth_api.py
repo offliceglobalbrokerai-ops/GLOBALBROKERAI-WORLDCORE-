@@ -124,6 +124,7 @@ def test_organization_owner_must_complete_mfa_before_using_account_api(
     organization = client.post("/organizations", headers=headers, json={"name": "Owner Org"})
     assert organization.status_code == 201
     assert client.get("/auth/me", headers=headers).status_code == 403
+    assert client.get("/auth/mfa/status", headers=headers).json()["required"] is True
 
     enrollment = client.post("/auth/mfa/enroll", headers=headers)
     assert enrollment.status_code == 200
