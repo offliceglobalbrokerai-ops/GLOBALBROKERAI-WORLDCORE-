@@ -301,7 +301,7 @@ class PluginProcessSupervisor:
         expected_generation: int | None = None,
         launch_guard: Callable[[], ContextManager[object]] | None = None,
         authorization_check: Callable[[], bool] | None = None,
-        process_started: Callable[[subprocess.Popen], Callable[[], None]] | None = None,
+        process_started: Callable[[subprocess.Popen, object], Callable[[], None]] | None = None,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -358,7 +358,7 @@ class PluginProcessSupervisor:
             # across Popen and local active-registry insertion. Revocation then
             # linearizes before launch or after this process is visible to the
             # local supervisor; it cannot slip through the launch gap.
-            with guard:
+            with guard as guard_context:
                 process = subprocess.Popen(
                     [*self._launcher, "--", str(root), str(relative)],
                     stdin=subprocess.PIPE,
@@ -379,7 +379,7 @@ class PluginProcessSupervisor:
                     self._active[scope].add(process)
                 if process_started is not None:
                     try:
-                        unregister_process = process_started(process)
+                        unregister_process = process_started(process, guard_context)
                     except Exception:
                         self._terminate_process_tree(process)
                         process.wait()
