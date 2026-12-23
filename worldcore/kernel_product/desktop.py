@@ -194,6 +194,7 @@ class KernelDashboard:
             self.identity_token = result["access_token"]
             self.identity_user = result["user"]
             self.identity_refresh()
+            self.refresh()
         except (IdentityError, ValueError):
             messagebox.showerror("Sign in failed", "Account credentials or MFA code are invalid.")
 
@@ -206,6 +207,7 @@ class KernelDashboard:
         self.identity_token = None
         self.identity_user = None
         self.identity_refresh()
+        self.refresh()
 
     def identity_refresh(self) -> None:
         for item in self.tenant_tree.get_children():
@@ -241,6 +243,7 @@ class KernelDashboard:
                 text=tenant["name"],
                 values=(tenant["tenant_id"], tenant["created_at"]),
             )
+        self.refresh()
 
     def identity_create_tenant(self) -> None:
         if not self._require_identity(owner=True):
@@ -597,8 +600,18 @@ class KernelDashboard:
         self._set_text(self.worker_detail, json.dumps(details, indent=2))
 
     def refresh(self) -> None:
-        self.report = self.product.status()
-        self.database_report = self.product.database_snapshot()
+        tenant_id = None
+        if self.identity_token:
+            try:
+                self.identity_user = self.identity.authenticate(self.identity_token)
+                tenant_id = self.identity_user.get("tenant_id")
+            except IdentityError:
+                self.identity_token = None
+                self.identity_user = None
+        self.report = self.product.status(tenant_id=tenant_id, tenant_scope=True)
+        self.database_report = self.product.database_snapshot(
+            tenant_id=tenant_id, tenant_scope=True
+        )
         components = self.report["components"]
         present = self.report["components_present"]
         expected = self.report["components_expected"]
