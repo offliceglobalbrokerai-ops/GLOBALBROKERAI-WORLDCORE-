@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -93,3 +93,57 @@ def worker_dashboard_metrics(
             else "NOT CONFIGURED"
         ) if live else "UNVERIFIED",
     }
+
+
+def request_worker_cancellation(
+    base_url: str, token: str, execution_id: str, *, timeout: float = 3.0
+) -> dict[str, str | bool]:
+    """Request an audited cancellation through the authenticated loopback API."""
+    if not isinstance(token, str) or not token.strip():
+        return {"requested": False, "reason": "missing_session"}
+    if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
+        return {"requested": False, "reason": "invalid_execution_id"}
+    try:
+        parsed = urlsplit(base_url)
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+        ):
+            return {"requested": False, "reason": "loopback_url_required"}
+        endpoint = (
+            f"http://{parsed.netloc}/api/kernel/workers/"
+            f"{quote(execution_id, safe='')}/cancel"
+        )
+        request = Request(
+            endpoint,
+            data=b"",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            method="POST",
+        )
+
+        class RejectRedirects(HTTPRedirectHandler):
+            def redirect_request(self, *_args, **_kwargs):
+                return None
+
+        opener = build_opener(RejectRedirects)
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(16385)
+        if len(raw) > 16384:
+            return {"requested": False, "reason": "response_too_large"}
+        payload = json.loads(raw.decode("utf-8"))
+        if (
+            not isinstance(payload, dict)
+            or payload.get("execution_id") != execution_id
+            or payload.get("status") != "cancellation_requested"
+        ):
+            return {"requested": False, "reason": "invalid_response"}
+        return {"requested": True, "status": "cancellation_requested"}
+    except HTTPError as exc:
+        return {"requested": False, "reason": f"http_{exc.code}"}
+    except (URLError, OSError, TimeoutError, ValueError, UnicodeError):
+        return {"requested": False, "reason": "runtime_unavailable"}
