@@ -101,6 +101,14 @@ class IdentityStore:
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS identity_module_grants (
+                    user_id TEXT NOT NULL REFERENCES identity_users(user_id) ON DELETE CASCADE,
+                    module_id TEXT NOT NULL,
+                    permission TEXT NOT NULL CHECK(permission IN ('read','operate','admin')),
+                    granted_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(user_id,module_id)
+                );
                 CREATE TABLE IF NOT EXISTS identity_users (
                     user_id TEXT PRIMARY KEY,
                     email TEXT NOT NULL UNIQUE,
@@ -502,6 +510,77 @@ class IdentityStore:
             self._audit(db, user_id, "account.owner_bootstrapped", {"email": normalized})
             db.commit()
         return {"user_id": user_id, "email": normalized, "role": "owner"}
+
+    def grant_module_access(
+        self, actor_session_token: str, target_user_id: str, module_id: str, permission: str
+    ) -> None:
+        """Grant one explicit module capability to a user from a live owner session."""
+        if (
+            not isinstance(module_id, str) or not module_id.strip()
+            or len(module_id) > 128 or any(char.isspace() for char in module_id)
+        ):
+            raise IdentityError("invalid module identifier")
+        if permission not in {"read", "operate", "admin"}:
+            raise IdentityError("invalid module permission")
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            actor = db.execute(
+                "SELECT u.user_id,u.role FROM identity_sessions s "
+                "JOIN identity_users u ON u.user_id=s.user_id "
+                "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
+                (hash_api_token(actor_session_token), time.time()),
+            ).fetchone()
+            if actor is None or actor["role"] != "owner":
+                db.rollback()
+                raise IdentityError("module access change is not authorized")
+            if not db.execute(
+                "SELECT 1 FROM identity_users WHERE user_id=?", (target_user_id,)
+            ).fetchone():
+                db.rollback()
+                raise IdentityError("account not found")
+            db.execute(
+                "INSERT INTO identity_module_grants(user_id,module_id,permission,granted_by,created_at) "
+                "VALUES(?,?,?,?,?) ON CONFLICT(user_id,module_id) DO UPDATE SET "
+                "permission=excluded.permission,granted_by=excluded.granted_by,created_at=excluded.created_at",
+                (target_user_id, module_id, permission, actor["user_id"], _utc_now()),
+            )
+            self._audit(
+                db, actor["user_id"], "authorization.module_access_granted",
+                {"target_user_id": target_user_id, "module_id": module_id, "permission": permission},
+            )
+            db.commit()
+
+    def list_module_access(self, user_id: str) -> list[dict]:
+        self.initialize()
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT module_id,permission,granted_by,created_at "
+                "FROM identity_module_grants WHERE user_id=? ORDER BY module_id",
+                (user_id,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def can_access_module(self, user_id: str, module_id: str, permission: str = "read") -> bool:
+        if permission not in {"read", "operate", "admin"}:
+            return False
+        self.initialize()
+        with self._connect() as db:
+            user = db.execute(
+                "SELECT role FROM identity_users WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if user is None:
+                return False
+            if user["role"] == "owner":
+                return True
+            grant = db.execute(
+                "SELECT permission FROM identity_module_grants WHERE user_id=? AND module_id=?",
+                (user_id, module_id),
+            ).fetchone()
+        if grant is None:
+            return False
+        levels = {"read": 1, "operate": 2, "admin": 3}
+        return levels[grant["permission"]] >= levels[permission]
 
     def create_tenant(self, actor_session_token: str, name: str) -> dict:
         """Create a workspace only from a live owner session."""
