@@ -75,3 +75,11 @@ task and does not start worker threads. Expired claims are recovered
 automatically on the next claim attempt; there is no background reaper, lease
 heartbeat, distributed scheduler, or cancellation API. Keep the API bound to
 localhost until authentication and authorization are implemented.
+
+
+OMEGA is the explicit application-level lifecycle authority for the local
+worker fleet. Its status and lifecycle endpoints are documented in
+`docs/OMEGA_CONTROL_PLANE.md`. Constructing the application creates an inert
+OMEGA controller; workers start only after an explicit
+`POST /omega/workers/start`. Shutdown stops the worker fleet before an
+application-owned orchestrator is closed.
