@@ -184,6 +184,43 @@ class AgentFleet:
             state=TaskState(row["state"]), result=result, error=row["error"],
         )
 
+    def get_task_for_actor(self, task_id: str, actor_id: str) -> dict[str, Any] | None:
+        """Return task details only to the account that submitted the task."""
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=? AND actor_id=?",
+                (task_id, actor_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "task_id": row["task_id"],
+            "agent_id": row["agent_id"],
+            "objective": row["objective"],
+            "state": row["state"],
+            "result": json.loads(row["result_json"]) if row["result_json"] is not None else None,
+            "error": row["error"],
+            "attempts": row["attempts"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def cancel_for_actor(self, task_id: str, actor_id: str) -> bool | None:
+        """Cancel an owned queued task; return None when it is not owned/found."""
+        with self._lock, self._connect() as connection:
+            owned = connection.execute(
+                "SELECT 1 FROM omega_agent_tasks WHERE task_id=? AND actor_id=?",
+                (task_id, actor_id),
+            ).fetchone()
+            if owned is None:
+                return None
+            cursor = connection.execute(
+                """UPDATE omega_agent_tasks SET state='cancelled', updated_at=?
+                   WHERE task_id=? AND actor_id=? AND state='queued'""",
+                (datetime.now(UTC).isoformat(), task_id, actor_id),
+            )
+        return cursor.rowcount == 1
+
     def cancel(self, task_id: str) -> bool:
         """Cancel only queued work; running work requires cooperative handler cancellation."""
         with self._lock, self._connect() as connection:
