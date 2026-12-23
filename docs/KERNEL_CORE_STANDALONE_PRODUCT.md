@@ -92,6 +92,7 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `POST /api/identity/recovery/reset` (one-time code; revokes sessions)
 - `POST /api/identity/mfa/enroll` and `POST /api/identity/mfa/confirm`
 - `PUT /api/identity/users/{user_id}/role` (live owner session only)
+- `GET /api/identity/audit` (global audit view; owner session only)
 
 The HTTP service remains loopback-only. The older `/api/kernel/status` endpoint still uses its separate environment-configured local bearer token; it has not yet been migrated to account sessions. Identity routes do use the account/session store. Session listing, user deletion, email delivery for recovery, MFA disable/recovery workflow, password-change while logged in, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
 
