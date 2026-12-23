@@ -350,7 +350,7 @@ def test_worker_pool_pause_blocks_new_work_without_affecting_existing_tasks():
     assert supervisor.started.wait(timeout=2)
     queued = pool.submit("pause-queued", _request("tenant-b"))
 
-    pool.set_accepting(False)
+    pool.set_accepting(False, tenant_id="tenant-a")
     snapshot = pool.snapshot()
     assert snapshot["accepting"] is False
     assert snapshot["pending"] == 2
@@ -362,7 +362,7 @@ def test_worker_pool_pause_blocks_new_work_without_affecting_existing_tasks():
     supervisor.release.set()
     assert running.result(timeout=2)["status"] == "succeeded"
     assert queued.result(timeout=2)["status"] == "succeeded"
-    pool.set_accepting(True)
+    pool.set_accepting(True, tenant_id="tenant-a")
     assert pool.snapshot()["accepting"] is True
     resumed = pool.submit("pause-resumed", _request("tenant-a"))
     assert resumed.result(timeout=2)["status"] == "succeeded"
@@ -375,5 +375,5 @@ def test_worker_pool_cannot_resume_after_shutdown():
     pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
     pool.shutdown()
     with pytest.raises(WorkerPoolClosed):
-        pool.set_accepting(True)
+        pool.set_accepting(True, tenant_id="tenant-a")
     assert pool.snapshot()["accepting"] is False
