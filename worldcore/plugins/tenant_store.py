@@ -60,6 +60,8 @@ class TenantPluginStore:
                 execution_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
                 pid INTEGER NOT NULL, process_group INTEGER NOT NULL,
                 start_ticks INTEGER NOT NULL, uid INTEGER NOT NULL,
+                owner_pid INTEGER NOT NULL, owner_start_ticks INTEGER NOT NULL,
+                owner_uid INTEGER NOT NULL,
                 machine_id TEXT NOT NULL, boot_id TEXT NOT NULL,
                 generation INTEGER NOT NULL CHECK (generation >= 0),
                 started_at TEXT NOT NULL)""")
@@ -251,6 +253,7 @@ class TenantPluginStore:
     def register_execution(
         self, *, execution_id: str, tenant_id: str, plugin_id: str,
         pid: int, process_group: int, start_ticks: int, uid: int,
+        owner_pid: int, owner_start_ticks: int, owner_uid: int,
         machine_id: str, boot_id: str, permission: str, generation: int,
         db: sqlite3.Connection | None = None,
     ) -> None:
@@ -261,7 +264,10 @@ class TenantPluginStore:
             not _IDENTIFIER.fullmatch(plugin_id)
             or not _IDENTIFIER.fullmatch(permission)
             or any(isinstance(value, bool) or not isinstance(value, int) or value < 0
-                   for value in (pid, process_group, start_ticks, uid, generation))
+                   for value in (
+                       pid, process_group, start_ticks, uid,
+                       owner_pid, owner_start_ticks, owner_uid, generation
+                   ))
             or pid == 0 or process_group != pid
         ):
             raise ValueError("invalid operating-system process identity")
@@ -281,9 +287,13 @@ class TenantPluginStore:
                 raise PermissionError("cannot register execution after authorization revocation")
             connection.execute(
                 """INSERT INTO tenant_plugin_executions
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (execution_id, tenant_id, plugin_id, pid, process_group,
+                    start_ticks, uid, owner_pid, owner_start_ticks, owner_uid,
+                    machine_id, boot_id, generation, started_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (execution_id, tenant_id, plugin_id, pid, process_group,
-                 start_ticks, uid, machine_id, boot_id, generation, self._now()),
+                 start_ticks, uid, owner_pid, owner_start_ticks, owner_uid,
+                 machine_id, boot_id, generation, self._now()),
             )
 
         if db is not None:
