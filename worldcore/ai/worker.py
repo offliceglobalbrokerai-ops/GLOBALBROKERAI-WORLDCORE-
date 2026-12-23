@@ -51,7 +51,10 @@ class TaskWorker:
         def renew_lease() -> None:
             while not stop_heartbeat.wait(heartbeat_interval):
                 try:
-                    if not self.store.renew_task_lease(task_id, claim_token):
+                    if not self.store.renew_task_lease(
+                        task_id, claim_token,
+                        lease_timeout_seconds=self.lease_timeout_seconds,
+                    ):
                         lease_lost.set()
                         return
                 except Exception:
