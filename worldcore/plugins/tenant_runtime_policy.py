@@ -76,7 +76,10 @@ class TenantPluginRuntimePolicy:
 
         installed = self.package_store.list_versions(tenant_id, plugin_id)
         if not isinstance(installed, list) or any(
-            not isinstance(item, dict) for item in installed
+            not isinstance(item, dict)
+            or not isinstance(item.get("version"), str)
+            or not item["version"].strip()
+            for item in installed
         ):
             raise PermissionError("installed plugin package metadata is malformed")
         if not any(item.get("version") == version for item in installed):
