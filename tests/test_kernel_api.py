@@ -6,7 +6,7 @@ import pytest
 os.environ["WORLDCORE_API_TOKEN"] = "test-kernel-admin-token"
 os.environ.pop("WORLDCORE_READ_TOKEN", None)
 
-from worldcore.app import app
+from worldcore.app import app  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -254,3 +254,24 @@ def test_omega_mutations_reject_read_only_token(tmp_path, monkeypatch):
         headers={"Authorization": "Bearer read-secret"},
     )
     assert response.status_code == 403
+
+
+
+def test_plugin_registry_mutations_fail_closed_without_admin_token(
+    tmp_path, monkeypatch
+):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    local_client = TestClient(create_app(tmp_path / "plugins-no-admin.sqlite3"))
+
+    response = local_client.post(
+        "/plugins",
+        json={
+            "plugin_id": "blocked-plugin",
+            "version": "1.0.0",
+            "permissions": ["storage.read"],
+        },
+    )
+    assert response.status_code == 503
