@@ -156,3 +156,11 @@ def test_provider_response_identity_is_checked() -> None:
             orchestrator.generate(GenerationRequest("hello", "local-test", "tiny"))
     finally:
         orchestrator.shutdown()
+
+
+def test_generation_is_rejected_after_shutdown() -> None:
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    orchestrator.shutdown()
+    with pytest.raises(OrchestratorClosed):
+        orchestrator.generate(GenerationRequest("hello", "local-test", "tiny"))
