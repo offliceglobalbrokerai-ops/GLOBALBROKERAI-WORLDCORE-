@@ -170,7 +170,10 @@ class TaskStore:
                 rows = connection.execute("SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
             else:
                 rows = connection.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?", (tenant_id, limit)).fetchall()
-        return [dict(row) for row in rows]
+        tasks = [dict(row) for row in rows]
+        for task in tasks:
+            task.pop("claim_token", None)
+        return tasks
 
     def get_task(self, task_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
@@ -178,4 +181,8 @@ class TaskStore:
                 row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
             else:
                 row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?", (task_id, tenant_id)).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        task = dict(row)
+        task.pop("claim_token", None)
+        return task
