@@ -89,3 +89,39 @@ def test_omega_reports_degraded_when_orchestrator_is_closed():
     omega = OMEGAControlPlane(IdleWorker(), orchestrator)
     orchestrator.shutdown()
     assert omega.snapshot()["status"] == "degraded"
+
+
+
+def test_omega_returns_to_running_after_transient_worker_recovery():
+    recovered = __import__("threading").Event()
+
+    class RecoveringWorker:
+        def __init__(self):
+            self.calls = 0
+
+        def run_once(self):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary failure")
+            recovered.set()
+            return None
+
+    orchestrator = AIOrchestrator()
+    omega = OMEGAControlPlane(
+        RecoveringWorker(), orchestrator, poll_interval=0.01
+    )
+    try:
+        omega.start()
+        assert recovered.wait(timeout=2)
+        deadline = time.monotonic() + 2
+        while (
+            omega.snapshot()["workers"]["consecutive_errors"] != 0
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.005)
+        snapshot = omega.snapshot()
+        assert snapshot["workers"]["worker_errors"] == 1
+        assert snapshot["status"] == "running"
+    finally:
+        omega.stop(timeout=2)
+        orchestrator.shutdown()
