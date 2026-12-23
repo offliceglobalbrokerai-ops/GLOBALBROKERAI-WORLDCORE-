@@ -358,3 +358,32 @@ def test_omega_lifecycle_audit_records_control_plane_actor(tmp_path):
     assert entries["kernel.module.registered"]["actor_id"] == "omega"
     assert entries["kernel.module.enabled"]["actor_id"] == "omega"
     assert entries["kernel.capability.granted"]["actor_id"] == "omega"
+
+def test_omega_status_uses_one_consistent_agent_and_component_snapshot(tmp_path, monkeypatch):
+    import worldcore.omega as omega_module
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-status-snapshot.sqlite3"))
+    agent_calls = 0
+    component_calls = 0
+    original_agent_status = omega.agent_fleet.status
+    original_components = omega_module.list_pinned_components
+
+    def counted_agent_status():
+        nonlocal agent_calls
+        agent_calls += 1
+        return original_agent_status()
+
+    def counted_components():
+        nonlocal component_calls
+        component_calls += 1
+        return original_components()
+
+    monkeypatch.setattr(omega.agent_fleet, "status", counted_agent_status)
+    monkeypatch.setattr(omega_module, "list_pinned_components", counted_components)
+
+    report = omega.status()
+
+    assert agent_calls == 1
+    assert component_calls == 1
+    assert report["agent_count"] == len(report["agent_fleet"]["agents"])
+    assert report["external_component_count"] == len(report["external_components"])
