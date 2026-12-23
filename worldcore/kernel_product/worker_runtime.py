@@ -77,8 +77,14 @@ def build_worker_runtime(
     if identity_store is None:
         identity_store = IdentityStore()
 
-    worker_count = max_workers or _positive_env_int("WORLDCORE_KERNEL_MAX_WORKERS", 4)
-    pending_count = max_pending or _positive_env_int("WORLDCORE_KERNEL_MAX_PENDING", 16)
+    worker_count = (
+        max_workers if max_workers is not None
+        else _positive_env_int("WORLDCORE_KERNEL_MAX_WORKERS", 4)
+    )
+    pending_count = (
+        max_pending if max_pending is not None
+        else _positive_env_int("WORLDCORE_KERNEL_MAX_PENDING", 16)
+    )
     tenant_pending_count = max_pending_per_tenant
     if tenant_pending_count is None:
         tenant_pending_count = _positive_env_int(
