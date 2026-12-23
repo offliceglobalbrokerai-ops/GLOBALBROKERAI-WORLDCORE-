@@ -460,6 +460,7 @@ def test_orphan_recovery_does_not_kill_reused_pid(monkeypatch):
     recorded = {
         "execution_id": "exec-reused", "pid": 43211, "process_group": 43211,
         "start_ticks": 77, "uid": 1000,
+        "owner_pid": 49997, "owner_start_ticks": 66, "owner_uid": 1000,
         "machine_id": "machine-a", "boot_id": "boot-a",
     }
     reused = {**recorded, "start_ticks": 999}
