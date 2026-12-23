@@ -118,6 +118,11 @@ class OrganizationAccessService:
             ).fetchone()
         return dict(membership)
     def change_role(self,org,actor,target,role):
+        if (
+            not isinstance(org, str) or not org.strip()
+            or not isinstance(actor, str) or not actor.strip()
+        ):
+            raise PermissionError("A valid organization and actor are required")
         if not isinstance(target, str) or not target.strip():
             raise ValueError("Valid target user ID required")
         if not isinstance(role, str) or role not in {"owner","admin","member","viewer"}:
@@ -166,6 +171,11 @@ class OrganizationAccessService:
             ).fetchone()
         return dict(result)
     def remove(self,org,actor,target):
+        if (
+            not isinstance(org, str) or not org.strip()
+            or not isinstance(actor, str) or not actor.strip()
+        ):
+            raise PermissionError("A valid organization and actor are required")
         if not isinstance(target, str) or not target.strip():
             raise ValueError("Valid target user ID required")
         with self.db() as c:
