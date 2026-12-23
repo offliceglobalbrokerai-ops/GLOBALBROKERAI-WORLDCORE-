@@ -52,7 +52,9 @@ class KernelConfigManager:
                     raise ValueError("credential-like values are not allowed in kernel config")
         inspect(value)
 
-    def set(self, key: str, value: object) -> dict[str, object]:
+    def set(
+        self, key: str, value: object, *, actor_id: str = "system"
+    ) -> dict[str, object]:
         self._validate_key(key)
         self._validate_value(value)
         updated_at = datetime.now(UTC).isoformat()
@@ -63,6 +65,7 @@ class KernelConfigManager:
                 ("save_config", key, value, updated_at),
                 "kernel.config.updated",
                 {"key": key},
+                actor_id,
             )
         result = self.store.get_config(key)
         if result is None:
@@ -76,7 +79,7 @@ class KernelConfigManager:
     def list(self) -> list[dict[str, object]]:
         return self.store.list_config()
 
-    def delete(self, key: str) -> bool:
+    def delete(self, key: str, *, actor_id: str = "system") -> bool:
         self._validate_key(key)
         if self.mutation_commit is None:
             return self.store.delete_config(key)
@@ -84,4 +87,5 @@ class KernelConfigManager:
             ("delete_config", key),
             "kernel.config.deleted",
             {"key": key},
+            actor_id,
         )
