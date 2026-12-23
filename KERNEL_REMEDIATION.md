@@ -36,7 +36,10 @@ required review and runtime tests have passed.
 10. Full repository test suite.
 
 The readiness evaluator is an evidence gate, not a sandbox implementation or
-a security verifier. It does not mark any control verified automatically.
+a security verifier. Evidence metadata alone is never sufficient: a trusted,
+host-controlled verifier must explicitly return the literal boolean `True`
+for each gate. No trusted production verifier is currently wired into the
+kernel API, so the API correctly remains `not_ready`.
 
 ## Remaining blockers
 
