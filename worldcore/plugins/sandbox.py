@@ -78,7 +78,12 @@ class PluginProcessSupervisor:
 
     @property
     def enabled(self) -> bool:
-        return bool(self._launcher) and self._enforcement_verifier is not None
+        if not self._launcher or self._enforcement_verifier is None:
+            return False
+        try:
+            return self._enforcement_verifier(self._launcher) is True
+        except Exception:
+            return False
 
     def _require_verified_enforcement(self) -> None:
         if not self._launcher or self._enforcement_verifier is None:
