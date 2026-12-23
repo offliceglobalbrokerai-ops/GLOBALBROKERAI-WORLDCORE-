@@ -16,3 +16,7 @@ No GitHub Actions. No deploy, force-push or merge. Do not enable plugin executio
 After sandbox substreams are accepted, reconcile host probes, namespaces, seccomp, cgroups, filesystem and network enforcement into a verified capability matrix; keep execution disabled where unverified.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator progress update
+Host enforcement child: BLOCKED — canonical Linux namespace/seccomp/cgroup modules absent; launcher alone remains fail-closed. Resource-limit child: PARTIAL — strict timeout/input/output bounds and aggregate output budget reviewed; no new source change required. No tests run. Plugin execution remains disabled unless host enforcement is genuinely verified.
