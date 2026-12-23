@@ -224,6 +224,7 @@ class KernelDashboard:
             self.identity_user = user
             tenants = self.identity.list_tenants(user["user_id"], is_owner=user["role"] == "owner")
             sessions = self.identity.list_sessions(user["user_id"])
+            module_access = self.identity.list_module_access(user["user_id"])
         except (IdentityError, OSError):
             self.identity_token = None
             self.identity_user = None
@@ -238,6 +239,7 @@ class KernelDashboard:
             "tenant_id": user["tenant_id"],
             "mfa_enabled": user["mfa_enabled"],
             "active_sessions": sum(1 for session in sessions if session["active"]),
+            "module_access": module_access,
             "session_token_storage": "memory_only",
         }, indent=2))
         for index, tenant in enumerate(tenants):
@@ -687,13 +689,29 @@ class KernelDashboard:
                 f"{'OK' if path.is_file() else 'MISSING'}  {path.name}  ({detail})"
             )
         self._set_text(self.diagnostics_text, "\n".join(diagnostic_lines))
+        visible_modules = self.database_report.get("modules", [])
+        visible_grants = self.database_report.get("grants", [])
+        if self.identity_user and self.identity_user.get("role") != "owner":
+            visible_modules = [
+                item for item in visible_modules
+                if self.identity.can_access_module(
+                    self.identity_user["user_id"], item["module_id"], "read"
+                )
+            ]
+            visible_ids = {item["module_id"] for item in visible_modules}
+            visible_grants = [
+                item for item in visible_grants if item["module_id"] in visible_ids
+            ]
+        elif not self.identity_user:
+            visible_modules = []
+            visible_grants = []
         runtime_view = {
             "database_available": self.database_report.get("available", False),
             "database_path": self.database_report.get("path"),
             "sqlite_integrity": self.database_report.get("sqlite_integrity"),
             "counts": self.database_report.get("counts", {}),
-            "modules": self.database_report.get("modules", []),
-            "capability_grants": self.database_report.get("grants", []),
+            "modules": visible_modules,
+            "capability_grants": visible_grants,
             "recent_executions": self.database_report.get("executions", []),
         }
         self._set_text(self.runtime_text, json.dumps(runtime_view, indent=2))
