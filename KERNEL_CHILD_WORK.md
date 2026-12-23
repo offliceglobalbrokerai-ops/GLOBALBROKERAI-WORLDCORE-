@@ -80,3 +80,7 @@ Return:
 After acceptance, compare cancellation and stale recovery behavior with the sibling heartbeat workstream, add an integration regression test, and hand off exact evidence.
 
 Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator implementation update — PARTIAL
+Aligned cancellation/recovery branch with the heartbeat branch's lease contract. `TaskStore.renew_task_lease` now takes the worker's configured lease timeout and refuses renewal after expiry inside the conditional SQL UPDATE. `TaskWorker` passes that timeout to heartbeat renewal. Updated both lease-loss and blocked-heartbeat test doubles to accept the keyword argument, and added an expired-lease regression test. Commits: `b65dad36945091a25a067f0d4ddd828d6a326c83`, `53c1df82b2751a1b9cfba2e1d3459a987839ee40`, `f0fb3f28a956e2c925323d163690fac84538dd6b`, `35bb0f29bd124150b8a3a080035ea96448f86277`. Tests were NOT executed. Run `python -m compileall -q worldcore tests` and `python -m pytest -q tests/test_task_worker.py`. Cancellation API itself remains absent; this branch does not invent a public cancellation state/API. The branch retains bounded heartbeat join and marks uncertain shutdown as lease loss.
