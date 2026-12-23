@@ -37,6 +37,7 @@ def test_legacy_execution_table_migrates_without_losing_records(tmp_path):
     assert record is not None
     assert record["status"] == "running"
     assert record["request_hash"] == "a" * 64
+    assert record["started_at"] is None
 
     assert store.transition_execution(
         "legacy-running", "running", "cancelled", "t2",
@@ -104,6 +105,7 @@ def test_concurrent_store_startup_serializes_legacy_schema_migration(tmp_path):
     ).fetchone()[0]
     check.close()
     assert "'cancelled'" in schema
+    assert "started_at" in schema
     assert legacy == 0
 
 

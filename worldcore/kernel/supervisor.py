@@ -204,6 +204,7 @@ class ExecutionSupervisor:
             active_workers = len(self._active_executions)
         return {
             "execution_counts": self.store.execution_status_counts(),
+            "timing": self.store.execution_timing_metrics(),
             "active_workers": active_workers,
             "recovered_on_startup": self.recovered_on_startup,
             "lease_renewal_failures": lease_renewal_failures,

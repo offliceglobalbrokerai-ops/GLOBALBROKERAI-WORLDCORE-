@@ -2,6 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
+import pytest
+
 from worldcore.kernel.store import KernelStore
 
 
@@ -79,3 +81,24 @@ def test_execution_recovery_requires_exclusive_process_lock(tmp_path):
             with second_store.exclusive_recovery_lock():
                 pass
 
+
+
+def test_execution_timing_metrics_measure_queue_wait_and_runtime(tmp_path):
+    store = KernelStore(tmp_path / "timing.sqlite3")
+    store.create_execution(
+        "timed-exec", "tenant.a", "module.a", "d" * 64,
+        "2026-01-01T00:00:00Z",
+    )
+    assert store.claim_execution(
+        "timed-exec", "worker-a", "2026-01-01T00:00:10Z",
+        "2026-01-01T00:01:10Z",
+    )
+    assert store.transition_execution_owned(
+        "timed-exec", "worker-a", "running", "succeeded",
+        "2026-01-01T00:00:30Z", result={"ok": True},
+    )
+    metrics = store.execution_timing_metrics()
+    assert metrics["queue_wait_samples"] == 1
+    assert metrics["average_queue_wait_seconds"] == pytest.approx(10.0)
+    assert metrics["execution_samples"] == 1
+    assert metrics["average_execution_seconds"] == pytest.approx(20.0)

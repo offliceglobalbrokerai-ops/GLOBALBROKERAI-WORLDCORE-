@@ -77,7 +77,7 @@ The current design supports coordination between store instances sharing the sam
 
 Expose bounded, tenant-safe metrics:
 - queued/running/completed/failed/cancelled/interrupted counts;
-- queue wait and execution duration;
+- queue wait and execution duration (aggregate timings from durable `started_at` timestamps);
 - lease renewal failures and lost ownership;
 - rejected overload by tenant;
 - cancellation requested versus confirmed;

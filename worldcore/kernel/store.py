@@ -154,6 +154,7 @@ class KernelStore:
                     error_code TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
+                    started_at TEXT,
                     owner_token TEXT,
                     heartbeat_at TEXT,
                     lease_expires_at TEXT
@@ -164,7 +165,7 @@ class KernelStore:
                     "PRAGMA table_info(kernel_executions)"
                 ).fetchall()
             }
-            for column in ("owner_token", "heartbeat_at", "lease_expires_at"):
+            for column in ("started_at", "owner_token", "heartbeat_at", "lease_expires_at"):
                 if column not in execution_columns:
                     connection.execute(
                         f"ALTER TABLE kernel_executions ADD COLUMN {column} TEXT"
@@ -191,6 +192,7 @@ class KernelStore:
                         error_code TEXT,
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL,
+                        started_at TEXT,
                         owner_token TEXT,
                         heartbeat_at TEXT,
                         lease_expires_at TEXT
@@ -199,9 +201,9 @@ class KernelStore:
                 connection.execute(
                     """INSERT INTO kernel_executions
                        (execution_id,tenant_id,module_id,status,request_hash,result,error_code,
-                        created_at,updated_at,owner_token,heartbeat_at,lease_expires_at)
+                        created_at,updated_at,started_at,owner_token,heartbeat_at,lease_expires_at)
                        SELECT execution_id,tenant_id,module_id,status,request_hash,result,
-                              error_code,created_at,updated_at,owner_token,heartbeat_at,lease_expires_at
+                              error_code,created_at,updated_at,started_at,owner_token,heartbeat_at,lease_expires_at
                        FROM kernel_executions_legacy"""
                 )
                 connection.execute("DROP TABLE kernel_executions_legacy")
@@ -882,9 +884,9 @@ class KernelStore:
             cursor = connection.execute(
                 """UPDATE kernel_executions
                    SET status='running', owner_token=?, heartbeat_at=?,
-                       lease_expires_at=?, updated_at=?
+                       lease_expires_at=?, updated_at=?, started_at=COALESCE(started_at,?)
                    WHERE execution_id=? AND status='queued' AND owner_token IS NULL""",
-                (owner_token, heartbeat_at, lease_expires_at, heartbeat_at, execution_id),
+                (owner_token, heartbeat_at, lease_expires_at, heartbeat_at, heartbeat_at, execution_id),
             )
             if cursor.rowcount != 1:
                 return False
@@ -941,10 +943,42 @@ class KernelStore:
             "result": json.loads(row["result"]) if row["result"] else None,
             "error_code": row["error_code"], "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "started_at": row["started_at"],
             "owner_token": row["owner_token"],
             "heartbeat_at": row["heartbeat_at"],
             "lease_expires_at": row["lease_expires_at"],
         } for row in rows]
+
+    def execution_timing_metrics(self) -> dict[str, float | int | None]:
+        """Return aggregate queue-wait and execution durations without tenant data."""
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                """SELECT
+                     COUNT(CASE WHEN started_at IS NOT NULL THEN 1 END) AS started_samples,
+                     AVG(CASE WHEN started_at IS NOT NULL
+                         THEN MAX(0, (julianday(started_at)-julianday(created_at))*86400)
+                         END) AS average_queue_wait_seconds,
+                     COUNT(CASE WHEN started_at IS NOT NULL
+                         AND status IN ('succeeded','failed','cancelled','interrupted')
+                         THEN 1 END) AS completed_samples,
+                     AVG(CASE WHEN started_at IS NOT NULL
+                         AND status IN ('succeeded','failed','cancelled','interrupted')
+                         THEN MAX(0, (julianday(updated_at)-julianday(started_at))*86400)
+                         END) AS average_execution_seconds
+                   FROM kernel_executions"""
+            ).fetchone()
+        return {
+            "queue_wait_samples": int(row["started_samples"] or 0),
+            "average_queue_wait_seconds": (
+                float(row["average_queue_wait_seconds"])
+                if row["average_queue_wait_seconds"] is not None else None
+            ),
+            "execution_samples": int(row["completed_samples"] or 0),
+            "average_execution_seconds": (
+                float(row["average_execution_seconds"])
+                if row["average_execution_seconds"] is not None else None
+            ),
+        }
 
     def execution_status_counts(self) -> dict[str, int]:
         """Return aggregate execution counts without tenant IDs or request data."""
@@ -977,7 +1011,8 @@ class KernelStore:
             "request_hash": row["request_hash"],
             "result": json.loads(row["result"]) if row["result"] else None,
             "error_code": row["error_code"], "created_at": row["created_at"],
-            "updated_at": row["updated_at"], "owner_token": row["owner_token"],
+            "updated_at": row["updated_at"], "started_at": row["started_at"],
+            "owner_token": row["owner_token"],
             "heartbeat_at": row["heartbeat_at"], "lease_expires_at": row["lease_expires_at"],
         }
 
