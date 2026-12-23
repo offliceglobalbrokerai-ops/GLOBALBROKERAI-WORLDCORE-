@@ -21,7 +21,7 @@ WORLDCORE already contains `PluginProcessSupervisor` and `TenantPluginRuntimePol
 
 ## Isolation limitation
 
-An asyncio timeout and coroutine cancellation are not an operating-system sandbox. They cannot reliably stop a handler that blocks the event loop, ignores cancellation, starts unmanaged child processes, or consumes unbounded native memory. Therefore only trusted host-injected handlers may be registered in this runtime. Untrusted third-party plugin code must remain disabled until a separately implemented process/container isolation adapter provides OS-enforced CPU, memory, filesystem, network and syscall restrictions, plus kill-and-reap semantics.
+An asyncio timeout and coroutine cancellation are not an operating-system sandbox. They cannot reliably stop a handler that blocks the event loop, ignores cancellation, starts unmanaged child processes, or consumes unbounded native memory. Therefore only trusted host-injected handlers may be registered in this runtime. Untrusted third-party plugin code must remain disabled unless the existing external launcher is configured and independently verified to enforce OS-level CPU, memory, filesystem, network and syscall restrictions, plus kill-and-reap semantics. The supervisor wrapper alone is not proof that those controls are active.
 
 ## Required release gate
 
