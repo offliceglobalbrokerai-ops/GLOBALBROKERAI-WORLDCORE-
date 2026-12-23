@@ -388,6 +388,8 @@ class KernelStore:
             source_path = Path(self.database_path).expanduser().resolve()
             if target_path.resolve() == source_path:
                 raise ValueError("backup destination must differ from the live database")
+        if target_path.exists():
+            raise FileExistsError(f"backup destination already exists: {target_path}")
 
         temporary_path: Path | None = None
         try:
