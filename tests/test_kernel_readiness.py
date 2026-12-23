@@ -28,7 +28,13 @@ def test_every_required_gate_needs_explicit_verified_evidence():
         }
         for name in REQUIRED_PRODUCTION_GATES
     }
-    report = evaluate_production_readiness(evidence)
+    report = evaluate_production_readiness(
+        evidence,
+        evidence_verifier=lambda gate, record: (
+            record["evidence_ref"] == f"review://{gate}"
+            and record["verified_by"] == "independent-reviewer"
+        ),
+    )
 
     assert report["status"] == "ready"
     assert report["ready"] is True
@@ -74,3 +80,43 @@ def test_verified_label_without_traceable_evidence_is_not_accepted():
     assert report["ready"] is False
     assert report["blockers"] == ["host_os_sandbox"]
     assert report["gates"]["host_os_sandbox"]["reason"] == "missing_traceable_evidence"
+
+
+def test_evidence_without_trusted_verifier_fails_closed():
+    evidence = {
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "independent-reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
+        for name in REQUIRED_PRODUCTION_GATES
+    }
+
+    report = evaluate_production_readiness(evidence)
+
+    assert report["ready"] is False
+    assert report["blockers"] == list(REQUIRED_PRODUCTION_GATES)
+
+
+def test_trusted_verifier_exception_fails_closed():
+    evidence = {
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "independent-reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
+        for name in REQUIRED_PRODUCTION_GATES
+    }
+
+    def broken_verifier(_gate, _record):
+        raise RuntimeError("verification service unavailable")
+
+    report = evaluate_production_readiness(
+        evidence,
+        evidence_verifier=broken_verifier,
+    )
+
+    assert report["ready"] is False
+    assert report["blockers"] == list(REQUIRED_PRODUCTION_GATES)
