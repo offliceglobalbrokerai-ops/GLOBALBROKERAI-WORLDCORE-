@@ -208,3 +208,21 @@ def test_worker_honors_cancel_requested_during_provider_call(tmp_path):
     assert result["error"] == "TaskCancelled"
     assert result["result"] is None
     orchestrator.shutdown()
+
+
+
+@pytest.mark.parametrize(
+    ("base", "maximum"),
+    [(-1, 10), (float("nan"), 10), (5, 4), (0, 86_401), (True, 10)],
+)
+def test_worker_rejects_invalid_retry_backoff(tmp_path, base, maximum):
+    store = TaskStore(tmp_path / "invalid-retry-policy.db")
+    orchestrator = AIOrchestrator()
+    try:
+        with pytest.raises(ValueError, match="retry_"):
+            TaskWorker(
+                store, orchestrator, retry_base_seconds=base,
+                retry_max_seconds=maximum,
+            )
+    finally:
+        orchestrator.shutdown()
