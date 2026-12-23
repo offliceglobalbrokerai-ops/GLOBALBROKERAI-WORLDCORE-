@@ -231,3 +231,41 @@ def test_worker_queue_api_returns_only_current_tenant_snapshot(monkeypatch):
         }
     finally:
         app.dependency_overrides.pop(server.identity_principal, None)
+
+
+def test_worker_cancel_api_rejects_completed_execution_before_audit(monkeypatch):
+    class CompletedPool:
+        def task_context(self, execution_id):
+            return {
+                "execution_id": execution_id,
+                "tenant_id": "tenant-a",
+                "module_id": "module.alpha",
+                "state": "completed",
+            }
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            raise AssertionError("completed tasks must not reach cancellation")
+
+        def tenant_snapshot(self, tenant_id):
+            return {"pending": 0}
+
+    events = []
+    monkeypatch.setattr(server, "_worker_pool", CompletedPool())
+    monkeypatch.setattr(server._identity, "can_access_module", lambda *args: True)
+    monkeypatch.setattr(
+        server._identity,
+        "record_security_event",
+        lambda *args: events.append(args),
+    )
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="operator-a", role="operator", tenant_id="tenant-a"
+    )
+    try:
+        response = client.post(
+            "/api/kernel/workers/completed-execution/cancel",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 409
+        assert events == []
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
