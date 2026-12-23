@@ -60,10 +60,17 @@ class KernelHealthMonitor:
             "invalid": invalid_dependencies,
         }
 
-        grants = self.kernel.list_capabilities()
         module_ids = {module.module_id for module in modules}
-        orphaned = sorted(module_id for module_id in grants if module_id not in module_ids)
-        checks["capability_grants"] = {"ok": not orphaned, "orphaned_modules": orphaned}
+        persisted_grants = self.kernel.store.list_grants()
+        orphaned = sorted({
+            module_id for module_id, _capability in persisted_grants
+            if module_id not in module_ids
+        })
+        checks["capability_grants"] = {
+            "ok": not orphaned,
+            "orphaned_modules": orphaned,
+            "persisted_grant_count": len(persisted_grants),
+        }
         checks["event_bus"] = {
             "ok": True,
             "subscribers": self.kernel.events.subscriber_count(),
