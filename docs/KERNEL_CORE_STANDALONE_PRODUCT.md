@@ -96,7 +96,7 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `PUT /api/identity/users/{user_id}/role` (live owner session only)
 - `GET /api/identity/audit` (global audit view; owner session only)
 
-The HTTP service remains loopback-only. The older `/api/kernel/status` endpoint still uses its separate environment-configured local bearer token; it has not yet been migrated to account sessions. Identity routes use the account/session store. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, tenant invitation/membership administration, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
+The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accepts an individual account session when the identity database exists, and retains the separate environment-configured local bearer token as a backward-compatible local fallback. Identity routes use the account/session store. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, tenant invitation/membership administration, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
 
 ## Safety boundary
 
@@ -117,7 +117,7 @@ Disabled controls are intentional. They must not be enabled by UI changes alone.
     export WORLDCORE_KERNEL_API_ROLE=viewer
     python -m worldcore.kernel_product.server --host 127.0.0.1 --port 8765
 
-The HTTP interface requires FastAPI and Uvicorn. The status endpoint requires the bearer token configured through `WORLDCORE_KERNEL_API_TOKEN`; tokens shorter than 32 UTF-8 bytes are rejected. Send it in the `Authorization: Bearer <token>` header. The token is read from the process environment and is never accepted in a URL or query parameter. Missing or invalid authentication fails closed.
+The HTTP interface requires FastAPI and Uvicorn. The status endpoint accepts a valid individual identity session, or the backward-compatible bearer token configured through `WORLDCORE_KERNEL_API_TOKEN`; legacy tokens shorter than 32 UTF-8 bytes are rejected. Send it in the `Authorization: Bearer <token>` header. The token is read from the process environment and is never accepted in a URL or query parameter. Missing or invalid authentication fails closed.
 
 The minimal `/health` liveness endpoint remains public and does not return kernel inventory. Open `http://127.0.0.1:8765/api/kernel/status` with the authorization header for the JSON report.
 
