@@ -1892,7 +1892,7 @@ def create_app(
         )
         return task
 
-    @application.get("/tasks/dead-letters", tags=["tasks"])
+    @application.get("/tasks/dead-letters/list", tags=["tasks"])
     def list_task_dead_letters(
         request: Request, limit: int = Query(default=50, ge=1, le=200)
     ) -> dict[str, object]:
@@ -1966,7 +1966,7 @@ def create_app(
         )
         return task
 
-    @application.get("/organizations/{organization_id}/tasks/dead-letters", tags=["tenant-tasks"])
+    @application.get("/organizations/{organization_id}/tasks/dead-letters/list", tags=["tenant-tasks"])
     def list_tenant_task_dead_letters(
         organization_id: str, request: Request,
         limit: int = Query(default=50, ge=1, le=200),
