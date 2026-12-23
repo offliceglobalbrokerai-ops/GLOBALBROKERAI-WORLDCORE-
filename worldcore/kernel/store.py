@@ -288,12 +288,24 @@ class KernelStore:
                     "reason": "event_audit_mismatch",
                 }
             try:
+                raw_payload = row["payload"]
+                if not isinstance(raw_payload, str) or len(raw_payload.encode("utf-8")) > 65536:
+                    raise ValueError("audit payload exceeds the event limit")
+                parsed_payload = json.loads(raw_payload)
+                if not isinstance(parsed_payload, dict):
+                    raise ValueError("audit payload must be a JSON object")
+                actor_id = row["actor_id"]
+                if (
+                    not isinstance(actor_id, str) or not actor_id.strip()
+                    or len(actor_id) > 128 or not actor_id.isprintable()
+                ):
+                    raise ValueError("audit actor identifier is invalid")
                 body = {
-                    "event_id": row["event_id"], "actor_id": row["actor_id"],
-                    "action": row["action"], "payload": json.loads(row["payload"]),
+                    "event_id": row["event_id"], "actor_id": actor_id,
+                    "action": row["action"], "payload": parsed_payload,
                     "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
                 }
-            except (TypeError, ValueError, json.JSONDecodeError):
+            except (TypeError, ValueError, json.JSONDecodeError, UnicodeError):
                 return {
                     "ok": False, "entries": len(rows),
                     "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
