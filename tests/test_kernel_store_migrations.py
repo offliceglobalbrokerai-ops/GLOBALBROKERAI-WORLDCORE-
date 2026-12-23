@@ -196,3 +196,23 @@ def test_store_rejects_tenant_grant_for_unknown_module(tmp_path):
             )
     finally:
         connection.close()
+
+
+def test_integrity_check_detects_legacy_foreign_key_violations(tmp_path):
+    database = tmp_path / "orphan-tenant-grant.sqlite3"
+    store = KernelStore(database)
+    raw = sqlite3.connect(database)
+    try:
+        raw.execute("PRAGMA foreign_keys = OFF")
+        raw.execute(
+            "INSERT INTO kernel_tenant_grants(tenant_id,module_id,capability) VALUES (?,?,?)",
+            ("tenant.alpha", "missing-module", "plugin.execute"),
+        )
+        raw.commit()
+    finally:
+        raw.close()
+
+    report = store.integrity_check()
+    assert report["integrity"] == "ok"
+    assert report["foreign_key_errors"] == 1
+    assert report["ok"] is False

@@ -1195,18 +1195,30 @@ class KernelStore:
                 source.close()
 
     def integrity_check(self) -> dict[str, object]:
-        with self._lock, self._connect() as connection:
-            result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
-            counts = {
-                "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
-                "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
-                "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
-                "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
-                "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
-                "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
-                "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
-            }
-        return {"ok": result == "ok", "integrity": result, "counts": counts}
+        with self._lock:
+            connection = self._connect()
+            try:
+                result = str(connection.execute("PRAGMA integrity_check").fetchone()[0])
+                foreign_key_errors = connection.execute(
+                    "PRAGMA foreign_key_check"
+                ).fetchall()
+                counts = {
+                    "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
+                    "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
+                    "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
+                    "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
+                    "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
+                    "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
+                    "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
+                }
+            finally:
+                connection.close()
+        return {
+            "ok": result == "ok" and not foreign_key_errors,
+            "integrity": result,
+            "foreign_key_errors": len(foreign_key_errors),
+            "counts": counts,
+        }
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
