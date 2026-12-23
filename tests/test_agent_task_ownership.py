@@ -113,3 +113,31 @@ def test_schema_rebuild_preserves_existing_retry_metadata(tmp_path):
     assert migrated["attempt_count"] == 2
     assert migrated["max_attempts"] == 5
     assert migrated["next_run_at"] == "2099-01-01T00:00:00.000Z"
+
+
+def test_task_ids_are_normalized_and_duplicate_ids_return_validation_error(tmp_path):
+    import pytest
+
+    store = AgentTaskStore(tmp_path / "duplicate-task-id.sqlite3")
+    created = store.create_task(
+        "  normalized-task  ", "  agent-03  ", "objective",
+        tenant_id="tenant-a", owner_id="owner-a",
+    )
+    assert created["task_id"] == "normalized-task"
+    assert created["agent_id"] == "agent-03"
+    with pytest.raises(ValueError, match="task_id already exists"):
+        store.create_task(
+            "normalized-task", "agent-03", "another objective",
+            tenant_id="tenant-b", owner_id="owner-b",
+        )
+
+
+def test_task_event_limit_rejects_boolean(tmp_path):
+    import pytest
+
+    store = AgentTaskStore(tmp_path / "event-limit.sqlite3")
+    store.create_task("event-limit-task", "agent-03", "objective")
+    with pytest.raises(ValueError, match="limit"):
+        store.list_task_events(
+            "event-limit-task", tenant_id="default", owner_id="system", limit=True
+        )
