@@ -28,6 +28,7 @@ The desktop application contains these panels:
 | Diagnostics | Python/platform information and component file checks |
 | Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
 | Configuration | Read-only view of current product boundaries |
+| Identity & Tenants | Local sign-in, session status, workspace listing, owner-only workspace/member/role/module-grant administration |
 
 The toolbar supports manual refresh, configurable automatic refresh (off / 5 / 15 / 30 seconds), copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The refresh timer is cancelled when the window closes. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory.
 
@@ -37,12 +38,12 @@ The new `worldcore.kernel_product.authorization` policy evaluates an authenticat
 
 | Role | Intended authority |
 |---|---|
-| `viewer` | Read status, components, worker metadata, and audit records |
-| `operator` | Viewer permissions plus worker lifecycle permission (no lifecycle API is exposed yet) |
-| `security_admin` | Read permissions plus policy, credential, and sandbox administration permissions |
+| `viewer` | Read status, components, and module inventory; worker/audit reads require an assigned tenant and module grants |
+| `operator` | Viewer permissions plus tenant-scoped worker lifecycle permission (no lifecycle API is exposed yet) |
+| `security_admin` | Read permissions plus policy, credential, and sandbox administration permissions; module access still requires an explicit grant |
 | `owner` | Explicit full product permissions, including user and role administration |
 
-Unknown roles, unknown permissions, malformed identities, and tenant-scope mismatches fail closed. Tenant-scoped checks require an explicit matching tenant ID; there is no implicit cross-tenant access. The policy module does not authenticate users, create sessions, or grant operating-system permissions.
+Unknown roles, unknown permissions, malformed identities, and tenant-scope mismatches fail closed. Tenant-scoped checks require an explicit matching tenant ID; there is no implicit cross-tenant access. The policy module does not authenticate users, create sessions, or grant operating-system permissions. Module inventory visibility is separately filtered by explicit per-user module grants; `read`, `operate`, and `admin` grants are hierarchical. Only a live owner session can issue module grants.
 
 The HTTP API has two deliberately separate authentication surfaces. The legacy `/api/kernel/status` endpoint still uses one locally configured bearer credential, resolved to one actor and role from process environment settings:
 
@@ -75,7 +76,7 @@ Implemented account and session features:
 - Login issues a cryptographically random bearer token. Only its SHA-256 digest is persisted. Sessions expire after 12 hours; users can log out, inspect their own session metadata, revoke other sessions while preserving the current session, or have all sessions revoked after password recovery.
 - Recovery uses one-time high-entropy recovery codes. Codes are shown once, stored only as digests, and password recovery invalidates every active session.
 - MFA uses RFC 6238 TOTP. The shared secret is encrypted with Fernet and requires `WORLDCORE_IDENTITY_ENCRYPTION_KEY` to contain a valid Fernet key. Enrollment returns a provisioning URI for an authenticator app. Replayed TOTP counters are rejected.
-- Account, login, session, recovery, MFA, and role-change events are written to a hash-linked audit table. SQLite triggers reject ordinary update/delete operations on audit rows. The verifier detects changes to the recorded chain; this is not an external immutable archive and cannot protect against an attacker who can replace the entire database or schema.
+- Account, login, session, recovery, MFA, role-change, tenant membership, and module-grant events are written to a hash-linked audit table. SQLite triggers reject ordinary update/delete operations on audit rows. The verifier detects changes to the recorded chain; this is not an external immutable archive and cannot protect against an attacker who can replace the entire database or schema.
 
 ### First owner setup
 
@@ -94,9 +95,16 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `POST /api/identity/recovery/reset` (one-time code; revokes sessions)
 - `POST /api/identity/mfa/enroll` and `POST /api/identity/mfa/confirm`
 - `PUT /api/identity/users/{user_id}/role` (live owner session only)
-- `GET /api/identity/audit` (global audit view; owner session only)
+- `GET /api/identity/audit` (global identity audit view; owner session only)
+- `GET /api/kernel/modules` and `GET /api/kernel/modules/{module_id}` (module inventory filtered by explicit user grants)
+- `GET /api/kernel/workers` and `GET /api/kernel/audit` (tenant-scoped; fail closed if tenant isolation cannot be established)
+- `GET /api/identity/module-access` (current user's module grants)
+- `PUT /api/identity/users/{user_id}/modules/{module_id}` (owner-only module grant)
+- `GET /api/tenants` (owner sees all workspaces; other users see only their own)
+- `POST /api/tenants` (owner-only workspace creation)
+- `PUT /api/tenants/members/{user_id}` (owner-only membership assignment/removal)
 
-The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accepts an individual account session when the identity database exists, and retains the separate environment-configured local bearer token as a backward-compatible local fallback. Identity routes use the account/session store. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, tenant invitation/membership administration, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
+The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accepts an individual account session when the identity database exists, and retains the separate environment-configured local bearer token as a backward-compatible local fallback. Status summaries are tenant-scoped: worker records are filtered by `kernel_executions.tenant_id`; tenant audit views require an explicit `tenant_id` column or a `tenant_id` property inside the signed audit payload. Records without a tenant key are not exposed through tenant endpoints. Partial tenant audit views are not presented as a verified complete hash chain. The desktop identity panel uses the same local identity database, keeps its session token in process memory, and exposes workspace and module-grant management only to the owner. User deletion, email delivery for recovery, MFA disable/recovery workflow, password change while logged in, invitations/multiple workspace memberships, and an external hardware-backed key store are not yet implemented. Protect the identity database and Fernet key with OS-level access controls and encrypted backups.
 
 ## Safety boundary
 
@@ -108,7 +116,7 @@ This desktop application is an inspection and reporting interface, not yet a pri
 - Remote administration or network exposure.
 - Claiming that sandbox isolation, audit integrity, or production health has been independently verified.
 
-Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding kernel-mutating controls, enforce tenant-aware authorization at every kernel resource boundary, connect kernel actions to the identity audit chain, add transaction boundaries and concurrency/race protection, define recovery behavior, and independently review OS-level sandbox enforcement. UI state must never be treated as the security authority.
+Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding kernel-mutating controls, extend tenant-aware authorization to every new resource endpoint, connect kernel actions to the identity audit chain, add transaction boundaries and concurrency/race protection, define recovery behavior, and independently review OS-level sandbox enforcement. UI state must never be treated as the security authority.
 
 ## Local API and CLI
 
@@ -142,8 +150,8 @@ The scripts are build recipes; they are not evidence that executable installers 
 The control center is an expanded functional inspection GUI, not a finished commercial administration product. Remaining release gates include:
 
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
-2. Harden the initial local identity service with email verification, password-change and MFA recovery workflows, tenant membership administration, and independent authentication/security review.
-3. Enforce tenant authorization at each worker, event, audit, and resource access boundary.
+2. Harden the initial local identity service with email verification, password-change and MFA recovery workflows, invitations/multiple workspace memberships, and independent authentication/security review.
+3. Extend tenant authorization to future event and resource endpoints; current worker reads are tenant-key filtered, while audit reads require a tenant key in the row or signed payload.
 4. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel reads persisted execution records but does not control worker lifecycle. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
 5. Implement transactional configuration and lifecycle operations with durable audit and recovery.
 6. Prove sandbox isolation independently before enabling execution.
