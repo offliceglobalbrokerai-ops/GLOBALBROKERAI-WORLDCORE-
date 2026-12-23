@@ -14,6 +14,7 @@ from worldcore.kernel_product.identity import IdentityError, IdentityStore
 from worldcore.kernel_product.worker_metrics import (
     fetch_worker_runtime,
     request_worker_cancellation,
+    set_worker_admission,
     worker_dashboard_metrics,
 )
 
@@ -444,6 +445,7 @@ class KernelDashboard:
             ("recent_running", "RUNNING (LIVE / DB)"),
             ("recent_failed", "FAILED (RECENT DB)"),
             ("runtime_connection", "LIVE RUNTIME"),
+            ("admission_state", "NEW WORK INTAKE"),
             ("worker_capacity", "WORKER CAPACITY"),
             ("sandbox_state", "SANDBOX"),
         )
@@ -479,6 +481,12 @@ class KernelDashboard:
         ttk.Button(
             toolbar, text="Request cancel", command=self.cancel_selected_worker
         ).pack(side="left", padx=(12, 0))
+        ttk.Button(
+            toolbar, text="Pause intake", command=lambda: self.change_worker_admission(False)
+        ).pack(side="left", padx=(8, 0))
+        ttk.Button(
+            toolbar, text="Resume intake", command=lambda: self.change_worker_admission(True)
+        ).pack(side="left", padx=(8, 0))
         columns = (
             "status", "module", "priority", "created", "heartbeat",
             "lease", "lease_state", "error",
@@ -755,6 +763,48 @@ class KernelDashboard:
         }
         messagebox.showerror(
             "Worker control", messages.get(reason, f"Cancellation request failed ({reason}).")
+        )
+
+
+    def change_worker_admission(self, accepting: bool) -> None:
+        """Ask the API to pause or resume new submissions; existing work is untouched."""
+        if not self.identity_token:
+            messagebox.showwarning("Worker control", "Sign in before changing worker intake.")
+            return
+        if not self.identity_user or self.identity_user.get("role") != "owner":
+            messagebox.showwarning(
+                "Worker control", "Only the current workspace owner can change worker intake."
+            )
+            return
+        action = "resume" if accepting else "pause"
+        if not messagebox.askyesno(
+            "Confirm worker intake",
+            f"Do you want to {action} new worker submissions? "
+            "Existing queued and running work will not be affected.",
+            parent=self.root,
+        ):
+            return
+        result = set_worker_admission(
+            os.environ.get("WORLDCORE_KERNEL_API_URL", "http://127.0.0.1:8765"),
+            self.identity_token,
+            accepting,
+        )
+        if result.get("updated") is True:
+            messagebox.showinfo(
+                "Worker control",
+                "New work intake is now " + ("accepting." if accepting else "paused."),
+            )
+            self.refresh()
+            return
+        reason = str(result.get("reason", "request_failed"))
+        messages = {
+            "http_401": "Session expired or invalid. Sign in again.",
+            "http_403": "Only the current workspace owner may change worker intake.",
+            "http_503": "Worker runtime or security audit is unavailable.",
+            "runtime_unavailable": "The local Kernel API is unavailable.",
+        }
+        messagebox.showerror(
+            "Worker control", messages.get(reason, f"Admission change failed ({reason}).")
         )
 
     def refresh(self) -> None:
