@@ -1,0 +1,113 @@
+"""Explicit local lifecycle supervisor for a bounded set of AI task workers."""
+
+from __future__ import annotations
+
+import math
+from threading import Event, Lock, Thread
+from typing import Any
+
+from worldcore.ai.worker import TaskWorker
+
+
+class TaskWorkerSupervisor:
+    """Run a fixed number of workers with explicit, observable lifecycle.
+
+    Construction is inert. Call start() to create threads and stop() to request
+    shutdown. Workers share the atomic SQLite claim boundary and never create
+    an unbounded in-memory task queue.
+    """
+
+    def __init__(
+        self,
+        worker: TaskWorker,
+        *,
+        workers: int = 1,
+        poll_interval: float = 2.0,
+    ) -> None:
+        if isinstance(workers, bool) or not isinstance(workers, int) or not 1 <= workers <= 64:
+            raise ValueError("workers must be an integer between 1 and 64")
+        if (
+            isinstance(poll_interval, bool)
+            or not isinstance(poll_interval, (int, float))
+            or not math.isfinite(poll_interval)
+            or poll_interval <= 0
+            or poll_interval > 3600
+        ):
+            raise ValueError("poll_interval must be finite and between 0 and 3600 seconds")
+        self.worker = worker
+        self.workers = workers
+        self.poll_interval = float(poll_interval)
+        self._stop = Event()
+        self._lock = Lock()
+        self._threads: list[Thread] = []
+        self._started = False
+        self._stopped = False
+        self._completed = 0
+        self._idle_polls = 0
+        self._worker_errors = 0
+        self._last_error: str | None = None
+
+    def start(self) -> None:
+        """Start the configured worker threads exactly once."""
+        with self._lock:
+            if self._started or self._stopped:
+                raise RuntimeError("worker supervisor cannot be started in its current state")
+            self._started = True
+            self._threads = [
+                Thread(
+                    target=self._run,
+                    name=f"worldcore-task-worker-{index + 1}",
+                    daemon=False,
+                )
+                for index in range(self.workers)
+            ]
+            threads = tuple(self._threads)
+        for thread in threads:
+            thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                result = self.worker.run_once()
+                with self._lock:
+                    if result is None:
+                        self._idle_polls += 1
+                    else:
+                        self._completed += 1
+            except Exception as exc:
+                with self._lock:
+                    self._worker_errors += 1
+                    self._last_error = type(exc).__name__
+            self._stop.wait(self.poll_interval)
+
+    def stop(self, *, timeout: float | None = None) -> bool:
+        """Request stop and join threads; return False if timeout expires."""
+        if timeout is not None and (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError("timeout must be a finite non-negative number")
+        with self._lock:
+            self._stopped = True
+            self._stop.set()
+            threads = tuple(self._threads)
+        for thread in threads:
+            thread.join(timeout=timeout)
+        return all(not thread.is_alive() for thread in threads)
+
+    def snapshot(self) -> dict[str, Any]:
+        """Expose counts and lifecycle only; never expose prompts or results."""
+        with self._lock:
+            threads = tuple(self._threads)
+            return {
+                "workers": self.workers,
+                "started": self._started,
+                "stopping": self._stop.is_set(),
+                "alive": sum(thread.is_alive() for thread in threads),
+                "completed": self._completed,
+                "idle_polls": self._idle_polls,
+                "worker_errors": self._worker_errors,
+                "last_error": self._last_error,
+            }
