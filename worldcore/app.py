@@ -2262,8 +2262,9 @@ def create_app(
 
 
     def tenant_plugin_module_id(tenant_id: str, plugin_id: str) -> str:
-        tenant_digest = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:16]
-        return f"tenant.{tenant_digest}.{plugin_id}"
+        identity = f"{tenant_id}\\0{plugin_id}".encode("utf-8")
+        digest = hashlib.sha256(identity).hexdigest()
+        return f"tenant.{digest}"
 
     def ensure_tenant_plugin_kernel_module(
         tenant_id: str, plugin_id: str, permission: str
