@@ -269,3 +269,34 @@ def test_worker_cancel_api_rejects_completed_execution_before_audit(monkeypatch)
         assert events == []
     finally:
         app.dependency_overrides.pop(server.identity_principal, None)
+
+
+def test_server_shutdown_closes_only_its_owned_worker_runtime(monkeypatch):
+    class FakePool:
+        def task_context(self, execution_id):
+            return None
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            return False
+
+        def tenant_snapshot(self, tenant_id):
+            return {"pending": 0}
+
+    class FakeRuntime:
+        def __init__(self):
+            self.pool = FakePool()
+            self.closed = False
+
+        def shutdown(self, *, wait, cancel_pending):
+            self.closed = (wait is True and cancel_pending is True)
+
+    runtime = FakeRuntime()
+    server.configure_worker_runtime(runtime)
+    try:
+        assert server._worker_pool is runtime.pool
+        server.shutdown_worker_runtime()
+        assert runtime.closed is True
+        assert server._worker_pool is None
+        assert server._worker_runtime is None
+    finally:
+        server.configure_worker_pool(None)
