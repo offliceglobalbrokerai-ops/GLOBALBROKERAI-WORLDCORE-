@@ -43,7 +43,7 @@ The new `worldcore.kernel_product.authorization` policy evaluates an authenticat
 | `security_admin` | Read permissions plus policy, credential, and sandbox administration permissions; module access still requires an explicit grant |
 | `owner` | Explicit full product permissions, including user and role administration |
 
-Unknown roles, unknown permissions, malformed identities, and tenant-scope mismatches fail closed. Tenant-scoped checks require an explicit matching tenant ID; there is no implicit cross-tenant access. The policy module does not authenticate users, create sessions, or grant operating-system permissions. Module inventory visibility is separately filtered by explicit per-user module grants; `read`, `operate`, and `admin` grants are hierarchical. Only a live owner session can issue module grants.
+Unknown roles, unknown permissions, malformed identities, and tenant-scope mismatches fail closed. Tenant-scoped checks require an explicit matching tenant ID; there is no implicit cross-tenant access. The policy module does not authenticate users, create sessions, or grant operating-system permissions. Module inventory visibility is separately filtered by explicit per-user module grants; `read`, `operate`, and `admin` grants are hierarchical and bound to the user's current workspace. Changing workspace revokes the user's existing module grants. Only a live owner session can issue module grants.
 
 The HTTP API has two deliberately separate authentication surfaces. The legacy `/api/kernel/status` endpoint still uses one locally configured bearer credential, resolved to one actor and role from process environment settings:
 
