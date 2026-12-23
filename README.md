@@ -226,3 +226,8 @@ These are architecture and delivery-control documents. Proposed entities and end
 ## AI Orchestrator
 
 The provider-neutral orchestrator supports bounded asynchronous local submissions, explicit provider selection, overload rejection and lifecycle shutdown. Streaming and automatic retries are deliberately deferred until provider contracts and idempotency rules are defined. See [docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md).
+
+
+## Global account localization
+
+Accounts can save a language tag, ISO country preference, display currency, IANA timezone and customer entry type. The bundled 249-entry ISO 3166-1 reference catalogue is presented as unverified reference data; choosing a country or currency does not activate a market, enable payments, or establish legal/tax support. See [docs/GLOBAL_ACCOUNT_LOCALIZATION.md](docs/GLOBAL_ACCOUNT_LOCALIZATION.md).
