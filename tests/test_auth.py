@@ -164,3 +164,20 @@ def test_mfa_secret_is_encrypted_at_rest_and_missing_key_fails_closed(tmp_path, 
     monkeypatch.delenv("WORLDCORE_MFA_ENCRYPTION_KEY")
     with pytest.raises(MFAConfigurationError):
         auth.mfa.begin_enrollment(user["user_id"], user["email"])
+
+
+def test_auth_store_applies_session_mfa_migration_once(tmp_path):
+    import sqlite3
+    from worldcore.auth.store import AuthStore
+    from worldcore.schema_migrations import run_migrations
+
+    path = tmp_path / "auth-schema-migrations.sqlite3"
+    AuthStore(path)
+    assert run_migrations(path) == []
+    with sqlite3.connect(path) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(auth_sessions)")}
+        applied = db.execute(
+            "SELECT version FROM worldcore_schema_migrations ORDER BY version"
+        ).fetchall()
+    assert "mfa_verified" in columns
+    assert applied == [(2,)]
