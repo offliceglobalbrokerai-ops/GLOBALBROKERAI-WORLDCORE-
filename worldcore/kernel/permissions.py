@@ -195,10 +195,10 @@ class ModulePermissionService:
     ) -> bool:
         try:
             _identifier(module_id, "module_id")
-            _identifier(principal_id, "principal_id")
+            _scope_id(principal_id, "principal_id")
             _identifier(capability, "capability")
             if tenant_id is not None:
-                _identifier(tenant_id, "tenant_id")
+                _scope_id(tenant_id, "tenant_id")
             instant = int(time.time()) if now is None else now
             if isinstance(instant, bool) or not isinstance(instant, int):
                 return False
