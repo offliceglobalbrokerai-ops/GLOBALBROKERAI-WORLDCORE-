@@ -110,16 +110,35 @@ class TenantPluginPackageManager:
                 str(Path(row["install_path"]).resolve())
                 for row in db.execute("SELECT install_path FROM tenant_plugin_packages").fetchall()
             }
-        installed_root = self.root
+        installed_root = self.root.resolve()
         if installed_root.exists():
-            for candidate in installed_root.glob("*/installed/*/*"):
-                if candidate.is_dir() and str(candidate.resolve()) not in referenced:
-                    shutil.rmtree(candidate)
-                    removed += 1
-            for incoming in installed_root.glob("*/.incoming/*.zip"):
-                if incoming.is_file():
-                    incoming.unlink()
-                    removed += 1
+            for tenant_dir in installed_root.iterdir():
+                if tenant_dir.is_symlink() or not tenant_dir.is_dir():
+                    continue
+                tenant_root = tenant_dir.resolve()
+                if installed_root not in tenant_root.parents:
+                    continue
+                packages_root = tenant_root / "installed"
+                if packages_root.is_dir() and not packages_root.is_symlink():
+                    for plugin_dir in packages_root.iterdir():
+                        if plugin_dir.is_symlink() or not plugin_dir.is_dir():
+                            continue
+                        for candidate in plugin_dir.iterdir():
+                            if (
+                                candidate.is_symlink()
+                                or not candidate.is_dir()
+                                or tenant_root not in candidate.resolve().parents
+                            ):
+                                continue
+                            if str(candidate.resolve()) not in referenced:
+                                shutil.rmtree(candidate)
+                                removed += 1
+                incoming_root = tenant_root / ".incoming"
+                if incoming_root.is_dir() and not incoming_root.is_symlink():
+                    for incoming in incoming_root.iterdir():
+                        if incoming.is_file() and not incoming.is_symlink():
+                            incoming.unlink()
+                            removed += 1
         return {"restored": restored, "removed": removed}
 
     def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str) -> dict[str, Any]:
