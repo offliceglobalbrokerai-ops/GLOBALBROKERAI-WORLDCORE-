@@ -3,12 +3,27 @@ import os
 from fastapi.testclient import TestClient
 import pytest
 
-os.environ["WORLDCORE_API_TOKEN"] = "test-kernel-admin-token"
-os.environ.pop("WORLDCORE_READ_TOKEN", None)
+def _create_authenticated_test_app():
+    previous_admin = os.environ.get("WORLDCORE_API_TOKEN")
+    previous_read = os.environ.get("WORLDCORE_READ_TOKEN")
+    os.environ["WORLDCORE_API_TOKEN"] = "test-kernel-admin-token"
+    os.environ.pop("WORLDCORE_READ_TOKEN", None)
+    try:
+        from worldcore.app import create_app
 
-from worldcore.app import create_app  # noqa: E402
+        return create_app(":memory:")
+    finally:
+        if previous_admin is None:
+            os.environ.pop("WORLDCORE_API_TOKEN", None)
+        else:
+            os.environ["WORLDCORE_API_TOKEN"] = previous_admin
+        if previous_read is None:
+            os.environ.pop("WORLDCORE_READ_TOKEN", None)
+        else:
+            os.environ["WORLDCORE_READ_TOKEN"] = previous_read
 
-app = create_app(':memory:')
+
+app = _create_authenticated_test_app()
 
 
 @pytest.fixture(autouse=True)
