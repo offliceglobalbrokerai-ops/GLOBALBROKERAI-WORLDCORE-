@@ -196,6 +196,8 @@ class KernelStore:
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
+        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 200:
+            raise ValueError("actor_id must be a non-empty string of at most 200 characters")
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
