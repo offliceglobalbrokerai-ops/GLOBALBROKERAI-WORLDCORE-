@@ -79,15 +79,40 @@ class AgentTaskStore:
                         "PRAGMA table_info(omega_agent_tasks_legacy)"
                     ).fetchall()
                 }
-                tenant_expr = "tenant_id" if "tenant_id" in legacy_columns else "'default'"
-                owner_expr = "owner_id" if "owner_id" in legacy_columns else "'system'"
+                legacy_defaults = {
+                    "tenant_id": "'default'",
+                    "owner_id": "'system'",
+                    "result": "NULL",
+                    "error": "NULL",
+                    "created_at": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                    "updated_at": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                    "claimed_at": "NULL",
+                    "claim_token": "NULL",
+                    "attempt_count": "0",
+                    "max_attempts": "3",
+                    "next_run_at": "NULL",
+                }
+                legacy_projection = {
+                    name: name if name in legacy_columns else legacy_defaults[name]
+                    for name in legacy_defaults
+                }
+                # Preserve all lifecycle/retry metadata when upgrading a database
+                # created by an intermediate runtime schema.
+                columns_to_copy = (
+                    "task_id", "agent_id", "tenant_id", "owner_id", "objective",
+                    "state", "result", "error", "created_at", "updated_at",
+                    "claimed_at", "claim_token", "attempt_count", "max_attempts",
+                    "next_run_at",
+                )
+                select_columns = [
+                    name if name in {"task_id", "agent_id", "objective", "state"}
+                    else legacy_projection[name]
+                    for name in columns_to_copy
+                ]
                 self._connection.execute(
-                    f"""INSERT INTO omega_agent_tasks(
-                        task_id,agent_id,tenant_id,owner_id,objective,state,result,error,
-                        created_at,updated_at,claimed_at,claim_token
-                    ) SELECT task_id,agent_id,{tenant_expr},{owner_expr},objective,state,
-                        result,error,created_at,updated_at,claimed_at,claim_token
-                    FROM omega_agent_tasks_legacy"""
+                    f"""INSERT INTO omega_agent_tasks({",".join(columns_to_copy)})
+                        SELECT {",".join(select_columns)}
+                        FROM omega_agent_tasks_legacy"""
                 )
                 self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
             columns = {
