@@ -25,6 +25,7 @@ class TaskWorker:
         orchestrator: AIOrchestrator,
         *,
         request_timeout: float = 60.0,
+        lease_seconds: float = 120.0,
     ) -> None:
         if (
             isinstance(request_timeout, bool)
@@ -33,23 +34,34 @@ class TaskWorker:
             or request_timeout <= 0
         ):
             raise ValueError("request_timeout must be a finite positive number")
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, (int, float))
+            or not _is_finite_number(lease_seconds)
+            or lease_seconds <= request_timeout
+        ):
+            raise ValueError("lease_seconds must be finite and greater than request_timeout")
         self.store = store
         self.orchestrator = orchestrator
         self.request_timeout = float(request_timeout)
+        self.lease_seconds = float(lease_seconds)
 
     def run_task(
         self, task_id: str, *, owner_id: str | None = None,
         tenant_id: str | None = None,
     ) -> dict[str, Any] | None:
         task = self.store.claim_task(
-            task_id, owner_id=owner_id, tenant_id=tenant_id
+            task_id,
+            owner_id=owner_id,
+            tenant_id=tenant_id,
+            lease_seconds=self.lease_seconds,
         )
         if task is None:
             return None
         return self._execute(task)
 
     def run_once(self) -> dict[str, Any] | None:
-        task = self.store.claim_task()
+        task = self.store.claim_task(lease_seconds=self.lease_seconds)
         if task is None:
             return None
         return self._execute(task)
@@ -67,13 +79,19 @@ class TaskWorker:
             )
         except Exception as exc:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(exc).__name__
+                task_id,
+                "failed",
+                error=type(exc).__name__,
+                lease_token=task.get("lease_token"),
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from exc
             return failed
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text
+            task_id,
+            "succeeded",
+            result=result.text,
+            lease_token=task.get("lease_token"),
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
