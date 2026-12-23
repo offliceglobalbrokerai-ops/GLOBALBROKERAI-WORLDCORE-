@@ -1,0 +1,56 @@
+"""Regression tests for atomic lifecycle state and audit commits."""
+
+import sqlite3
+
+import pytest
+
+from worldcore.kernel.runtime import Kernel
+
+
+def _fail_audit_insert(kernel: Kernel) -> None:
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_kernel_audit BEFORE INSERT ON kernel_audit_log
+               BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END"""
+        )
+
+
+def test_module_registration_rolls_back_when_audit_insert_fails(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.db")
+    _fail_audit_insert(kernel)
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected audit failure"):
+        kernel.register_module("atomic_module", "1.0.0")
+
+    assert kernel.registry.get("atomic_module") is None
+    assert kernel.store.list_modules() == []
+    assert kernel.store.list_events() == []
+    assert kernel.store.list_audit() == []
+
+
+def test_module_state_change_rolls_back_when_audit_insert_fails(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.db")
+    kernel.register_module("atomic_module", "1.0.0")
+    previous_event_count = len(kernel.store.list_events())
+    _fail_audit_insert(kernel)
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected audit failure"):
+        kernel.enable_module("atomic_module")
+
+    assert kernel.registry.get("atomic_module").state.value == "registered"
+    assert kernel.store.list_modules()[0]["state"] == "registered"
+    assert len(kernel.store.list_events()) == previous_event_count
+
+
+def test_grant_rolls_back_when_audit_insert_fails(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.db")
+    kernel.register_module("atomic_module", "1.0.0")
+    previous_event_count = len(kernel.store.list_events())
+    _fail_audit_insert(kernel)
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected audit failure"):
+        kernel.grant_capability("atomic_module", "files.read")
+
+    assert not kernel.policy.is_allowed("atomic_module", "files.read")
+    assert kernel.store.list_grants() == []
+    assert len(kernel.store.list_events()) == previous_event_count
