@@ -1,8 +1,14 @@
 # WORLDCORE AI Task Worker
 
 Tasks are persisted in SQLite with the states `queued`, `running`, `succeeded`,
-and `failed`. `TaskWorker` is an explicit execution component: constructing the
-application does not start threads, background jobs, or external services.
+and `failed`. New task admission is capped at 100 pending tasks per personal
+account or organization by default. Pending means `queued` or `running`;
+terminal tasks do not consume quota. The quota check and insert share an
+immediate SQLite write transaction, preventing concurrent requests from
+bypassing the limit. The HTTP API returns 429 when the scope reaches its quota.
+Direct callers can configure `max_pending_per_scope` (1-10000). `TaskWorker`
+is an explicit execution component: constructing the application does not
+start threads, background jobs, or external services.
 
 A worker atomically claims one queued task using a SQLite write transaction,
 routes only to the provider named in the task, and persists the result or a
