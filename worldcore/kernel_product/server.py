@@ -403,11 +403,7 @@ def kernel_tenant_worker_cancel(
         raise HTTPException(status_code=409, detail='Worker is no longer cancellable.')
     return {
         'execution_id': execution_id,
-        'status': (
-            'cancelled_before_start'
-            if context.get('state') == 'queued'
-            else 'cancellation_requested'
-        ),
+        'status': 'cancellation_requested',
     }
 
 
