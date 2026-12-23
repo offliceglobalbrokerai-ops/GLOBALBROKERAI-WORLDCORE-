@@ -1,0 +1,13 @@
+# Kernel workstream 08 — Integration and verification
+
+## Scope
+Cross-cutting integration, kernel status/health truthfulness, configuration actor attribution, regression matrix, local test harness and evidence-based release gate.
+
+## Required audit
+Inspect `worldcore/kernel/runtime.py`, `worldcore/kernel/config.py`, `worldcore/app.py`, `run_kernel_tests.sh`, `pyproject.toml` and all relevant tests. Verify config mutation callbacks and actor IDs are consistent, status reflects health, startup/recovery fail safely and test scripts include every new suite.
+
+## Acceptance
+Run syntax/compile checks, focused Kernel/OMEGA/sandbox/worker tests and full repository suite on a supported local environment. Record exact command, Python version, counts, failures and unsupported-platform limitations. Build a cross-workstream integration checklist and reject conflicting assumptions.
+
+## Boundaries
+No GitHub Actions. No deploy, force-push or merge. A draft PR or passing focused tests is not proof the entire Kernel is complete.
