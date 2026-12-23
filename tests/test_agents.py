@@ -154,3 +154,25 @@ def test_agent_fleet_enforces_concurrency_across_worker_instances(tmp_path):
         assert second.get_task("queued-2").state is TaskState.QUEUED
 
     asyncio.run(scenario())
+
+
+def test_task_details_and_cancellation_are_scoped_to_submitting_actor(tmp_path):
+    database = tmp_path / "agent-actor-scope.sqlite3"
+
+    async def scenario():
+        fleet = AgentFleet(database_path=str(database))
+        await fleet.submit(
+            "private-task", "agent-15", "Private objective",
+            actor_id="account-a",
+        )
+
+        assert fleet.get_task_for_actor("private-task", "account-a")["objective"] == "Private objective"
+        assert fleet.get_task_for_actor("private-task", "account-b") is None
+        assert fleet.cancel_for_actor("private-task", "account-b") is None
+        assert fleet.get_task("private-task").state is TaskState.QUEUED
+
+        assert fleet.cancel_for_actor("private-task", "account-a") is True
+        assert fleet.get_task_for_actor("private-task", "account-a")["state"] == "cancelled"
+        assert fleet.cancel_for_actor("private-task", "account-a") is False
+
+    asyncio.run(scenario())
