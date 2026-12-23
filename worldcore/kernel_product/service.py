@@ -307,7 +307,10 @@ class KernelProduct:
                     "config_entries": len(config_keys),
                 }
                 integrity = str(connection.execute("PRAGMA quick_check").fetchone()[0])
-                audit_integrity = self._verify_audit(connection, tables)
+                audit_integrity = (
+                    {"available": False, "ok": False, "reason": "tenant_scoped_partial_chain"}
+                    if tenant_scope else self._verify_audit(connection, tables)
+                )
                 return {
                     "available": True,
                     "path": str(path),
