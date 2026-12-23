@@ -108,6 +108,30 @@ class AuthProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
 
 
+class AccountPreferencesPatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    language: str | None = Field(default=None, min_length=2, max_length=35)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    currency_code: str | None = Field(default=None, min_length=3, max_length=3)
+    time_zone: str | None = Field(default=None, min_length=1, max_length=80)
+    customer_type: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class PersonalIntegrationConsent(BaseModel):
+    model_config = {"extra": "forbid"}
+    scopes: list[str] = Field(min_length=1, max_length=20)
+
+
+class PersonalAssistantPlanRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    command: str = Field(min_length=1, max_length=20_000)
+
+
+class PersonalAssistantConfirmRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    confirmation_id: str = Field(min_length=20, max_length=256)
+
+
 class CommerceAccountCreate(BaseModel):
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
     preferred_locale: str | None = Field(default=None, min_length=2, max_length=35)
