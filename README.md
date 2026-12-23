@@ -63,7 +63,7 @@ Tasks can be processed explicitly with `worldcore-worker --once` or by starting 
 
 ## Standalone Kernel Core product
 
-The repository also contains a separate, read-only Kernel Core product shell. Install the project and use `worldcore-kernel` for JSON status, `worldcore-kernel-desktop` for the desktop dashboard, or `worldcore-kernel-server` for the loopback-only status API. See [the standalone product guide](docs/KERNEL_CORE_STANDALONE_PRODUCT.md) and [desktop build instructions](scripts/kernel_product/README.md). Native Windows and Linux desktop builds must be produced on their respective operating systems. This initial release does not execute plugins and does not claim verified sandbox isolation.
+The repository also contains a standalone Kernel Core product shell with a read-only kernel inspection surface, individual local accounts, owner-managed tenant workspaces, per-user module visibility grants, and tenant-scoped worker/audit inspection. Use `worldcore-kernel` for JSON status, `worldcore-kernel-desktop` for the desktop dashboard (including the Identity & Tenants panel), or `worldcore-kernel-server` for the loopback-only API. See [the standalone product guide](docs/KERNEL_CORE_STANDALONE_PRODUCT.md) and [desktop build instructions](scripts/kernel_product/README.md). Native Windows and Linux desktop builds must be produced on their respective operating systems. This initial release does not execute plugins or mutate kernel workers and does not claim verified sandbox isolation.
 
 ## WORLDCORE IDE frontend
 
