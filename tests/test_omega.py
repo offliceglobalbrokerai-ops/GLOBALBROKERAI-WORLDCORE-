@@ -353,3 +353,24 @@ def test_omega_agent_api_requires_account_and_persists_task(tmp_path, monkeypatc
     assert submitted.json()["state"] == "queued"
     tasks = client.get("/omega/agents", headers=headers).json()["fleet"]["tasks"]
     assert any(task["task_id"] == task_id and task["actor_id"] for task in tasks)
+
+    other = client.post(
+        "/auth/register",
+        json={
+            "email": "omega-other@example.test",
+            "display_name": "Other Operator",
+            "password": "another-secure-test-password-456",
+        },
+    )
+    assert other.status_code == 201
+    other_login = client.post(
+        "/auth/login",
+        json={
+            "email": "omega-other@example.test",
+            "password": "another-secure-test-password-456",
+        },
+    )
+    other_headers = {"Authorization": f"Bearer {other_login.json()['access_token']}"}
+    assert other_login.status_code == 200
+    other_tasks = client.get("/omega/agents", headers=other_headers).json()["fleet"]["tasks"]
+    assert not any(task["task_id"] == task_id for task in other_tasks)
