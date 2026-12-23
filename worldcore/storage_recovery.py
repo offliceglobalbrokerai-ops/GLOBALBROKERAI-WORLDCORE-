@@ -7,7 +7,7 @@ import stat
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from worldcore.storage import LocalObjectStorage
+from worldcore.storage import LocalObjectStorage, StorageIntegrityError
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,7 @@ def inspect_storage(
                 if total != row["size_bytes"] or digest.hexdigest() != row["sha256"]:
                     raise OSError("digest mismatch")
             healthy += 1
-        except (OSError, ValueError):
+        except (OSError, ValueError, StorageIntegrityError):
             issues.append(StorageIssue(row["object_id"], "object_integrity",
                                        "Object missing, unsafe, oversized or inconsistent"))
             if repair:
