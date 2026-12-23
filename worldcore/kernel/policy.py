@@ -158,6 +158,13 @@ class PolicyStore:
             )
             return cursor.rowcount == 1
 
+    def has_enabled_rules(self) -> bool:
+        with self.db() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM central_policy_rules WHERE enabled=1 LIMIT 1"
+            ).fetchone()
+            return row is not None
+
     def rules(self) -> list[dict[str, Any]]:
         with self.db() as connection:
             return [dict(row) for row in connection.execute(
@@ -197,6 +204,11 @@ class CentralPolicyDecisionService:
     def __init__(self, store: PolicyStore, permissions: ModulePermissionService | None = None):
         self.store = store
         self.permissions = permissions
+
+    @property
+    def is_configured(self) -> bool:
+        """True when at least one active rule activates central policy enforcement."""
+        return self.store.has_enabled_rules()
 
     @staticmethod
     def _matches(rule: Mapping[str, Any], request: PolicyRequest) -> bool:
