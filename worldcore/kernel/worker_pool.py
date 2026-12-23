@@ -225,6 +225,7 @@ class KernelWorkerPool:
                 if self._future_tenants.get(execution_id) == tenant_id
             ]
             closed = self._closed
+            accepting = self._accepting
         return {
             "pending": len(entries),
             "queued": sum(1 for future in entries if not future.running() and not future.done()),
@@ -233,7 +234,7 @@ class KernelWorkerPool:
             "max_pending": self.max_pending,
             "max_pending_per_tenant": self.max_pending_per_tenant,
             "closed": closed,
-            "accepting": self._accepting,
+            "accepting": accepting,
             "bounded": True,
             "counts_consistent": False,
         }
@@ -260,6 +261,7 @@ class KernelWorkerPool:
             futures = tuple(self._futures.values())
             tenant_pending = dict(self._tenant_pending)
             closed = self._closed
+            accepting = self._accepting
         # Future state is sampled without holding the submission lock; counts
         # are intentionally documented as an approximate point-in-time view.
         queued = sum(1 for future in futures if not future.running() and not future.done())
@@ -273,7 +275,7 @@ class KernelWorkerPool:
             "queued": queued,
             "running": running,
             "closed": closed,
-            "accepting": self._accepting,
+            "accepting": accepting,
             "bounded": True,
             "counts_consistent": False,
             "cancellation_scope": "queued_or_active_external_process",
