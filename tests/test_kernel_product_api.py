@@ -4,6 +4,13 @@ from fastapi.testclient import TestClient
 from worldcore.kernel_product.server import app
 
 client = TestClient(app)
+TOKEN = "local-development-token-" + "x" * 32
+
+
+def _auth(monkeypatch, **settings):
+    monkeypatch.setenv("WORLDCORE_KERNEL_API_TOKEN", TOKEN)
+    for key, value in settings.items():
+        monkeypatch.setenv(f"WORLDCORE_KERNEL_API_{key.upper()}", value)
 
 
 def test_kernel_product_status_api_requires_configured_token(monkeypatch):
@@ -39,11 +46,10 @@ def test_kernel_product_status_api_rejects_wrong_token(monkeypatch):
     assert response.status_code == 401
 
 
-def test_kernel_product_status_api_accepts_configured_token(monkeypatch):
-    token = "local-development-token-" + "x" * 32
-    monkeypatch.setenv("WORLDCORE_KERNEL_API_TOKEN", token)
+def test_kernel_product_status_api_accepts_configured_viewer(monkeypatch):
+    _auth(monkeypatch, actor_id="local-viewer", role="viewer")
     response = client.get(
-        "/api/kernel/status", headers={"Authorization": f"Bearer {token}"}
+        "/api/kernel/status", headers={"Authorization": f"Bearer {TOKEN}"}
     )
     assert response.status_code == 200
     payload = response.json()
@@ -51,6 +57,23 @@ def test_kernel_product_status_api_accepts_configured_token(monkeypatch):
     assert payload["execution_enabled"] is False
     assert payload["sandbox_verified"] is False
     assert payload["components_expected"] == 8
+
+
+def test_kernel_product_status_api_rejects_invalid_role_configuration(monkeypatch):
+    _auth(monkeypatch, actor_id="misconfigured", role="root")
+    response = client.get(
+        "/api/kernel/status", headers={"Authorization": f"Bearer {TOKEN}"}
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Local API actor configuration is invalid."
+
+
+def test_kernel_product_status_api_rejects_invalid_actor_configuration(monkeypatch):
+    _auth(monkeypatch, actor_id=" ", role="viewer")
+    response = client.get(
+        "/api/kernel/status", headers={"Authorization": f"Bearer {TOKEN}"}
+    )
+    assert response.status_code == 503
 
 
 def test_kernel_product_health_endpoint_stays_minimal_and_public(monkeypatch):
