@@ -162,6 +162,14 @@ class AgentTaskStore:
             ).fetchone()
         return int(row["count"])
 
+
+    def counts_by_state(self) -> dict[str, int]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT state, COUNT(*) AS count FROM omega_agent_tasks GROUP BY state"
+            ).fetchall()
+        return {str(row["state"]): int(row["count"]) for row in rows}
+
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._connection.execute(
