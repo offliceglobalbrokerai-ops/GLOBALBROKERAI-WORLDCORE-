@@ -20,6 +20,10 @@ class WorkerPoolClosed(RuntimeError):
     """Raised when submitting to a shut down worker pool."""
 
 
+class WorkerPoolPaused(RuntimeError):
+    """Raised when new submissions are administratively paused."""
+
+
 class KernelWorkerPool:
     """Bounded parallel dispatcher around the durable execution supervisor.
 
@@ -57,6 +61,7 @@ class KernelWorkerPool:
         )
         self._lock = Lock()
         self._closed = False
+        self._accepting = True
         self._futures: dict[str, Future] = {}
         self._future_tenants: dict[str, str] = {}
         self._future_modules: dict[str, str | None] = {}
@@ -90,6 +95,8 @@ class KernelWorkerPool:
         with self._lock:
             if self._closed:
                 raise WorkerPoolClosed("worker pool is shut down")
+            if not self._accepting:
+                raise WorkerPoolPaused("worker pool is not accepting new submissions")
             if execution_id in self._futures:
                 raise ValueError("execution_id is already submitted to this worker pool")
             tenant_id = getattr(request, "tenant_id", None)
@@ -226,13 +233,24 @@ class KernelWorkerPool:
             "max_pending": self.max_pending,
             "max_pending_per_tenant": self.max_pending_per_tenant,
             "closed": closed,
+            "accepting": self._accepting,
             "bounded": True,
             "counts_consistent": False,
         }
 
+    def set_accepting(self, accepting: bool) -> None:
+        """Pause or resume new submissions without affecting queued or running work."""
+        if not isinstance(accepting, bool):
+            raise ValueError("accepting must be a boolean")
+        with self._lock:
+            if self._closed and accepting:
+                raise WorkerPoolClosed("a shut down worker pool cannot be resumed")
+            self._accepting = accepting and not self._closed
+
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
         with self._lock:
+            self._accepting = False
             self._closed = True
         self._executor.shutdown(wait=wait, cancel_futures=cancel_pending)
 
@@ -255,6 +273,7 @@ class KernelWorkerPool:
             "queued": queued,
             "running": running,
             "closed": closed,
+            "accepting": self._accepting,
             "bounded": True,
             "counts_consistent": False,
             "cancellation_scope": "queued_or_active_external_process",
