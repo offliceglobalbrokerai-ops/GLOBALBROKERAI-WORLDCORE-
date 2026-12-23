@@ -56,7 +56,8 @@ def test_worker_runtime_connects_identity_membership_to_existing_kernel_supervis
             )
         assert runtime.pool.tenant_snapshot(workspace["tenant_id"])["pending"] == 0
     finally:
-        runtime.pool.shutdown()
+        runtime.shutdown()
+        assert runtime.pool.snapshot()["closed"] is True
 
 
 def test_worker_runtime_rejects_invalid_explicit_capacity(tmp_path):
