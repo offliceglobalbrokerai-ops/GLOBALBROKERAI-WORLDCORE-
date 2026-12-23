@@ -16,6 +16,12 @@ class Metadata:
     def get_execution_generation(self, tenant_id, plugin_id):
         return self.execution_generation
 
+    def is_execution_authorized(self, tenant_id, plugin_id, permission, expected_generation):
+        return (
+            self.execution_generation == expected_generation
+            and permission in self.declaration["granted_permissions"]
+        )
+
     @contextmanager
     def execution_launch_guard(self, tenant_id, plugin_id, permission, expected_generation):
         if self.execution_generation != expected_generation:
