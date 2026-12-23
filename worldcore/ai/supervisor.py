@@ -70,9 +70,8 @@ class TaskWorkerSupervisor:
                 )
                 for index in range(self.workers)
             ]
-            threads = tuple(self._threads)
-        for thread in threads:
-            thread.start()
+            for thread in self._threads:
+                thread.start()
 
     def _run(self) -> None:
         while not self._stop.is_set():
