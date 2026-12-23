@@ -578,3 +578,31 @@ def test_kernel_health_never_reports_plugin_execution_as_available(tmp_path, mon
     assert execution["execution_enabled"] is False
     assert execution["enforcement"] == "unverified"
     assert report["status"] == "healthy"
+
+
+
+def test_kernel_store_event_replay_rejects_timestamp_change(tmp_path):
+    from worldcore.kernel.store import KernelStore
+
+    store = KernelStore(tmp_path / "event-replay-timestamp.sqlite3")
+    event_id = "stable-event-id"
+    payload = {"decision": "allow"}
+    timestamp = "2026-12-23T00:00:00+00:00"
+
+    assert store.append_event(
+        event_id, "kernel.permission.checked", payload, timestamp, actor_id="operator"
+    ) is True
+    assert store.append_event(
+        event_id, "kernel.permission.checked", payload, timestamp, actor_id="operator"
+    ) is False
+
+    with pytest.raises(ValueError, match="different audit content"):
+        store.append_event(
+            event_id,
+            "kernel.permission.checked",
+            payload,
+            "2026-12-23T00:00:01+00:00",
+            actor_id="operator",
+        )
+
+    assert store.audit_integrity()["ok"] is True
