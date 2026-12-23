@@ -35,6 +35,7 @@ operating-system sandbox.
 - Lifecycle state, event journal entry, and hash-chain audit row are committed atomically.
 - `KernelStore` exposes read/query and verified backup operations only; unaudited public module, grant, and config mutation methods are not available. All kernel lifecycle/configuration writes go through the atomic mutation transaction that writes state, event, and audit together.
 - `KernelConfigManager` requires an audited mutation callback; it cannot silently fall back to direct unaudited store writes. The low-level SQLite connection helpers remain private implementation details for trusted kernel internals and tests.
+- The atomic commit boundary validates operation arity, identifier and state formats, event/action pairing, exact audit payload correspondence, dependency references, plugin permission declarations, and persisted module/removal preconditions before applying a lifecycle write.
 - Event IDs are idempotent; reuse with different content is rejected.
 - Integrity verification checks both the hash chain and the one-to-one match between event and audit rows. New writes fail closed when the existing chain is invalid.
 - Audit verification currently scans the full local journal on each append; this is intentionally conservative for the current local kernel, but should be replaced by a separately anchored/checkpointed audit design before high-volume production use.
