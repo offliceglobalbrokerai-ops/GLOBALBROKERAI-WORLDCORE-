@@ -191,3 +191,43 @@ def test_supervisor_clears_consecutive_errors_after_successful_poll():
         assert snapshot["consecutive_errors"] == 0
     finally:
         assert supervisor.stop(timeout=2) is True
+
+
+
+def test_supervisor_counts_retries_and_terminal_outcomes():
+    completed = Event()
+    outcomes = iter([
+        {"status": "queued", "error": "ProviderUnavailable"},
+        {"status": "failed", "error": "TaskCancelled"},
+        {"status": "failed", "error": "NoProviderConfigured"},
+    ])
+
+    class OutcomeWorker:
+        def run_once(self):
+            try:
+                result = next(outcomes)
+            except StopIteration:
+                return None
+            if result["status"] == "failed" and result["error"] == "NoProviderConfigured":
+                completed.set()
+            return result
+
+    supervisor = TaskWorkerSupervisor(
+        OutcomeWorker(), workers=1, poll_interval=0.01
+    )
+    supervisor.start()
+    try:
+        assert completed.wait(timeout=2)
+        deadline = time.monotonic() + 2
+        while (
+            supervisor.snapshot()["dead_lettered"] != 1
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.005)
+        snapshot = supervisor.snapshot()
+        assert snapshot["retried"] == 1
+        assert snapshot["cancelled"] == 1
+        assert snapshot["dead_lettered"] == 1
+        assert snapshot["failed"] == 2
+    finally:
+        assert supervisor.stop(timeout=2) is True
