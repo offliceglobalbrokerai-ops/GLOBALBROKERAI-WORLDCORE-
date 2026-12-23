@@ -49,7 +49,15 @@ class OMEGAControlPlane:
         workers = self._supervisor.snapshot()
         orchestration = self._orchestrator.capacity_snapshot()
         providers = self._orchestrator.available_providers()
-        if workers["worker_errors"]:
+        if (
+            workers["worker_errors"]
+            or orchestration["closed"]
+            or (
+                workers["started"]
+                and not workers["stopping"]
+                and workers["alive"] == 0
+            )
+        ):
             status = "degraded"
         elif workers["stopping"]:
             status = "stopped" if workers["alive"] == 0 else "stopping"
