@@ -159,6 +159,17 @@ def test_omega_api_requires_platform_operator_and_exposes_worker_controls(
         assert stopped.status_code == 200
         assert stopped.json()["shutdown_complete"] is True
         assert stopped.json()["status"] == "stopped"
+        audit = client.app.state.kernel.list_audit()
+        assert any(
+            item["action"] == "omega.workers.start_requested"
+            and item["actor_id"] == str(user["user_id"])
+            for item in audit
+        )
+        assert any(
+            item["action"] == "omega.workers.stop_completed"
+            and item["actor_id"] == str(user["user_id"])
+            for item in audit
+        )
     finally:
         orchestrator.shutdown()
 
