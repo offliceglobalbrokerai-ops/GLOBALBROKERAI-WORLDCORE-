@@ -21,6 +21,16 @@ def _identifier(value: str, field: str) -> str:
     return value
 
 
+def _scope_id(value: str, field: str) -> str:
+    # User and tenant identifiers may be UUIDs, including values starting with digits.
+    if (
+        not isinstance(value, str) or not value or len(value) > 160
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*", value)
+    ):
+        raise ValueError(f"{field} must be a valid identifier")
+    return value
+
+
 class ModulePermissionStore:
     """SQLite persistence and append-only decision audit for capability grants."""
 
@@ -156,11 +166,11 @@ class ModulePermissionService:
         expires_at: int | None = None,
     ) -> int:
         _identifier(module_id, "module_id")
-        _identifier(principal_id, "principal_id")
+        _scope_id(principal_id, "principal_id")
         _identifier(capability, "capability")
-        _identifier(actor_id, "actor_id")
+        _scope_id(actor_id, "actor_id")
         if tenant_id is not None:
-            _identifier(tenant_id, "tenant_id")
+            _scope_id(tenant_id, "tenant_id")
         if effect not in _EFFECTS:
             raise ValueError("effect must be allow or deny")
         if expires_at is not None and (
