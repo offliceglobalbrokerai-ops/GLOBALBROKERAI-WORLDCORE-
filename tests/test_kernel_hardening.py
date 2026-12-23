@@ -169,3 +169,13 @@ def test_kernel_events_reject_secret_like_fields():
 
     with pytest.raises(ValueError, match="secret or credential"):
         Event("kernel.invalid", {"nested": {"access_token": "must-not-be-audited"}})
+
+
+def test_kernel_backup_does_not_replace_an_existing_file(tmp_path):
+    kernel = Kernel(tmp_path / "source-no-overwrite.sqlite3")
+    destination = tmp_path / "existing-backup.sqlite3"
+    destination.write_text("keep this file", encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        kernel.backup_to(destination)
+    assert destination.read_text(encoding="utf-8") == "keep this file"
