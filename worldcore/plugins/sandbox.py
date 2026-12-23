@@ -11,11 +11,11 @@ import json
 import os
 import signal
 import subprocess
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from threading import Event, Lock, Thread
 from pathlib import Path
-from collections import defaultdict
+from threading import Event, Lock, Thread
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -79,7 +79,11 @@ class PluginProcessSupervisor:
                 pass
 
     def terminate_plugin(self, tenant_id: str, plugin_id: str) -> int:
-        """Invalidate in-flight launches and kill all active processes for a tenant plugin."""
+        """Cancel current and concurrently launching processes for one tenant plugin.
+
+        This is an in-memory execution cancellation primitive, not a persistent
+        permission revocation. A later authorized request may launch a new process.
+        """
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required")
         if not isinstance(plugin_id, str) or not plugin_id.strip():
