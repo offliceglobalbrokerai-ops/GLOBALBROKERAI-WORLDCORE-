@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import closing
 import os
 import sqlite3
 import tempfile
@@ -27,14 +28,12 @@ def _digest(path: Path) -> str:
 
 
 def _check_sqlite(path: Path) -> None:
-    connection = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
     try:
-        rows = tuple(str(row[0]) for row in connection.execute("PRAGMA integrity_check"))
-        violations = tuple(connection.execute("PRAGMA foreign_key_check"))
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+            rows = tuple(str(row[0]) for row in connection.execute("PRAGMA integrity_check"))
+            violations = tuple(connection.execute("PRAGMA foreign_key_check"))
     except sqlite3.DatabaseError as exc:
         raise BackupIntegrityError("SQLite backup cannot be opened or checked") from exc
-    finally:
-        connection.close()
     if rows != ("ok",) or violations:
         raise BackupIntegrityError("SQLite backup failed integrity or foreign-key checks")
 
@@ -59,10 +58,12 @@ class SQLiteBackupManager:
         os.close(fd)
         temporary = Path(temporary_name)
         try:
-            with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as src:
-                with sqlite3.connect(temporary) as dst:
+            with closing(
+                sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
+            ) as src:
+                with closing(sqlite3.connect(temporary)) as dst:
                     src.backup(dst)
-                    dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                    dst.commit()
             _check_sqlite(temporary)
             digest = _digest(temporary)
             size = temporary.stat().st_size
@@ -117,9 +118,12 @@ class SQLiteBackupManager:
         os.close(fd)
         temporary = Path(temporary_name)
         try:
-            with sqlite3.connect(f"file:{backup.resolve()}?mode=ro", uri=True) as src:
-                with sqlite3.connect(temporary) as dst:
+            with closing(
+                sqlite3.connect(backup.resolve().as_uri() + "?mode=ro", uri=True)
+            ) as src:
+                with closing(sqlite3.connect(temporary)) as dst:
                     src.backup(dst)
+                    dst.commit()
             _check_sqlite(temporary)
             os.replace(temporary, destination)
         except Exception:
