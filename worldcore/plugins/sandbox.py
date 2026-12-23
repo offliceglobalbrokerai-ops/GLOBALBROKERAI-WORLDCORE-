@@ -13,8 +13,8 @@ import signal
 import subprocess
 import time
 from collections import defaultdict
-from contextlib import nullcontext
 from collections.abc import Callable, ContextManager, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Lock, Thread
