@@ -1148,11 +1148,12 @@ class KernelStore:
 
     def backup_to(self, destination: str | Path) -> dict[str, object]:
         """Create a new consistent SQLite backup and verify its integrity and audit chain."""
+        if self.database_path == ":memory:":
+            raise ValueError("online backup requires a persistent file-backed kernel database")
         target = Path(destination).expanduser().absolute()
-        if self.database_path != ":memory:":
-            source_path = Path(self.database_path).expanduser().absolute()
-            if target == source_path:
-                raise ValueError("backup destination must differ from the live database")
+        source_path = Path(self.database_path).expanduser().absolute()
+        if target == source_path:
+            raise ValueError("backup destination must differ from the live database")
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
         os.close(descriptor)
@@ -1178,7 +1179,7 @@ class KernelStore:
                 backup.commit()
             if integrity != "ok" or foreign_key_errors or not audit["ok"]:
                 raise RuntimeError("SQLite backup verification failed")
-            with target.open("rb") as stream:
+            with target.open("rb+") as stream:
                 os.fsync(stream.fileno())
             return {
                 "ok": True, "path": str(target), "integrity": integrity,
