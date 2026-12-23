@@ -9,6 +9,13 @@ from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.database import TaskStore
 
 
+def _is_finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 class TaskWorker:
     """Claims queued tasks atomically and records terminal outcomes."""
 
@@ -22,7 +29,7 @@ class TaskWorker:
         if (
             isinstance(request_timeout, bool)
             or not isinstance(request_timeout, (int, float))
-            or not math.isfinite(request_timeout)
+            or not _is_finite_number(request_timeout)
             or request_timeout <= 0
         ):
             raise ValueError("request_timeout must be a finite positive number")
