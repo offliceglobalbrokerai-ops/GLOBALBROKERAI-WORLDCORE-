@@ -109,7 +109,7 @@ def test_expired_task_lease_is_recovered_and_fences_old_worker(tmp_path):
 def test_claim_rejects_invalid_lease_duration(tmp_path):
     store = TaskStore(tmp_path / "invalid-lease.db")
     task = store.create_task(prompt="x", provider="local", model="test")
-    for value in (0, -1, float("inf"), float("nan"), True, 10**10000):
+    for value in (0, -1, float("inf"), float("nan"), True, 2_592_001, 10**10000):
         with pytest.raises(ValueError, match="lease_seconds"):
             store.claim_task(task["task_id"], lease_seconds=value)
 
