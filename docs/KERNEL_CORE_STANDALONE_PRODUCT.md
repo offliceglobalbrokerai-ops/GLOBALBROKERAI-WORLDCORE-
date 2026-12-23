@@ -80,7 +80,7 @@ Implemented account and session features:
 
 ### First owner setup
 
-Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 bytes) in the local server environment. Call `POST /api/identity/bootstrap-owner` with the email, a password of at least 12 UTF-8 bytes, and that token. Bootstrap succeeds only while no owner account exists; ordinary viewer registrations do not consume the bootstrap. The token must be kept secret and removed from the environment after the owner has been created. There is no public role escalation: role changes require a live owner session and are audited.
+Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 bytes) in the local server environment. Call `POST /api/identity/bootstrap-owner` with the email, a password of at least 12 UTF-8 bytes, and that token. Bootstrap is permanently consumed by the first successful owner creation and remains closed even if that owner is later demoted; ordinary viewer registrations do not consume it. The consumed marker is stored transactionally in the identity database and migrated for existing databases that already contain an owner. The token must be kept secret and removed from the environment after the owner has been created. There is no public role escalation: role changes require a live owner session and are audited.
 
 ### Identity API
 
