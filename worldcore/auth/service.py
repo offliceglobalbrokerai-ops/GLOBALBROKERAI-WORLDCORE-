@@ -7,6 +7,7 @@ from worldcore.auth.passwords import verify_password
 from worldcore.auth.sessions import SessionManager
 from worldcore.auth.store import AuthStore
 from worldcore.auth.users import UserDirectory,normalize_email
+from worldcore.auth.mfa import MFAManager
 
 class AuthService:
     """Raw verification/reset tokens are returned only to trusted internal callers."""
@@ -16,6 +17,7 @@ class AuthService:
         self.sessions=SessionManager(self.store,lifetime_seconds=session_lifetime_seconds)
         self.email_verification=EmailVerification(self.store)
         self.password_reset=PasswordReset(self.store)
+        self.mfa=MFAManager(database_path)
     def register(self,*,email: str,display_name: str,password: str) -> dict[str,Any]:
         return self.users.register(email=email,display_name=display_name,password=password)
     def login(self,*,email: str,password: str) -> tuple[dict[str,Any],str]|None:
@@ -24,7 +26,50 @@ class AuthService:
         record=self.store.get_user_by_email(normalized)
         if not record or not record["is_active"] or not verify_password(password,record["password_hash"]): return None
         public=self.store.get_user(record["user_id"])
-        return (public,self.sessions.create(record["user_id"])) if public else None
+        if not public or self.mfa.is_enabled(record["user_id"]):
+            return None
+        return (public,self.sessions.create(record["user_id"]))
+    def login_start(self, *, email: str, password: str) -> dict[str, Any] | None:
+        """Verify password and either issue a session or an MFA-only challenge."""
+        try:
+            normalized = normalize_email(email)
+        except ValueError:
+            return None
+        record = self.store.get_user_by_email(normalized)
+        if (
+            not record
+            or not record["is_active"]
+            or not verify_password(password, record["password_hash"])
+        ):
+            return None
+        user = self.store.get_user(record["user_id"])
+        if user is None:
+            return None
+        if self.mfa.is_enabled(record["user_id"]):
+            challenge, expires_at = self.mfa.create_challenge(record["user_id"])
+            return {
+                "mfa_required": True,
+                "challenge_token": challenge,
+                "expires_at": expires_at,
+            }
+        return {
+            "mfa_required": False,
+            "user": user,
+            "access_token": self.sessions.create(record["user_id"]),
+        }
+
+    def complete_mfa_login(
+        self, challenge_token: str, code: str
+    ) -> tuple[dict[str, Any], str] | None:
+        user_id = self.mfa.verify_challenge(challenge_token, code)
+        if user_id is None:
+            return None
+        user = self.store.get_user(user_id)
+        if user is None:
+            return None
+        token = self.sessions.create(user_id, mfa_verified=True)
+        return user, token
+
     def authenticate(self,session_token: str) -> dict[str,Any]|None: return self.sessions.resolve(session_token)
     def logout(self,session_token: str) -> bool: return self.sessions.revoke(session_token)
     def update_display_name(self,user_id: str,display_name: str) -> dict[str,Any]|None:
