@@ -13,7 +13,6 @@ from worldcore.kernel.supervisor import (
     ExecutionAlreadyInProgress, ExecutionLeaseLost, ExecutionSupervisor,
 )
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
-from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 
 __all__ = [
     "CapabilityPolicy",
