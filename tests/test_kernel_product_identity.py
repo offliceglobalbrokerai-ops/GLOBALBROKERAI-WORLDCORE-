@@ -160,6 +160,8 @@ def test_module_access_grants_are_owner_controlled_and_hierarchical(store, monke
     store.bootstrap_owner("module-owner@example.com", "owner password sufficiently long", secret)
     member = store.register("module-member@example.com", "member password sufficiently long")
     owner_token = store.login("module-owner@example.com", "owner password sufficiently long")["access_token"]
+    with pytest.raises(IdentityError, match="assigned workspace"):
+        store.grant_module_access(owner_token, member["user_id"], "billing.core", "read")
     workspace = store.create_tenant(owner_token, "Module Workspace")
     store.assign_user_tenant(owner_token, member["user_id"], workspace["tenant_id"])
     member_token = store.login("module-member@example.com", "member password sufficiently long")["access_token"]
