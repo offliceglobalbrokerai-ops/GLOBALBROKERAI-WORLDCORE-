@@ -54,7 +54,6 @@ from worldcore.organization_access import OrganizationAccessService
 from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdictions import JurisdictionRegistry
-from worldcore.jurisdiction_catalog import load_country_catalog
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 from worldcore.organization_jurisdiction_governance import OrganizationJurisdictionGovernance
@@ -493,7 +492,6 @@ def create_app(
     application.state.auth_service = AuthService(str(database_path))
     application.state.account_preferences = AccountPreferences(database_path)
     application.state.jurisdiction_registry = JurisdictionRegistry(database_path)
-    load_country_catalog(application.state.jurisdiction_registry)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -2591,9 +2589,11 @@ def create_app(
             if country_code else None
         )
         preferences["market"] = {
-            "status": profile["status"] if profile else None,
-            "sales_status": profile["sales_status"] if profile else "not_configured",
-            "payment_status": profile["payment_status"] if profile else "not_configured",
+            "status": profile["status"] if profile else (
+                "unverified" if country_code else None
+            ),
+            "sales_status": profile["sales_status"] if profile else "unknown",
+            "payment_status": profile["payment_status"] if profile else "unknown",
             "tax_status": profile["tax_status"] if profile else "not_configured",
         }
         return preferences
