@@ -109,3 +109,38 @@ def test_remove_rejects_missing_target_identity(tmp_path):
     org = access.create("Acme", owner["user_id"])
     with pytest.raises(ValueError, match="target user"):
         access.remove(org["organization_id"], owner["user_id"], None)
+
+
+@pytest.mark.parametrize(
+    "name,creator",
+    [(None, "user-1"), ([], "user-1"), ("Acme", None), ("Acme", {})],
+)
+def test_organization_store_rejects_non_text_creation_identity(tmp_path, name, creator):
+    store = OrganizationStore(tmp_path / "store.sqlite3")
+    with pytest.raises(ValueError, match="must be text"):
+        store.create_organization(name=name, created_by=creator)
+
+
+@pytest.mark.parametrize("role", [None, [], {}, 1])
+def test_organization_store_rejects_malformed_member_role(tmp_path, role):
+    store = OrganizationStore(tmp_path / "store.sqlite3")
+    org = store.create_organization(name="Acme", created_by="owner")
+    with pytest.raises(ValueError, match="New members"):
+        store.add_member(org["organization_id"], "user-1", role)
+
+
+@pytest.mark.parametrize("role", [None, [], {}, 1])
+def test_organization_store_rejects_malformed_role_update(tmp_path, role):
+    store = OrganizationStore(tmp_path / "store.sqlite3")
+    org = store.create_organization(name="Acme", created_by="owner")
+    with pytest.raises(ValueError, match="Unknown organization role"):
+        store.set_member_role(org["organization_id"], "owner", role)
+
+
+@pytest.mark.parametrize("organization_id,user_id", [(None, "user-1"), ("org", None), ("", "user-1")])
+def test_organization_store_rejects_malformed_member_removal_identity(
+    tmp_path, organization_id, user_id
+):
+    store = OrganizationStore(tmp_path / "store.sqlite3")
+    with pytest.raises(ValueError, match="non-empty text"):
+        store.remove_member(organization_id, user_id)
