@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -87,8 +88,14 @@ class KernelProduct:
             "notes": [
                 "Inspection interface only; not a security certification.",
                 "Database access uses SQLite read-only mode and never initializes or migrates the store.",
-                "Execution controls remain disabled until an independently reviewed sandbox is configured.",
-                "Component presence does not imply production readiness or successful runtime tests.",
+                (
+                    "Execution controls remain disabled until an independently reviewed "
+                    "sandbox is configured."
+                ),
+                (
+                    "Component presence does not imply production readiness or successful "
+                    "runtime tests."
+                ),
             ],
         }
 
@@ -111,7 +118,7 @@ class KernelProduct:
 
         try:
             uri = path.resolve().as_uri() + "?mode=ro"
-            with sqlite3.connect(uri, uri=True, timeout=2) as connection:
+            with closing(sqlite3.connect(uri, uri=True, timeout=2)) as connection:
                 connection.row_factory = sqlite3.Row
                 tables = {
                     row["name"]
@@ -130,7 +137,8 @@ class KernelProduct:
 
                 modules = rows(
                     "kernel_modules",
-                    "SELECT module_id, version, state, dependencies FROM kernel_modules ORDER BY module_id",
+                    "SELECT module_id, version, state, dependencies "
+                    "FROM kernel_modules ORDER BY module_id",
                 )
                 for module in modules:
                     try:
@@ -139,7 +147,8 @@ class KernelProduct:
                         module["dependencies"] = []
                 grants = rows(
                     "kernel_grants",
-                    "SELECT module_id, capability FROM kernel_grants ORDER BY module_id, capability",
+                    "SELECT module_id, capability FROM kernel_grants "
+                    "ORDER BY module_id, capability",
                 )
                 events = rows(
                     "kernel_events",
@@ -155,7 +164,8 @@ class KernelProduct:
                 audit = rows(
                     "kernel_audit_log",
                     "SELECT audit_seq, event_id, actor_id, action, payload, occurred_at, "
-                    "previous_hash, entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT ?",
+                    "previous_hash, entry_hash FROM kernel_audit_log "
+                    "ORDER BY audit_seq DESC LIMIT ?",
                     (event_limit,),
                 )
                 for entry in audit:
