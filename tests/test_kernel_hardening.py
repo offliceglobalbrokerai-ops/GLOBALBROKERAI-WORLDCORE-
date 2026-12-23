@@ -203,3 +203,14 @@ def test_kernel_journal_reads_reject_closed_kernel(tmp_path):
         kernel.list_audit()
     with pytest.raises(RuntimeError, match="kernel is closed"):
         kernel.audit_integrity()
+
+
+
+def test_kernel_config_reads_reject_closed_kernel(tmp_path):
+    kernel = Kernel(tmp_path / "closed-config.sqlite3")
+    kernel.close()
+
+    with pytest.raises(RuntimeError, match="store is closed"):
+        kernel.config.get("ui.theme")
+    with pytest.raises(RuntimeError, match="store is closed"):
+        kernel.config.list()
