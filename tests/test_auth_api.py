@@ -77,7 +77,7 @@ def test_mfa_enrollment_and_login_requires_second_factor(tmp_path, monkeypatch):
     assert second_login.json()["mfa_required"] is True
     assert "access_token" not in second_login.json()
     challenge = second_login.json()["challenge_token"]
-    verify_code = MFAManager._totp(secret, int(time.time()) // 30)
+    verify_code = MFAManager._totp(secret, int(time.time()) // 30 + 1)
     verified = client.post("/auth/mfa/verify", json={
         "challenge_token": challenge, "code": verify_code
     })
