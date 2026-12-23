@@ -144,3 +144,36 @@ def test_organization_store_rejects_malformed_member_removal_identity(
     store = OrganizationStore(tmp_path / "store.sqlite3")
     with pytest.raises(ValueError, match="non-empty text"):
         store.remove_member(organization_id, user_id)
+
+
+def test_invitation_acceptance_is_single_winner_under_concurrency(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    invite = access.invite(
+        org["organization_id"], owner["user_id"], member["email"], "viewer"
+    )
+    barrier = Barrier(2)
+
+    def accept_once():
+        barrier.wait()
+        try:
+            return access.accept(
+                invite["invitation_token"], member["user_id"], member["email"]
+            )
+        except ValueError as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _index: accept_once(), range(2)))
+
+    successes = [result for result in results if isinstance(result, dict)]
+    failures = [result for result in results if isinstance(result, ValueError)]
+    assert len(successes) == 1
+    assert len(failures) == 1
+    members = store.list_members(org["organization_id"])
+    assert [item["user_id"] for item in members].count(member["user_id"]) == 1
+    history = access.history(org["organization_id"])
+    assert sum(item["event_type"] == "member.invitation_accepted" for item in history) == 1
