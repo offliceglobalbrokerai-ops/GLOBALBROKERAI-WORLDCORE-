@@ -236,7 +236,11 @@ def test_worker_security_event_requires_live_authorized_session_and_preserves_au
 ):
     secret = "worker-audit-bootstrap-" + "x" * 40
     monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
-    store.bootstrap_owner("worker-audit-owner@example.com", "owner password sufficiently long", secret)
+    store.bootstrap_owner(
+        "worker-audit-owner@example.com",
+        "owner password sufficiently long",
+        secret,
+    )
     member = store.register("worker-audit@example.com", "a sufficiently long password")
     owner_token = store.login(
         "worker-audit-owner@example.com", "owner password sufficiently long"
