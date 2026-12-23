@@ -253,3 +253,60 @@ def test_omega_plugin_permission_rolls_back_if_audit_commit_fails(tmp_path):
 
     assert not kernel.policy.is_allowed("atomic.plugin", "storage.read")
     assert kernel.store.list_grants() == []
+
+
+def test_omega_plugin_unregistration_rolls_back_engine_and_database_on_audit_failure(tmp_path):
+    import sqlite3
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin-atomic-unregister.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    omega.register_plugin(PluginManifest(
+        "atomic.plugin", "1.0.0", permissions=("storage.read",)
+    ))
+    omega.grant_capability("atomic.plugin", "storage.read")
+    omega.enable_module("atomic.plugin")
+    omega.disable_module("atomic.plugin")
+    published = []
+    kernel.events.subscribe("kernel.plugin.unregistered", published.append)
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_plugin_unregistration BEFORE INSERT ON kernel_audit_log
+               WHEN NEW.action = 'kernel.plugin.unregistered'
+               BEGIN SELECT RAISE(ABORT, 'injected plugin unregister audit failure'); END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected plugin unregister audit failure"):
+        omega.unregister_module("atomic.plugin")
+
+    assert plugins.get("atomic.plugin")["state"] == "disabled"
+    assert kernel.policy.is_allowed("atomic.plugin", "storage.read")
+    assert len(kernel.store.list_plugin_manifests()) == 1
+    assert len(kernel.store.list_modules()) == 2
+    assert kernel.store.list_grants() == [("atomic.plugin", "storage.read")]
+    assert published == []
+
+
+def test_omega_plugin_enable_rolls_back_if_audit_commit_fails(tmp_path):
+    import sqlite3
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin-atomic-enable.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    omega.register_plugin(PluginManifest("atomic.plugin", "1.0.0"))
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_plugin_enable BEFORE INSERT ON kernel_audit_log
+               WHEN NEW.action = 'kernel.plugin.enabled'
+               BEGIN SELECT RAISE(ABORT, 'injected plugin enable audit failure'); END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected plugin enable audit failure"):
+        omega.enable_module("atomic.plugin")
+
+    assert plugins.get("atomic.plugin")["state"] == "registered"
+    assert kernel.store.list_modules()[-1]["state"] == "registered"
