@@ -139,3 +139,11 @@ Follow-up input hardening: role validation now checks type before set membership
 - Commits: journal 50d99d32c045a8ccadf152ec135707d244bacb29; journal lifetime correction 2e54205052bde86aa357aeead53f8a08aa157b76; recovery tests d484009b4ab23c79a080c5bf4070ab542ca2ea3a; record-path binding bc4e243281f43c5b2be464365807b865dc9858be; tampered-journal test 9351bb66538653a2716a131a4e83f137fd200fb6; symlink-safe cleanup 861533244af6b7135a05693c4edc8ef38ebb03f1; symlink test dee66986535ff4d48b28301480ce78fab27dcc25.
 - Test execution: NOT RUN. Changes and diffs were retrieved from GitHub; no runtime proof or deployment is claimed.
 - Rollback hardening: if a failed uninstall cannot prove that the package directory was restored, it retains the recovery journal and raises a recovery error rather than deleting the journal. Commit: b129192f777f7d829d060458ba1033ead1904cc3.
+
+## Tenant plugin execution path binding — 2026-12-23
+
+- Runtime policy no longer accepts a caller-supplied package_root. It asks the authoritative tenant package store for the install path using tenant_id/plugin_id/version.
+- TenantPluginPackageManager.get_install_path validates the stored path against the exact tenant/installed/plugin/version directory and rejects database path substitution or paths outside tenant storage.
+- Added package-path integrity tests and a runtime test proving that a rejected path never reaches the supervisor.
+- Commits: package path binding 974550134f41724c32a2f5fb8c864c71df91c8bb; runtime policy change c7b12cee9c6d5ea690f5c727a1747a46c20a33c1; policy test 34bbdc3e3f529ed22bb281c67a394297e2a98860; package path tests 4672edc4656e87c505652f42007bba832cca9b68; runtime denial test 9a243518d83f42a3c7d2162e86bbf276339a8596.
+- Test execution remains NOT RUN. The supervisor still requires an independently verified host OS sandbox; no plugin execution is enabled or claimed.
