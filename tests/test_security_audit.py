@@ -1,4 +1,5 @@
 """Security audit journal and API request-boundary tests."""
+import asyncio
 import sqlite3
 import pytest
 from worldcore.api.governance import RequestGovernanceMiddleware
@@ -43,8 +44,7 @@ def test_audit_journal_validates_event_fields(tmp_path):
     with pytest.raises(ValueError):
         journal.append(event_type="", resource="/test", outcome="success")
 
-@pytest.mark.asyncio
-async def test_request_governance_adds_request_id_and_audits_response(tmp_path):
+def test_request_governance_adds_request_id_and_audits_response(tmp_path):
     journal = SecurityAuditJournal(str(tmp_path / "request.sqlite3"))
     async def app(scope, receive, send):
         await receive()
@@ -57,14 +57,13 @@ async def test_request_governance_adds_request_id_and_audits_response(tmp_path):
         return messages.pop(0)
     async def send(message):
         sent.append(message)
-    await middleware({"type": "http", "method": "GET",
-        "path": "/organizations/secret-id/members", "headers": [], "state": {}}, receive, send)
+    asyncio.run(middleware({"type": "http", "method": "GET",
+        "path": "/organizations/secret-id/members", "headers": [], "state": {}}, receive, send))
     assert dict(sent[0]["headers"])[b"x-request-id"]
     verified = journal.verify()
     assert verified["valid"] and verified["checked"] == 1
 
-@pytest.mark.asyncio
-async def test_request_governance_rejects_oversized_stream_without_calling_app():
+def test_request_governance_rejects_oversized_stream_without_calling_app():
     called = False
     async def app(scope, receive, send):
         nonlocal called
@@ -76,6 +75,6 @@ async def test_request_governance_rejects_oversized_stream_without_calling_app()
         return messages.pop(0)
     async def send(message):
         sent.append(message)
-    await middleware({"type": "http", "method": "POST", "path": "/upload",
-                      "headers": [], "state": {}}, receive, send)
+    asyncio.run(middleware({"type": "http", "method": "POST", "path": "/upload",
+                      "headers": [], "state": {}}, receive, send))
     assert not called and sent[0]["status"] == 413
