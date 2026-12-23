@@ -87,3 +87,40 @@ def test_store_rejects_boolean_retry_attempt_limit(tmp_path):
             "boolean-attempts", "agent-03", "invalid",
             tenant_id="tenant-a", owner_id="owner-a", max_attempts=True,
         )
+
+
+def test_store_list_tasks_rejects_boolean_limit(tmp_path):
+    import pytest
+
+    store = AgentTaskStore(tmp_path / "list-limit.sqlite3")
+    with pytest.raises(ValueError, match="limit"):
+        store.list_tasks(limit=True)
+
+
+def test_terminal_error_values_are_validated_and_bounded(tmp_path):
+    import pytest
+
+    store = AgentTaskStore(tmp_path / "terminal-error.sqlite3")
+    store.create_task("error-task", "agent-03", "objective")
+    claim = store.claim_next()
+    with pytest.raises(ValueError, match="error must be a string"):
+        store.fail_task("error-task", claim["claim_token"], None)
+    with pytest.raises(ValueError, match="error must be a string"):
+        store.finish_task("error-task", claim["claim_token"], "failed", error=123)
+
+    failed = store.finish_task(
+        "error-task", claim["claim_token"], "failed", error="x" * 800
+    )
+    assert failed["error"] == "x" * 500
+
+
+def test_due_and_tenant_indexes_are_created(tmp_path):
+    store = AgentTaskStore(tmp_path / "task-indexes.sqlite3")
+    indexes = {
+        row["name"]
+        for row in store._connection.execute(
+            "PRAGMA index_list(omega_agent_tasks)"
+        ).fetchall()
+    }
+    assert "idx_omega_agent_tasks_due" in indexes
+    assert "idx_omega_agent_tasks_tenant_state" in indexes
