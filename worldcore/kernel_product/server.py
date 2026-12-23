@@ -380,6 +380,39 @@ def kernel_tenant_worker_queue(
         raise HTTPException(status_code=503, detail='Worker queue state is unavailable.') from exc
 
 
+@app.get('/api/kernel/workers/runtime')
+def kernel_tenant_worker_runtime(
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    try:
+        _authorization.require(
+            principal, 'kernel.workers.read', resource_tenant_id=principal.tenant_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Tenant-scoped worker access denied.') from exc
+    if _worker_pool is None:
+        raise HTTPException(status_code=503, detail='Kernel worker runtime is not configured.')
+    try:
+        queue = _worker_pool.tenant_snapshot(principal.tenant_id)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail='Worker runtime state is unavailable.') from exc
+    runtime = _worker_runtime
+    sandbox_configured = bool(
+        runtime is not None
+        and getattr(getattr(runtime, "gateway", None), "supervisor", None) is not None
+        and getattr(runtime.gateway.supervisor, "enabled", False)
+    )
+    return {
+        "runtime_connected": runtime is not None,
+        "worker_pool_open": not bool(queue.get("closed", False)),
+        "queue": queue,
+        "sandbox_configured": sandbox_configured,
+        "sandbox_verified": False,
+        "public_execution_submission": False,
+        "administrative_worker_controls": False,
+    }
+
+
 @app.post('/api/kernel/workers/{execution_id}/cancel')
 def kernel_tenant_worker_cancel(
     execution_id: str,
