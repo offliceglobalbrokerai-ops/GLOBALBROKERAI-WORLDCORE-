@@ -150,6 +150,10 @@ def test_omega_api_requires_platform_operator_and_exposes_worker_controls(
         assert initial.json()["authority"] == "OMEGA"
         assert initial.json()["status"] == "ready"
         assert initial.json()["capacity_policy"]["max_running_per_scope"] == 2
+        assert initial.json()["reliability_policy"]["max_attempts"] == 3
+        assert initial.json()["reliability_policy"]["lease_heartbeat"] == "enabled"
+        assert initial.json()["reliability_policy"]["cancellation"] == "cooperative"
+        assert initial.json()["reliability_policy"]["dead_letter_store"] == "sqlite"
 
         started = client.post("/omega/workers/start", headers=headers)
         assert started.status_code == 200
@@ -272,3 +276,13 @@ def test_personal_task_cancellation_and_dead_letter_api_are_account_scoped(tmp_p
         item["task_id"] != created["task_id"]
         for item in dead.json()["dead_letters"]
     )
+
+
+
+def test_omega_exposes_configured_retry_backoff_policy(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_TASK_RETRY_BASE_SECONDS", "1.5")
+    monkeypatch.setenv("WORLDCORE_TASK_RETRY_MAX_SECONDS", "12")
+    application = create_app(tmp_path / "omega-retry-policy.sqlite3")
+    policy = application.state.omega_control_plane.snapshot()["reliability_policy"]
+    assert policy["retry_base_seconds"] == 1.5
+    assert policy["retry_max_seconds"] == 12.0
