@@ -217,6 +217,21 @@ def create_app(
         # Kernel state changes are privileged even in local-first deployments.
         # With no admin token configured, fail closed instead of silently exposing
         # module lifecycle and capability-management endpoints.
+        # Task records contain prompts and model output. Never expose them
+        # merely because optional API-token authentication is not configured.
+        if (
+            (request.url.path == "/tasks" or request.url.path.startswith("/tasks/"))
+            and not admin_token
+        ):
+            if read_token:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Task access requires an administrator token"},
+                )
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Task access is disabled until WORLDCORE_API_TOKEN is configured"},
+            )
         if (
             request.url.path.startswith(("/kernel/", "/omega/", "/plugins/"))
             or request.url.path in {"/kernel", "/omega", "/plugins"}
