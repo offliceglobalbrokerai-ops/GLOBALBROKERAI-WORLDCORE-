@@ -184,3 +184,7 @@ bash scripts/verify_local.sh
 ```
 
 See [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+## Canonical architecture
+
+The complete platform boundary, domain ownership, authority model, deployment profiles, security baseline, AI/agent contract and implementation acceptance gates are defined in [docs/FOUNDATION_ARCHITECTURE.md](docs/FOUNDATION_ARCHITECTURE.md). This is the canonical architecture reference; implementation status must be established by code and test evidence.
