@@ -202,3 +202,26 @@ def test_omega_rejects_invalid_capacity_configuration(tmp_path, monkeypatch):
             create_app(tmp_path / "omega-invalid-capacity.sqlite3", orchestrator)
     finally:
         orchestrator.shutdown()
+
+
+
+def test_personal_task_api_reports_capacity_limit_as_http_429(tmp_path, monkeypatch):
+    application = create_app(tmp_path / "task-capacity-api.sqlite3")
+    client = TestClient(application)
+    headers = authenticated_client(client)
+    created = client.post(
+        "/tasks",
+        headers=headers,
+        json={"prompt": "wait", "provider": "ollama", "model": "qwen"},
+    ).json()
+    monkeypatch.setattr(
+        application.state.task_worker,
+        "run_task",
+        lambda *_args, **_kwargs: None,
+    )
+
+    response = client.post(
+        f"/tasks/{created['task_id']}/run", headers=headers
+    )
+    assert response.status_code == 429
+    assert "capacity" in response.json()["detail"].lower()
