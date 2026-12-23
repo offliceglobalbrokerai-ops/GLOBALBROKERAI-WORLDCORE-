@@ -58,8 +58,14 @@ class KernelAutoRepair:
                     occurred_at=event.occurred_at.isoformat(),
                 )
                 if removed:
-                    self.kernel.events.publish(event)
                     repaired.append({"module_id": module_id, "capability": capability})
+                    try:
+                        self.kernel.events.publish(event)
+                    except Exception as dispatch_error:
+                        failed.append(
+                            {"module_id": module_id, "capability": capability,
+                             "error": "event_dispatch:" + type(dispatch_error).__name__}
+                        )
             except Exception as exc:
                 failed.append(
                     {"module_id": module_id, "capability": capability,
