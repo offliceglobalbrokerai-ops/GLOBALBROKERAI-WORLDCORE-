@@ -36,6 +36,10 @@ def main() -> int:
         "--max-attempts", type=int, default=3,
         help="maximum claims before an expired task is failed (1-100)",
     )
+    parser.add_argument(
+        "--max-running-per-scope", type=int, default=2,
+        help="maximum simultaneous task claims per account or organization (1-64)",
+    )
     args = parser.parse_args()
     if isinstance(args.workers, bool) or not 1 <= args.workers <= 64:
         parser.error("--workers must be between 1 and 64")
@@ -45,6 +49,8 @@ def main() -> int:
         parser.error("--request-timeout must be a finite number greater than zero")
     if not 1 <= args.max_attempts <= 100:
         parser.error("--max-attempts must be between 1 and 100")
+    if not 1 <= args.max_running_per_scope <= 64:
+        parser.error("--max-running-per-scope must be between 1 and 64")
     if (
         not math.isfinite(args.lease_seconds)
         or args.lease_seconds <= args.request_timeout
@@ -61,6 +67,7 @@ def main() -> int:
         request_timeout=args.request_timeout,
         lease_seconds=args.lease_seconds,
         max_attempts=args.max_attempts,
+        max_running_per_scope=args.max_running_per_scope,
     )
     supervisor = TaskWorkerSupervisor(
         worker,
