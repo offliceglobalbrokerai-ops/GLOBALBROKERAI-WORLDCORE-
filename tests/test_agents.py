@@ -59,3 +59,64 @@ def test_dispatcher_rejects_invalid_concurrency_and_unknown_handlers():
     fleet = AgentFleet()
     with pytest.raises(KeyError, match="unknown agent"):
         fleet.register_handler("agent-99", lambda *_: None)
+
+
+def test_agent_tasks_persist_across_fleet_restart_and_resume(tmp_path):
+    async def scenario():
+        database = tmp_path / "agent-tasks.sqlite3"
+        first = AgentFleet(database_path=str(database))
+        await first.submit("durable-1", "agent-15", "Verify full test suite")
+
+        restored = AgentFleet(database_path=str(database))
+        assert restored.status()["queued_count"] == 1
+
+        async def handler(task, agent):
+            return {"task": task.task_id, "agent": agent.agent_id}
+
+        restored.register_handler("agent-15", handler)
+        completed = await restored.run_one()
+        assert completed.state is TaskState.SUCCEEDED
+        assert completed.result == {"task": "durable-1", "agent": "agent-15"}
+
+        restarted_again = AgentFleet(database_path=str(database))
+        saved = restarted_again.list_tasks if hasattr(restarted_again, "list_tasks") else None
+        assert restarted_again.status()["queued_count"] == 0
+        assert restarted_again.status()["task_count"] == 1
+        assert saved is None
+
+    asyncio.run(scenario())
+
+
+def test_agent_fleet_recovers_expired_claims_and_fences_old_workers(tmp_path):
+    from worldcore.agent_store import AgentTaskStore
+
+    database = tmp_path / "agent-recovery.sqlite3"
+    store = AgentTaskStore(database)
+    store.create_task("recover-1", "agent-03", "Recover data")
+    first = store.claim_next()
+    old_token = first["claim_token"]
+    with store._lock, store._connection:
+        store._connection.execute(
+            "UPDATE omega_agent_tasks SET claimed_at='2000-01-01T00:00:00.000Z' "
+            "WHERE task_id='recover-1'"
+        )
+    assert store.recover_stale_tasks(60) == 1
+    second = store.claim_next()
+    assert second["claim_token"] != old_token
+    assert store.finish_task("recover-1", old_token, "succeeded", result={"stale": True}) is None
+    finished = store.finish_task(
+        "recover-1", second["claim_token"], "succeeded", result={"fresh": True}
+    )
+    assert finished["result"] == {"fresh": True}
+
+
+def test_agent_fleet_status_does_not_expose_task_objectives_or_results(tmp_path):
+    async def scenario():
+        fleet = AgentFleet(database_path=str(tmp_path / "agent-status.sqlite3"))
+        await fleet.submit("private-1", "agent-05", "private objective text")
+        status = fleet.status()
+        assert status["tasks"][0]["task_id"] == "private-1"
+        assert "objective" not in status["tasks"][0]
+        assert "result" not in status["tasks"][0]
+
+    asyncio.run(scenario())
