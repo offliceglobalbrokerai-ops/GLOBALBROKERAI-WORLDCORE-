@@ -68,3 +68,12 @@ def test_task_store_in_memory_database_persists_between_operations():
     assert restored is not None
     assert restored["prompt"] == "in-memory task"
     assert restored["status"] == "queued"
+
+
+def test_task_store_rejects_unbounded_or_invalid_list_limits(tmp_path):
+    import pytest
+
+    store = TaskStore(tmp_path / "task-list-limits.db")
+    for limit in (0, -1, 501, True):
+        with pytest.raises(ValueError, match="between 1 and 500"):
+            store.list_tasks(limit)
