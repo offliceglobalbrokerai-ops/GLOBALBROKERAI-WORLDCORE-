@@ -13,12 +13,15 @@ import time
 from pathlib import Path
 from typing import Any
 
+from worldcore.schema_migrations import run_migrations
+
 
 class PersonalIntegrationStore:
     """Persist user-owned scopes and expiring, one-time action confirmations."""
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
+        run_migrations(self.database_path)
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
