@@ -38,10 +38,12 @@ class KernelHealthMonitor:
         module_ids = {module.module_id for module in modules}
         orphaned = sorted(module_id for module_id in grants if module_id not in module_ids)
         checks["capability_grants"] = {"ok": not orphaned, "orphaned_modules": orphaned}
+        delivery = self.kernel.event_delivery_status()
         checks["event_bus"] = {
-            "ok": True,
+            "ok": bool(delivery["ok"]),
             "subscribers": self.kernel.events.subscriber_count(),
             "mode": "in_process_synchronous",
+            "delivery_failures": delivery["recent_failures"],
         }
         try:
             raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
