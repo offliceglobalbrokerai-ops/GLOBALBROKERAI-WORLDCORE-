@@ -180,7 +180,10 @@ class TenantPluginPackageManager:
             digest.update(content)
         return digest.hexdigest()
 
-    def verify_for_runtime(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, Any]:
+    def verify_for_runtime(
+        self, tenant_id: str, plugin_id: str, version: str, *,
+        include_runtime_details: bool = False,
+    ) -> dict[str, Any]:
         """Re-check retained signed archive and extracted files immediately before execution."""
         row = self._record(tenant_id, plugin_id, version)
         tenant_root = self._tenant_root(tenant_id).resolve()
@@ -207,6 +210,22 @@ class TenantPluginPackageManager:
         result = {"verified": True, "signature_required": self.signature_required}
         if row["signature_verified"]:
             result.update({"publisher_id": row["publisher_id"], "key_id": row["publisher_key_id"]})
+        if include_runtime_details:
+            try:
+                installed_manifest = PackageManifest.from_dict(
+                    json.loads((installed_root / "plugin.json").read_text(encoding="utf-8"))
+                )
+                stored_manifest = PackageManifest.from_dict(json.loads(row["manifest"]))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                raise PermissionError("runtime denied: installed plugin manifest is invalid") from exc
+            if installed_manifest.to_dict() != stored_manifest.to_dict():
+                raise PermissionError("runtime denied: installed plugin manifest does not match its registry record")
+            if not installed_manifest.entrypoint:
+                raise PermissionError("runtime denied: plugin package has no declared entrypoint")
+            result.update({
+                "package_root": str(installed_root),
+                "entrypoint": installed_manifest.entrypoint,
+            })
         return result
 
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
