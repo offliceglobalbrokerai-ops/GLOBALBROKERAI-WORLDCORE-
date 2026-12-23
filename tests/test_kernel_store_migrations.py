@@ -162,3 +162,18 @@ def test_recovery_accepts_utc_z_timestamp(tmp_path):
     assert store.recover_interrupted_executions(
         "2026-12-18T12:00:00Z", older_than="2026-12-18T10:00:00Z"
     ) == 0
+
+ 
+
+def test_execution_relationship_tables_enforce_foreign_keys(tmp_path):
+    store = KernelStore(tmp_path / "foreign-keys.sqlite3")
+    with store._connect() as connection:
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        import pytest
+
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """INSERT INTO kernel_execution_dependencies
+                   (execution_id, depends_on_execution_id, created_at)
+                   VALUES ('missing-child', 'missing-parent', '2026-12-23T00:00:00+00:00')"""
+            )

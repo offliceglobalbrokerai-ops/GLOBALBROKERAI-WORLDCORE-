@@ -40,6 +40,9 @@ class KernelStore:
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
+        # SQLite foreign-key enforcement is connection-local and disabled by default.
+        # Enable it on every connection so execution retry/dependency constraints hold.
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.row_factory = sqlite3.Row
         return connection
