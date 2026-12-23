@@ -31,7 +31,7 @@ from worldcore.database import TaskQueueFull, TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
-from worldcore.kernel import Kernel, ModuleState
+from worldcore.kernel import Kernel, ModuleState, ModulePermissionService, ModulePermissionStore
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
 from worldcore.kernel.worker_pool import (
@@ -603,6 +603,10 @@ def create_app(
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
+    application.state.module_permission_store = ModulePermissionStore(database_path)
+    application.state.module_permission_service = ModulePermissionService(
+        application.state.module_permission_store
+    )
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
