@@ -331,3 +331,29 @@ def test_termination_fails_closed_when_process_group_and_fallback_cannot_be_sign
     supervisor = PluginProcessSupervisor()
     with pytest.raises(SandboxExecutionError, match="unable to signal"):
         supervisor._terminate_process_tree(UnsignalableProcess())
+
+
+def test_termination_fails_closed_when_process_group_status_cannot_be_verified(
+    tmp_path, monkeypatch
+):
+    import worldcore.plugins.sandbox as sandbox_module
+
+    class ProcessWithUnverifiableGroup:
+        pid = 123457
+
+        @staticmethod
+        def wait(timeout=None):
+            return 0
+
+    def signal_then_deny_probe(pid, sig):
+        if sig == sandbox_module.signal.SIGKILL:
+            return None
+        raise PermissionError("process group status denied")
+
+    monkeypatch.setattr(sandbox_module.os, "killpg", signal_then_deny_probe)
+    supervisor = PluginProcessSupervisor()
+    process = ProcessWithUnverifiableGroup()
+    with supervisor._active_lock:
+        supervisor._active[("tenant-a", "plugin-a")].add(process)
+    with pytest.raises(SandboxExecutionError, match="unable to verify"):
+        supervisor.terminate_plugin("tenant-a", "plugin-a")
