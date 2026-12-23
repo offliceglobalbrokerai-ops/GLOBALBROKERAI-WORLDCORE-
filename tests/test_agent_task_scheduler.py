@@ -60,3 +60,30 @@ def test_global_running_cap_is_shared_across_store_connections(tmp_path):
 
     assert first is not None
     assert second is None
+
+
+def test_tenant_queue_cap_prevents_one_tenant_starving_global_queue(tmp_path, monkeypatch):
+    import pytest
+    import worldcore.agent_store as agent_store_module
+
+    monkeypatch.setattr(agent_store_module, "_MAX_QUEUED_TASKS_PER_TENANT", 1)
+    store = AgentTaskStore(tmp_path / "tenant-queue-cap.sqlite3")
+    store.create_task("tenant-a-task", "agent-03", "A", tenant_id="tenant-a")
+    with pytest.raises(ValueError, match="tenant agent task queue is full"):
+        store.create_task("tenant-a-overflow", "agent-03", "A2", tenant_id="tenant-a")
+
+    other = store.create_task(
+        "tenant-b-task", "agent-03", "B", tenant_id="tenant-b"
+    )
+    assert other["tenant_id"] == "tenant-b"
+
+
+def test_store_rejects_boolean_retry_attempt_limit(tmp_path):
+    import pytest
+
+    store = AgentTaskStore(tmp_path / "invalid-attempts.sqlite3")
+    with pytest.raises(ValueError, match="max_attempts"):
+        store.create_task(
+            "boolean-attempts", "agent-03", "invalid",
+            tenant_id="tenant-a", owner_id="owner-a", max_attempts=True,
+        )
