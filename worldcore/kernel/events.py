@@ -11,6 +11,10 @@ from uuid import uuid4
 
 _EVENT_NAME = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 _MAX_EVENT_BYTES = 65536
+_FORBIDDEN_PAYLOAD_KEYS = (
+    "password", "passwd", "secret", "token", "credential",
+    "private_key", "api_key", "apikey", "authorization",
+)
 
 
 @dataclass(frozen=True)
@@ -34,6 +38,19 @@ class Event:
         if not isinstance(self.payload, dict):
             raise ValueError("event payload must be a JSON object")
         payload = deepcopy(self.payload)
+
+        def reject_secret_fields(value: object) -> None:
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    normalized = str(key).lower()
+                    if any(part in normalized for part in _FORBIDDEN_PAYLOAD_KEYS):
+                        raise ValueError("secret or credential fields are not allowed in kernel events")
+                    reject_secret_fields(child)
+            elif isinstance(value, list):
+                for child in value:
+                    reject_secret_fields(child)
+
+        reject_secret_fields(payload)
         try:
             encoded = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"), allow_nan=False
