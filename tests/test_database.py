@@ -38,7 +38,7 @@ def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
     store = TaskStore(tmp_path / "tasks.db")
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
     with pytest.raises(ValueError):
-        store.set_task_state(task["task_id"], "succeeded", result="skipped")
+        store.set_task_state(task["task_id"], "succeeded", result="skipped", claim_token="not-claimed")
     running = store.claim_task(task["task_id"])
     assert running["status"] == "running"
     assert store.set_task_state(
