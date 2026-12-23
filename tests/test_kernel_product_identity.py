@@ -152,3 +152,21 @@ def test_tenant_creation_and_membership_require_owner_session(store, monkeypatch
     assert store.authenticate(store.login("tenant-member@example.com", "member password sufficiently long")["access_token"])["tenant_id"] == workspace["tenant_id"]
     store.assign_user_tenant(owner_token, member["user_id"], None)
     assert store.list_tenants(member["user_id"]) == []
+
+
+def test_module_access_grants_are_owner_controlled_and_hierarchical(store, monkeypatch):
+    secret = "module-grant-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner("module-owner@example.com", "owner password sufficiently long", secret)
+    member = store.register("module-member@example.com", "member password sufficiently long")
+    owner_token = store.login("module-owner@example.com", "owner password sufficiently long")["access_token"]
+    member_token = store.login("module-member@example.com", "member password sufficiently long")["access_token"]
+    with pytest.raises(IdentityError):
+        store.grant_module_access(member_token, member["user_id"], "billing.core", "admin")
+    assert not store.can_access_module(member["user_id"], "billing.core", "read")
+    store.grant_module_access(owner_token, member["user_id"], "billing.core", "operate")
+    assert store.can_access_module(member["user_id"], "billing.core", "read")
+    assert store.can_access_module(member["user_id"], "billing.core", "operate")
+    assert not store.can_access_module(member["user_id"], "billing.core", "admin")
+    assert store.list_module_access(member["user_id"])[0]["permission"] == "operate"
+    assert any(item["action"] == "authorization.module_access_granted" for item in store.audit_events()["entries"])
