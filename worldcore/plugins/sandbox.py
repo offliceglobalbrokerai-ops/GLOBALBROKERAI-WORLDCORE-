@@ -194,11 +194,19 @@ class PluginProcessSupervisor:
                 continue
             identity = linux_process_identity(pid)
             if identity is None:
-                # A missing PID can be stale; an unreadable /proc entry is not
-                # distinguishable from a permission problem, so retain evidence.
-                if not Path(f"/proc/{pid}").exists():
+                # If the leader vanished but its process group remains, retain the
+                # record: descendants may still be alive, but group ownership is
+                # no longer provable from the leader's PID.
+                if Path(f"/proc/{pid}").exists():
+                    unresolved += 1
+                    continue
+                try:
+                    os.killpg(pgid, 0)
+                except ProcessLookupError:
                     remove_record(execution_id)
                     stale += 1
+                except OSError:
+                    unresolved += 1
                 else:
                     unresolved += 1
                 continue
@@ -211,9 +219,17 @@ class PluginProcessSupervisor:
                 identity.get("machine_id"), identity.get("boot_id"),
             )
             if expected != observed or identity.get("process_group") != pgid:
-                # PID has been reused or no longer identifies the recorded leader.
-                remove_record(execution_id)
-                stale += 1
+                # PID reuse makes the recorded group ambiguous. Remove only when
+                # the group is provably absent; never signal an unverified group.
+                try:
+                    os.killpg(pgid, 0)
+                except ProcessLookupError:
+                    remove_record(execution_id)
+                    stale += 1
+                except OSError:
+                    unresolved += 1
+                else:
+                    unresolved += 1
                 continue
             owner_pid = record.get("owner_pid")
             owner_start = record.get("owner_start_ticks")
