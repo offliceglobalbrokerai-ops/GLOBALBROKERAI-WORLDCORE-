@@ -11,9 +11,9 @@ import json
 import os
 import signal
 import subprocess
-from threading import Event, Thread
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Event, Thread
 from pathlib import Path
 
 
