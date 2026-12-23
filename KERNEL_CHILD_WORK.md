@@ -206,3 +206,16 @@ Follow-up input hardening: role validation now checks type before set membership
 - Commits: store `8d3822921026c9be31af66eee2648ef97f0daa93`; runtime `d0f33863794428d9b4a2bd090234d778d0e27d1a`; store tests `46cd6fb2c64f568b145bf21e9893803e118117b6`; runtime tests `f1d2bd6cdaef596487686aa98f337566055ffd9f`.
 - Important limitation: this durable epoch closes stale authorization snapshots across processes, but the read-check-to-process-spawn interval is not an atomic cross-process execution lease. A revoke occurring after the final epoch check can still race with process creation on another host/process. Existing active-process termination remains local to one supervisor. Do not claim distributed process-tree termination or full multi-host revocation.
 - Test execution: NOT RUN. No GitHub Actions used.
+
+
+
+## Transactional process-launch guard — 2026-12-23
+
+- Added `TenantPluginStore.execution_launch_guard`. It obtains SQLite `BEGIN IMMEDIATE`, verifies the durable execution epoch and the exact tenant/plugin/permission grant, and holds the write reservation only over the OS process creation critical section.
+- `PluginProcessSupervisor.execute` accepts an optional launch-guard context factory. It executes `Popen` and inserts the process into the local active-process registry before releasing the guard.
+- `TenantPluginRuntimePolicy.execute` passes the durable guard with the authorization generation captured before policy evaluation.
+- Linearization contract: if revocation commits first, launch is denied. If process creation obtains the guard first, revocation waits until the process is registered with that supervisor, then proceeds. This removes the SQLite-backed check-to-`Popen` race for processes sharing that database.
+- Added tests for revoke waiting on the launch guard and stale/missing-grant rejection. Runtime test doubles now implement the guard contract.
+- Commits: store guard `28f4697b0d7b8ec67712b14ef020945f9e11891b`; supervisor `9a1f4970d9aad9ceaf6e0523a7ae4de4b99db92d`; runtime `cf5b964a228c37b0f30826e476658247cf4c19cd`; runtime tests `99436de82c3e92a686c4909252e84af70f1657ae`; store tests `458659ee4facf428c9bbeafb5fe11d94904be24d`; import cleanups `ef3670abb15378bbf890a9f9f101d0449675811e`, `8935fa4d0419810f5090dfe315c4b8e5e5667cca`.
+- Limitations: active process termination is still local to one supervisor. A separate application worker can serialize its launch against revocation through the shared SQLite DB, but cannot currently terminate another worker's already-running process. This is not multi-host revocation, and SQLite locking is not a distributed execution supervisor.
+- Tests: NOT RUN. No GitHub Actions, merge, or deployment.
