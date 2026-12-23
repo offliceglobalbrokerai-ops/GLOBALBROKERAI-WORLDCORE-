@@ -164,6 +164,87 @@ def _validate_mutation_contract(
     return action, tuple(args)
 
 
+def _validate_database_preconditions(connection, action: str, args: tuple, event_name: str) -> None:
+    if action in ("save_module", "register_plugin"):
+        if action == "save_module":
+            module_id, version, _state, raw_dependencies = args
+            is_registration = event_name == "kernel.module.registered"
+            is_plugin_event = event_name.startswith("kernel.plugin.")
+        else:
+            module_id, version, _description, _permissions, _state, raw_dependencies = args
+            is_registration = True
+            is_plugin_event = True
+
+        dependencies = _validate_dependencies(module_id, raw_dependencies)
+        for dependency in dependencies:
+            if connection.execute(
+                "SELECT 1 FROM kernel_modules WHERE module_id = ?", (dependency,)
+            ).fetchone() is None:
+                raise ValueError(f"unknown persisted module dependency: {dependency}")
+
+        current = connection.execute(
+            "SELECT version, state, dependencies FROM kernel_modules WHERE module_id = ?",
+            (module_id,),
+        ).fetchone()
+        manifest = connection.execute(
+            "SELECT permissions FROM kernel_plugin_manifests WHERE plugin_id = ?",
+            (module_id,),
+        ).fetchone()
+        if is_registration:
+            if current is not None or manifest is not None:
+                raise ValueError(f"module already exists in persistent state: {module_id}")
+        else:
+            if current is None:
+                raise KeyError(f"module is not registered in persistent state: {module_id}")
+            if current["version"] != version or tuple(json.loads(current["dependencies"])) != dependencies:
+                raise ValueError("module update cannot change its persisted identity or dependencies")
+            if bool(manifest) != is_plugin_event:
+                raise ValueError("module event type does not match persisted plugin identity")
+        return
+
+    if action in ("save_grant", "delete_grant"):
+        module_id, capability = args
+        if connection.execute(
+            "SELECT 1 FROM kernel_modules WHERE module_id = ?", (module_id,)
+        ).fetchone() is None:
+            raise KeyError(f"capability grant references unknown module: {module_id}")
+        manifest = connection.execute(
+            "SELECT permissions FROM kernel_plugin_manifests WHERE plugin_id = ?",
+            (module_id,),
+        ).fetchone()
+        if manifest is not None and capability not in json.loads(manifest["permissions"]):
+            raise ValueError("plugin capability is not declared in its persisted manifest")
+        if action == "delete_grant" and connection.execute(
+            "SELECT 1 FROM kernel_grants WHERE module_id = ? AND capability = ?",
+            (module_id, capability),
+        ).fetchone() is None:
+            raise ValueError("cannot revoke a capability grant that is not persisted")
+        return
+
+    if action in ("delete_module", "delete_plugin"):
+        module_id = args[0]
+        current = connection.execute(
+            "SELECT state FROM kernel_modules WHERE module_id = ?", (module_id,)
+        ).fetchone()
+        if current is None:
+            raise KeyError(f"module is not registered in persistent state: {module_id}")
+        if current["state"] == "enabled":
+            raise ValueError("disable the module before removing it")
+        manifest = connection.execute(
+            "SELECT 1 FROM kernel_plugin_manifests WHERE plugin_id = ?", (module_id,)
+        ).fetchone()
+        if (action == "delete_plugin") != (manifest is not None):
+            raise ValueError("module removal operation does not match plugin manifest state")
+        for row in connection.execute(
+            "SELECT module_id, dependencies FROM kernel_modules WHERE module_id != ?",
+            (module_id,),
+        ).fetchall():
+            if module_id in json.loads(row["dependencies"]):
+                raise ValueError(
+                    f"cannot remove module while {row['module_id']} depends on it"
+                )
+
+
 def persist_mutation(
     store, operation: tuple, event_id: str, event_name: str,
     payload: dict[str, object], occurred_at: str, actor_id: str = "system",
@@ -189,6 +270,8 @@ def persist_mutation(
                     or existing["actor_id"] != actor_id):
                 raise ValueError("event_id already exists with different audit content")
             return False
+
+        _validate_database_preconditions(connection, action, args, event_name)
 
         if action == "save_module":
             module_id, version, state, dependencies = args
