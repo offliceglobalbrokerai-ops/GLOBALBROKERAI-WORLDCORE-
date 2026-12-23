@@ -1,0 +1,177 @@
+"""Durable SQLite queue for OMEGA specialist-agent tasks.
+
+This store contains agent task data, not kernel authority, credentials, legal records,
+or payment state. Claims are fenced with random tokens and recoverable leases.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from threading import RLock
+from typing import Any
+from uuid import uuid4
+
+
+class AgentTaskStore:
+    """Persist specialist-agent task state independently from the kernel registry."""
+
+    def __init__(self, database_path: str | Path = ":memory:") -> None:
+        self.database_path = str(database_path)
+        self._lock = RLock()
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        self._connection = sqlite3.connect(
+            self.database_path, timeout=10, check_same_thread=False
+        )
+        self._connection.row_factory = sqlite3.Row
+        self._initialize()
+
+    def _initialize(self) -> None:
+        with self._lock, self._connection:
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS omega_agent_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    agent_id TEXT NOT NULL,
+                    objective TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
+                    result TEXT,
+                    error TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    claimed_at TEXT,
+                    claim_token TEXT
+                )"""
+            )
+            self._connection.execute(
+                """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue
+                   ON omega_agent_tasks(state, created_at, task_id)"""
+            )
+
+    @staticmethod
+    def _decode(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["result"] = json.loads(item["result"]) if item["result"] is not None else None
+        item.pop("claim_token", None)
+        return item
+
+    def create_task(self, task_id: str, agent_id: str, objective: str) -> dict[str, Any]:
+        if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
+            raise ValueError("task_id must be a non-empty string of at most 128 characters")
+        if not isinstance(agent_id, str) or not agent_id:
+            raise ValueError("agent_id must be non-empty")
+        if not isinstance(objective, str) or not objective.strip() or len(objective) > 20_000:
+            raise ValueError("objective must contain 1 to 20000 characters")
+        with self._lock, self._connection:
+            self._connection.execute(
+                """INSERT INTO omega_agent_tasks(task_id, agent_id, objective, state)
+                   VALUES (?, ?, ?, 'queued')""",
+                (task_id, agent_id, objective.strip()),
+            )
+            row = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return self._decode(row)
+
+    def claim_next(self) -> dict[str, Any] | None:
+        with self._lock, self._connection:
+            self._connection.execute("BEGIN IMMEDIATE")
+            row = self._connection.execute(
+                """SELECT task_id FROM omega_agent_tasks WHERE state='queued'
+                   ORDER BY created_at, task_id LIMIT 1"""
+            ).fetchone()
+            if row is None:
+                return None
+            token = str(uuid4())
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks SET state='running',
+                   claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                   claim_token=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id=? AND state='queued'""",
+                (token, row["task_id"]),
+            )
+            if cursor.rowcount != 1:
+                return None
+            claimed = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (row["task_id"],)
+            ).fetchone()
+            result = dict(claimed)
+        result["result"] = json.loads(result["result"]) if result["result"] is not None else None
+        return result
+
+    def renew_lease(self, task_id: str, claim_token: str) -> bool:
+        if not task_id or not claim_token:
+            raise ValueError("task_id and claim_token are required")
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks
+                   SET claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id=? AND state='running' AND claim_token=?""",
+                (task_id, claim_token),
+            )
+        return cursor.rowcount == 1
+
+    def finish_task(
+        self, task_id: str, claim_token: str, state: str,
+        *, result: Any = None, error: str | None = None,
+    ) -> dict[str, Any] | None:
+        if state not in {"succeeded", "failed"}:
+            raise ValueError("terminal task state must be succeeded or failed")
+        if not claim_token:
+            raise ValueError("claim_token is required")
+        encoded = (
+            json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if result is not None else None
+        )
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks
+                   SET state=?, result=?, error=?, claimed_at=NULL, claim_token=NULL,
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id=? AND state='running' AND claim_token=?""",
+                (state, encoded, error, task_id, claim_token),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return self._decode(row)
+
+    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
+        if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
+            raise ValueError("stale_after_seconds must be between 1 and 604800")
+        cutoff = f"-{stale_after_seconds} seconds"
+        with self._lock, self._connection:
+            self._connection.execute("BEGIN IMMEDIATE")
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks SET state='queued', claimed_at=NULL,
+                   claim_token=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE state='running' AND
+                   (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
+                (cutoff,),
+            )
+        return cursor.rowcount
+
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return self._decode(row) if row is not None else None
+
+    def list_tasks(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT * FROM omega_agent_tasks
+                   ORDER BY created_at DESC, task_id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
