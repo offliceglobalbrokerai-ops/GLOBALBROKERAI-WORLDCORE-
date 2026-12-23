@@ -154,6 +154,14 @@ class AgentTaskStore:
             )
         return cursor.rowcount
 
+
+    def count_queued(self) -> int:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT COUNT(*) AS count FROM omega_agent_tasks WHERE state='queued'"
+            ).fetchone()
+        return int(row["count"])
+
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._connection.execute(
