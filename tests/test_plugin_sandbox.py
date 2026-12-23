@@ -701,3 +701,28 @@ def test_supervisor_rejects_malformed_launcher_arguments(launcher):
     with pytest.raises(ValueError, match="launcher"):
         PluginProcessSupervisor(launcher)
 
+@pytest.mark.parametrize("payload", [[], "text", 7, None])
+def test_supervisor_rejects_non_object_payload(tmp_path, payload):
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+        enforcement_verifier=lambda argv: True,
+    )
+    with pytest.raises(ValueError, match="payload"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload=payload,
+        )
+
+
+def test_supervisor_rejects_non_finite_json_numbers(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+        enforcement_verifier=lambda argv: True,
+    )
+    with pytest.raises(SandboxExecutionError, match="strict JSON"):
+        supervisor.execute(
+            plugin_id="sample.plugin", version="1.0.0",
+            package_root=tmp_path, entrypoint="main.py", payload={"value": float("nan")},
+        )
+
