@@ -251,6 +251,17 @@ class TenantPluginPackageManager:
             raise KeyError("Plugin package not found")
         return row
 
+    def get_install_path(self, tenant_id: str, plugin_id: str, version: str) -> str:
+        row = self._record(tenant_id, plugin_id, version)
+        tenant_root = self._tenant_root(tenant_id).resolve()
+        path = Path(row["install_path"]).resolve(strict=True)
+        if tenant_root not in path.parents or not path.is_dir():
+            raise PermissionError("installed package path is outside tenant storage")
+        expected_root = (tenant_root / "installed" / plugin_id / version).resolve()
+        if path != expected_root:
+            raise PermissionError("installed package path does not match tenant package identity")
+        return str(path)
+
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
         row = self._record(tenant_id, plugin_id, version)
         result = check_plugin_directory(row["install_path"], plugin_id)
