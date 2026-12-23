@@ -146,3 +146,17 @@ def test_default_recovery_age_matches_configured_worker_lease(tmp_path):
     # A fixed 900-second recovery default would incorrectly steal this 3600-second lease.
     assert worker.recover_stale_tasks() == 0
     assert store.get_task(task["task_id"])["status"] == "running"
+
+
+def test_global_worker_cannot_claim_or_run_tenant_tasks(tmp_path):
+    store, worker = make_worker(tmp_path / "tenant-queue-isolation.db")
+    tenant_task = store.create_task(
+        prompt="organization work", provider="fake", model="x", tenant_id="org-secret"
+    )
+
+    assert worker.run_task(tenant_task["task_id"]) is None
+    assert worker.run_once() is None
+    assert store.get_task(tenant_task["task_id"], tenant_id="org-secret")["status"] == "queued"
+
+    completed = worker.run_task(tenant_task["task_id"], tenant_id="org-secret")
+    assert completed["status"] == "succeeded"
