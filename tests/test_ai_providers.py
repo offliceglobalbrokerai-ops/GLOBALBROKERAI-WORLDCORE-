@@ -2,9 +2,11 @@ import json
 from urllib.error import URLError
 
 import pytest
+from fastapi.testclient import TestClient
 
 import worldcore.ai.providers as providers
 from worldcore.ai.providers import LlamaCppProvider, ProviderUnavailable
+from worldcore.app import create_app
 
 
 class FakeHTTPResponse:
@@ -101,3 +103,14 @@ def test_llama_cpp_rejects_oversized_response(monkeypatch):
     )
     with pytest.raises(ProviderUnavailable, match="size limit"):
         LlamaCppProvider().generate("hello", model="qwen")
+
+
+
+def test_api_registers_llama_cpp_only_when_operator_configures_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_LLAMACPP_BASE_URL", "http://127.0.0.1:8080")
+    client = TestClient(create_app(tmp_path / "llama-api.sqlite3"))
+
+    response = client.get("/ai/providers")
+
+    assert response.status_code == 200
+    assert response.json()["providers"] == ["llama.cpp", "ollama"]
