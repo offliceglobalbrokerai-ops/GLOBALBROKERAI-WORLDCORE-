@@ -94,7 +94,6 @@ _identity = IdentityStore()
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
-    tenant_id: str | None = Field(default=None, max_length=128)
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -121,7 +120,7 @@ def identity_principal(credentials: HTTPAuthorizationCredentials | None = Depend
 @app.post('/api/identity/register', status_code=201)
 def identity_register(payload: RegisterRequest) -> dict:
     try:
-        return _identity.register(payload.email, payload.password, tenant_id=payload.tenant_id)
+        return _identity.register(payload.email, payload.password)
     except (IdentityError, ValueError) as exc:
         raise HTTPException(status_code=400, detail='Account could not be created.') from exc
 
