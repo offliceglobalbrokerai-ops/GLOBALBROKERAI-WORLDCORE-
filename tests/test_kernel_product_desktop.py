@@ -1,8 +1,8 @@
-from worldcore.kernel_product.desktop import _worker_dashboard_metrics
+from worldcore.kernel_product.worker_metrics import worker_dashboard_metrics
 
 
 def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtime():
-    metrics = _worker_dashboard_metrics(
+    metrics = worker_dashboard_metrics(
         {
             "available": True,
             "counts": {"executions": 12},
@@ -28,7 +28,7 @@ def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtim
 
 
 def test_worker_dashboard_metrics_handles_missing_database_snapshot():
-    metrics = _worker_dashboard_metrics(
+    metrics = worker_dashboard_metrics(
         {"available": False, "counts": {}, "executions": []}
     )
 
