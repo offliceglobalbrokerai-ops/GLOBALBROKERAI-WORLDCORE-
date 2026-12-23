@@ -80,6 +80,28 @@ class KernelExecutionGateway:
                 "execution denied: no independently reviewed external sandbox is configured"
             )
 
+        # Apply the launcher's exact wire-size limit before reserving tenant
+        # resources. The sandbox repeats this check at the process boundary;
+        # this early check prevents oversized requests from entering admission.
+        scoped_payload = {
+            "tenant_id": request.tenant_id,
+            "module_id": request.module_id,
+            "input": request.payload,
+        }
+        wire_request = {
+            "protocol": "worldcore.plugin.v1",
+            "plugin_id": request.plugin_id,
+            "version": request.version,
+            "entrypoint": str(Path(request.entrypoint)),
+            "payload": scoped_payload,
+        }
+        encoded_request = json.dumps(
+            wire_request, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        max_input_bytes = getattr(self.supervisor, "max_input_bytes", None)
+        if isinstance(max_input_bytes, int) and len(encoded_request) > max_input_bytes:
+            raise ValueError("execution request exceeds configured sandbox input limit")
+
         self.kernel.require_capability(request.module_id, request.permission)
         reservation = self.kernel.resources.reserve(
             request.module_id,
@@ -88,11 +110,6 @@ class KernelExecutionGateway:
             memory_mb=request.memory_mb,
         )
         try:
-            scoped_payload = {
-                "tenant_id": request.tenant_id,
-                "module_id": request.module_id,
-                "input": request.payload,
-            }
             return self.supervisor.execute(
                 plugin_id=request.plugin_id,
                 version=request.version,
