@@ -11,7 +11,12 @@ The shared migration runner provides additive, versioned and checksummed schema 
 - A checksum/name mismatch fails startup rather than silently reinterpreting an applied migration.
 - A migration is recorded only when its prerequisite table exists and the change is applied.
 - Repeated startup calls are idempotent.
-- Current migrations add task ownership and worker lease metadata, priority and fair scheduling indexes, per-scope capacity indexes, durable retry due times, cancellation and heartbeat fields, metadata-only dead letters, authenticated-session MFA verification state, per-account locale preferences and per-account integration consent/one-time action confirmations.
+- Current migrations add task ownership and worker lease metadata, priority
+  and fair scheduling indexes, per-scope capacity indexes, durable retry due
+  times, cancellation and heartbeat fields, metadata-only dead letters,
+  authenticated-session MFA verification state, per-account locale
+  preferences and per-account integration consent/one-time action
+  confirmations.
 - The runner does not delete or reassign legacy records.
 
 ## Adding a migration
