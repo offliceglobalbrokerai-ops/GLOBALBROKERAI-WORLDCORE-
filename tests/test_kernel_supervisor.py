@@ -94,6 +94,7 @@ def test_recovery_marks_inflight_as_interrupted_without_replay(tmp_path):
     )
     assert recovered.recovered_on_startup == 1
     assert recovered.get("exec-004")["status"] == "interrupted"
+    assert kernel.store.audit_integrity()["ok"] is True
 
 
 def test_store_rejects_terminal_state_transition(tmp_path):

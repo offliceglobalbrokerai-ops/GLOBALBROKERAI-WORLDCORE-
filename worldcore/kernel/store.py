@@ -915,28 +915,53 @@ class KernelStore:
         return [dict(row) for row in rows]
 
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
-        """Mark only stale in-flight work interrupted; never replay it automatically."""
+        """Mark stale work interrupted with one durable audit event per execution."""
         _validate_timestamp(older_than, "older_than")
         _validate_timestamp(updated_at, "updated_at")
+        stale_predicate = """status IN ('queued','running')
+            AND (
+              (lease_expires_at IS NOT NULL
+               AND julianday(lease_expires_at) IS NOT NULL
+               AND julianday(lease_expires_at) < julianday(?))
+              OR
+              (lease_expires_at IS NULL
+               AND julianday(updated_at) IS NOT NULL
+               AND julianday(updated_at) < julianday(?))
+            )"""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            cursor = connection.execute(
-                """UPDATE kernel_executions SET status='interrupted',
-                   error_code='process_restart',updated_at=?,
-                   owner_token=NULL,lease_expires_at=NULL
-                   WHERE status IN ('queued','running')
-                   AND (
-                     (lease_expires_at IS NOT NULL
-                      AND julianday(lease_expires_at) IS NOT NULL
-                      AND julianday(lease_expires_at) < julianday(?))
-                     OR
-                     (lease_expires_at IS NULL
-                      AND julianday(updated_at) IS NOT NULL
-                      AND julianday(updated_at) < julianday(?))
-                   )""",
-                (updated_at, updated_at, older_than),
-            )
-            return cursor.rowcount
+            stale = connection.execute(
+                f"""SELECT execution_id,tenant_id,module_id,status
+                    FROM kernel_executions WHERE {stale_predicate}
+                    ORDER BY execution_id""",
+                (updated_at, older_than),
+            ).fetchall()
+            recovered = 0
+            for row in stale:
+                execution_id = str(row["execution_id"])
+                event_id = f"execution:{execution_id}:interrupted"
+                cursor = connection.execute(
+                    f"""UPDATE kernel_executions
+                        SET status='interrupted',error_code='process_restart',
+                            updated_at=?,owner_token=NULL,lease_expires_at=NULL
+                        WHERE execution_id=? AND {stale_predicate}""",
+                    (updated_at, execution_id, updated_at, older_than),
+                )
+                if cursor.rowcount != 1:
+                    continue
+                self._append_event_transaction(
+                    connection, event_id, "kernel.execution.interrupted",
+                    {
+                        "execution_id": execution_id,
+                        "tenant_id": str(row["tenant_id"]),
+                        "module_id": str(row["module_id"]),
+                        "previous_status": str(row["status"]),
+                        "error_code": "process_restart",
+                    },
+                    updated_at, "kernel-recovery",
+                )
+                recovered += 1
+            return recovered
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
