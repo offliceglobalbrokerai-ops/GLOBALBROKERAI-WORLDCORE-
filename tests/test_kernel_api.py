@@ -141,3 +141,59 @@ def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None
     assert client.get("/plugins").json()["plugins"] == []
     assert client.get("/kernel/modules").json()["modules"] == []
     assert client.get("/kernel/capabilities").json()["grants"] == {}
+
+
+
+def test_kernel_mutations_fail_closed_when_admin_token_is_not_configured(
+    tmp_path, monkeypatch
+):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    local_client = TestClient(create_app(tmp_path / "kernel-no-admin.sqlite3"))
+
+    # Read-only inspection remains available; state changes are disabled.
+    assert local_client.get("/kernel/modules").status_code == 200
+    response = local_client.post(
+        "/kernel/modules",
+        json={"module_id": "blocked-module", "version": "1.0.0"},
+    )
+    assert response.status_code == 503
+    assert "WORLDCORE_API_TOKEN" in response.json()["detail"]
+
+
+def test_kernel_mutations_require_admin_token_even_with_read_token(
+    tmp_path, monkeypatch
+):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-secret")
+    local_client = TestClient(create_app(tmp_path / "kernel-read-only.sqlite3"))
+
+    response = local_client.post(
+        "/kernel/modules",
+        headers={"Authorization": "Bearer read-secret"},
+        json={"module_id": "blocked-module", "version": "1.0.0"},
+    )
+    assert response.status_code == 403
+
+
+def test_kernel_mutations_accept_configured_admin_token_only(
+    tmp_path, monkeypatch
+):
+    from worldcore.app import create_app
+
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "admin-secret")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    local_client = TestClient(create_app(tmp_path / "kernel-admin-token.sqlite3"))
+
+    payload = {"module_id": "admin-module", "version": "1.0.0"}
+    assert local_client.post("/kernel/modules", json=payload).status_code == 401
+    allowed = local_client.post(
+        "/kernel/modules",
+        headers={"Authorization": "Bearer admin-secret"},
+        json=payload,
+    )
+    assert allowed.status_code == 201
