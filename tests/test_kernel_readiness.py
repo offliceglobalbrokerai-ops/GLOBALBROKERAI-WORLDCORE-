@@ -79,7 +79,10 @@ def test_verified_label_without_traceable_evidence_is_not_accepted():
 
     assert report["ready"] is False
     assert report["blockers"] == ["host_os_sandbox"]
-    assert report["gates"]["host_os_sandbox"]["reason"] == "missing_traceable_evidence"
+    assert (
+        report["gates"]["host_os_sandbox"]["reason"]
+        == "missing_traceable_evidence"
+    )
 
 
 def test_evidence_without_trusted_verifier_fails_closed():
