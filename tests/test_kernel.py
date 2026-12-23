@@ -370,3 +370,19 @@ def test_kernel_serializes_concurrent_capability_changes(tmp_path, monkeypatch):
     assert revoke_errors == []
     assert kernel.policy.is_allowed("serialized", "storage.read") is False
     assert ("serialized", "storage.read") not in kernel.store.list_grants()
+
+
+
+def test_kernel_restores_modules_when_dependency_sorts_after_dependent(tmp_path):
+    database = tmp_path / "reverse-sorted-dependency.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("zbase", "1.0.0")
+    kernel.register_module("achild", "1.0.0", ("zbase",))
+    kernel.enable_module("zbase")
+    kernel.enable_module("achild")
+
+    restored = Kernel(database)
+    modules = {item.module_id: item for item in restored.list_modules()}
+    assert modules["zbase"].state is ModuleState.ENABLED
+    assert modules["achild"].state is ModuleState.ENABLED
+    assert modules["achild"].dependencies == ("zbase",)
