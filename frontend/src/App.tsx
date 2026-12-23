@@ -83,6 +83,8 @@ function App() {
     failed: data.tasks.filter((task) => task.status === "failed").length
   };
 
+  if (!showWorkspace) return <Homepage onOpenWorkspace={() => setShowWorkspace(true)} />;
+
   return (
     <main className="shell">
       <header className="topbar">
