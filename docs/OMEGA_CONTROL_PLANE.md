@@ -8,8 +8,8 @@ provider, or lease logic.
 ## Responsibilities
 
 - Explicitly start and gracefully stop the configured bounded worker fleet.
-- Report worker lifecycle, processed/succeeded/failed counts, lifetime worker
-  errors and consecutive errors.
+- Report worker lifecycle, processed/succeeded/failed/retried/cancelled/
+  dead-lettered counts, lifetime worker errors and consecutive errors.
 - Return to healthy `running` status after a worker completes a successful
   poll following a transient exception.
 - Mark the fleet `degraded` if any configured worker exits unexpectedly or
