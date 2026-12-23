@@ -27,6 +27,10 @@ class TenantMetadataStore(Protocol):
         self, tenant_id: str, plugin_id: str, permission: str,
         expected_generation: int,
     ) -> AbstractContextManager[None]: ...
+    def is_execution_authorized(
+        self, tenant_id: str, plugin_id: str, permission: str,
+        expected_generation: int,
+    ) -> bool: ...
 
 
 class TenantPackageStore(Protocol):
@@ -146,6 +150,9 @@ class TenantPluginRuntimePolicy:
             tenant_id=tenant_id,
             expected_generation=local_generation,
             launch_guard=lambda: self.metadata_store.execution_launch_guard(
+                tenant_id, plugin_id, permission, generation
+            ),
+            authorization_check=lambda: self.metadata_store.is_execution_authorized(
                 tenant_id, plugin_id, permission, generation
             ),
             entrypoint=entrypoint,
