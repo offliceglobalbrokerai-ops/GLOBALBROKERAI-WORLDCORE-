@@ -239,7 +239,7 @@ These are architecture and delivery-control documents. Proposed entities and end
 
 ## AI Orchestrator
 
-The provider-neutral orchestrator supports bounded asynchronous local submissions, explicit provider selection, overload rejection and lifecycle shutdown. Streaming and automatic retries are deliberately deferred until provider contracts and idempotency rules are defined. See [docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md).
+The provider-neutral orchestrator supports bounded asynchronous local submissions, explicit provider selection, overload rejection and lifecycle shutdown. Streaming remains deferred. Durable transient-failure retries are implemented in the persistent task worker with bounded backoff and idempotency-aware at-least-once semantics. See [docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md) and [docs/AI_WORKFORCE_RELIABILITY.md](docs/AI_WORKFORCE_RELIABILITY.md).
 
 
 ## Global account localization
