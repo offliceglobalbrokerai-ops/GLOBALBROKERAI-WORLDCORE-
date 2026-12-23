@@ -61,6 +61,9 @@ def test_stale_worker_lease_can_be_recovered_and_old_claim_is_fenced(tmp_path):
     assert worker.recover_stale_tasks(stale_after_seconds=60) == 1
     second_claim = store.claim_task(task["task_id"])
     assert second_claim["claim_token"] != old_token
+    assert store.renew_task_lease(
+        task["task_id"], old_token, lease_timeout_seconds=60
+    ) is False
     assert store.set_task_state(
         task["task_id"], "succeeded", result="late result", claim_token=old_token
     ) is None
@@ -235,3 +238,55 @@ def test_expired_claim_cannot_be_revived_with_worker_lease_policy(tmp_path):
     assert store.renew_task_lease(
         task["task_id"], claim["claim_token"], lease_timeout_seconds=300
     ) is True
+
+
+def test_concurrent_recovery_and_renewal_cannot_revive_expired_claim(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    database = tmp_path / "concurrent-expired-lease.db"
+    store_a = TaskStore(database)
+    store_b = TaskStore(database)
+    task = store_a.create_task(prompt="race", provider="fake", model="x")
+    claim = store_a.claim_task(task["task_id"])
+    with store_a._lock, store_a._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    start = Barrier(2)
+
+    def renew():
+        start.wait()
+        return store_a.renew_task_lease(
+            task["task_id"], claim["claim_token"], lease_timeout_seconds=1
+        )
+
+    def recover():
+        start.wait()
+        return store_b.recover_stale_tasks(stale_after_seconds=1)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        renewal = pool.submit(renew)
+        recovery = pool.submit(recover)
+        renewed = renewal.result(timeout=5)
+        recovered = recovery.result(timeout=5)
+
+    assert renewed is False
+    assert recovered == 1
+    assert store_a.get_task(task["task_id"])["status"] == "queued"
+
+
+def test_lease_renewal_rejects_invalid_timeout_values(tmp_path):
+    import pytest
+
+    store = TaskStore(tmp_path / "invalid-heartbeat-timeout.db")
+    task = store.create_task(prompt="timeout", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    for invalid in (0, -1, 604801, True, 1.5, "60", None):
+        with pytest.raises(ValueError, match="between 1 and 604800"):
+            store.renew_task_lease(
+                task["task_id"], claim["claim_token"],
+                lease_timeout_seconds=invalid,
+            )
