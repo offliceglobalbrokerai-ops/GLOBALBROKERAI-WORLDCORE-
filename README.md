@@ -37,6 +37,10 @@ The repository contains an incremental local-first implementation. Components ar
 
 Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations cover task ownership, MFA session state, account localization preferences and AI Personal X consent/confirmation records. They are applied atomically when their owning tables are initialized; missing prerequisite tables are deferred. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
 
+## Local verification
+
+No GitHub Actions are required. Run the full local compile, Ruff and pytest sequence with [scripts/verify_local.sh](scripts/verify_local.sh). See [docs/LOCAL_VERIFICATION.md](docs/LOCAL_VERIFICATION.md) for Termux/Ubuntu usage.
+
 ## Development
 
 Install the project and development tools with `pip install -e ".[dev]"`. Run `pytest -q` and `ruff check .`.
