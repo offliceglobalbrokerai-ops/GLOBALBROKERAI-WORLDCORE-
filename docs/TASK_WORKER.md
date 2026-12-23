@@ -11,8 +11,17 @@ has a random lease token, an expiry and an incrementing attempt counter. A
 worker can finish a task only while presenting the current lease token; this
 fences off a worker that resumes after its lease was reclaimed.
 
+Tasks accept an integer priority from -1000 through 1000; higher values are
+claimed first, with FIFO ordering within the same priority. The queue is
+indexed for priority ordering and expired-lease scans.
+
 The default provider request timeout is 60 seconds and the default lease is 120
-seconds. The lease must exceed the request timeout. When a process dies, another
+seconds. Expired claims are bounded by a default maximum of three attempts
+(configurable from 1 through 100). When a running task's lease expires after
+its final allowed claim, the next claim transaction marks it failed with the
+sanitized error code `LeaseExpiredMaxAttempts`, clears its lease, and does not
+reclaim it. This cap applies to abandoned/expired leases; provider exceptions
+are recorded as failed immediately rather than retried automatically. The lease must exceed the request timeout. When a process dies, another
 worker can reclaim the task after expiry. This is at-least-once execution: a
 provider call may be repeated if a process dies after the provider completed but
 before the result was committed. External side effects must therefore be
@@ -22,7 +31,8 @@ their I/O boundary.
 The command-line supervisor rejects zero, negative, NaN and infinite polling
 intervals and request timeouts. Its default idle polling interval is two
 seconds; its default provider request timeout is 60 seconds. Configure these
-with `--interval`, `--request-timeout` and `--lease-seconds`. The lease must
+with `--interval`, `--request-timeout`, `--lease-seconds` and
+`--max-attempts`. The lease must
 be finite, strictly greater than the request timeout and no longer than 30
 days. Legacy `running` rows without lease metadata are treated as abandoned
 and are eligible for recovery after the lease migration.
