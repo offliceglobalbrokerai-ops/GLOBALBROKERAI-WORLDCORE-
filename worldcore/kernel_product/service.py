@@ -106,10 +106,10 @@ class KernelProduct:
             for name, filename, purpose in _COMPONENTS
         ]
 
-    def status(self) -> dict[str, Any]:
+    def status(self, *, tenant_id: str | None = None, tenant_scope: bool = False) -> dict[str, Any]:
         components = self.components()
         present = sum(component.present for component in components)
-        database = self.database_snapshot()
+        database = self.database_snapshot(tenant_id=tenant_id, tenant_scope=tenant_scope)
         return {
             "product": "GLOBALBROKERAI Kernel Core",
             "version": "0.1.0",
@@ -147,7 +147,10 @@ class KernelProduct:
             ],
         }
 
-    def database_snapshot(self, *, event_limit: int = 50) -> dict[str, Any]:
+    def database_snapshot(
+        self, *, event_limit: int = 50, tenant_id: str | None = None,
+        tenant_scope: bool = False,
+    ) -> dict[str, Any]:
         """Read kernel metadata without creating, migrating, or modifying its database."""
         path = self.database_path
         if not path.is_file():
@@ -198,7 +201,7 @@ class KernelProduct:
                     "SELECT module_id, capability FROM kernel_grants "
                     "ORDER BY module_id, capability",
                 )
-                events = rows(
+                events = [] if tenant_scope else rows(
                     "kernel_events",
                     "SELECT event_id, event_name, payload, occurred_at FROM kernel_events "
                     "ORDER BY occurred_at DESC, event_id DESC LIMIT ?",
@@ -209,13 +212,41 @@ class KernelProduct:
                         event["payload"] = _redact_sensitive(json.loads(event["payload"]))
                     except (TypeError, ValueError):
                         event["payload"] = {"unreadable": True}
-                audit = rows(
-                    "kernel_audit_log",
-                    "SELECT audit_seq, event_id, actor_id, action, payload, occurred_at, "
-                    "previous_hash, entry_hash FROM kernel_audit_log "
-                    "ORDER BY audit_seq DESC LIMIT ?",
-                    (event_limit,),
+                audit_columns = (
+                    {row["name"] for row in connection.execute(
+                        "PRAGMA table_info(kernel_audit_log)"
+                    ).fetchall()} if "kernel_audit_log" in tables else set()
                 )
+                if tenant_scope:
+                    audit = []
+                    if tenant_id and "tenant_id" in audit_columns:
+                        audit = rows(
+                            "kernel_audit_log",
+                            "SELECT audit_seq,event_id,actor_id,action,payload,occurred_at,"
+                            "previous_hash,entry_hash FROM kernel_audit_log "
+                            "WHERE tenant_id=? ORDER BY audit_seq DESC LIMIT ?",
+                            (tenant_id, event_limit),
+                        )
+                    elif tenant_id and "payload" in audit_columns:
+                        try:
+                            audit = rows(
+                                "kernel_audit_log",
+                                "SELECT audit_seq,event_id,actor_id,action,payload,occurred_at,"
+                                "previous_hash,entry_hash FROM kernel_audit_log "
+                                "WHERE json_valid(payload) AND json_extract(payload,'$.tenant_id')=? "
+                                "ORDER BY audit_seq DESC LIMIT ?",
+                                (tenant_id, event_limit),
+                            )
+                        except sqlite3.Error:
+                            audit = []
+                else:
+                    audit = rows(
+                        "kernel_audit_log",
+                        "SELECT audit_seq, event_id, actor_id, action, payload, occurred_at, "
+                        "previous_hash, entry_hash FROM kernel_audit_log "
+                        "ORDER BY audit_seq DESC LIMIT ?",
+                        (event_limit,),
+                    )
                 for entry in audit:
                     try:
                         entry["payload"] = _redact_sensitive(json.loads(entry["payload"]))
@@ -238,12 +269,21 @@ class KernelProduct:
                     ("error_code", "NULL AS error_code"),
                 ):
                     execution_fields.append(field if field in execution_columns else fallback)
-                executions = rows(
-                    "kernel_executions",
-                    "SELECT " + ", ".join(execution_fields)
-                    + " FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
-                    (event_limit,),
-                )
+                if tenant_scope:
+                    executions = rows(
+                        "kernel_executions",
+                        "SELECT " + ", ".join(execution_fields)
+                        + " FROM kernel_executions WHERE tenant_id=? "
+                        "ORDER BY created_at DESC LIMIT ?",
+                        (tenant_id, event_limit),
+                    ) if tenant_id and "tenant_id" in execution_columns else []
+                else:
+                    executions = rows(
+                        "kernel_executions",
+                        "SELECT " + ", ".join(execution_fields)
+                        + " FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
+                        (event_limit,),
+                    )
                 config_keys = rows(
                     "kernel_config",
                     "SELECT config_key, updated_at FROM kernel_config ORDER BY config_key",
@@ -252,15 +292,18 @@ class KernelProduct:
                 counts = {
                     "modules": len(modules),
                     "grants": len(grants),
-                    "events": int(connection.execute(
-                        "SELECT COUNT(*) FROM kernel_events"
-                    ).fetchone()[0]) if "kernel_events" in tables else 0,
-                    "audit_entries": int(connection.execute(
-                        "SELECT COUNT(*) FROM kernel_audit_log"
-                    ).fetchone()[0]) if "kernel_audit_log" in tables else 0,
-                    "executions": int(connection.execute(
-                        "SELECT COUNT(*) FROM kernel_executions"
-                    ).fetchone()[0]) if "kernel_executions" in tables else 0,
+                    "events": len(events) if tenant_scope else (
+                        int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0])
+                        if "kernel_events" in tables else 0
+                    ),
+                    "audit_entries": len(audit) if tenant_scope else (
+                        int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0])
+                        if "kernel_audit_log" in tables else 0
+                    ),
+                    "executions": len(executions) if tenant_scope else (
+                        int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0])
+                        if "kernel_executions" in tables else 0
+                    ),
                     "config_entries": len(config_keys),
                 }
                 integrity = str(connection.execute("PRAGMA quick_check").fetchone()[0])
@@ -268,6 +311,8 @@ class KernelProduct:
                 return {
                     "available": True,
                     "path": str(path),
+                    "tenant_scope": tenant_scope,
+                    "tenant_id": tenant_id if tenant_scope else None,
                     "tables": sorted(tables),
                     "counts": counts,
                     "modules": modules,
@@ -318,7 +363,10 @@ class KernelProduct:
             columns = {
                 row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
             }
-            if "tenant_id" not in columns:
+            use_payload_tenant = (
+                resource == "audit" and "tenant_id" not in columns and "payload" in columns
+            )
+            if "tenant_id" not in columns and not use_payload_tenant:
                 raise PermissionError("tenant isolation is not available for this kernel resource")
             allowed = (
                 ("execution_id", "module_id", "status", "priority", "created_at",
@@ -333,11 +381,18 @@ class KernelProduct:
             order = "created_at DESC" if resource == "workers" and "created_at" in columns else (
                 "audit_seq DESC" if resource == "audit" and "audit_seq" in columns else selected[0]
             )
-            rows = connection.execute(
-                "SELECT " + ", ".join(selected) + f" FROM {table} "
-                "WHERE tenant_id=? ORDER BY " + order + " LIMIT ?",
-                (tenant_id, limit),
-            ).fetchall()
+            scope_clause = (
+                "json_valid(payload) AND json_extract(payload,'$.tenant_id')=?"
+                if use_payload_tenant else "tenant_id=?"
+            )
+            try:
+                rows = connection.execute(
+                    "SELECT " + ", ".join(selected) + f" FROM {table} "
+                    "WHERE " + scope_clause + " ORDER BY " + order + " LIMIT ?",
+                    (tenant_id, limit),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise PermissionError("tenant audit filtering is not supported by this database") from exc
             records = [dict(row) for row in rows]
             for record in records:
                 if "payload" in record:
