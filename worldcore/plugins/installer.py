@@ -19,6 +19,7 @@ class PackageInstaller:
     def __init__(self, install_root: str | Path) -> None:
         self.install_root = Path(install_root)
         self.install_root.mkdir(parents=True, exist_ok=True)
+        self.install_root = self.install_root.resolve(strict=True)
 
     def install(
         self, package_path: str | Path, *, expected_sha256: str | None = None,
@@ -39,11 +40,19 @@ class PackageInstaller:
             validate_dependencies(
                 manifest.dependencies, installed_versions or {}, installing_id=manifest.plugin_id
             )
-            target = self.install_root / manifest.plugin_id / manifest.version
+            plugin_root = self.install_root / manifest.plugin_id
+            if plugin_root.is_symlink():
+                raise PluginPackageError("plugin installation directory must not be a symlink")
+            plugin_root.mkdir(parents=True, exist_ok=True)
+            plugin_root = plugin_root.resolve(strict=True)
+            if plugin_root.parent != self.install_root:
+                raise PluginPackageError("plugin installation directory escaped the install root")
+            target = plugin_root / manifest.version
+            if target.is_symlink():
+                raise PluginPackageError("plugin version target must not be a symlink")
             if target.exists():
                 raise PluginAlreadyInstalledError(f"{manifest.plugin_id}@{manifest.version} already installed")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = Path(tempfile.mkdtemp(prefix=".worldcore-plugin-", dir=target.parent))
+            temporary = Path(tempfile.mkdtemp(prefix=".worldcore-plugin-", dir=plugin_root))
             try:
                 extract_archive(archive, temporary)
                 target.parent.mkdir(parents=True, exist_ok=True)
