@@ -70,6 +70,7 @@ def test_independent_verifier_rejects_tampered_or_incomplete_snapshot(mutation, 
     audit, events = snapshot()
     if mutation == "payload":
         audit[0]["payload"] = '{"module_id":"forged"}'
+        events[0]["payload"] = '{"module_id":"forged"}'
     elif mutation == "previous_hash":
         audit[1]["previous_hash"] = "f" * 64
     elif mutation == "entry_hash":
@@ -89,6 +90,7 @@ def test_independent_verifier_rejects_tampered_or_incomplete_snapshot(mutation, 
         audit.pop()
     elif mutation == "invalid_json":
         audit[0]["payload"] = "{not-json"
+        events[0]["payload"] = "{not-json"
 
     result = verify_audit_snapshot(audit, events)
     assert result["ok"] is False
