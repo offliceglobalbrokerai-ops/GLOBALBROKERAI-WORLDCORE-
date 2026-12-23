@@ -375,8 +375,8 @@ class KernelProduct:
                 ("execution_id", "module_id", "status", "priority", "created_at",
                  "updated_at", "heartbeat_at", "lease_expires_at", "error_code")
                 if resource == "workers"
-                else ("audit_seq", "event_id", "actor_id", "action", "payload", "occurred_at",
-                      "previous_hash", "entry_hash")
+                else ("audit_seq", "event_id", "tenant_id", "actor_id", "action", "payload",
+                      "occurred_at", "previous_hash", "entry_hash")
             )
             selected = [field for field in allowed if field in columns]
             if not selected:
