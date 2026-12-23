@@ -112,7 +112,7 @@ def test_owner_bootstrap_requires_strong_configured_one_time_secret(store, monke
 
 
 def test_sessions_expire_and_audit_rows_are_append_only(store, monkeypatch):
-    user = store.register("expiry@example.com", "a sufficiently long password")
+    store.register("expiry@example.com", "a sufficiently long password")
     session = store.login("expiry@example.com", "a sufficiently long password")
     monkeypatch.setattr("worldcore.kernel_product.identity.time.time", lambda: 10**12)
     with pytest.raises(IdentityError):
