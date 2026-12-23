@@ -38,7 +38,7 @@ class AssistantCommand:
 
 
 APP_ALIASES = {
-    "google calendar": "google_calendar", "kalendar": "google_calendar",
+    "google calendar": "google_calendar", "kalendar": "google_calendar", "kalendář": "google_calendar",
     "gmail": "gmail", "whatsapp": "whatsapp", "messenger": "messenger",
     "telegram": "telegram", "apple home": "apple_home", "google home": "google_home",
     "spotify": "spotify", "youtube music": "youtube_music",
@@ -77,7 +77,10 @@ def parse_command(text: str, screen: ScreenContext | None = None) -> AssistantCo
                     CommandIntent.OPEN_APP, raw, APP_ALIASES[alias], explicit
                 )
 
-    if "prehled schuzek" in value or value == "kalendar":
+    if (
+        "prehled schuzek" in value
+        or value in {"kalendar", "otevri kalendar", "otevri google calendar", "ukaz kalendar"}
+    ):
         return AssistantCommand(
             CommandIntent.SHOW_CALENDAR, raw, "google_calendar", explicit
         )
