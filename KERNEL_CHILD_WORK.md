@@ -52,3 +52,14 @@ Follow-up input hardening: role validation now checks type before set membership
 - Implementation commit: `929f3941731fb6cc2d8eddcbc4e0e361cbd6a185`.
 - Test commit: `2498ab4a8b213f44a2edf27135fe205643843fc5`.
 - Test execution: NOT RUN.
+
+
+## Organization mutation boundary hardening — 2026-12-23
+
+- Invitation creation now validates email type, invitation role type/value, and an exact integer lifetime (booleans and floats rejected).
+- Invitation acceptance validates token, authenticated user ID, and account email before normalization or database access.
+- Role changes and member removal validate target identity; role changes reject malformed role values before storage calls.
+- Added negative tests for malformed role, lifetime, invitation identity, and target identity inputs.
+- Implementation commit: `93b1107fb454cbb9c0d900bf6bdf4bd8d169ec70`.
+- Test commit: `37a503bcb28d16f045e96f30827df6d9f0241d56`.
+- Tests NOT RUN; source changes reviewed through commit diffs only.
