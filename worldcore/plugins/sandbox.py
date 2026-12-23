@@ -116,6 +116,39 @@ class PluginProcessSupervisor:
         reviewed = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "").strip().lower() in {
             "1", "true", "yes",
         }
+        cgroup_root = os.environ.get("WORLDCORE_PLUGIN_CGROUP_V2_ROOT", "").strip()
+        cgroup_limit_names = {
+            "WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US": "cpu_quota_us",
+            "WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US": "cpu_period_us",
+            "WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES": "memory_max_bytes",
+            "WORLDCORE_PLUGIN_CGROUP_PIDS_MAX": "pids_max",
+        }
+        configured_limits = {
+            field: os.environ[name].strip()
+            for name, field in cgroup_limit_names.items()
+            if os.environ.get(name, "").strip()
+        }
+        if configured_limits and not cgroup_root:
+            raise ValueError(
+                "WORLDCORE_PLUGIN_CGROUP_V2_ROOT is required when cgroup limits are configured"
+            )
+        if cgroup_root:
+            from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
+            parsed_limits: dict[str, int] = {}
+            for field, raw_value in configured_limits.items():
+                try:
+                    parsed_limits[field] = int(raw_value, 10)
+                except ValueError as exc:
+                    raise ValueError(f"invalid integer for cgroup setting {field}") from exc
+            limits = CgroupV2Limits(**parsed_limits)
+            manager = CgroupV2Manager(cgroup_root)
+            return cls(
+                launcher,
+                cgroup_manager=manager,
+                cgroup_limits=limits,
+                reviewed=reviewed,
+            )
         return cls(launcher, reviewed=reviewed)
 
     @property
