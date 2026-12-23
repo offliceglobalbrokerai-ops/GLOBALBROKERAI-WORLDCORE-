@@ -176,7 +176,9 @@ def test_worker_refuses_completion_after_heartbeat_reports_lost_lease(tmp_path):
     import pytest
 
     class LeaseLossStore(TaskStore):
-        def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+        def renew_task_lease(
+            self, task_id: str, claim_token: str, *, lease_timeout_seconds: int = 900
+        ) -> bool:
             return False
 
     class SlowProvider(FakeProvider):
@@ -196,3 +198,40 @@ def test_worker_refuses_completion_after_heartbeat_reports_lost_lease(tmp_path):
     persisted = store.get_task(task["task_id"])
     assert persisted["status"] == "running"
     assert persisted["result"] is None
+
+
+
+def test_expired_lease_cannot_be_renewed_before_recovery(tmp_path):
+    store = TaskStore(tmp_path / "expired-heartbeat.db")
+    task = store.create_task(prompt="expired", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    assert store.renew_task_lease(
+        task["task_id"], claim["claim_token"], lease_timeout_seconds=60
+    ) is False
+    assert store.get_task(task["task_id"])["status"] == "running"
+    assert store.recover_stale_tasks(stale_after_seconds=60) == 1
+    assert store.get_task(task["task_id"])["status"] == "queued"
+
+
+def test_expired_claim_cannot_be_revived_with_worker_lease_policy(tmp_path):
+    store = TaskStore(tmp_path / "expired-custom-heartbeat.db")
+    task = store.create_task(prompt="expired custom", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-120 seconds') WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    assert store.renew_task_lease(
+        task["task_id"], claim["claim_token"], lease_timeout_seconds=60
+    ) is False
+    assert store.renew_task_lease(
+        task["task_id"], claim["claim_token"], lease_timeout_seconds=300
+    ) is True
