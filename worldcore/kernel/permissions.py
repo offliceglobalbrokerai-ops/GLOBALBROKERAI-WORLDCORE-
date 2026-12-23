@@ -186,7 +186,7 @@ class ModulePermissionService:
     def revoke(self, grant_id: int, actor_id: str) -> bool:
         if isinstance(grant_id, bool) or not isinstance(grant_id, int) or grant_id <= 0:
             raise ValueError("grant_id must be a positive integer")
-        _identifier(actor_id, "actor_id")
+        _scope_id(actor_id, "actor_id")
         return self.store.revoke(grant_id, actor_id)
 
     def is_allowed(
