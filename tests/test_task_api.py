@@ -24,7 +24,11 @@ def test_task_api_creates_lists_and_reads_task(tmp_path) -> None:
     task = response.json()
     assert task["status"] == "queued"
     assert client.get("/tasks").json()["tasks"][0]["task_id"] == task["task_id"]
-    assert client.get(f"/tasks/{task['task_id']}").json() == task
+    detail = client.get(f"/tasks/{task['task_id']}").json()
+    listed = client.get("/tasks").json()["tasks"][0]
+    assert detail == task
+    assert "claim_token" not in detail
+    assert "claim_token" not in listed
 
 
 def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
