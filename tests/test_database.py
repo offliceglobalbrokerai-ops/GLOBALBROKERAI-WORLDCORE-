@@ -55,3 +55,16 @@ def test_task_completion_requires_the_current_claim_token(tmp_path):
         store.set_task_state(task["task_id"], "succeeded", result="unfenced")
     with pytest.raises(ValueError, match="claim_token is required"):
         store.set_task_state(task["task_id"], "succeeded", result="unfenced", claim_token="")
+
+
+def test_task_store_in_memory_database_persists_between_operations():
+    store = TaskStore(":memory:")
+    created = store.create_task(
+        prompt="in-memory task", provider="local", model="test"
+    )
+
+    restored = store.get_task(created["task_id"])
+
+    assert restored is not None
+    assert restored["prompt"] == "in-memory task"
+    assert restored["status"] == "queued"
