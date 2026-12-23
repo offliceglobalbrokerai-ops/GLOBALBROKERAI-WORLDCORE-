@@ -24,6 +24,8 @@ provider, or lease logic.
   tokens, or provider error messages.
 - Keep provider selection and task execution inside the existing orchestrator
   and worker contracts.
+- Expose the bounded retry, lease heartbeat, cooperative cancellation and
+  SQLite dead-letter policy in its privacy-safe reliability snapshot.
 
 OMEGA does not execute arbitrary commands, grant plugin permissions, make legal
 or financial decisions, select an implicit provider, or start background work
@@ -100,3 +102,25 @@ strict latency guarantees, cross-host distributed coordination, or a billing
 quota. Priority applies within a scope; it cannot permanently starve another
 eligible scope. The cursor is local SQLite state and is shared by processes
 that use the same database file.
+
+
+## Reliability controls
+
+The OMEGA reliability snapshot reports the configured maximum attempts,
+initial and maximum retry delay, whether lease heartbeats are enabled, the
+cooperative cancellation model and the SQLite dead-letter store. It does not
+include task prompts, generated results, provider URLs or exception messages.
+
+Transient provider availability, timeout and transport errors are retried by
+the task worker with bounded exponential backoff. Invalid provider selection
+and validation errors are terminal. A retry is only scheduled while the
+current lease token is valid. Exhausted retries are terminal and produce a
+dead-letter metadata record. Expired leases that exhaust the attempt budget
+are also dead-lettered when the next claim transaction performs recovery.
+
+Account owners can cancel their personal tasks. Organization members with
+task execution permission can request cancellation for tasks in that
+organization. Queued tasks become terminal immediately; running tasks receive
+a cancellation request and are finalized after the synchronous provider call
+returns. Lease heartbeat renewal is fenced by the current lease token and
+stops when execution exits.
