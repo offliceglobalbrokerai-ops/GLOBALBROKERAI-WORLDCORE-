@@ -11,3 +11,8 @@ Add adversarial tests for revocation during execution, process descendants, bloc
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. Avoid claiming process isolation from in-process flags.
+
+## Prepared next stage — after primary work is accepted
+After revocation substreams are accepted, reconcile capability/session/plugin revocation and process-tree cleanup into one end-to-end revocation test plan; report unsupported cancellation honestly.
+
+This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
