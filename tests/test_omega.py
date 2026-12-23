@@ -32,7 +32,7 @@ def test_omega_status_reports_modules_and_does_not_claim_production_readiness(tm
     assert report["enabled_count"] == 1
     assert report["production_ready"] is False
     assert report["readiness"] == "development"
-    assert report["execution_mode"] == "declarative_metadata_only"
+    assert report["module_execution_mode"] == "declarative_metadata_only"
 
 
 def test_omega_binds_and_reports_initialized_services(tmp_path):

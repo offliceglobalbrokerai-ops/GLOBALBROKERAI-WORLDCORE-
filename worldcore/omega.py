@@ -63,7 +63,7 @@ class OmegaControlPlane:
             "enabled_count": sum(item.state is ModuleState.ENABLED for item in modules),
             "readiness": "development",
             "production_ready": False,
-            "execution_mode": "declarative_metadata_only",
+            "module_execution_mode": "declarative_metadata_only",
             "services": services,
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),

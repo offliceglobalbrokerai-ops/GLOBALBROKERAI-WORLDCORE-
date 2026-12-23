@@ -49,3 +49,9 @@ governance, kernel, plugin engine, package storage and sandbox supervisor.
 This is an initialization inventory only: it is not a deep health check and does
 not prove provider connectivity, background-worker activity, external service
 availability or production readiness.
+
+
+The status field `module_execution_mode=declarative_metadata_only` describes
+OMEGA's module lifecycle authority only. It does not mean that all WORLDCORE
+features are non-executing: the separately controlled AI task worker executes
+explicitly requested AI tasks through the selected provider.
