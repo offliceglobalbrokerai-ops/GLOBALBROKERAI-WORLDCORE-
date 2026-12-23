@@ -6,6 +6,7 @@ or payment state. Claims are fenced with random tokens and recoverable leases.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from pathlib import Path
 from threading import RLock
@@ -386,7 +387,12 @@ class AgentTaskStore:
         """Record a failed attempt and schedule bounded exponential retry."""
         if not task_id or not claim_token:
             raise ValueError("task_id and claim_token are required")
-        if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
+        if (
+            not math.isfinite(retry_base_seconds)
+            or not math.isfinite(retry_max_seconds)
+            or retry_base_seconds < 0
+            or retry_max_seconds < retry_base_seconds
+        ):
             raise ValueError("invalid retry backoff bounds")
         with self._lock, self._connection:
             row = self._connection.execute(
