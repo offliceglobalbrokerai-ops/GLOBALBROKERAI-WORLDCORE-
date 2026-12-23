@@ -137,8 +137,20 @@ def main(argv: list[str] | None = None) -> int:
                 raise LinuxSandboxUnavailable(
                     "provided cgroup path is not a delegated cgroup v2 group"
                 )
-            # Attach the trusted launcher before it creates the untrusted child.
-            (resolved_cgroup / "cgroup.procs").write_text(str(os.getpid()), encoding="ascii")
+            # Attach the trusted launcher before it creates the untrusted child,
+            # then read back membership so a failed write cannot look successful.
+            procs_file = resolved_cgroup / "cgroup.procs"
+            launcher_pid = os.getpid()
+            procs_file.write_text(str(launcher_pid), encoding="ascii")
+            members = {
+                int(value)
+                for value in procs_file.read_text(encoding="ascii").split()
+                if value.isdecimal()
+            }
+            if launcher_pid not in members:
+                raise LinuxSandboxUnavailable(
+                    "cgroup v2 did not confirm trusted launcher membership"
+                )
         command = build_bwrap_command(bwrap, root, relative, python)
         completed = subprocess.run(
             command,
