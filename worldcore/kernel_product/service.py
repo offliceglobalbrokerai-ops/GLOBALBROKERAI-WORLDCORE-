@@ -409,7 +409,11 @@ class KernelProduct:
                 "scope": "tenant",
                 "count": len(records),
                 "records": records,
-                "isolation": "enforced_by_kernel_database_tenant_id",
+                "isolation": (
+                    "enforced_by_signed_audit_payload"
+                    if resource == "audit" and use_payload_tenant
+                    else "enforced_by_tenant_id_column"
+                ),
             }
 
     @staticmethod
