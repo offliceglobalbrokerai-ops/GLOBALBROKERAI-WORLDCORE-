@@ -33,6 +33,10 @@ The repository contains an incremental local-first implementation. Components ar
 6. PICO Intelligence and analytics
 7. Termux installer
 
+## Database schema migrations
+
+Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations are applied atomically at store initialization; missing prerequisite tables are deferred until the corresponding store is initialized. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
+
 ## Development
 
 Install the project and development tools with `pip install -e ".[dev]"`. Run `pytest -q` and `ruff check .`.
@@ -87,23 +91,23 @@ The Free Core and optional Premium catalogue are described in [docs/FREE_CORE.md
 
 ## Organizations and memberships
 
-A local SQLite organization registry supports organization records, membership lookup and role metadata with a last-owner safety invariant. It is not yet an authentication system or tenant-isolation boundary; see [docs/ORGANIZATIONS_AND_MEMBERSHIPS.md](docs/ORGANIZATIONS_AND_MEMBERSHIPS.md).
+A local SQLite organization registry supports organization records, membership lookup and role metadata with a last-owner safety invariant. Authenticated account sessions and tenant-scoped service checks protect organization routes; owner/admin accounts must complete MFA before accessing ordinary account or organization APIs. See [docs/ORGANIZATION_ACCESS.md](docs/ORGANIZATION_ACCESS.md).
 
 ## Account identity and authentication
 
 The local account API supports registration, login, bearer sessions, profile updates and logout. Passwords are stored as salted PBKDF2 hashes; session tokens are fingerprinted in SQLite. See [docs/ACCOUNT_IDENTITY_AND_AUTH.md](docs/ACCOUNT_IDENTITY_AND_AUTH.md) for security boundaries, email-delivery limitations and deployment requirements.
 
-## MFA security work
+## Account MFA
 
-MFA is the next identity-security milestone. Its implementation requirements, TOTP enrollment and challenge flow, encrypted secret storage, recovery codes, fail-closed behavior and acceptance tests are specified in [docs/MFA_IMPLEMENTATION_PLAN.md](docs/MFA_IMPLEMENTATION_PLAN.md). The plan is documentation only; MFA is not yet implemented or tested.
+The account service includes local TOTP enrollment, AES-256-GCM encrypted secret storage, single-use login challenges, salted recovery-code hashes, replay protection and security-sensitive reauthentication. Organization owners and administrators are restricted to MFA security endpoints until they complete enrollment. Configure `WORLDCORE_MFA_ENCRYPTION_KEY` out of band as URL-safe base64 for 32 random bytes before enabling MFA. Tests are added but not yet executed; see [docs/MFA_IMPLEMENTATION_PLAN.md](docs/MFA_IMPLEMENTATION_PLAN.md) for remaining production gates.
 
 ## Authenticated organizations
 
 Authenticated accounts can create organizations, list memberships, invite accounts with email-bound single-use tokens, manage roles and inspect audit events. Invitation tokens are returned to the trusted caller; email delivery is not configured. Existing business records are not yet tenant-isolated. See docs/ORGANIZATION_ACCESS.md.
 
-## Tenant-scoped tasks
+## Personal and tenant-scoped tasks
 
-Organization task endpoints use authenticated membership checks and tenant-filtered SQLite queries. Legacy unassigned tasks are not automatically assigned to a company. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
+Personal task creation, listing, reading and execution require an authenticated account and filter by immutable owner ID. Organization task endpoints require membership and filter by tenant ID. Legacy tasks with no owner or tenant are not exposed through personal APIs and are not automatically assigned to a company. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md).
 
 ## Tenant-scoped PICO and Intelligence
 
