@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,6 +105,43 @@ class CgroupV2Manager:
             (group / "cgroup.procs").write_text(str(pid), encoding="ascii")
         except OSError as exc:
             raise CgroupV2UnavailableError("failed to attach launcher to execution cgroup") from exc
+
+    def kill(self, group: Path, *, timeout_seconds: float = 2.0) -> None:
+        """Kill every task in the group and verify that no descendants remain."""
+        self._validate_group(group)
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be positive")
+        try:
+            (group / "cgroup.kill").write_text("1", encoding="ascii")
+        except OSError as exc:
+            raise CgroupV2UnavailableError(
+                "cgroup v2 group-wide kill is unavailable; refusing to assume descendants stopped"
+            ) from exc
+
+        deadline = time.monotonic() + timeout_seconds
+        events_file = group / "cgroup.events"
+        while True:
+            try:
+                events = events_file.read_text(encoding="ascii").splitlines()
+            except OSError as exc:
+                raise CgroupV2UnavailableError("cannot verify execution cgroup termination") from exc
+            populated = next(
+                (line.split()[1] for line in events if line.startswith("populated ")),
+                None,
+            )
+            if populated == "0":
+                return
+            if populated != "1":
+                raise CgroupV2UnavailableError("execution cgroup returned an invalid populated state")
+            if time.monotonic() >= deadline:
+                raise CgroupV2UnavailableError(
+                    "execution cgroup still contains tasks after group-wide kill"
+                )
+            time.sleep(0.01)
 
     def remove(self, group: Path) -> None:
         """Remove an empty execution group; never recursively delete cgroup contents."""

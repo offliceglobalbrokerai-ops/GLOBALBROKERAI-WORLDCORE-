@@ -459,6 +459,7 @@ def test_cgroup_enforcement_creates_and_removes_execution_group(tmp_path, monkey
         calls.append(("remove", path))
     monkeypatch.setattr(manager, "create", create)
     monkeypatch.setattr(manager, "remove", remove)
+    monkeypatch.setattr(manager, "kill", lambda path: calls.append(("kill", path)))
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
         cgroup_manager=manager,
@@ -472,7 +473,7 @@ def test_cgroup_enforcement_creates_and_removes_execution_group(tmp_path, monkey
     )
     assert result.output == {}
     assert calls[0][0:2] == ("create", "cgroup-execution")
-    assert calls[-1] == ("remove", group)
+    assert calls[-2:] == [("kill", group), ("remove", group)]
 
 
 def test_cgroup_enforcement_requires_launcher_placeholder():
@@ -504,6 +505,7 @@ def test_cgroup_enforcement_cleans_group_when_process_start_fails(tmp_path, monk
     calls = []
     monkeypatch.setattr(manager, "create", lambda execution_id, limits: group)
     monkeypatch.setattr(manager, "remove", lambda path: calls.append(path))
+    monkeypatch.setattr(manager, "kill", lambda path: calls.append(("kill", path)))
     monkeypatch.setattr(
         "worldcore.plugins.sandbox.subprocess.Popen",
         lambda *args, **kwargs: (_ for _ in ()).throw(OSError("launch denied")),
@@ -520,7 +522,7 @@ def test_cgroup_enforcement_cleans_group_when_process_start_fails(tmp_path, monk
             package_root=tmp_path, entrypoint="main.py", payload={},
             execution_id="failed-cgroup-start",
         )
-    assert calls == [group]
+    assert calls == [("kill", group), group]
     assert supervisor.cancel("failed-cgroup-start") is False
 
 
@@ -536,6 +538,7 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
     def fail_remove(_path):
         raise RuntimeError("group remains populated")
     monkeypatch.setattr(manager, "remove", fail_remove)
+    monkeypatch.setattr(manager, "kill", lambda path: None)
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
         cgroup_manager=manager,
@@ -548,3 +551,21 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
             package_root=tmp_path, entrypoint="main.py", payload={},
             execution_id="cgroup-cleanup-failure",
         )
+
+
+
+def test_cgroup_manager_uses_kernel_group_kill_and_verifies_empty_state(tmp_path):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Manager
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    manager = CgroupV2Manager(tmp_path)
+    group = tmp_path / "worldcore-test-kill"
+    group.mkdir()
+    (group / "cgroup.kill").write_text("0")
+    (group / "cgroup.events").write_text("populated 0\\nfrozen 0\\n")
+
+    manager.kill(group)
+
+    assert (group / "cgroup.kill").read_text() == "1"

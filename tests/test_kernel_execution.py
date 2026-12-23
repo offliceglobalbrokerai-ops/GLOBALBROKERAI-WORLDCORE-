@@ -168,6 +168,11 @@ def test_gateway_rechecks_tenant_permission_immediately_before_launch_and_releas
 
         def prepare_execution(self, **kwargs):
             self.calls.append(kwargs)
+            # Final authorization runs after quota admission; the gateway
+            # must release the reservation when this check denies execution.
+            usage = kernel.resources.usage("plugin.sample", tenant_id="tenant.example")
+            assert usage.cpu_units == 2
+            assert usage.memory_mb == 32
             raise PermissionError("permission has not been granted by this organization")
 
     policy = RuntimePolicy()
