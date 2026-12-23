@@ -1,0 +1,47 @@
+schema_version: 1
+name: GLOBALBROKERAI unified ecosystem
+integration_branch: integration/globalbrokerai-unified-20261223
+owner: offliceglobalbrokerai-ops
+policy:
+  - Each component repository retains its own history and independent release boundary.
+  - This shared integration branch name is created in every component repository.
+  - Cross-repository code is not copied or flattened; integration must use reviewed APIs, pinned submodules or package boundaries.
+  - No GitHub Actions, destructive history rewrites, force pushes, or automatic merges.
+  - Legal datasets remain separate from application/kernel code and must retain provenance and jurisdiction metadata.
+repositories:
+  - name: GLOBALBROKERAI-WORLDCORE-
+    role: primary platform, kernel, orchestration, PICO, plugin hub, AI Personal X, Business OS
+    default_branch: main
+  - name: GLOBALBROKERAI-WORLDCORE
+    role: alternate/core implementation
+    default_branch: main
+  - name: Z-klad-.0
+    role: foundation and ecosystem registry
+    default_branch: main
+  - name: Pico
+    role: PICO component
+    default_branch: main
+  - name: omega-metis-hyc
+    role: OMEGA/METIS hybrid intelligence research
+    default_branch: main
+  - name: OMEGA-METIS-HYC-SUPRACORE
+    role: offline supracore research and validated composition
+    default_branch: main
+  - name: omega-world-lab
+    role: offline experiment and evidence lab
+    default_branch: main
+  - name: omega-repair-guardian
+    role: offline diagnostics and repair verification
+    default_branch: main
+  - name: termux-chat-bridge
+    role: approval-gated Termux bridge
+    default_branch: main
+  - name: CLINICAL-DOCUMENTATION-INTEGRITY-LAYER
+    role: independent clinical document integrity service
+    default_branch: main
+  - name: zakony-ceske-republiky
+    role: Czech legislation source archive and import preparation
+    default_branch: main
+  - name: cz
+    role: Czech legislation Markdown dataset
+    default_branch: master
