@@ -25,3 +25,7 @@ A child is complete only when implementation exists, focused tests pass in a sup
 After acceptance, validate all resource lookups against the identity-binding workstream and deliver a cross-tenant access matrix.
 
 Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator review — PARTIAL
+Reviewed tenant-scoped SQL in `worldcore/intelligence.py`, `worldcore/pico/store.py`, and `worldcore/plugins/tenant_store.py`. Tenant record reads, links, agent/approval/event queries, PICO observations and plugin metadata are parameterized by `tenant_id`; tenant record linking explicitly requires both record IDs to belong to the requested tenant. Existing tests `tests/test_intelligence_tenant_isolation.py`, `tests/test_intelligence_tenant_services.py`, `tests/test_pico_tenant_isolation.py`, and `tests/test_tenant_isolation.py` cover cross-tenant denial and legacy-row isolation. No confirmed bypass in inspected methods, so no speculative source change was made. Tests were NOT executed. Run those four focused test files locally; inspect all remaining tenant API routes before COMPLETE.
