@@ -78,6 +78,15 @@ class OmegaControlPlane:
             task_id, tenant_id=tenant_id, owner_id=owner_id
         )
 
+    async def cancel_agent_task(
+        self, task_id: str, *, tenant_id: str, owner_id: str
+    ):
+        """Cancel only an active task belonging to the authenticated owner."""
+        self._require_authority()
+        return await self.agent_fleet.cancel_task(
+            task_id, tenant_id=tenant_id, owner_id=owner_id
+        )
+
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
         authority = self.kernel.registry.get(self.module_id)
