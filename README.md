@@ -61,6 +61,10 @@ WORLDCORE defines 1,024 logical scheduling lanes (32 groups × 32 lanes) over a 
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
 
+## Standalone Kernel Core product
+
+The repository also contains a separate, read-only Kernel Core product shell. Install the project and use `worldcore-kernel` for JSON status, `worldcore-kernel-desktop` for the desktop dashboard, or `worldcore-kernel-server` for the loopback-only status API. See [the standalone product guide](docs/KERNEL_CORE_STANDALONE_PRODUCT.md) and [desktop build instructions](scripts/kernel_product/README.md). Native Windows and Linux desktop builds must be produced on their respective operating systems. This initial release does not execute plugins and does not claim verified sandbox isolation.
+
 ## WORLDCORE IDE frontend
 
 The React + TypeScript dashboard lives in `frontend/`. Start the API separately, then run:
