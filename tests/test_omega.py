@@ -333,6 +333,8 @@ def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
         assert omega.list_agent_tasks()[0]["result"] == {
             "task_id": "omega-task-1", "agent_id": "agent-15"
         }
+        restored = OmegaControlPlane(Kernel(tmp_path / "omega-agent-tasks.sqlite3"))
+        assert restored.list_agent_tasks()[0]["state"] == "succeeded"
 
     import asyncio
     asyncio.run(scenario())
