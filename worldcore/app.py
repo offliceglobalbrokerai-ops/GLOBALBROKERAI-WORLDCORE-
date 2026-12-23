@@ -997,7 +997,7 @@ def create_app(
             available_components=available,
         )
         if not report["ok"]:
-            raise HTTPException(status_code=503, detail=report)
+            return JSONResponse(status_code=503, content=report)
         return report
 
     @application.get("/kernel/health", tags=["kernel"])
