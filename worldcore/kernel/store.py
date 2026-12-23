@@ -795,28 +795,95 @@ class KernelStore:
         return [dict(row) for row in rows]
 
     def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
-        """Mark only stale in-flight work interrupted; never replay it automatically."""
+        """Atomically interrupt stale work and append one tamper-evident audit event per record.
+
+        Recovery is conservative: it never replays work and never touches an
+        execution whose lease is still valid. State changes and audit entries
+        commit together, so a crash cannot leave an unaudited recovery.
+        """
         _validate_timestamp(older_than, "older_than")
         _validate_timestamp(updated_at, "updated_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            cursor = connection.execute(
-                """UPDATE kernel_executions SET status='interrupted',
-                   error_code='process_restart',updated_at=?,
-                   owner_token=NULL,lease_expires_at=NULL
+            rows = connection.execute(
+                """SELECT execution_id,tenant_id,module_id,status,
+                          CASE WHEN lease_expires_at IS NOT NULL THEN 'expired_lease'
+                               ELSE 'legacy_stale_timestamp' END AS recovery_reason
+                   FROM kernel_executions
                    WHERE status IN ('queued','running')
-                   AND (
-                     (lease_expires_at IS NOT NULL
-                      AND julianday(lease_expires_at) IS NOT NULL
-                      AND julianday(lease_expires_at) < julianday(?))
-                     OR
-                     (lease_expires_at IS NULL
-                      AND julianday(updated_at) IS NOT NULL
-                      AND julianday(updated_at) < julianday(?))
-                   )""",
-                (updated_at, updated_at, older_than),
-            )
-            return cursor.rowcount
+                     AND (
+                       (lease_expires_at IS NOT NULL
+                        AND julianday(lease_expires_at) IS NOT NULL
+                        AND julianday(lease_expires_at) < julianday(?))
+                       OR
+                       (lease_expires_at IS NULL
+                        AND julianday(updated_at) IS NOT NULL
+                        AND julianday(updated_at) < julianday(?))
+                     )
+                   ORDER BY created_at,execution_id""",
+                (updated_at, older_than),
+            ).fetchall()
+            recovered = 0
+            for row in rows:
+                execution_id = str(row["execution_id"])
+                event_id = f"execution:{execution_id}:recovered:{updated_at}"
+                event_name = "kernel.execution.recovered"
+                payload = {
+                    "execution_id": execution_id,
+                    "tenant_id": str(row["tenant_id"]),
+                    "module_id": str(row["module_id"]),
+                    "previous_status": str(row["status"]),
+                    "recovery_reason": str(row["recovery_reason"]),
+                }
+                encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+                cursor = connection.execute(
+                    """UPDATE kernel_executions SET status='interrupted',
+                       error_code='process_restart',updated_at=?,
+                       owner_token=NULL,lease_expires_at=NULL
+                       WHERE execution_id=? AND status IN ('queued','running')
+                       AND (
+                         (lease_expires_at IS NOT NULL
+                          AND julianday(lease_expires_at) IS NOT NULL
+                          AND julianday(lease_expires_at) < julianday(?))
+                         OR
+                         (lease_expires_at IS NULL
+                          AND julianday(updated_at) IS NOT NULL
+                          AND julianday(updated_at) < julianday(?))
+                       )""",
+                    (updated_at, execution_id, updated_at, older_than),
+                )
+                if cursor.rowcount != 1:
+                    continue
+                previous = connection.execute(
+                    "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+                ).fetchone()
+                previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+                actor_id = "system:recovery"
+                audit_body = {
+                    "event_id": event_id,
+                    "actor_id": actor_id,
+                    "action": event_name,
+                    "payload": payload,
+                    "occurred_at": updated_at,
+                    "previous_hash": previous_hash,
+                }
+                canonical = json.dumps(
+                    audit_body, sort_keys=True, separators=(",", ":"), default=str
+                )
+                entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+                connection.execute(
+                    """INSERT INTO kernel_events(event_id,event_name,payload,occurred_at)
+                       VALUES (?,?,?,?)""",
+                    (event_id, event_name, encoded, updated_at),
+                )
+                connection.execute(
+                    """INSERT INTO kernel_audit_log
+                       (event_id,actor_id,action,payload,occurred_at,previous_hash,entry_hash)
+                       VALUES (?,?,?,?,?,?,?)""",
+                    (event_id, actor_id, event_name, encoded, updated_at, previous_hash, entry_hash),
+                )
+                recovered += 1
+            return recovered
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
