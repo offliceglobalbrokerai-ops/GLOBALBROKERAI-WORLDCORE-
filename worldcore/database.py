@@ -121,6 +121,20 @@ class TaskStore:
         return dict(row)
 
 
+
+    def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+        """Extend a running task lease only for its current fencing token."""
+        if not task_id or not claim_token:
+            raise ValueError("task_id and claim_token are required")
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND status = 'running' AND claim_token = ?""",
+                (task_id, claim_token),
+            )
+        return cursor.rowcount == 1
+
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
         """Requeue expired worker leases; claim tokens fence off late workers."""
         if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
