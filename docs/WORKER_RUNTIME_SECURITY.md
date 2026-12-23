@@ -12,8 +12,12 @@ The worker runtime executes only asynchronous handlers explicitly registered by 
 - Lease heartbeat detects loss of ownership and stops the handler coroutine.
 - Handler execution has a configurable timeout.
 - Task objectives are bounded at 20,000 characters; serialized results are bounded at 1 MiB.
-- Global and per-tenant running-task quotas are enforced inside an SQLite immediate transaction, including when multiple fleet instances share the same database.
+- Global and per-tenant running-task quotas are enforced inside an SQLite immediate transaction. Multiple fleet instances sharing a database must use identical configured quota values.
 - Retry attempts are bounded (1–10) and use capped exponential backoff.
+
+## Existing plugin isolation boundary
+
+WORLDCORE already contains `PluginProcessSupervisor` and `TenantPluginRuntimePolicy`. These provide a fail-closed, operator-configured external launcher for tenant plugins. The OMEGA worker runtime does not bypass that boundary or execute plugin packages directly; a worker that needs plugin functionality must call the tenant policy through an explicitly registered host adapter. The default configuration has no launcher and therefore denies plugin execution.
 
 ## Isolation limitation
 
