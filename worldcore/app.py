@@ -2285,7 +2285,11 @@ def create_app(
     @application.get("/auth/mfa/status", tags=["account-mfa"])
     def mfa_status(request: Request) -> dict[str, bool]:
         user, _ = require_account(request)
-        return application.state.auth_service.mfa.status(str(user["user_id"]))
+        status = application.state.auth_service.mfa.status(str(user["user_id"]))
+        status["required"] = application.state.organization_store.has_privileged_membership(
+            str(user["user_id"])
+        )
+        return status
 
     @application.post("/auth/mfa/enroll", tags=["account-mfa"])
     def mfa_enroll(request: Request) -> dict[str, str]:
