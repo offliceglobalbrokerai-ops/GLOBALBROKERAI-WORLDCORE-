@@ -152,6 +152,14 @@ class AgentTaskStore:
                    ON omega_agent_tasks(state, created_at, task_id)"""
             )
             self._connection.execute(
+                """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_due
+                   ON omega_agent_tasks(state, next_run_at, created_at, task_id)"""
+            )
+            self._connection.execute(
+                """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_tenant_state
+                   ON omega_agent_tasks(tenant_id, state)"""
+            )
+            self._connection.execute(
                 """CREATE TABLE IF NOT EXISTS omega_agent_task_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     task_id TEXT NOT NULL,
@@ -363,10 +371,13 @@ class AgentTaskStore:
         self, task_id: str, claim_token: str, state: str,
         *, result: Any = None, error: str | None = None,
     ) -> dict[str, Any] | None:
-        if state not in {"succeeded", "failed"}:
+        if not isinstance(state, str) or state not in {"succeeded", "failed"}:
             raise ValueError("terminal task state must be succeeded or failed")
         if not claim_token:
             raise ValueError("claim_token is required")
+        if error is not None and not isinstance(error, str):
+            raise ValueError("error must be a string or None")
+        error = error[:500] if error is not None else None
         encoded = (
             json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
             if result is not None else None
@@ -428,6 +439,9 @@ class AgentTaskStore:
         """Record a failed attempt and schedule bounded exponential retry."""
         if not task_id or not claim_token:
             raise ValueError("task_id and claim_token are required")
+        if not isinstance(error, str):
+            raise ValueError("error must be a string")
+        error = error[:500]
         if (
             not isinstance(retry_base_seconds, (int, float))
             or isinstance(retry_base_seconds, bool)
@@ -555,7 +569,11 @@ class AgentTaskStore:
         self, limit: int = 100, *, tenant_id: str | None = None,
         owner_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        if not 1 <= limit <= 500:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 500
+        ):
             raise ValueError("limit must be between 1 and 500")
         query = "SELECT * FROM omega_agent_tasks"
         clauses: list[str] = []
