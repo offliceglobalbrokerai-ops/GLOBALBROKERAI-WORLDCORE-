@@ -274,6 +274,12 @@ class KernelStore:
                     or not isinstance(row["audit_seq"], int) or row["audit_seq"] < 1
                 ):
                     raise ValueError("persisted audit metadata is invalid")
+            except (TypeError, ValueError, UnicodeError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_metadata",
+                }
+            try:
                 raw_payload = row["payload"]
                 if not isinstance(raw_payload, str) or len(raw_payload.encode("utf-8")) > 65536:
                     raise ValueError("audit payload exceeds the event limit")
@@ -287,14 +293,14 @@ class KernelStore:
                 ):
                     raise ValueError("audit actor identifier is invalid")
                 body = {
-                    "event_id": row["event_id"], "actor_id": actor_id,
+                    "event_id": event_id, "actor_id": actor_id,
                     "action": row["action"], "payload": parsed_payload,
-                    "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
+                    "occurred_at": occurred_at, "previous_hash": row["previous_hash"],
                 }
             except (TypeError, ValueError, json.JSONDecodeError, UnicodeError):
                 return {
                     "ok": False, "entries": len(rows),
-                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_metadata",
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
                 }
             try:
                 canonical = json.dumps(
