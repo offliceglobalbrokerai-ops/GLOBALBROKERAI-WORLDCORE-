@@ -6,6 +6,7 @@ external sandbox launcher. It does not itself provide OS isolation.
 """
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -22,6 +23,10 @@ class TenantMetadataStore(Protocol):
         self, tenant_id: str, plugin_id: str, permission: str, actor_id: str
     ) -> dict[str, Any]: ...
     def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int: ...
+    def execution_launch_guard(
+        self, tenant_id: str, plugin_id: str, permission: str,
+        expected_generation: int,
+    ) -> AbstractContextManager[None]: ...
 
 
 class TenantPackageStore(Protocol):
@@ -140,6 +145,9 @@ class TenantPluginRuntimePolicy:
             package_root=package_root,
             tenant_id=tenant_id,
             expected_generation=local_generation,
+            launch_guard=lambda: self.metadata_store.execution_launch_guard(
+                tenant_id, plugin_id, permission, generation
+            ),
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
