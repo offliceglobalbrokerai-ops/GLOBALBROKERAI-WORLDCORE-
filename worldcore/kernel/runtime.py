@@ -236,6 +236,48 @@ class Kernel:
         self._validate_actor_id(actor_id)
         if not isinstance(operation, tuple) or not operation:
             raise ValueError("kernel mutation operation must be a non-empty tuple")
+
+        action = operation[0]
+        if action == "save_module":
+            if len(operation) != 5 or not isinstance(operation[1], str):
+                raise ValueError("module persistence must match a registered in-memory module")
+            entry = self.registry.get(operation[1])
+            dependencies = operation[4]
+            if (
+                entry is None
+                or not isinstance(dependencies, (tuple, list))
+                or entry.version != operation[2]
+                or entry.state.value != operation[3]
+                or entry.dependencies != tuple(dependencies)
+            ):
+                raise ValueError("module persistence does not match the in-memory registry")
+        elif action == "register_plugin":
+            if len(operation) != 7 or not isinstance(operation[1], str):
+                raise ValueError("plugin persistence must match a registered in-memory module")
+            entry = self.registry.get(operation[1])
+            dependencies = operation[6]
+            if (
+                entry is None
+                or not isinstance(dependencies, (tuple, list))
+                or entry.version != operation[2]
+                or entry.state.value != operation[5]
+                or entry.dependencies != tuple(dependencies)
+            ):
+                raise ValueError("plugin persistence does not match the in-memory registry")
+        elif action in ("save_grant", "delete_grant"):
+            if len(operation) != 3 or not isinstance(operation[1], str):
+                raise ValueError("capability persistence requires a registered module")
+            if self.registry.get(operation[1]) is None:
+                raise ValueError("capability persistence references an unknown in-memory module")
+            granted = self.policy.is_allowed(operation[1], operation[2])
+            if granted != (action == "save_grant"):
+                raise ValueError("capability persistence does not match in-memory policy")
+        elif action in ("delete_module", "delete_plugin"):
+            if len(operation) != 2 or not isinstance(operation[1], str):
+                raise ValueError("module removal requires one registered module identifier")
+            if self.registry.get(operation[1]) is not None:
+                raise ValueError("module removal does not match the in-memory registry")
+
         return persist_mutation(
             self.store, operation, event.event_id, event.name,
             event.payload, event.occurred_at.isoformat(), actor_id,
