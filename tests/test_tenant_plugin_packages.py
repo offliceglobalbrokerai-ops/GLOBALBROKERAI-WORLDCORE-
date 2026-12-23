@@ -237,3 +237,26 @@ def test_startup_removes_unreferenced_installed_package_directory(tmp_path):
 
     TenantPluginPackageManager(manager.database_path, metadata)
     assert not orphan.exists()
+
+
+def test_startup_rejects_recovery_journal_not_matching_package_record(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    original = Path(manager._record("org-a", "crm.connector", "1.0.0")["install_path"])
+    staged = manager._tenant_root("org-a") / ".removing" / "tampered-op"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    decoy = manager._tenant_root("org-a") / "unrelated"
+    decoy.mkdir()
+    with sqlite3.connect(manager.database_path) as db:
+        db.execute(
+            "INSERT INTO tenant_plugin_fs_ops VALUES (?,?,?,?,?,?,?)",
+            ("tampered-op", "org-a", "crm.connector", "1.0.0",
+             str(decoy), str(staged), manager._now()),
+        )
+
+    with pytest.raises(RuntimeError, match="does not match"):
+        TenantPluginPackageManager(manager.database_path, metadata)
+    assert original.is_dir()
+    assert decoy.is_dir()
