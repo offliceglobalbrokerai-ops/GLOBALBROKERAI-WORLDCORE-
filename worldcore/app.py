@@ -440,12 +440,14 @@ def create_app(
 
     @application.get("/kernel/status", tags=["kernel"])
     def kernel_status() -> dict[str, object]:
+        health = kernel.health.report()
         modules = [
             item for item in kernel.list_modules()
             if item.module_id != application.state.ai_runtime_module_id
         ]
         return {
-            "status": "ready",
+            "status": "ready" if health.get("status") == "healthy" else "degraded",
+            "health": health,
             "modules_total": len(modules),
             "modules_enabled": sum(item.state is ModuleState.ENABLED for item in modules),
             "capability_grants": sum(
