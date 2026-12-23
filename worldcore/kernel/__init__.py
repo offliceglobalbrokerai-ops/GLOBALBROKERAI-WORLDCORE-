@@ -2,6 +2,7 @@
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.permissions import ModulePermissionService, ModulePermissionStore
+from worldcore.kernel.policy import (CentralPolicyDecisionService, PolicyDecision, PolicyRequest, PolicyStore)
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
@@ -19,6 +20,10 @@ __all__ = [
     "CapabilityPolicy",
     "ModulePermissionService",
     "ModulePermissionStore",
+    "CentralPolicyDecisionService",
+    "PolicyDecision",
+    "PolicyRequest",
+    "PolicyStore",
     "Event",
     "EventBus",
     "ExecutionAlreadyInProgress",
