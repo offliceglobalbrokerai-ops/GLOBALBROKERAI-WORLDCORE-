@@ -236,3 +236,78 @@ def test_kernel_records_attributed_idempotent_audit_events(tmp_path):
         kernel.record_event("jurisdiction_rule.review_decided",
                             {**payload, "decision": "reject"},
                             actor_id="reviewer-123", event_id=event_id)
+
+
+
+def test_kernel_register_rolls_back_registry_when_persistence_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "register-rollback.sqlite3")
+
+    def fail_save(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "save_module", fail_save)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.register_module("rollback.register", "1.0.0")
+    assert kernel.registry.get("rollback.register") is None
+
+
+@pytest.mark.parametrize("operation", ["enable", "disable"])
+def test_kernel_lifecycle_rolls_back_registry_when_persistence_fails(
+    tmp_path, monkeypatch, operation
+):
+    kernel = Kernel(tmp_path / f"{operation}-rollback.sqlite3")
+    kernel.register_module("rollback.lifecycle", "1.0.0")
+    if operation == "disable":
+        kernel.enable_module("rollback.lifecycle")
+    previous = kernel.registry.get("rollback.lifecycle").state
+
+    def fail_save(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "save_module", fail_save)
+    with pytest.raises(OSError, match="database unavailable"):
+        getattr(kernel, f"{operation}_module")("rollback.lifecycle")
+    assert kernel.registry.get("rollback.lifecycle").state is previous
+
+
+@pytest.mark.parametrize("operation", ["grant", "revoke"])
+def test_kernel_capability_mutation_rolls_back_policy_when_persistence_fails(
+    tmp_path, monkeypatch, operation
+):
+    kernel = Kernel(tmp_path / f"{operation}-grant-rollback.sqlite3")
+    kernel.register_module("rollback.permissions", "1.0.0")
+    if operation == "revoke":
+        kernel.grant_capability("rollback.permissions", "storage.read")
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    target = "save_grant" if operation == "grant" else "delete_grant"
+    monkeypatch.setattr(kernel.store, target, fail_write)
+    with pytest.raises(OSError, match="database unavailable"):
+        getattr(kernel, f"{operation}_capability")(
+            "rollback.permissions", "storage.read"
+        )
+    assert kernel.policy.is_allowed(
+        "rollback.permissions", "storage.read"
+    ) is (operation == "revoke")
+
+
+def test_kernel_unregister_restores_module_and_grants_when_persistence_fails(
+    tmp_path, monkeypatch
+):
+    kernel = Kernel(tmp_path / "unregister-rollback.sqlite3")
+    kernel.register_module("rollback.unregister", "1.0.0")
+    kernel.grant_capability("rollback.unregister", "storage.read")
+
+    def fail_delete(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "delete_module", fail_delete)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.unregister_module("rollback.unregister")
+
+    restored = kernel.registry.get("rollback.unregister")
+    assert restored is not None
+    assert restored.state is ModuleState.REGISTERED
+    assert kernel.policy.is_allowed("rollback.unregister", "storage.read")
