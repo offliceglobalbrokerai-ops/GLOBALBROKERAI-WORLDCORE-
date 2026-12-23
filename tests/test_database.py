@@ -82,7 +82,7 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
         "result", "error", "updated_at", "tenant_id", "owner_id",
         "lease_token", "lease_expires_at", "attempt_count", "priority",
     } <= columns
-    assert applied == [(1,), (5,), (6,), (7,), (8,)]
+    assert applied == [(1,), (5,), (6,), (7,), (8,), (9,)]
     assert scheduler_table is not None
     assert scheduler_index is not None
     assert active_scope_index is not None
@@ -436,5 +436,98 @@ def test_fair_scheduler_migration_is_deferred_until_task_table_exists(tmp_path):
         scheduler = db.execute(
             "SELECT last_scope_key FROM task_scheduler_state WHERE singleton_id=1"
         ).fetchone()
-    assert versions == [(1,), (5,), (6,), (7,), (8,)]
+    assert versions == [(1,), (5,), (6,), (7,), (8,), (9,)]
     assert scheduler == (None,)
+
+
+
+def test_task_retry_is_durable_and_dead_letters_after_attempt_limit(tmp_path):
+    store = TaskStore(tmp_path / "durable-retry.db")
+    task = store.create_task(
+        prompt="retry", provider="local", model="test", owner_id="retry-owner"
+    )
+    first = store.claim_task(task["task_id"])
+    queued = store.retry_task(
+        task["task_id"], lease_token=first["lease_token"],
+        error_code="ProviderUnavailable", delay_seconds=60, max_attempts=2,
+    )
+    assert queued["status"] == "queued"
+    assert queued["attempt_count"] == 1
+    assert queued["next_attempt_at"] is not None
+    assert store.claim_task() is None
+
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET next_attempt_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+    second = store.claim_task(task["task_id"])
+    assert second["attempt_count"] == 2
+    failed = store.retry_task(
+        task["task_id"], lease_token=second["lease_token"],
+        error_code="ProviderUnavailable", delay_seconds=60, max_attempts=2,
+    )
+    assert failed["status"] == "failed"
+    assert failed["error"] == "ProviderUnavailable"
+    dead = store.list_dead_letters(owner_id="retry-owner")
+    assert len(dead) == 1
+    assert dead[0]["task_id"] == task["task_id"]
+    assert dead[0]["attempt_count"] == 2
+
+
+def test_task_heartbeat_is_fenced_by_current_lease(tmp_path):
+    store = TaskStore(tmp_path / "heartbeat.db")
+    task = store.create_task(prompt="x", provider="local", model="test")
+    claimed = store.claim_task(task["task_id"], lease_seconds=10)
+    heartbeat = store.heartbeat_task(
+        task["task_id"], claimed["lease_token"], lease_seconds=20
+    )
+    assert heartbeat["heartbeat_at"] is not None
+    assert heartbeat["lease_expires_at"] >= claimed["lease_expires_at"]
+    assert store.heartbeat_task(task["task_id"], "stale-token") is None
+
+
+def test_task_cancellation_handles_queued_and_running_states(tmp_path):
+    store = TaskStore(tmp_path / "cancellation.db")
+    queued = store.create_task(
+        prompt="queued", provider="local", model="test", owner_id="cancel-owner"
+    )
+    cancelled = store.request_task_cancel(
+        queued["task_id"], owner_id="cancel-owner"
+    )
+    assert cancelled["status"] == "failed"
+    assert cancelled["error"] == "TaskCancelled"
+    assert store.claim_task(queued["task_id"]) is None
+
+    running = store.create_task(
+        prompt="running", provider="local", model="test", owner_id="cancel-owner"
+    )
+    claimed = store.claim_task(running["task_id"])
+    requested = store.request_task_cancel(
+        running["task_id"], owner_id="cancel-owner"
+    )
+    assert requested["status"] == "running"
+    assert store.is_cancel_requested(running["task_id"], claimed["lease_token"])
+    completed = store.set_task_state(
+        running["task_id"], "failed", error="TaskCancelled",
+        lease_token=claimed["lease_token"],
+    )
+    assert completed["error"] == "TaskCancelled"
+    assert store.list_dead_letters(owner_id="cancel-owner") == []
+
+
+def test_expired_final_lease_is_recorded_in_dead_letter_queue(tmp_path):
+    store = TaskStore(tmp_path / "expired-dead-letter.db")
+    task = store.create_task(
+        prompt="abandoned", provider="local", model="test", owner_id="expired-owner"
+    )
+    claimed = store.claim_task(task["task_id"], lease_seconds=10, max_attempts=1)
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+    assert store.claim_task(task["task_id"], max_attempts=1) is None
+    dead = store.list_dead_letters(owner_id="expired-owner")
+    assert len(dead) == 1
+    assert dead[0]["error_code"] == "LeaseExpiredMaxAttempts"
