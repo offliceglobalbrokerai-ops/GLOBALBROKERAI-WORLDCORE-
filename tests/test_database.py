@@ -37,3 +37,28 @@ def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
     assert store.claim_task(task["task_id"])["status"] == "running"
     assert store.set_task_state(task["task_id"], "succeeded", result="ok")["status"] == "succeeded"
     assert store.claim_task(task["task_id"]) is None
+
+
+def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
+    import sqlite3
+    from worldcore.database import TaskStore
+    from worldcore.schema_migrations import run_migrations
+
+    path = tmp_path / "schema-migrations.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE tasks (task_id TEXT PRIMARY KEY, prompt TEXT NOT NULL, "
+            "provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL)"
+        )
+    store = TaskStore(path)
+    assert run_migrations(path) == []
+    with sqlite3.connect(path) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(tasks)")}
+        applied = db.execute(
+            "SELECT version FROM worldcore_schema_migrations ORDER BY version"
+        ).fetchall()
+    assert {"result", "error", "updated_at", "tenant_id", "owner_id"} <= columns
+    assert applied == [(1,)]
+    assert store.create_task(
+        prompt="migration", provider="local", model="test", owner_id="user-1"
+    )["owner_id"] == "user-1"
