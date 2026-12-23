@@ -119,3 +119,22 @@ def test_revoke_rejects_permission_not_declared_by_plugin(tmp_path):
         store.revoke("org-a", "report.export", "system.root", "admin-a")
     assert store.get("org-a", "report.export")["granted_permissions"] == []
     assert [event["action"] for event in store.list_audit("org-a")] == ["registered"]
+
+
+def test_repeated_grant_and_revoke_only_audit_actual_state_changes(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-b")
+    assert [event["action"] for event in store.list_audit("org-a")] == [
+        "permission_granted", "registered"
+    ]
+
+    store.revoke("org-a", "report.export", "reports.read", "admin-a")
+    store.revoke("org-a", "report.export", "reports.read", "admin-b")
+    events = store.list_audit("org-a")
+    assert [event["action"] for event in events] == [
+        "permission_revoked", "permission_granted", "registered"
+    ]
+    assert events[0]["actor_id"] == "admin-a"
