@@ -7,12 +7,14 @@ import os
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 
 from worldcore.kernel_product.authorization import (
     AuthorizationPolicy,
     Principal,
 )
 from worldcore.kernel_product.service import KernelProduct
+from worldcore.kernel_product.identity import IdentityError, IdentityStore
 
 app = FastAPI(title="GLOBALBROKERAI Kernel Core", version="0.1.0")
 _product = KernelProduct()
@@ -85,9 +87,7 @@ def kernel_status(
 ) -> dict:
     return _product.status()
 
-
-from pydantic import BaseModel, Field
-from worldcore.kernel_product.identity import IdentityError, IdentityStore
+ 
 
 _identity = IdentityStore()
 
