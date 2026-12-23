@@ -32,10 +32,12 @@ the launcher argv as JSON (replace the interpreter path with that environment's
 actual `python` executable):
 
 ```bash
-export WORLDCORE_PLUGIN_SANDBOX_LAUNCHER='["/path/to/worldcore-python","-m","worldcore.plugins.linux_sandbox_launcher","{cgroup_path}"]'
+export WORLDCORE_PLUGIN_SANDBOX_LAUNCHER='["/path/to/worldcore-python","-m","worldcore.plugins.linux_sandbox_launcher"]'
 export WORLDCORE_PLUGIN_SANDBOX_REVIEWED=true
 
 # Optional, but recommended on a delegated cgroup v2 host:
+# Add the cgroup placeholder to the launcher argv when enabling cgroup limits.
+export WORLDCORE_PLUGIN_SANDBOX_LAUNCHER='["/path/to/worldcore-python","-m","worldcore.plugins.linux_sandbox_launcher","{cgroup_path}"]'
 export WORLDCORE_PLUGIN_CGROUP_V2_ROOT=/sys/fs/cgroup/worldcore-delegated
 export WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US=100000
 export WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US=100000
