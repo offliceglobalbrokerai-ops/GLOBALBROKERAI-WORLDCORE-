@@ -157,6 +157,7 @@ class KernelDashboard:
         ttk.Button(actions, text="Create workspace", command=self.identity_create_tenant).pack(side="left")
         ttk.Button(actions, text="Assign member", command=self.identity_assign_tenant).pack(side="left", padx=6)
         ttk.Button(actions, text="Change role", command=self.identity_change_role).pack(side="left")
+        ttk.Button(actions, text="Grant module access", command=self.identity_grant_module).pack(side="left", padx=6)
 
     def _require_identity(self, *, owner: bool = False) -> bool:
         if not self.identity_token:
@@ -273,6 +274,28 @@ class KernelDashboard:
             self.identity_refresh()
         except (IdentityError, ValueError) as exc:
             messagebox.showerror("Membership update failed", str(exc))
+
+    def identity_grant_module(self) -> None:
+        if not self._require_identity(owner=True):
+            return
+        user_id = simpledialog.askstring("Module access", "Target user ID:", parent=self.root)
+        if not user_id:
+            return
+        module_id = simpledialog.askstring("Module access", "Kernel module ID:", parent=self.root)
+        if not module_id:
+            return
+        permission = simpledialog.askstring(
+            "Module access", "Permission (read, operate, admin):", parent=self.root
+        )
+        if not permission:
+            return
+        try:
+            self.identity.grant_module_access(
+                self.identity_token, user_id, module_id.strip(), permission.strip()
+            )
+            messagebox.showinfo("Module access", "Module permission saved and audited.")
+        except (IdentityError, ValueError) as exc:
+            messagebox.showerror("Module access failed", str(exc))
 
     def identity_change_role(self) -> None:
         if not self._require_identity(owner=True):
