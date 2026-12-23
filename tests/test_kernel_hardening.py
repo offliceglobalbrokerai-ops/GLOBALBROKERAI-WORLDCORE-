@@ -85,3 +85,27 @@ def test_audit_corruption_blocks_future_event_writes(tmp_path):
 
     with pytest.raises(RuntimeError, match="integrity check failed"):
         kernel.record_event("kernel.test.next", {"value": "new"})
+
+
+
+def test_kernel_database_rejects_newer_schema_version(tmp_path):
+    database = tmp_path / "future-schema.sqlite3"
+    connection = __import__("sqlite3").connect(database)
+    connection.execute("PRAGMA user_version = 99")
+    connection.close()
+
+    with pytest.raises(RuntimeError, match="newer than supported"):
+        Kernel(database)
+
+
+def test_kernel_startup_rejects_plugin_manifest_without_matching_module(tmp_path):
+    database = tmp_path / "orphan-plugin-manifest.sqlite3"
+    kernel = Kernel(database)
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """INSERT INTO kernel_plugin_manifests(plugin_id, version, description, permissions)
+               VALUES (?, ?, ?, ?)""",
+            ("orphan_plugin", "1.0.0", "test", "[]"),
+        )
+    with pytest.raises(RuntimeError, match="does not match"):
+        Kernel(database)
