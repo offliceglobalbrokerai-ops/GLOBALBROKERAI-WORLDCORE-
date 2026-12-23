@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from worldcore.kernel.events import Event
+
 
 class KernelAutoRepair:
     """Plan and apply narrowly allow-listed, idempotent kernel repairs."""
@@ -47,13 +49,16 @@ class KernelAutoRepair:
             if module_id not in candidate_modules:
                 continue
             try:
-                removed = self.kernel.store.delete_grant(module_id, capability)
+                event = Event(
+                    "kernel.auto_repair.orphaned_capability_grant_removed",
+                    {"module_id": module_id, "capability": capability},
+                )
+                removed = self.kernel.store.remove_orphaned_grant_with_audit(
+                    module_id, capability, event_id=event.event_id,
+                    occurred_at=event.occurred_at.isoformat(),
+                )
                 if removed:
-                    self.kernel.record_event(
-                        "kernel.auto_repair.orphaned_capability_grant_removed",
-                        {"module_id": module_id, "capability": capability},
-                        actor_id="system:auto-repair",
-                    )
+                    self.kernel.events.publish(event)
                     repaired.append({"module_id": module_id, "capability": capability})
             except Exception as exc:
                 failed.append(
