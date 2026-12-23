@@ -292,3 +292,24 @@ def test_task_creation_rejects_invalid_queue_quota(tmp_path, limit):
             prompt="x", provider="local", model="test",
             max_pending_per_scope=limit,
         )
+
+
+
+def test_concurrent_task_creation_cannot_bypass_scope_quota(tmp_path):
+    path = tmp_path / "concurrent-queue-quota.db"
+    stores = [TaskStore(path), TaskStore(path)]
+
+    def create(index):
+        try:
+            return stores[index].create_task(
+                prompt=f"task-{index}", provider="local", model="test",
+                owner_id="same-user", max_pending_per_scope=1,
+            )
+        except TaskQueueFull:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(create, range(2)))
+
+    assert sum(result is not None for result in results) == 1
+    assert len(stores[0].list_tasks(owner_id="same-user")) == 1
