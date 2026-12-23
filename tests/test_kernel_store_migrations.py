@@ -166,3 +166,33 @@ def test_recovery_accepts_utc_z_timestamp(tmp_path):
     assert store.recover_interrupted_executions(
         "2026-12-18T12:00:00Z", older_than="2026-12-18T10:00:00Z"
     ) == 0
+
+
+def test_store_enables_foreign_keys_and_cascades_tenant_grants(tmp_path):
+    store = KernelStore(tmp_path / "foreign-keys.sqlite3")
+    store.save_module("module-a", "1.0.0", "registered", ())
+    store.save_tenant_grant("tenant.alpha", "module-a", "plugin.execute")
+
+    connection = store._connect()
+    try:
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        connection.execute("DELETE FROM kernel_modules WHERE module_id='module-a'")
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM kernel_tenant_grants WHERE module_id='module-a'"
+        ).fetchone()[0]
+        assert remaining == 0
+    finally:
+        connection.close()
+
+
+def test_store_rejects_tenant_grant_for_unknown_module(tmp_path):
+    store = KernelStore(tmp_path / "foreign-key-reject.sqlite3")
+    connection = store._connect()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO kernel_tenant_grants(tenant_id,module_id,capability) VALUES (?,?,?)",
+                ("tenant.alpha", "missing-module", "plugin.execute"),
+            )
+    finally:
+        connection.close()
