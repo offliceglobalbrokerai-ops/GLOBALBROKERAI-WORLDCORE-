@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from worldcore.plugins.health import check_plugin_directory
 from worldcore.plugins.installer import PackageInstaller
@@ -153,8 +154,7 @@ class TenantPluginPackageManager:
         db.execute("""INSERT INTO tenant_plugin_audit
             (event_id,tenant_id,plugin_id,action,permission,actor_id,occurred_at)
             VALUES (?,?,?,?,?,?,?)""",
-            (hashlib.sha256(f"{tenant_id}:{plugin_id}:{version}:{action}:{actor_id}:{self._now()}".encode()).hexdigest(),
-             tenant_id, plugin_id, action, version, actor_id, self._now()))
+            (str(uuid4()), tenant_id, plugin_id, action, version, actor_id, self._now()))
 
     def list_versions(self, tenant_id: str, plugin_id: str) -> list[dict[str, Any]]:
         self._validate_scope(tenant_id, plugin_id)
