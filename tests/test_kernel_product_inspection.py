@@ -82,3 +82,61 @@ def test_tenant_resource_snapshot_fails_closed_without_tenant_column(tmp_path):
         connection.execute("CREATE TABLE kernel_executions (execution_id TEXT, status TEXT)")
     with pytest.raises(PermissionError, match="tenant isolation"):
         KernelProduct(database_path=database).tenant_resource_snapshot("workers", "tenant-a")
+
+
+def test_tenant_scoped_snapshot_hides_unassigned_and_foreign_execution_records(tmp_path):
+    import sqlite3
+    from worldcore.kernel_product.service import KernelProduct
+
+    database = tmp_path / "scoped.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE kernel_executions (execution_id TEXT, tenant_id TEXT, module_id TEXT, "
+            "status TEXT, created_at TEXT)"
+        )
+        connection.executemany("INSERT INTO kernel_executions VALUES (?,?,?,?,?)", [
+            ("one", "tenant-one", "module.one", "queued", "2026-01-01"),
+            ("two", "tenant-two", "module.two", "running", "2026-01-02"),
+        ])
+        connection.execute(
+            "CREATE TABLE kernel_audit_log (audit_seq INTEGER, event_id TEXT, actor_id TEXT, "
+            "action TEXT, payload TEXT, occurred_at TEXT, previous_hash TEXT, entry_hash TEXT)"
+        )
+        connection.executemany(
+            "INSERT INTO kernel_audit_log VALUES (?,?,?,?,?,?,?,?)",
+            [(1, "e1", "a", "action", '{"tenant_id":"tenant-one"}', "2026-01-01", "0", "1"),
+             (2, "e2", "b", "action", '{"tenant_id":"tenant-two"}', "2026-01-02", "1", "2")],
+        )
+        connection.execute(
+            "CREATE TABLE kernel_events (event_id TEXT, event_name TEXT, payload TEXT, occurred_at TEXT)"
+        )
+        connection.execute("INSERT INTO kernel_events VALUES ('e','global.event','{}','2026-01-01')")
+    product = KernelProduct(database_path=database)
+    unassigned = product.database_snapshot(tenant_scope=True)
+    assert unassigned["executions"] == []
+    assert unassigned["audit"] == []
+    assert unassigned["events"] == []
+    scoped = product.database_snapshot(tenant_id="tenant-one", tenant_scope=True)
+    assert [row["execution_id"] for row in scoped["executions"]] == ["one"]
+    assert [row["event_id"] for row in scoped["audit"]] == ["e1"]
+    assert scoped["audit_integrity"]["reason"] == "tenant_scoped_partial_chain"
+
+
+def test_tenant_audit_snapshot_uses_signed_payload_tenant_key(tmp_path):
+    import sqlite3
+    from worldcore.kernel_product.service import KernelProduct
+
+    database = tmp_path / "payload-tenant.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE kernel_audit_log (audit_seq INTEGER, event_id TEXT, actor_id TEXT, "
+            "action TEXT, payload TEXT, occurred_at TEXT, previous_hash TEXT, entry_hash TEXT)"
+        )
+        connection.executemany(
+            "INSERT INTO kernel_audit_log VALUES (?,?,?,?,?,?,?,?)",
+            [(1, "e1", "a", "action", '{"tenant_id":"tenant-one"}', "2026-01-01", "0", "1"),
+             (2, "e2", "b", "action", '{"tenant_id":"tenant-two"}', "2026-01-02", "1", "2")],
+        )
+    snapshot = KernelProduct(database_path=database).tenant_resource_snapshot("audit", "tenant-one")
+    assert len(snapshot["records"]) == 1
+    assert snapshot["records"][0]["event_id"] == "e1"
