@@ -147,6 +147,18 @@ def identity_recovery_reset(payload: RecoveryRequest) -> None:
     except (IdentityError, ValueError) as exc:
         raise HTTPException(status_code=400, detail='Recovery could not be completed.') from exc
 
+@app.get('/api/identity/sessions')
+def identity_sessions(principal: Principal = Depends(identity_principal)) -> dict:
+    return {'sessions': _identity.list_sessions(principal.actor_id)}
+
+@app.post('/api/identity/sessions/revoke-others')
+def identity_revoke_other_sessions(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), principal: Principal = Depends(identity_principal)) -> dict:
+    assert credentials is not None
+    try:
+        return {'revoked': _identity.revoke_other_sessions(principal.actor_id, credentials.credentials)}
+    except IdentityError as exc:
+        raise HTTPException(status_code=401, detail='Current session is invalid.') from exc
+
 @app.post('/api/identity/recovery/codes')
 def identity_recovery_codes(principal: Principal = Depends(identity_principal)) -> dict:
     try:
