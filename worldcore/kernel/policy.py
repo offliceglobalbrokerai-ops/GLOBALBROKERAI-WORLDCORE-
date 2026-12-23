@@ -68,6 +68,7 @@ class PolicyStore:
                     principal_id TEXT,
                     action TEXT,
                     resource_type TEXT,
+                    resource_id TEXT,
                     module_id TEXT,
                     tenant_id TEXT,
                     conditions_json TEXT NOT NULL DEFAULT '{}',
@@ -96,6 +97,15 @@ class PolicyStore:
                 CREATE INDEX IF NOT EXISTS idx_policy_decisions_principal
                   ON central_policy_decisions(principal_id, decision_id DESC);
             """)
+            columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(central_policy_rules)"
+                ).fetchall()
+            }
+            if "resource_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE central_policy_rules ADD COLUMN resource_id TEXT"
+                )
 
     def db(self):
         connection = sqlite3.connect(self.path, timeout=10)
@@ -105,7 +115,8 @@ class PolicyStore:
     def add_rule(
         self, *, name: str, effect: str, created_by: str,
         principal_id: str | None = None, action: str | None = None,
-        resource_type: str | None = None, module_id: str | None = None,
+        resource_type: str | None = None, resource_id: str | None = None,
+        module_id: str | None = None,
         tenant_id: str | None = None, conditions: Mapping[str, Any] | None = None,
         obligations: tuple[str, ...] | list[str] = (), priority: int = 0,
     ) -> int:
@@ -119,6 +130,7 @@ class PolicyStore:
         if module_id is not None: _token(module_id, "module_id")
         if action is not None: _action(action)
         if resource_type is not None: _action(resource_type)
+        if resource_id is not None: _token(resource_id, "resource_id")
         if (
             isinstance(priority, bool) or not isinstance(priority, int)
             or not -100000 <= priority <= 100000
@@ -137,11 +149,11 @@ class PolicyStore:
         with self.db() as connection:
             cursor = connection.execute(
                 """INSERT INTO central_policy_rules
-                   (name,effect,principal_id,action,resource_type,module_id,tenant_id,
+                   (name,effect,principal_id,action,resource_type,resource_id,module_id,tenant_id,
                     conditions_json,obligations_json,priority,created_by,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (name.strip(), effect, principal_id, action, resource_type, module_id,
-                 tenant_id, json.dumps(conditions, sort_keys=True),
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (name.strip(), effect, principal_id, action, resource_type, resource_id,
+                 module_id, tenant_id, json.dumps(conditions, sort_keys=True),
                  json.dumps(clean_obligations), priority, created_by, int(time.time())),
             )
             return int(cursor.lastrowid)
@@ -214,7 +226,8 @@ class CentralPolicyDecisionService:
     def _matches(rule: Mapping[str, Any], request: PolicyRequest) -> bool:
         for key, actual in (
             ("principal_id", request.principal_id), ("action", request.action),
-            ("resource_type", request.resource_type), ("module_id", request.module_id),
+            ("resource_type", request.resource_type), ("resource_id", request.resource_id),
+            ("module_id", request.module_id),
             ("tenant_id", request.tenant_id),
         ):
             expected = rule.get(key)
