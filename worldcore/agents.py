@@ -104,10 +104,14 @@ class AgentFleet:
         self._handlers: dict[str, TaskHandler] = {}
         self._lock = RLock()
         self.database_path = str(database_path)
+        self._uri = self.database_path == ":memory:"
+        if self._uri:
+            self.database_path = f"file:omega_agent_fleet_{uuid4().hex}?mode=memory&cache=shared"
+            self._anchor = sqlite3.connect(self.database_path, uri=True, timeout=10)
         self._initialize()
 
     def _connect(self):
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection = sqlite3.connect(self.database_path, timeout=10, uri=self._uri)
         connection.row_factory = sqlite3.Row
         return connection
 
