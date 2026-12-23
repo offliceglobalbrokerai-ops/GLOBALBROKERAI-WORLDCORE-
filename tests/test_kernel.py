@@ -475,3 +475,12 @@ def test_kernel_registry_reads_wait_for_durable_mutation(tmp_path, monkeypatch):
     assert not writer.is_alive()
     assert not reader.is_alive()
     assert [item.module_id for item in observed] == ["atomic_read"]
+
+
+def test_capability_checks_validate_identifiers_before_audit(tmp_path):
+    kernel = Kernel(tmp_path / "capability-input-validation.sqlite3")
+    with pytest.raises(ValueError, match="module_id"):
+        kernel.require_capability("../invalid", "files.read")
+    with pytest.raises(ValueError, match="capability"):
+        kernel.require_capability("valid_module", "../invalid")
+    assert kernel.list_events() == []
