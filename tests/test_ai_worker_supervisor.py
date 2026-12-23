@@ -1,0 +1,79 @@
+from threading import Event, Lock
+import time
+
+import pytest
+
+from worldcore.ai.supervisor import TaskWorkerSupervisor
+
+
+class QueueWorker:
+    def __init__(self):
+        self._lock = Lock()
+        self.calls = 0
+
+    def run_once(self):
+        with self._lock:
+            self.calls += 1
+        return None
+
+
+def test_supervisor_is_inert_until_explicit_start_and_stops_cleanly():
+    worker = QueueWorker()
+    supervisor = TaskWorkerSupervisor(worker, workers=2, poll_interval=0.01)
+
+    assert supervisor.snapshot()["started"] is False
+    assert worker.calls == 0
+
+    supervisor.start()
+    deadline = time.monotonic() + 2
+    while worker.calls < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+    assert supervisor.stop(timeout=2) is True
+    snapshot = supervisor.snapshot()
+    assert snapshot["started"] is True
+    assert snapshot["stopping"] is True
+    assert snapshot["alive"] == 0
+    assert snapshot["idle_polls"] >= 2
+
+
+def test_supervisor_rejects_restart_after_stop():
+    supervisor = TaskWorkerSupervisor(QueueWorker(), poll_interval=0.01)
+    assert supervisor.stop(timeout=0) is True
+    with pytest.raises(RuntimeError, match="current state"):
+        supervisor.start()
+
+
+@pytest.mark.parametrize("workers", [0, -1, 65, True, 1.5])
+def test_supervisor_rejects_invalid_worker_count(workers):
+    with pytest.raises(ValueError, match="workers"):
+        TaskWorkerSupervisor(QueueWorker(), workers=workers)
+
+
+@pytest.mark.parametrize(
+    "interval",
+    [0, -1, float("inf"), float("nan"), True, 3601, 10**10000],
+)
+def test_supervisor_rejects_invalid_poll_interval(interval):
+    with pytest.raises(ValueError, match="poll_interval"):
+        TaskWorkerSupervisor(QueueWorker(), poll_interval=interval)
+
+
+def test_supervisor_records_worker_errors_without_exposing_messages():
+    class FailingWorker:
+        def run_once(self):
+            raise RuntimeError("sensitive provider detail")
+
+    supervisor = TaskWorkerSupervisor(
+        FailingWorker(), workers=1, poll_interval=0.01
+    )
+    supervisor.start()
+    deadline = time.monotonic() + 2
+    while supervisor.snapshot()["worker_errors"] == 0 and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+    assert supervisor.stop(timeout=2) is True
+    snapshot = supervisor.snapshot()
+    assert snapshot["worker_errors"] >= 1
+    assert snapshot["last_error"] == "RuntimeError"
+    assert "sensitive" not in str(snapshot)
