@@ -20,3 +20,7 @@ Then add mutation tests proving each invariant test fails when the control is de
 
 ## Handoff
 Files inspected/changed; invariants covered; test commands/results; commit IDs; uncovered risks; COMPLETE/PARTIAL/BLOCKED.
+
+
+## Coordinator implementation update — PARTIAL
+Inspected `run_kernel_tests.sh` and enumerated the actual `tests/` directory on this branch. Found a concrete runner defect: it referenced nonexistent `tests/test_tenant_access.py`, which would make the focused pytest invocation fail during collection. Replaced that missing path with existing security coverage: `tests/test_ai_runtime_authorization.py`, `tests/test_server_security.py`, `tests/test_tenant_isolation.py`, and `tests/test_tenant_plugin_runtime_policy.py`. Re-fetched the directory and runner and verified every focused test path exists. Commit: `9947107d93b2d8cd2c314b08403c17447b6fbb5f`. Tests were NOT executed. Run `bash run_kernel_tests.sh` locally to verify; no GitHub Actions used. State remains PARTIAL until actual compile, focused and full pytest outcomes are recorded.
