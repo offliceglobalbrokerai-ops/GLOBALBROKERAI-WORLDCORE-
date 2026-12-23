@@ -50,43 +50,45 @@ class Kernel:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
+        event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
         try:
-            self._commit_mutation(
-                entry,
-                Event("kernel.module.registered", {"module_id": module_id, "version": version}),
-                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+            committed = self._commit_mutation(
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
             )
         except Exception:
             self.registry.unregister(entry.module_id)
             raise
+        self._publish_committed(event, committed)
         return entry
 
     @_serialized_mutation
     def enable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
+        event = Event("kernel.module.enabled", {"module_id": module_id})
         try:
-            self._commit_mutation(
-                entry, Event("kernel.module.enabled", {"module_id": module_id}),
-                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+            committed = self._commit_mutation(
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
             )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
+        self._publish_committed(event, committed)
         return entry
 
     @_serialized_mutation
     def disable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
+        event = Event("kernel.module.disabled", {"module_id": module_id})
         try:
-            self._commit_mutation(
-                entry, Event("kernel.module.disabled", {"module_id": module_id}),
-                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+            committed = self._commit_mutation(
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
             )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
+        self._publish_committed(event, committed)
         return entry
 
     @_serialized_mutation
@@ -95,15 +97,13 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
         if changed:
+            event = Event("kernel.capability.granted", {"module_id": module_id, "capability": capability})
             try:
-                self._commit_mutation(
-                    None,
-                    Event("kernel.capability.granted", {"module_id": module_id, "capability": capability}),
-                    ("save_grant", module_id, capability),
-                )
+                committed = self._commit_mutation(event, ("save_grant", module_id, capability))
             except Exception:
                 self.policy.revoke(module_id, capability)
                 raise
+            self._publish_committed(event, committed)
         return changed
 
     @_serialized_mutation
@@ -112,15 +112,13 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
         if changed:
+            event = Event("kernel.capability.revoked", {"module_id": module_id, "capability": capability})
             try:
-                self._commit_mutation(
-                    None,
-                    Event("kernel.capability.revoked", {"module_id": module_id, "capability": capability}),
-                    ("delete_grant", module_id, capability),
-                )
+                committed = self._commit_mutation(event, ("delete_grant", module_id, capability))
             except Exception:
                 self.policy.grant(module_id, capability)
                 raise
+            self._publish_committed(event, committed)
         return changed
 
     @_serialized_mutation
@@ -132,11 +130,9 @@ class Kernel:
         entry = self.registry.unregister(module_id)
         grants = self.policy.list_grants(module_id).get(module_id, [])
         self.policy.revoke_all(module_id)
+        event = Event("kernel.module.unregistered", {"module_id": module_id})
         try:
-            self._commit_mutation(
-                None, Event("kernel.module.unregistered", {"module_id": module_id}),
-                ("delete_module", module_id),
-            )
+            committed = self._commit_mutation(event, ("delete_module", module_id))
         except Exception:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
@@ -147,6 +143,7 @@ class Kernel:
             for capability in grants:
                 self.policy.grant(module_id, capability)
             raise
+        self._publish_committed(event, committed)
         return entry
 
     def require_capability(self, module_id: str, capability: str) -> None:
@@ -208,12 +205,14 @@ class Kernel:
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
-    def _commit_mutation(self, entry: RegisteredModule | None, event: Event, operation: tuple) -> None:
-        inserted = persist_mutation(
+    def _commit_mutation(self, event: Event, operation: tuple) -> bool:
+        return persist_mutation(
             self.store, operation, event.event_id, event.name,
             event.payload, event.occurred_at.isoformat(),
         )
-        if inserted:
+
+    def _publish_committed(self, event: Event, committed: bool) -> None:
+        if committed:
             self.events.publish(event)
 
     def _emit(self, event: Event) -> None:
