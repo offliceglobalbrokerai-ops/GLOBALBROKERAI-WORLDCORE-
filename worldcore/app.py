@@ -350,10 +350,15 @@ def create_app(
     def omega_agents(request: Request) -> dict[str, object]:
         """List agent roles and durable queue state for the authenticated account."""
         user, _ = require_account(request)
+        fleet = omega.agent_fleet.status()
+        # Task details are private to the initiating account; fleet-wide role
+        # metadata and aggregate counts do not disclose another user's prompts.
+        fleet["tasks"] = [
+            task for task in fleet["tasks"] if task["actor_id"] == str(user["user_id"])
+        ]
         return {
             "agents": list_agents(),
-            "fleet": omega.agent_fleet.status(),
-            "requested_by": user["user_id"],
+            "fleet": fleet,
         }
 
     @application.post("/omega/agents/tasks", status_code=202, tags=["omega"])
