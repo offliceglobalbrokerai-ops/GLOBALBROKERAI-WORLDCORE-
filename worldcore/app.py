@@ -853,10 +853,18 @@ def create_app(
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
         try:
-            kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
+            kernel.require_capability(
+                application.state.ai_runtime_module_id,
+                application.state.ai_runtime_capability,
+                actor_id="task-api",
+            )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
-        kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
+        kernel.record_event(
+            "ai.task.execution_requested",
+            {"task_id": task_id, "provider": task["provider"], "model": task["model"]},
+            actor_id="task-api",
+        )
         completed = application.state.task_worker.run_task(task_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
@@ -925,10 +933,18 @@ def create_app(
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
         try:
-            kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
+            kernel.require_capability(
+                application.state.ai_runtime_module_id,
+                application.state.ai_runtime_capability,
+                actor_id=str(user["user_id"]),
+            )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
-        kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
+        kernel.record_event(
+            "ai.tenant_task.execution_requested",
+            {"task_id": task_id, "organization_id": organization_id},
+            actor_id=str(user["user_id"]),
+        )
         completed = application.state.task_worker.run_task(task_id, tenant_id=context.organization_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
