@@ -74,3 +74,7 @@ Report files inspected/changed, race conditions found, invariants implemented, m
 After acceptance, verify heartbeat/lease behavior together with cancellation and crash recovery; add an integration race test and report remaining clock/database limits.
 
 Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator implementation update — PARTIAL
+Changed `worldcore/database.py`, `worldcore/ai/worker.py`, and `tests/test_task_worker.py`. Lease renewal now requires the current claim token AND an unexpired lease in the same conditional SQLite UPDATE, using the worker's configured lease timeout. Heartbeat thread is joined before terminal completion so it cannot race a later completion write. Added tests for expired lease renewal rejection and timeout-policy behavior; updated the lease-loss test double for the new keyword argument. Commits: `d732560ebd414be05a55629d01fece57e92bd742`, `8448e13f677e11852ae22b6d558e0f2aca746995`, `1594fe3181a8a517e40573ef5a442c9274ac627a`. Tests were NOT executed: GitHub file API cannot run pytest and no local clone is attached to this execution. Must run `python -m compileall -q worldcore tests` and `python -m pytest -q tests/test_task_worker.py` in the repository before COMPLETE. Residual risk: SQLite lease time uses host wall clock; this is a single-database coordination contract, not proof of multi-host distributed scheduling.
