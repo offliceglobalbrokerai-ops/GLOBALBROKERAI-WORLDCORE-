@@ -319,6 +319,11 @@ def create_app(
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
     application.state.omega = omega
+
+    @application.on_event("shutdown")
+    def close_omega_resources() -> None:
+        omega.close()
+
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
