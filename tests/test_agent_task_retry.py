@@ -32,4 +32,35 @@ def test_stale_lease_recovery_respects_attempt_limit(tmp_path):
     assert store.recover_stale_tasks(1) == 1
     task = store.get_task("recover-a")
     assert task["state"] == "failed"
-    assert task["claim_token"] is None
+    assert store.renew_lease("recover-a", "stale-token") is False
+
+def test_worker_retries_transient_handler_failure(tmp_path):
+    import asyncio
+    from worldcore.agents import AgentFleet
+
+    async def scenario():
+        fleet = AgentFleet(
+            database_path=str(tmp_path / "worker-retry.sqlite3"),
+            retry_base_seconds=0,
+            retry_max_seconds=0,
+        )
+        calls = 0
+
+        async def handler(task, agent):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("temporary")
+            return {"ok": True}
+
+        fleet.register_handler("agent-03", handler)
+        await fleet.submit("worker-retry", "agent-03", "objective")
+        first = await fleet.run_one()
+        assert first is not None
+        assert first.state.value == "queued"
+        second = await fleet.run_one()
+        assert second is not None
+        assert second.state.value == "succeeded"
+        assert calls == 2
+
+    asyncio.run(scenario())
