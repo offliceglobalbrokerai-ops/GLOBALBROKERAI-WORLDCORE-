@@ -248,3 +248,57 @@ def test_worker_pool_rejects_invalid_tenant_identity(tenant_id):
     with pytest.raises(ValueError, match="tenant_id"):
         pool.submit("invalid-tenant", TenantRequest(tenant_id))
     pool.shutdown()
+
+
+def test_cancelling_queued_future_persists_cancelled_execution(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.kernel.execution import ExecutionRequest
+    from worldcore.kernel.supervisor import ExecutionSupervisor
+    from worldcore.kernel.execution import KernelExecutionGateway
+    from worldcore.plugins.sandbox import PluginProcessSupervisor
+
+    kernel = Kernel(tmp_path / "queued-cancel.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    supervisor = ExecutionSupervisor(
+        kernel, KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    )
+    request = ExecutionRequest(
+        tenant_id="tenant.sample", module_id="plugin.sample", plugin_id="sample.plugin",
+        version="1.0.0", permission="plugin.execute", package_root=str(tmp_path),
+        entrypoint="main.py", payload={},
+    )
+    supervisor.prepare("cancel-queued-pool", request)
+    # Hold the only worker so the target future remains queued.
+    blocker_started = Event()
+    release_blocker = Event()
+    class BlockingSupervisor:
+        def __init__(self):
+            self.calls = 0
+        def run(self, execution_id, request):
+            self.calls += 1
+            if execution_id == "blocker":
+                blocker_started.set()
+                release_blocker.wait(timeout=2)
+                return {"status": "succeeded"}
+            return supervisor.run(execution_id, request)
+        def cancel(self, execution_id):
+            return supervisor.cancel(execution_id)
+        def cancel_queued(self, execution_id):
+            return supervisor.cancel_queued(execution_id)
+
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=2)
+    blocker_request = ExecutionRequest(
+        tenant_id="tenant.sample", module_id="plugin.sample", plugin_id="sample.plugin",
+        version="1.0.0", permission="plugin.execute", package_root=str(tmp_path),
+        entrypoint="main.py", payload={},
+    )
+    pool.submit("blocker", blocker_request)
+    assert blocker_started.wait(timeout=2)
+    pool.submit("cancel-queued-pool", request)
+    assert pool.cancel("cancel-queued-pool") is True
+    assert supervisor.get("cancel-queued-pool")["status"] == "cancelled"
+    release_blocker.set()
+    pool.shutdown(wait=True, cancel_pending=True)
