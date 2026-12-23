@@ -2620,9 +2620,11 @@ def create_app(
             if country_code else None
         )
         preferences["market"] = {
-            "status": profile["status"] if profile else None,
-            "sales_status": profile["sales_status"] if profile else "not_configured",
-            "payment_status": profile["payment_status"] if profile else "not_configured",
+            "status": profile["status"] if profile else (
+                "unverified" if country_code else None
+            ),
+            "sales_status": profile["sales_status"] if profile else "unknown",
+            "payment_status": profile["payment_status"] if profile else "unknown",
             "tax_status": profile["tax_status"] if profile else "not_configured",
         }
         return preferences
