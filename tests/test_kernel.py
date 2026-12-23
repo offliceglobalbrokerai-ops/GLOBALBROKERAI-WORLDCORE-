@@ -484,3 +484,13 @@ def test_capability_checks_validate_identifiers_before_audit(tmp_path):
     with pytest.raises(ValueError, match="capability"):
         kernel.require_capability("valid_module", "../invalid")
     assert kernel.list_events() == []
+
+
+def test_kernel_committed_event_dispatch_can_be_suppressed():
+    kernel = Kernel(":memory:")
+    received = []
+    kernel.events.subscribe("kernel.test.not_committed", received.append)
+    event = Event("kernel.test.not_committed", {})
+    kernel.publish_committed_event(event, committed=False)
+    assert received == []
+    kernel.close()
