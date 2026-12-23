@@ -215,7 +215,7 @@ class TenantPluginStore:
             ).fetchone()
             if current_generation != expected_generation or grant is None:
                 raise PermissionError("plugin launch authorization was revoked or superseded")
-            yield
+            yield db
 
 
     def is_execution_authorized(
