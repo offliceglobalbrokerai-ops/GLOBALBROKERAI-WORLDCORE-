@@ -39,7 +39,7 @@ The new `worldcore.kernel_product.authorization` policy evaluates an authenticat
 | Role | Intended authority |
 |---|---|
 | `viewer` | Read status and components; module inventory requires explicit module grants, while worker/audit reads require an assigned tenant |
-| `operator` | Viewer permissions plus tenant-scoped worker lifecycle permission (no lifecycle API is exposed yet) |
+| `operator` | Viewer permissions plus tenant-scoped cancellation of queued/running tasks, subject to a per-module `operate` grant and a live-session audit record |
 | `security_admin` | Read permissions plus policy, credential, and sandbox administration permissions; module access still requires an explicit grant |
 | `owner` | Explicit full product permissions, including user and role administration |
 
@@ -98,6 +98,8 @@ Set a one-time high-entropy `WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN` (at least 32 by
 - `GET /api/identity/audit` (global identity audit view; owner session only)
 - `GET /api/kernel/modules` and `GET /api/kernel/modules/{module_id}` (module inventory filtered by explicit user grants)
 - `GET /api/kernel/workers` and `GET /api/kernel/audit` (tenant-scoped; fail closed if tenant isolation cannot be established)
+- `GET /api/kernel/workers/queue` (tenant-only bounded queue counters; requires a configured worker pool)
+- `POST /api/kernel/workers/{execution_id}/cancel` (operator/owner only, matching tenant, explicit module `operate` grant, live session, and durable identity audit before cancellation)
 - `GET /api/identity/module-access` (current user's module grants)
 - `PUT /api/identity/users/{user_id}/modules/{module_id}` (owner-only module grant)
 - `GET /api/tenants` (owner sees all workspaces; other users see only their own)
@@ -108,15 +110,18 @@ The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accept
 
 ## Safety boundary
 
-This desktop application is an inspection and reporting interface, not yet a privileged kernel administrator. The following capabilities remain unavailable:
+This desktop application remains an inspection and reporting interface, not a privileged kernel administrator. The HTTP API exposes a narrow, audited cancellation operation for already-dispatched tasks; it does not expose general worker or kernel administration. The following capabilities remain unavailable:
 
-- Starting or stopping kernel execution and workers; the Workers panel is strictly observational.
+- Submitting new plugin executions, starting or shutting down the worker pool, or changing worker capacity; the Workers desktop panel remains observational.
+- Worker API control is unavailable until trusted startup code injects the existing sandbox-backed `KernelWorkerPool` using `configure_worker_pool`. The API does not construct a gateway, enable a sandbox, or claim that sandbox isolation has been verified.
 - Installing, enabling, disabling, or mutating modules.
 - Changing security policy, permissions, credentials, or runtime configuration.
 - Remote administration or network exposure.
 - Claiming that sandbox isolation, audit integrity, or production health has been independently verified.
 
-Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding kernel-mutating controls, extend tenant-aware authorization to every new resource endpoint, connect kernel actions to the identity audit chain, add transaction boundaries and concurrency/race protection, define recovery behavior, and independently review OS-level sandbox enforcement. UI state must never be treated as the security authority.
+The cancellation endpoint checks the authenticated role and tenant, confirms the live dispatch record belongs to that tenant, requires an explicit `operate` grant for the execution's module, writes a hash-linked identity audit event using the live bearer session, and only then asks the existing pool to cancel the task. The pool rechecks task identity and tenant under its lock; queued work is cancelled through its `Future`, while active work is signalled through the existing supervisor. Queue counters are sampled per tenant and do not expose other tenants' counts. Cancellation is a request for active processes, not proof that the OS process has already exited.
+
+Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding execution-submission or other kernel-mutating controls, extend tenant-aware authorization to every new resource endpoint, connect kernel actions to the identity audit chain, add transaction boundaries and concurrency/race protection, define recovery behavior, and independently review OS-level sandbox enforcement. UI state must never be treated as the security authority.
 
 ## Local API and CLI
 
