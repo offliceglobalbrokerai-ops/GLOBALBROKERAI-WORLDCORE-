@@ -37,3 +37,48 @@ def test_database_snapshot_does_not_create_missing_database(tmp_path):
     assert snapshot["available"] is False
     assert snapshot["reason"] == "database_file_not_found"
     assert not database.exists()
+
+
+def test_tenant_resource_snapshot_filters_by_tenant_and_redacts_audit(tmp_path):
+    import json
+    import sqlite3
+
+    from worldcore.kernel_product.service import KernelProduct
+
+    database = tmp_path / "tenant-kernel.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE kernel_executions (execution_id TEXT, tenant_id TEXT NOT NULL, "
+            "module_id TEXT, status TEXT, created_at TEXT, priority INTEGER)"
+        )
+        connection.executemany(
+            "INSERT INTO kernel_executions VALUES (?,?,?,?,?,?)",
+            [("a", "tenant-a", "mod.a", "queued", "2026-01-01", 1),
+             ("b", "tenant-b", "mod.b", "running", "2026-01-02", 2)],
+        )
+        connection.execute(
+            "CREATE TABLE kernel_audit_log (audit_seq INTEGER, tenant_id TEXT NOT NULL, "
+            "actor_id TEXT, action TEXT, payload TEXT, occurred_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO kernel_audit_log VALUES (1,'tenant-a','actor','created',?, '2026-01-01')",
+            (json.dumps({"api_token": "do-not-show", "result": "ok"}),),
+        )
+    product = KernelProduct(database_path=database)
+    workers = product.tenant_resource_snapshot("workers", "tenant-a")
+    assert [row["execution_id"] for row in workers["records"]] == ["a"]
+    audit = product.tenant_resource_snapshot("audit", "tenant-a")
+    assert audit["records"][0]["payload"]["api_token"] == "[REDACTED]"
+
+
+def test_tenant_resource_snapshot_fails_closed_without_tenant_column(tmp_path):
+    import sqlite3
+    import pytest
+
+    from worldcore.kernel_product.service import KernelProduct
+
+    database = tmp_path / "legacy-kernel.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE kernel_executions (execution_id TEXT, status TEXT)")
+    with pytest.raises(PermissionError, match="tenant isolation"):
+        KernelProduct(database_path=database).tenant_resource_snapshot("workers", "tenant-a")
