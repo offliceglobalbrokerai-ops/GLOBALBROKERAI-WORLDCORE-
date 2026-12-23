@@ -115,6 +115,7 @@ class OmegaControlPlane:
             }
             for name, service in sorted(self._services.items())
         }
+        fleet_status = self.agent_fleet.status()
         return {
             "authority": {
                 "module_id": self.module_id,
@@ -137,8 +138,8 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": fleet_status,
+            "agent_count": fleet_status["agent_count"],
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
