@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from pathlib import Path
+from collections import defaultdict
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -58,6 +59,38 @@ class PluginProcessSupervisor:
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
         self.max_input_bytes = max_input_bytes
+        self._active_lock = Lock()
+        self._active: dict[tuple[str, str], set[subprocess.Popen]] = defaultdict(set)
+        self._termination_generation: dict[tuple[str, str], int] = defaultdict(int)
+
+    @staticmethod
+    def _terminate_process_tree(process: subprocess.Popen) -> None:
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                process.kill()
+            except OSError:
+                pass
+
+    def terminate_plugin(self, tenant_id: str, plugin_id: str) -> int:
+        """Invalidate in-flight launches and kill all active processes for a tenant plugin."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not isinstance(plugin_id, str) or not plugin_id.strip():
+            raise ValueError("plugin_id is required")
+        scope = (tenant_id, plugin_id)
+        with self._active_lock:
+            self._termination_generation[scope] += 1
+            processes = tuple(self._active.pop(scope, set()))
+        for process in processes:
+            self._terminate_process_tree(process)
+        return len(processes)
 
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
@@ -107,6 +140,7 @@ class PluginProcessSupervisor:
         plugin_id: str,
         version: str,
         package_root: str | Path,
+        tenant_id: str = "",
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -120,6 +154,10 @@ class PluginProcessSupervisor:
         target = (root / relative).resolve(strict=True)
         if not target.is_file() or not target.is_relative_to(root):
             raise ValueError("entrypoint must resolve to a file inside package_root")
+
+        scope = (tenant_id, plugin_id)
+        with self._active_lock:
+            generation = self._termination_generation[scope]
 
         request = {
             "protocol": "worldcore.plugin.v1",
@@ -146,6 +184,13 @@ class PluginProcessSupervisor:
         except OSError as exc:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
 
+        with self._active_lock:
+            if self._termination_generation[scope] != generation:
+                self._terminate_process_tree(process)
+                process.wait()
+                raise SandboxExecutionError("plugin execution was revoked during process launch")
+            self._active[scope].add(process)
+
         output_exceeded = Event()
         output_lock = Lock()
         output_bytes = 0
@@ -153,18 +198,7 @@ class PluginProcessSupervisor:
         stderr_buffer = bytearray()
 
         def terminate_process_tree() -> None:
-            try:
-                if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
-            except ProcessLookupError:
-                pass
-            except OSError:
-                try:
-                    process.kill()
-                except OSError:
-                    pass
+            self._terminate_process_tree(process)
 
         def drain(stream, buffer: bytearray) -> None:
             nonlocal output_bytes
@@ -220,6 +254,12 @@ class PluginProcessSupervisor:
                     stream.close()
                 except OSError:
                     pass
+            with self._active_lock:
+                active = self._active.get(scope)
+                if active is not None:
+                    active.discard(process)
+                    if not active:
+                        self._active.pop(scope, None)
 
         if timed_out:
             raise SandboxExecutionError("plugin process exceeded its time limit")
