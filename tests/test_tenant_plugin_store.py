@@ -224,3 +224,16 @@ def test_launch_guard_rejects_stale_generation_and_missing_grant(tmp_path):
     with pytest.raises(PermissionError, match="revoked or superseded"):
         with store.execution_launch_guard("org-a", "report.export", "reports.read", 0):
             pytest.fail("stale launch guard must not yield")
+
+
+
+def test_running_authorization_probe_observes_revoke_from_second_store(tmp_path):
+    database = tmp_path / "plugins.sqlite"
+    first = TenantPluginStore(database)
+    second = TenantPluginStore(database)
+    first.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    first.grant("org-a", "report.export", "reports.read", "admin-a")
+
+    assert first.is_execution_authorized("org-a", "report.export", "reports.read", 0)
+    second.revoke("org-a", "report.export", "reports.read", "admin-b")
+    assert not first.is_execution_authorized("org-a", "report.export", "reports.read", 0)
