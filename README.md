@@ -33,9 +33,19 @@ The repository contains an incremental local-first implementation. Components ar
 6. PICO Intelligence and analytics
 7. Termux installer
 
+## AI Workforce reliability and recovery
+
+The local AI task worker supports durable bounded retries, lease heartbeats,
+cooperative cancellation, and metadata-only dead-letter records. Personal and
+organization APIs expose scoped cancellation and dead-letter listings. OMEGA
+reports the active reliability policy without exposing task content. See
+[docs/AI_WORKFORCE_RELIABILITY.md](docs/AI_WORKFORCE_RELIABILITY.md),
+[docs/TASK_WORKER.md](docs/TASK_WORKER.md), and
+[docs/OMEGA_CONTROL_PLANE.md](docs/OMEGA_CONTROL_PLANE.md).
+
 ## Database schema migrations
 
-Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations cover task ownership, MFA session state, account localization preferences and AI Personal X consent/confirmation records. They are applied atomically when their owning tables are initialized; missing prerequisite tables are deferred. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
+Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations cover task ownership, MFA session state, account localization preferences, AI Personal X consent/confirmation records, and task worker lease/reliability metadata. They are applied atomically when their owning tables are initialized; missing prerequisite tables are deferred. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
 
 ## Local verification
 
