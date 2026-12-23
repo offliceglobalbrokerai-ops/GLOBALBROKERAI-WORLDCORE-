@@ -77,7 +77,7 @@ def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypa
         def __exit__(self, *_args):
             return False
 
-        def read(self):
+        def read(self, _size=-1):
             return json.dumps({
                 "runtime_connected": True,
                 "worker_pool_open": True,
