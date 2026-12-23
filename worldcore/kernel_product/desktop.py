@@ -432,7 +432,8 @@ class KernelDashboard:
             text=(
                 "Live view of persisted execution records. Tenant identifiers, request "
                 "payloads, lease tokens and execution results are not exposed. "
-                "This panel cannot start, stop or modify workers."
+                "Owners may pause new submissions; this panel cannot start/stop processes "
+                "or resize worker capacity."
             ),
             wraplength=900,
         ).pack(anchor="w", pady=(0, 10))
