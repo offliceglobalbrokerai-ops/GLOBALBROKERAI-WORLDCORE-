@@ -19,3 +19,7 @@ The current `KernelStore` has an internal SHA-256 audit chain, but the reviewed 
 After audit substreams are accepted, reconcile event-chain verification, signed checkpoint format, independent storage, restore validation and privacy into one verifiable audit evidence workflow.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator progress update
+Independent audit verifier child: PARTIAL — added a read-only snapshot verifier and tamper/mismatch tests; added to local Kernel test runner. Tests not run. Internal consistency is not external tamper-proofing; independent off-host signed checkpoints remain unimplemented.
