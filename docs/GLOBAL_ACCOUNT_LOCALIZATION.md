@@ -13,6 +13,7 @@ The defaults are `en`, no country, no display currency, `UTC` and `consumer`. Th
 
 ## API
 
+- `POST /auth/register` accepts optional language, country, display-currency, timezone and customer-type preferences as part of onboarding.
 - `GET /auth/preferences`
 - `PATCH /auth/preferences`
 - `GET /auth/preferences/options`
