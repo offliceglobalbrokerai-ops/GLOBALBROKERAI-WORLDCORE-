@@ -63,3 +63,15 @@ Follow-up input hardening: role validation now checks type before set membership
 - Implementation commit: `93b1107fb454cbb9c0d900bf6bdf4bd8d169ec70`.
 - Test commit: `37a503bcb28d16f045e96f30827df6d9f0241d56`.
 - Tests NOT RUN; source changes reviewed through commit diffs only.
+
+
+## Organization store boundary validation — 2026-12-23
+
+- `OrganizationStore.create_organization` now rejects non-text name/creator values before normalization.
+- `add_member` rejects malformed organization/user identifiers and non-string or unsupported roles.
+- `set_member_role` validates organization/user IDs and role type before database access.
+- `remove_member` rejects missing or malformed organization/user identifiers.
+- Added negative tests for malformed create identities, membership roles, role updates, and removal identities.
+- Implementation commit: `66d7fb32e684bd5e3f1fc88ca35e659c2fa09760`.
+- Test commit: `d8c8e098ad764f8a7c796b919ccab46615db34b6`.
+- Test execution: NOT RUN. Changes are source-reviewed only.
