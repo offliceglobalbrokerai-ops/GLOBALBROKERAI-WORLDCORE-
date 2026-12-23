@@ -68,3 +68,9 @@ Then run the documented Kernel test runner if dependencies are available. These 
 Report files inspected/changed, race conditions found, invariants implemented, migration effects, commit IDs, exact test commands and outputs, remaining risks, and final state COMPLETE/PARTIAL/BLOCKED.
 
 **Launch gate: remain NOT STARTED until explicit coordinator authorization.**
+
+
+## Prepared next stage — after acceptance
+After acceptance, verify heartbeat/lease behavior together with cancellation and crash recovery; add an integration race test and report remaining clock/database limits.
+
+Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
