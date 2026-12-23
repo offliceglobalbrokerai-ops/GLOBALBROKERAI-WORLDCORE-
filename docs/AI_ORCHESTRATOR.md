@@ -45,8 +45,9 @@ generation.
 ## Explicitly deferred
 
 Streaming requires a streaming provider protocol and API response contract;
-it is not simulated by buffering a completed response. The orchestrator itself does not retry provider calls. Durable task retries
-are implemented one layer above it by `TaskWorker`, which classifies provider
+it is not simulated by buffering a completed response. The orchestrator itself
+does not retry provider calls. Durable task retries are implemented one layer
+above it by `TaskWorker`, which classifies provider
 availability, timeout and transport failures, applies bounded exponential
 backoff and persists retry due times in SQLite. Crash leases, heartbeat
 renewal, cancellation requests and dead-letter metadata belong to the
