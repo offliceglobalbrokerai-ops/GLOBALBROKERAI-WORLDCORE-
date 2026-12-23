@@ -52,3 +52,51 @@ def test_resource_snapshot_discloses_accounting_boundary():
     snapshot = ResourceManager().snapshot()
     assert snapshot["accounting_only"] is True
     assert snapshot["enforced_by_os"] is False
+
+
+def test_resource_manager_enforces_aggregate_tenant_limits_across_modules():
+    manager = ResourceManager(cpu_units=100, memory_mb=512)
+    manager.set_tenant_limits("tenant.alpha", cpu_units=10, memory_mb=64)
+    manager.set_tenant_limits("tenant.beta", cpu_units=10, memory_mb=64)
+    manager.set_module_limits("plugin.one", cpu_units=10, memory_mb=64)
+    manager.set_module_limits("plugin.two", cpu_units=10, memory_mb=64)
+
+    first = manager.reserve(
+        "plugin.one", cpu_units=7, memory_mb=32, tenant_id="tenant.alpha"
+    )
+    second = manager.reserve(
+        "plugin.two", cpu_units=3, memory_mb=32, tenant_id="tenant.alpha"
+    )
+    with pytest.raises(ValueError, match="tenant CPU quota"):
+        manager.reserve(
+            "plugin.two", cpu_units=1, memory_mb=1, tenant_id="tenant.alpha"
+        )
+    other_tenant = manager.reserve(
+        "plugin.one", cpu_units=10, memory_mb=64, tenant_id="tenant.beta"
+    )
+
+    assert manager.usage(tenant_id="tenant.alpha").cpu_units == 10
+    assert manager.usage(tenant_id="tenant.beta").cpu_units == 10
+    assert first.tenant_id == "tenant.alpha"
+    assert second.tenant_id == "tenant.alpha"
+    assert other_tenant.tenant_id == "tenant.beta"
+
+
+def test_resource_manager_requires_explicit_tenant_limits_for_tenant_work():
+    manager = ResourceManager()
+    manager.set_module_limits("plugin.one", cpu_units=10, memory_mb=10)
+    with pytest.raises(PermissionError, match="tenant has no explicit resource limits"):
+        manager.reserve(
+            "plugin.one", cpu_units=1, memory_mb=1, tenant_id="tenant.alpha"
+        )
+
+
+def test_resource_manager_cannot_lower_tenant_limits_below_usage():
+    manager = ResourceManager()
+    manager.set_tenant_limits("tenant.alpha", cpu_units=10, memory_mb=10)
+    manager.set_module_limits("plugin.one", cpu_units=10, memory_mb=10)
+    manager.reserve(
+        "plugin.one", cpu_units=5, memory_mb=5, tenant_id="tenant.alpha"
+    )
+    with pytest.raises(ValueError, match="current reservations"):
+        manager.set_tenant_limits("tenant.alpha", cpu_units=4, memory_mb=5)

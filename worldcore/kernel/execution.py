@@ -93,6 +93,7 @@ class KernelExecutionGateway:
             request.module_id,
             cpu_units=request.cpu_units,
             memory_mb=request.memory_mb,
+            tenant_id=request.tenant_id,
         )
         try:
             scoped_payload = {

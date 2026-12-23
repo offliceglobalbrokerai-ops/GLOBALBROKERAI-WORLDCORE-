@@ -2346,6 +2346,9 @@ def create_app(
         # an authorization substitute.
         if not kernel.store.has_tenant_grant(tenant_id, module_id, permission):
             kernel.grant_tenant_capability(tenant_id, module_id, permission)
+        kernel.resources.set_tenant_limits(
+            tenant_id, cpu_units=100, memory_mb=2048
+        )
         kernel.resources.set_module_limits(
             module_id, cpu_units=20, memory_mb=512
         )

@@ -6,6 +6,7 @@ Memory values are accounting estimates in MiB, not enforced process limits.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from threading import RLock
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ class ResourceReservation:
     module_id: str
     cpu_units: int
     memory_mb: int
+    tenant_id: str | None = None
 
 
 class ResourceManager:
@@ -32,6 +34,7 @@ class ResourceManager:
         self._validate_amount(memory_mb, "memory_mb")
         self._capacity = ResourceLimits(cpu_units, memory_mb)
         self._module_limits: dict[str, ResourceLimits] = {}
+        self._tenant_limits: dict[str, ResourceLimits] = {}
         self._reservations: dict[str, ResourceReservation] = {}
         self._lock = RLock()
 
@@ -51,8 +54,25 @@ class ResourceManager:
             self._module_limits[module_id] = limits
         return limits
 
+    def set_tenant_limits(
+        self, tenant_id: str, *, cpu_units: int, memory_mb: int
+    ) -> ResourceLimits:
+        self._validate_tenant_id(tenant_id)
+        self._validate_amount(cpu_units, "cpu_units")
+        self._validate_amount(memory_mb, "memory_mb")
+        if cpu_units > self._capacity.cpu_units or memory_mb > self._capacity.memory_mb:
+            raise ValueError("tenant limits cannot exceed global capacity")
+        limits = ResourceLimits(cpu_units, memory_mb)
+        with self._lock:
+            used = self._usage_for(tenant_id=tenant_id)
+            if used.cpu_units > cpu_units or used.memory_mb > memory_mb:
+                raise ValueError("new tenant limits cannot be lower than current reservations")
+            self._tenant_limits[tenant_id] = limits
+        return limits
+
     def reserve(
-        self, module_id: str, *, cpu_units: int, memory_mb: int
+        self, module_id: str, *, cpu_units: int, memory_mb: int,
+        tenant_id: str | None = None,
     ) -> ResourceReservation:
         self._validate_module_id(module_id)
         self._validate_amount(cpu_units, "cpu_units")
@@ -71,8 +91,18 @@ class ResourceManager:
                 raise ValueError("global CPU capacity exceeded")
             if global_used.memory_mb + memory_mb > self._capacity.memory_mb:
                 raise ValueError("global memory capacity exceeded")
+            if tenant_id is not None:
+                self._validate_tenant_id(tenant_id)
+                tenant_limits = self._tenant_limits.get(tenant_id)
+                if tenant_limits is None:
+                    raise PermissionError("tenant has no explicit resource limits")
+                tenant_used = self._usage_for(tenant_id=tenant_id)
+                if tenant_used.cpu_units + cpu_units > tenant_limits.cpu_units:
+                    raise ValueError("tenant CPU quota exceeded")
+                if tenant_used.memory_mb + memory_mb > tenant_limits.memory_mb:
+                    raise ValueError("tenant memory quota exceeded")
             reservation = ResourceReservation(
-                str(uuid4()), module_id, cpu_units, memory_mb
+                str(uuid4()), module_id, cpu_units, memory_mb, tenant_id
             )
             self._reservations[reservation.reservation_id] = reservation
             return reservation
@@ -81,9 +111,13 @@ class ResourceManager:
         with self._lock:
             return self._reservations.pop(reservation_id, None) is not None
 
-    def usage(self, module_id: str | None = None) -> ResourceLimits:
+    def usage(
+        self, module_id: str | None = None, *, tenant_id: str | None = None
+    ) -> ResourceLimits:
+        if tenant_id is not None:
+            self._validate_tenant_id(tenant_id)
         with self._lock:
-            return self._usage_for(module_id) if module_id else self._usage_total()
+            return self._usage_for(module_id, tenant_id)
 
     def snapshot(self) -> dict[str, object]:
         with self._lock:
@@ -97,6 +131,19 @@ class ResourceManager:
                 },
                 "used": {"cpu_units": total.cpu_units, "memory_mb": total.memory_mb},
                 "active_reservations": len(self._reservations),
+                "tenants": {
+                    tenant_id: {
+                        "limits": {
+                            "cpu_units": limits.cpu_units,
+                            "memory_mb": limits.memory_mb,
+                        },
+                        "used": {
+                            "cpu_units": self._usage_for(tenant_id=tenant_id).cpu_units,
+                            "memory_mb": self._usage_for(tenant_id=tenant_id).memory_mb,
+                        },
+                    }
+                    for tenant_id, limits in sorted(self._tenant_limits.items())
+                },
                 "modules": {
                     module_id: {
                         "limits": {
@@ -112,21 +159,33 @@ class ResourceManager:
                 },
             }
 
-    def _usage_for(self, module_id: str | None) -> ResourceLimits:
+    def _usage_for(
+        self, module_id: str | None = None, tenant_id: str | None = None
+    ) -> ResourceLimits:
         items = (
             item for item in self._reservations.values()
-            if module_id is None or item.module_id == module_id
+            if (module_id is None or item.module_id == module_id)
+            and (tenant_id is None or item.tenant_id == tenant_id)
         )
         cpu = sum(item.cpu_units for item in items)
         items = (
             item for item in self._reservations.values()
-            if module_id is None or item.module_id == module_id
+            if (module_id is None or item.module_id == module_id)
+            and (tenant_id is None or item.tenant_id == tenant_id)
         )
         memory = sum(item.memory_mb for item in items)
         return ResourceLimits(cpu, memory)
 
     def _usage_total(self) -> ResourceLimits:
-        return self._usage_for(None)
+        return self._usage_for()
+
+    @staticmethod
+    def _validate_tenant_id(tenant_id: str) -> None:
+        if (
+            not isinstance(tenant_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", tenant_id)
+        ):
+            raise ValueError("tenant_id must be a canonical ASCII identifier")
 
     @staticmethod
     def _validate_amount(value: int, name: str) -> None:

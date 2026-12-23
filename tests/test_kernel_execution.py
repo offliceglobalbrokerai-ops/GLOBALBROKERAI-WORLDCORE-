@@ -31,6 +31,9 @@ def _kernel(tmp_path):
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
     kernel.grant_tenant_capability("tenant.example", "plugin.sample", "plugin.execute")
+    kernel.resources.set_tenant_limits(
+        "tenant.example", cpu_units=100, memory_mb=1024
+    )
     kernel.resources.set_module_limits(
         "plugin.sample", cpu_units=10, memory_mb=128
     )

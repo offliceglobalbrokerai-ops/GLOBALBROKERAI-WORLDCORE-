@@ -65,7 +65,7 @@ A JSON launcher argv or an environment flag is not evidence that these controls 
 The existing `ResourceManager` performs thread-safe accounting. CPU units are abstract units and memory MiB are estimates. This is admission accounting, not OS enforcement.
 
 Completed enforcement requires:
-- global, tenant, module and execution quotas;
+- global, tenant, module and execution quotas. `ResourceManager` now accounts aggregate tenant CPU/memory reservations across that tenant's modules, requires explicit tenant budgets for tenant-bound execution, and keeps tenant budgets separate from OS enforcement claims;
 - atomic reservation and release;
 - per-tenant concurrency and pending limits;
 - actual cgroup/job-object measurement and hard limits;
