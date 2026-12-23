@@ -82,3 +82,7 @@ Changed `worldcore/database.py`, `worldcore/ai/worker.py`, and `tests/test_task_
 
 ## Coordinator follow-up — PARTIAL
 Follow-up concurrency hardening: added a separate-connection race regression using two TaskStore instances and a barrier to race renewal against stale recovery for an already expired claim. The test asserts renewal is denied, recovery requeues exactly once, and the task remains queued. Added explicit rejection coverage for zero, negative, excessive, boolean, float, string and null lease timeouts. Strengthened the stale-recovery test to assert the old fencing token cannot renew after a replacement claim. Commit: `b18f150e558321d7520ec1eecd2af95ab79dfe55`. Tests were NOT executed; no local repository checkout is mounted in this session. Run `python -m compileall -q worldcore tests` and `python -m pytest -q tests/test_task_worker.py` in the user's repository. This test exercises two SQLite connections on one host, not multi-host clock safety.
+
+
+## Coordinator follow-up — PARTIAL
+Additional lifecycle defect fixed: heartbeat shutdown previously joined for `heartbeat_interval + 1`, which could block task completion for up to multiple days when the configured lease was large (maximum seven days). Join is now capped at five seconds; if the heartbeat thread remains alive, completion fails closed as lease-lost. Added a deterministic test using a stuck heartbeat thread and the maximum lease value to verify the bound. Commits: `788afb5abae82daeb4efa9f94d5aca200679a573`, `8022053020e4d00c8ea68514c520078a9ab070b3`. Tests were NOT executed.
