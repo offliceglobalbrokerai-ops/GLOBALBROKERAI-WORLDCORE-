@@ -258,6 +258,7 @@ class AgentFleet:
             "running_count": counts.get("running", 0),
             "succeeded_count": counts.get("succeeded", 0),
             "failed_count": counts.get("failed", 0),
+            "cancelled_count": counts.get("cancelled", 0),
             "task_count": sum(counts.values()),
             "tasks": [
                 {
