@@ -72,7 +72,7 @@ def _account_preferences(connection: sqlite3.Connection) -> bool:
 def _personal_integration_consent(connection: sqlite3.Connection) -> bool:
     if not _table_exists(connection, "users"):
         return False
-    connection.executescript("""
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS personal_integration_grants (
             user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
             provider_id TEXT NOT NULL,
@@ -80,7 +80,9 @@ def _personal_integration_consent(connection: sqlite3.Connection) -> bool:
             consented_at INTEGER NOT NULL,
             revoked_at INTEGER,
             PRIMARY KEY(user_id,provider_id)
-        );
+        )
+    """)
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS personal_action_confirmations (
             confirmation_id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -90,10 +92,12 @@ def _personal_integration_consent(connection: sqlite3.Connection) -> bool:
             plan_json TEXT NOT NULL,
             expires_at INTEGER NOT NULL,
             consumed_at INTEGER
-        );
-        CREATE INDEX IF NOT EXISTS idx_personal_confirmations_user
-            ON personal_action_confirmations(user_id,expires_at);
+        )
     """)
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_personal_confirmations_user "
+        "ON personal_action_confirmations(user_id,expires_at)"
+    )
     return True
 
 
