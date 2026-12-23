@@ -109,3 +109,13 @@ Two implementation chapters were added on integration/worldcore-unification-2026
 - SQLITE BACKUP & RESTORE X: online SQLite backup API, staged validation, SHA-256/size manifest, verification and atomic restore that does not replace the destination when verification fails.
 
 Focused tests were added but NOT RUN in this GitHub-only session. The backup covers one SQLite database only; the separate LocalObjectStorage object directory, other databases and secrets require coordinated deployment-level backups. Manifests need independent protection, backups are not encrypted, and restore requires the target database to be offline. No GitHub Actions were added or invoked; main was not modified.
+
+
+## 2026-12-23 — storage consistency and secret boundary
+
+Two implementation chapters were added on integration/worldcore-unification-20261222:
+
+- STORAGE OBJECT CONSISTENCY X: bounded metadata/filesystem integrity scan; optional repair quarantines inconsistent active records and journals the action, while never deleting object files or metadata. Orphan files are reported only.
+- GLOBAL CONFIGURATION & SECRETS BOUNDARY X: environment-only `WORLDCORE_SECRET_*` provider, strict secret-name validation, required/optional lookup and redacted secret wrapper. Secret values are not persisted by this provider.
+
+Focused tests were added but NOT RUN. Storage scans are not snapshot-isolated against concurrent writes and should be coordinated as maintenance. The environment provider is not a secrets vault; production should inject values from an OS secret manager. No GitHub Actions were added or invoked; main was not modified.
