@@ -98,3 +98,39 @@ def test_mfa_missing_encryption_key_fails_closed(tmp_path, monkeypatch):
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     response = client.post("/auth/mfa/enroll", headers=headers)
     assert response.status_code == 503
+
+
+def test_organization_owner_must_complete_mfa_before_using_account_api(
+    tmp_path, monkeypatch
+):
+    import base64
+    import os
+    import time
+    from worldcore.auth.mfa import MFAManager
+
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    client = TestClient(create_app(tmp_path / "owner-mfa.sqlite3"))
+    client.post("/auth/register", json={
+        "email": "owner@example.com", "display_name": "Owner",
+        "password": "a-long-secure-password",
+    })
+    login = client.post("/auth/login", json={
+        "email": "owner@example.com", "password": "a-long-secure-password",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    organization = client.post("/organizations", headers=headers, json={"name": "Owner Org"})
+    assert organization.status_code == 201
+    assert client.get("/auth/me", headers=headers).status_code == 403
+
+    enrollment = client.post("/auth/mfa/enroll", headers=headers)
+    assert enrollment.status_code == 200
+    secret = base64.b32decode(
+        enrollment.json()["secret"] + "=" * (-len(enrollment.json()["secret"]) % 8)
+    )
+    code = MFAManager._totp(secret, int(time.time()) // 30)
+    confirmed = client.post("/auth/mfa/confirm", headers=headers, json={"code": code})
+    assert confirmed.status_code == 200
+    assert client.get("/auth/me", headers=headers).status_code == 200
