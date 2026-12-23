@@ -267,3 +267,11 @@ def test_module_access_api_requires_an_explicit_grant(client, monkeypatch, tmp_p
     monkeypatch.setattr(server, "_product", KernelProduct(database_path=db_path))
     headers = {"Authorization": "Bearer " + token}
     assert client.get("/api/kernel/modules", headers=headers).json()["modules"] == []
+    grant = client.put(
+        "/api/identity/users/" + member["user_id"] + "/modules/alpha.core",
+        headers={"Authorization": "Bearer " + owner},
+        json={"permission": "operate"},
+    )
+    assert grant.status_code == 204
+    visible = client.get("/api/kernel/modules", headers=headers)
+    assert [item["module_id"] for item in visible.json()["modules"]] == ["alpha.core"]
