@@ -83,3 +83,18 @@ def test_mfa_enrollment_and_login_requires_second_factor(tmp_path, monkeypatch):
     })
     assert verified.status_code == 200
     assert verified.json()["access_token"]
+
+
+def test_mfa_missing_encryption_key_fails_closed(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_MFA_ENCRYPTION_KEY", raising=False)
+    client = TestClient(create_app(tmp_path / "mfa-no-key.sqlite3"))
+    created = client.post("/auth/register", json={
+        "email": "no-key@example.com", "display_name": "No Key",
+        "password": "a-long-secure-password",
+    })
+    login = client.post("/auth/login", json={
+        "email": "no-key@example.com", "password": "a-long-secure-password",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    response = client.post("/auth/mfa/enroll", headers=headers)
+    assert response.status_code == 503
