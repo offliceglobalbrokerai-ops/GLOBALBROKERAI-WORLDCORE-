@@ -90,3 +90,10 @@ def test_require_raises_for_denied_permission(policy):
 def test_principal_rejects_invalid_actor_ids(actor_id):
     with pytest.raises(ValueError):
         Principal(actor_id=actor_id, role="viewer")
+
+
+def test_all_roles_can_read_module_catalog_but_unknown_permissions_deny(policy):
+    for role in ("viewer", "operator", "security_admin", "owner"):
+        principal = Principal(actor_id="module-reader", role=role)
+        assert policy.allows(principal, "kernel.modules.read")
+    assert not policy.allows(Principal(actor_id="viewer", role="viewer"), "kernel.modules.manage")
