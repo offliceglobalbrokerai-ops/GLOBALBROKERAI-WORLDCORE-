@@ -5,6 +5,7 @@ import hmac
 import ipaddress
 import os
 import sqlite3
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,10 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from worldcore.account_preferences import AccountPreferences
+from worldcore.personal.access import PersonalIntegrationStore
+from worldcore.personal.assistant import process_request
+from worldcore.personal.catalog import get_provider, list_providers
+from worldcore.personal.policy import PermissionContext
 from worldcore.auth import AuthService
 from worldcore.auth.rate_limit import AuthRateLimiter
 
@@ -491,6 +496,7 @@ def create_app(
         application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.auth_service = AuthService(str(database_path))
     application.state.account_preferences = AccountPreferences(database_path)
+    application.state.personal_integration_store = PersonalIntegrationStore(database_path)
     application.state.jurisdiction_registry = JurisdictionRegistry(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
@@ -2578,6 +2584,163 @@ def create_app(
         ):
             raise HTTPException(status_code=401, detail="Recent password and MFA verification required")
         return {"disabled": application.state.auth_service.mfa.disable(str(user["user_id"]))}
+
+    @application.get("/personal/integrations", tags=["ai-personal-x"])
+    def list_personal_integrations(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        user_id = str(user["user_id"])
+        items = []
+        for manifest in list_providers():
+            grant = application.state.personal_integration_store.get_grant(
+                user_id, manifest.provider_id
+            )
+            items.append({
+                "provider_id": manifest.provider_id,
+                "display_name": manifest.display_name,
+                "category": manifest.category,
+                "mode": manifest.mode.value,
+                "capabilities": list(manifest.capabilities),
+                "access_note": manifest.access_note,
+                "consent_status": "granted" if grant else "not_granted",
+                "granted_scopes": grant["scopes"] if grant else [],
+                "connection_status": "not_connected",
+                "executable": False,
+            })
+        return {"integrations": items}
+
+    @application.post(
+        "/personal/integrations/{provider_id}/consent",
+        tags=["ai-personal-x"],
+    )
+    def grant_personal_integration_consent(
+        provider_id: str, payload: PersonalIntegrationConsent, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            manifest = get_provider(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        requested = set(payload.scopes)
+        available = set(manifest.capabilities)
+        if (
+            len(requested) != len(payload.scopes)
+            or not requested
+            or not requested <= available
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Requested scopes must be unique and declared by the provider catalogue",
+            )
+        grant = application.state.personal_integration_store.grant(
+            str(user["user_id"]), provider_id, sorted(requested)
+        )
+        return {
+            "provider_id": provider_id,
+            "consent_status": "granted",
+            "granted_scopes": grant["scopes"],
+            "connection_status": "not_connected",
+            "executable": False,
+            "note": "Local consent is stored; provider OAuth/API account connection is not active.",
+        }
+
+    @application.delete(
+        "/personal/integrations/{provider_id}/consent",
+        tags=["ai-personal-x"],
+    )
+    def revoke_personal_integration_consent(
+        provider_id: str, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            get_provider(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        revoked = application.state.personal_integration_store.revoke(
+            str(user["user_id"]), provider_id
+        )
+        return {
+            "provider_id": provider_id,
+            "revoked": revoked,
+            "consent_status": "revoked",
+            "connection_status": "not_connected",
+        }
+
+    @application.post("/personal/assistant/plan", tags=["ai-personal-x"])
+    def plan_personal_assistant_action(
+        payload: PersonalAssistantPlanRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        user_id = str(user["user_id"])
+        permissions = PermissionContext(
+            user_id=user_id,
+            granted_scopes=application.state.personal_integration_store.scopes(user_id),
+            screen_allowed=False,
+            app_control_allowed=False,
+        )
+        response = process_request(payload.command, permissions, user_confirmed=False)
+        plan = asdict(response.plan)
+        decision = asdict(response.decision)
+        confirmation_id = None
+        expires_at = None
+        if response.decision.requires_confirmation:
+            if not response.plan.provider_id:
+                raise HTTPException(status_code=409, detail="Action confirmation has no provider binding")
+            confirmation_id, expires_at = (
+                application.state.personal_integration_store.create_confirmation(
+                    user_id, response.plan.provider_id, payload.command, plan
+                )
+            )
+        return {
+            "status": response.status,
+            "message": response.message,
+            "command": response.command,
+            "plan": plan,
+            "decision": decision,
+            "confirmation_id": confirmation_id,
+            "expires_at": expires_at,
+            "execution_status": "not_executed",
+            "provider_connection_status": "not_connected",
+        }
+
+    @application.post("/personal/assistant/confirm", tags=["ai-personal-x"])
+    def confirm_personal_assistant_action(
+        payload: PersonalAssistantConfirmRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        user_id = str(user["user_id"])
+        pending = application.state.personal_integration_store.consume_confirmation(
+            user_id, payload.confirmation_id
+        )
+        if pending is None:
+            raise HTTPException(status_code=404, detail="Confirmation is invalid, expired or already used")
+        permissions = PermissionContext(
+            user_id=user_id,
+            granted_scopes=application.state.personal_integration_store.scopes(user_id),
+            screen_allowed=False,
+            app_control_allowed=False,
+        )
+        response = process_request(
+            pending["command_text"], permissions, user_confirmed=True
+        )
+        current_plan = asdict(response.plan)
+        if (
+            not response.decision.allowed
+            or current_plan["provider_id"] != pending["provider_id"]
+            or current_plan != pending["plan"]
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Action permissions changed; create a new assistant plan",
+            )
+        return {
+            "status": "authorized_not_executed",
+            "message": "Action is authorized, but no provider execution adapter is connected.",
+            "command": response.command,
+            "plan": current_plan,
+            "decision": asdict(response.decision),
+            "execution_status": "not_executed",
+            "provider_connection_status": "not_connected",
+        }
 
     @application.get("/auth/preferences", tags=["account-preferences"])
     def get_account_preferences(request: Request) -> dict[str, object]:
