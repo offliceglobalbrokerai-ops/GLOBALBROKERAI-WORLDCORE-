@@ -226,6 +226,57 @@ class KernelStore:
                 (module_id, capability),
             )
 
+    def remove_orphaned_grant_with_audit(
+        self, module_id: str, capability: str, *, event_id: str,
+        occurred_at: str, actor_id: str = "system:auto-repair",
+    ) -> bool:
+        """Atomically remove a grant only while its module is absent and audit the change."""
+        event_name = "kernel.auto_repair.orphaned_capability_grant_removed"
+        payload = {"module_id": module_id, "capability": capability}
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            module = connection.execute(
+                "SELECT 1 FROM kernel_modules WHERE module_id = ?", (module_id,)
+            ).fetchone()
+            if module is not None:
+                return False
+            grant = connection.execute(
+                "SELECT 1 FROM kernel_grants WHERE module_id = ? AND capability = ?",
+                (module_id, capability),
+            ).fetchone()
+            if grant is None:
+                return False
+            previous = connection.execute(
+                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+            ).fetchone()
+            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+            audit_body = {
+                "event_id": event_id, "actor_id": actor_id, "action": event_name,
+                "payload": payload, "occurred_at": occurred_at,
+                "previous_hash": previous_hash,
+            }
+            canonical = json.dumps(
+                audit_body, sort_keys=True, separators=(",", ":"), default=str
+            )
+            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            connection.execute(
+                """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
+                   VALUES (?, ?, ?, ?)""",
+                (event_id, event_name, encoded, occurred_at),
+            )
+            connection.execute(
+                """INSERT INTO kernel_audit_log
+                   (event_id, actor_id, action, payload, occurred_at, previous_hash, entry_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
+            )
+            connection.execute(
+                "DELETE FROM kernel_grants WHERE module_id = ? AND capability = ?",
+                (module_id, capability),
+            )
+            return True
+
     def delete_grant(self, module_id: str, capability: str) -> bool:
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
