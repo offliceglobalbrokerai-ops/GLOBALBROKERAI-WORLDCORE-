@@ -6,6 +6,7 @@ from typing import Any
 
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.component_registry import list_pinned_components
+from worldcore.agents import AgentFleet
 
 
 class OmegaControlPlane:
@@ -22,6 +23,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self._services: dict[str, object] = {}
+        self.agent_fleet = AgentFleet(max_concurrency=4)
         current = kernel.registry.get(self.module_id)
         if current is None:
             current = kernel.register_module(self.module_id, self.version)
@@ -65,6 +67,8 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
+            "agent_fleet": self.agent_fleet.status(),
+            "agent_count": len(self.agent_fleet.status()["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
