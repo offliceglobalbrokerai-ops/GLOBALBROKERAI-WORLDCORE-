@@ -1,3 +1,22 @@
+export type OmegaStatus = {
+  authority: { module_id: string; version: string; state: string };
+  readiness: string;
+  production_ready: boolean;
+  module_count: number;
+  enabled_count: number;
+  service_count: number;
+  initialized_service_count: number;
+  external_component_count: number;
+  external_components: Array<{
+    path: string;
+    repository: string;
+    commit: string;
+    role: string;
+    integration_state: string;
+  }>;
+  services: Record<string, { initialized: boolean; implementation: string | null }>;
+};
+
 export type EntitlementCatalogue = {
   tier: string;
   free_core: { status: string; permanent: boolean; expires: boolean; features: string[] };
@@ -82,6 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
+  omegaStatus: () => request<OmegaStatus>("/omega/status"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),

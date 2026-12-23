@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import OmegaPanel from "./OmegaPanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -108,6 +109,8 @@ function App() {
         <div className="subheading">Optional Premium catalogue</div>
         <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.title} · {feature.grant_enabled ? "GRANTED" : "NOT GRANTED"} · {feature.implementation_status.toUpperCase()}</span>)}</div><p className="muted">{data.entitlements.premium.notice}</p>
       </section>}
+
+      <OmegaPanel />
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />
