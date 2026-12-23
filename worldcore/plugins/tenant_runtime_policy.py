@@ -6,8 +6,10 @@ external sandbox launcher. It does not itself provide OS isolation.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
+
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 
 from worldcore.plugins.sandbox import (
     PluginProcessSupervisor,
@@ -119,3 +121,48 @@ class TenantPluginRuntimePolicy:
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
+
+
+class TenantPluginKernelGateway:
+    """Preserve tenant package authorization while routing work through the kernel."""
+
+    def __init__(
+        self,
+        runtime_policy: TenantPluginRuntimePolicy,
+        kernel_gateway: KernelExecutionGateway,
+    ) -> None:
+        self.runtime_policy = runtime_policy
+        self.kernel_gateway = kernel_gateway
+
+    @property
+    def enabled(self) -> bool:
+        return self.kernel_gateway.supervisor.enabled
+
+    def execute(
+        self, request: ExecutionRequest, *, execution_id: str | None = None
+    ) -> SandboxResult:
+        if not isinstance(request, ExecutionRequest):
+            raise TypeError("request must be an ExecutionRequest")
+        if not isinstance(request.payload, dict):
+            raise ValueError("tenant plugin execution payload must be an object")
+        permission = request.payload.get("tenant_plugin_permission")
+        plugin_input = request.payload.get("input")
+        if not isinstance(permission, str) or not permission.strip():
+            raise ValueError("tenant plugin permission is required")
+        if not isinstance(plugin_input, dict):
+            raise ValueError("tenant plugin input must be an object")
+
+        # Re-check tenant grant, installed version, health and package integrity
+        # immediately before the kernel gateway reserves resources and launches.
+        self.runtime_policy.authorize(
+            tenant_id=request.tenant_id,
+            plugin_id=request.plugin_id,
+            version=request.version,
+            permission=permission,
+        )
+        return self.kernel_gateway.execute(
+            replace(request, payload=plugin_input), execution_id=execution_id
+        )
+
+    def cancel(self, execution_id: str) -> bool:
+        return self.kernel_gateway.cancel(execution_id)
