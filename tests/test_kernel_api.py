@@ -325,3 +325,25 @@ def test_task_endpoints_reject_read_only_token(tmp_path, monkeypatch):
         headers=headers,
         json={"prompt": "private task", "provider": "local", "model": "test"},
     ).status_code == 403
+
+
+def test_kernel_status_reflects_degraded_health(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    local_app = create_app(tmp_path / "kernel-status-health.sqlite3")
+    local_client = TestClient(
+        local_app,
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
+    degraded = {
+        "status": "degraded",
+        "ok": False,
+        "checks": {"audit_chain": {"ok": False, "reason": "test"}},
+    }
+    monkeypatch.setattr(local_app.state.kernel.health, "report", lambda: degraded)
+
+    response = local_client.get("/kernel/status")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "degraded"
+    assert response.json()["health"] == degraded
