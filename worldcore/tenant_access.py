@@ -46,8 +46,12 @@ class TenantAccessService:
 
     def resolve_many(self, user_id: str, organization_ids: list[str]) -> tuple[TenantContext, ...]:
         """Resolve only organizations the principal belongs to; fail the whole request closed."""
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise PermissionError("An authenticated user is required")
         if not isinstance(organization_ids, list) or len(organization_ids) > 100:
             raise ValueError("At most 100 organization IDs may be resolved")
+        if any(not isinstance(value, str) or not value.strip() for value in organization_ids):
+            raise ValueError("Every organization ID must be a non-empty string")
         if len(set(organization_ids)) != len(organization_ids):
             raise ValueError("Duplicate organization IDs are not allowed")
         return tuple(self.resolve(org_id, user_id, "viewer") for org_id in organization_ids)
