@@ -326,3 +326,31 @@ def test_delete_and_reregister_fences_old_execution_generation(tmp_path):
         ):
             pytest.fail("an execution from the deleted plugin generation must stay fenced")
 
+def test_tenant_plugin_schema_initialization_rolls_back_on_migration_failure(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "plugins.sqlite"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE VIEW tenant_plugin_executions AS SELECT 1 AS placeholder"
+        )
+
+    with pytest.raises(sqlite3.OperationalError):
+        TenantPluginStore(database)
+
+    with sqlite3.connect(database) as connection:
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert "tenant_plugins" not in tables
+    assert "tenant_plugin_grants" not in tables
+
+
+@pytest.mark.parametrize("timeout", [True, -1, 60.1, float("nan"), float("inf")])
+def test_tenant_plugin_store_rejects_invalid_database_timeouts(tmp_path, timeout):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    with pytest.raises(ValueError, match="database timeout"):
+        store._connect(timeout_seconds=timeout)
+
