@@ -31,4 +31,11 @@ class SessionManager:
     def revoke(self,token: str) -> bool:
         try: return self.store.revoke_session(token_digest(token))
         except ValueError: return False
+    def list_for_user(self, user_id: str) -> list[dict[str, Any]]:
+        return self.store.list_user_sessions(user_id)
+
+    def revoke_for_user(self, user_id: str, session_id: str) -> bool:
+        return self.store.revoke_user_session(user_id, session_id)
+
+    def revoke_all(self,user_id: str) -> int: return self.store.revoke_user_sessions(user_id)
     def revoke_all(self,user_id: str) -> int: return self.store.revoke_user_sessions(user_id)
