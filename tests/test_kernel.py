@@ -571,3 +571,21 @@ def test_kernel_event_idempotency_rejects_timestamp_mismatch(tmp_path):
         )
 
     assert kernel.audit_integrity()["ok"] is True
+
+
+
+@pytest.mark.parametrize("actor_id", ["", "   ", "x" * 201, None])
+def test_kernel_rejects_invalid_audit_actor_identity(tmp_path, actor_id):
+    kernel = Kernel(tmp_path / "invalid-audit-actor.sqlite3")
+
+    with pytest.raises(ValueError, match="actor_id must be a non-empty string"):
+        kernel.record_event(
+            "kernel.test.invalid_actor", {"safe": True}, actor_id=actor_id
+        )
+
+    with pytest.raises(ValueError, match="actor_id must be a non-empty string"):
+        kernel.register_module("invalid.actor.module", "1.0.0", actor_id=actor_id)
+
+    assert kernel.registry.get("invalid.actor.module") is None
+    assert kernel.list_events() == []
+    assert kernel.audit_integrity()["ok"] is True
