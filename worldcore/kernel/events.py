@@ -82,6 +82,18 @@ class EventBus:
             handler(deepcopy(event))
         return len(handlers)
 
+    def publish_resilient(self, event: Event) -> list[dict[str, str]]:
+        """Dispatch to every subscriber and return isolated handler failures."""
+        with self._lock:
+            handlers = tuple(self._handlers.get(event.name, {}).values())
+        failures: list[dict[str, str]] = []
+        for handler in handlers:
+            try:
+                handler(deepcopy(event))
+            except Exception as exc:
+                failures.append({"error": type(exc).__name__})
+        return failures
+
     def subscriber_count(self, event_name: str | None = None) -> int:
         with self._lock:
             if event_name is not None:
