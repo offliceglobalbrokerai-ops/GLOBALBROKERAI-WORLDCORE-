@@ -113,6 +113,20 @@ def _task_worker_leases(connection: sqlite3.Connection) -> bool:
     )
 
 
+def _task_priority_queue(connection: sqlite3.Connection) -> bool:
+    if not _ensure_columns(connection, "tasks", (("priority", "INTEGER NOT NULL DEFAULT 0"),)):
+        return False
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_queue_priority "
+        "ON tasks(status, priority DESC, created_at, task_id)"
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_expired_lease "
+        "ON tasks(status, lease_expires_at, attempt_count)"
+    )
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -143,6 +157,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "durable_task_worker_leases",
         "tasks:lease_token,lease_expires_at,attempt_count",
         _task_worker_leases,
+    ),
+    (
+        6,
+        "bounded_priority_task_queue",
+        "tasks:priority;indexes:status-priority-created,expired-lease-attempts",
+        _task_priority_queue,
     ),
 )
 
