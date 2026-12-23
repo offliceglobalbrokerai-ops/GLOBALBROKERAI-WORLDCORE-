@@ -13,6 +13,10 @@ from typing import Any
 from uuid import uuid4
 
 
+_MAX_QUEUED_TASKS = 10_000
+_MAX_RESULT_BYTES = 1_048_576
+
+
 class AgentTaskStore:
     """Persist specialist-agent task state independently from the kernel registry."""
 
@@ -63,6 +67,12 @@ class AgentTaskStore:
         if not isinstance(objective, str) or not objective.strip() or len(objective) > 20_000:
             raise ValueError("objective must contain 1 to 20000 characters")
         with self._lock, self._connection:
+            self._connection.execute("BEGIN IMMEDIATE")
+            queued = self._connection.execute(
+                "SELECT COUNT(*) FROM omega_agent_tasks WHERE state='queued'"
+            ).fetchone()[0]
+            if int(queued) >= _MAX_QUEUED_TASKS:
+                raise ValueError("agent task queue is full")
             self._connection.execute(
                 """INSERT INTO omega_agent_tasks(task_id, agent_id, objective, state)
                    VALUES (?, ?, ?, 'queued')""",
@@ -124,6 +134,8 @@ class AgentTaskStore:
             json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
             if result is not None else None
         )
+        if encoded is not None and len(encoded.encode("utf-8")) > _MAX_RESULT_BYTES:
+            raise ValueError("agent task result exceeds 1 MiB")
         with self._lock, self._connection:
             cursor = self._connection.execute(
                 """UPDATE omega_agent_tasks
