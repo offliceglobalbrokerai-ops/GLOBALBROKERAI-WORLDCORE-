@@ -325,7 +325,7 @@ def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
         queued = await omega.submit_agent_task(
             "omega-task-1", "agent-15", "Run quality verification"
         )
-        assert queued.state is ModuleState.REGISTERED or queued.state.value == "queued"
+        assert queued.state.value == "queued"
         completed = await omega.run_agent_tasks()
         assert len(completed) == 1
         assert completed[0].state.value == "succeeded"
