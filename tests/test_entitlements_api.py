@@ -27,5 +27,4 @@ def test_entitlements_endpoint_reads_only_server_configured_grants(tmp_path, mon
     assert payload["premium"]["status"] == "partially_granted"
     assert states["analytics.advanced"] is True
     assert states["intelligence.semantic_search"] is False
-    assert states["analytics.advanced"] is True
     assert all(item["implementation_status"] == "planned" for item in payload["premium"]["features"])
