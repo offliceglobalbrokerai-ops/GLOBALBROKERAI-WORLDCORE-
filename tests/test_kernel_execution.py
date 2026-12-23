@@ -153,3 +153,21 @@ def test_tenant_without_explicit_quota_is_denied_even_if_another_tenant_has_one(
         kernel.resources.reserve(
             "plugin.sample", tenant_id="tenant.other", cpu_units=1, memory_mb=1
         )
+
+
+
+def test_gateway_rejects_oversized_wire_request_before_reserving_quota(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+        max_input_bytes=256,
+    )
+    gateway = KernelExecutionGateway(kernel, supervisor)
+    request = _request(tmp_path, payload={"value": "x" * 1024})
+
+    with pytest.raises(ValueError, match="configured sandbox input limit"):
+        gateway.execute(request)
+
+    usage = kernel.resources.usage("plugin.sample", tenant_id="tenant.example")
+    assert usage.cpu_units == 0
+    assert usage.memory_mb == 0
