@@ -84,7 +84,9 @@ class MFAManager:
         if not raw:
             raise MFAConfigurationError("WORLDCORE_MFA_ENCRYPTION_KEY is required for MFA")
         try:
-            key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+            key = base64.b64decode(
+                raw + "=" * (-len(raw) % 4), altchars=b"-_", validate=True
+            )
         except (ValueError, TypeError) as exc:
             raise MFAConfigurationError("MFA encryption key must be URL-safe base64") from exc
         if len(key) != 32:
@@ -100,9 +102,12 @@ class MFAManager:
     def _decrypt(cls, ciphertext: bytes) -> bytes:
         if len(ciphertext) < 29:
             raise MFAConfigurationError("Stored MFA secret is invalid")
-        return AESGCM(cls._key()).decrypt(
-            ciphertext[:12], ciphertext[12:], b"worldcore-mfa-v1"
-        )
+        try:
+            return AESGCM(cls._key()).decrypt(
+                ciphertext[:12], ciphertext[12:], b"worldcore-mfa-v1"
+            )
+        except Exception as exc:
+            raise MFAConfigurationError("Stored MFA secret failed authentication") from exc
 
     @staticmethod
     def _totp(secret: bytes, step: int) -> str:
