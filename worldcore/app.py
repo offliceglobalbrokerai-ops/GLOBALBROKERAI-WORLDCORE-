@@ -220,7 +220,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/omega/agent-tasks")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
