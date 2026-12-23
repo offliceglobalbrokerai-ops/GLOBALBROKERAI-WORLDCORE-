@@ -20,3 +20,7 @@ No GitHub Actions. No deploy, force-push or merge. Preserve local-first operatio
 After all worker lifecycle substreams are accepted, reconcile claim/lease/recovery contracts, resolve conflicts, and produce a single regression-tested lifecycle handoff. Do not merge automatically.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator implementation update — PARTIAL
+Coordinator has implemented the same lease-expiry predicate and worker timeout propagation on both child branches `work/01-worker-lease-heartbeat-20261223` and `work/01-worker-cancel-recovery-20261223` to avoid incompatible interfaces. The heartbeat branch also uses bounded join and marks a still-running heartbeat thread as lease loss. These branches are still separate and have not been merged or tested locally. Reconcile their shared `worldcore/ai/worker.py`, `worldcore/database.py`, and `tests/test_task_worker.py` changes before integration. No cancellation API was invented.
