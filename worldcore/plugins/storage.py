@@ -47,7 +47,7 @@ class PluginStore:
             try:
                 with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
                     json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
-                    stream.write("\\n")
+                    stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, self.path)
