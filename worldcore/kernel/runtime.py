@@ -41,6 +41,11 @@ class Kernel:
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store, self._commit_config_mutation)
         self.health = KernelHealthMonitor(self)
+        storage_status = self.store.integrity_check()
+        if not storage_status["ok"]:
+            raise RuntimeError(
+                "kernel SQLite integrity check failed; refusing startup"
+            )
         audit_status = self.store.audit_integrity()
         if not audit_status["ok"]:
             raise RuntimeError(
