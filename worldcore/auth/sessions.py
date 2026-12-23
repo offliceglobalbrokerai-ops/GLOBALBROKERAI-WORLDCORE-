@@ -19,6 +19,11 @@ class SessionManager:
             expires_at=issued+self.lifetime_seconds, mfa_verified=mfa_verified,
         )
         return token
+    def mark_mfa_verified(self, token: str) -> bool:
+        try:
+            return self.store.mark_session_mfa_verified(token_digest(token))
+        except ValueError:
+            return False
     def resolve(self,token: str,*,now: int|None=None) -> dict[str,Any]|None:
         current=int(time.time()) if now is None else now
         try: return self.store.get_session_user(token_digest(token),current)
