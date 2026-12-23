@@ -187,8 +187,9 @@ that distinction explicitly.
 
 ### Worker admission control
 
-The bounded worker pool can pause or resume admission of new submissions without
-stopping, cancelling, or deleting already queued or running work. A closed pool
+The bounded worker pool can pause or resume admission of new submissions for one
+tenant without affecting other tenants or stopping, cancelling, or deleting already
+queued or running work. A closed pool
 cannot be resumed. The loopback API exposes this limited operation through
 `PUT /api/kernel/workers/admission`; only a live workspace-owner session is
 accepted, and the identity store rechecks the current owner role and tenant in
