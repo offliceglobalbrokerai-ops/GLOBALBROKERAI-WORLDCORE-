@@ -134,16 +134,10 @@ class AgentFleet:
                     updated_at TEXT NOT NULL
                 )
             """)
-            # A process restart cannot safely replay an interrupted handler: it may
-            # have performed an external side effect before the process died.
-            connection.execute("""
-                UPDATE omega_agent_tasks
-                   SET state='interrupted',
-                       error='Worker process stopped while task was running; outcome requires reconciliation',
-                       lease_token=NULL,
-                       updated_at=?
-                 WHERE state='running'
-            """, (datetime.now(UTC).isoformat(),))
+            # A second application process may share this SQLite database.
+            # It cannot infer that another process's running handler is dead.
+            # Keep leases visible for operator reconciliation; never replay them
+            # automatically because the handler may already have caused side effects.
 
     def register_handler(self, agent_id: str, handler: TaskHandler) -> None:
         if agent_id not in self._agents:
