@@ -61,10 +61,17 @@ class Kernel:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
-        event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
+        event = Event(
+            "kernel.module.registered",
+            {"module_id": module_id, "version": version},
+        )
         try:
             committed = self._commit_mutation(
-                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+                event,
+                (
+                    "save_module", entry.module_id, entry.version,
+                    entry.state.value, entry.dependencies,
+                ),
                 actor_id=actor_id,
             )
         except Exception:
@@ -113,7 +120,10 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
         if changed:
-            event = Event("kernel.capability.granted", {"module_id": module_id, "capability": capability})
+            event = Event(
+                "kernel.capability.granted",
+                {"module_id": module_id, "capability": capability},
+            )
             try:
                 committed = self._commit_mutation(
                     event, ("save_grant", module_id, capability), actor_id=actor_id
@@ -132,7 +142,10 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
         if changed:
-            event = Event("kernel.capability.revoked", {"module_id": module_id, "capability": capability})
+            event = Event(
+                "kernel.capability.revoked",
+                {"module_id": module_id, "capability": capability},
+            )
             try:
                 committed = self._commit_mutation(
                     event, ("delete_grant", module_id, capability), actor_id=actor_id
@@ -182,15 +195,24 @@ class Kernel:
             self._emit(
                 Event(
                     "kernel.capability.denied",
-                    {"module_id": module_id, "capability": capability, "reason": "unknown_module"},
-                ), actor_id=actor_id
+                    {
+                        "module_id": module_id,
+                        "capability": capability,
+                        "reason": "unknown_module",
+                    },
+                ),
+                actor_id=actor_id,
             )
             raise PermissionError(f"unknown module: {module_id}")
         if entry.state is not ModuleState.ENABLED:
             self._emit(
                 Event(
                     "kernel.capability.denied",
-                    {"module_id": module_id, "capability": capability, "reason": "module_not_enabled"},
+                    {
+                        "module_id": module_id,
+                        "capability": capability,
+                        "reason": "module_not_enabled",
+                    },
                 ), actor_id=actor_id
             )
             raise PermissionError(f"module is not enabled: {module_id}")
@@ -198,7 +220,11 @@ class Kernel:
             self._emit(
                 Event(
                     "kernel.capability.denied",
-                    {"module_id": module_id, "capability": capability, "reason": "grant_missing"},
+                    {
+                        "module_id": module_id,
+                        "capability": capability,
+                        "reason": "grant_missing",
+                    },
                 ), actor_id=actor_id
             )
             raise PermissionError(f"capability not granted: {capability}")
