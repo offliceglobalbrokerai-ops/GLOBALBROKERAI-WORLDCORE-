@@ -83,7 +83,9 @@ def worker_dashboard_metrics(
         "recent_queued": str(queue.get("queued", counts.get("queued", 0))),
         "recent_running": str(queue.get("running", counts.get("running", 0))),
         "recent_failed": str(counts.get("failed", 0) + counts.get("interrupted", 0)),
-        "runtime_connection": "CONNECTED" if live else "NOT CONNECTED",
+        "runtime_connection": (
+            "CONNECTED" if runtime.get("worker_pool_open") else "CONNECTED / CLOSED"
+        ) if live else "NOT CONNECTED",
         "worker_capacity": str(queue["max_workers"]) if "max_workers" in queue else "NOT AVAILABLE",
         "sandbox_state": (
             "VERIFIED" if runtime.get("sandbox_verified")
