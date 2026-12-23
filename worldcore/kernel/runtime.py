@@ -133,14 +133,18 @@ class Kernel:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         CapabilityPolicy._validate(module_id, capability)
-        if self.store.has_tenant_grant(tenant_id, module_id, capability):
-            return False
-        self.store.save_tenant_grant(tenant_id, module_id, capability)
-        self.record_event(
+        event = Event(
             "kernel.tenant_capability.granted",
             {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
         )
-        return True
+        changed, inserted = self.store.mutate_tenant_grant_with_event(
+            tenant_id, module_id, capability, grant=True,
+            event_id=event.event_id, event_name=event.name, payload=event.payload,
+            occurred_at=event.occurred_at.isoformat(),
+        )
+        if inserted:
+            self.events.publish(event)
+        return changed
 
     @_lifecycle_synchronized
     def revoke_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
@@ -149,12 +153,17 @@ class Kernel:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         CapabilityPolicy._validate(module_id, capability)
-        changed = self.store.delete_tenant_grant(tenant_id, module_id, capability)
-        if changed:
-            self.record_event(
-                "kernel.tenant_capability.revoked",
-                {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
-            )
+        event = Event(
+            "kernel.tenant_capability.revoked",
+            {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
+        )
+        changed, inserted = self.store.mutate_tenant_grant_with_event(
+            tenant_id, module_id, capability, grant=False,
+            event_id=event.event_id, event_name=event.name, payload=event.payload,
+            occurred_at=event.occurred_at.isoformat(),
+        )
+        if inserted:
+            self.events.publish(event)
         return changed
 
     def require_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> None:

@@ -186,3 +186,26 @@ def test_revoking_tenant_grant_does_not_revoke_another_tenant(tmp_path):
     assert kernel.require_tenant_capability(
         "tenant.beta", "plugin.sample", "plugin.execute"
     ) is None
+
+
+
+def test_tenant_grant_changes_and_audit_entries_commit_atomically(tmp_path):
+    kernel = Kernel(tmp_path / "tenant-grant-audit.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+
+    assert kernel.grant_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    )
+    granted_audit = kernel.list_audit()
+    assert granted_audit[0]["action"] == "kernel.tenant_capability.granted"
+    assert granted_audit[0]["payload"]["tenant_id"] == "tenant.alpha"
+    assert kernel.audit_integrity()["ok"] is True
+
+    assert kernel.revoke_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    )
+    revoked_audit = kernel.list_audit()
+    assert revoked_audit[0]["action"] == "kernel.tenant_capability.revoked"
+    assert revoked_audit[0]["payload"]["tenant_id"] == "tenant.alpha"
+    assert kernel.audit_integrity()["ok"] is True

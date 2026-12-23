@@ -267,6 +267,65 @@ class KernelStore:
             )
         return cursor.rowcount == 1
 
+    def mutate_tenant_grant_with_event(
+        self, tenant_id: str, module_id: str, capability: str, *, grant: bool,
+        event_id: str, event_name: str, payload: dict[str, object],
+        occurred_at: str, actor_id: str = "system",
+    ) -> tuple[bool, bool]:
+        """Atomically mutate a tenant grant and append its audit event."""
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if grant:
+                cursor = connection.execute(
+                    """INSERT OR IGNORE INTO kernel_tenant_grants
+                       (tenant_id, module_id, capability) VALUES (?, ?, ?)""",
+                    (tenant_id, module_id, capability),
+                )
+            else:
+                cursor = connection.execute(
+                    """DELETE FROM kernel_tenant_grants
+                       WHERE tenant_id = ? AND module_id = ? AND capability = ?""",
+                    (tenant_id, module_id, capability),
+                )
+            changed = cursor.rowcount == 1
+            if not changed:
+                return False, False
+
+            existing = connection.execute(
+                """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
+                   JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
+                (event_id,),
+            ).fetchone()
+            if existing is not None:
+                if (existing["event_name"] != event_name or existing["payload"] != encoded
+                        or existing["actor_id"] != actor_id):
+                    raise ValueError("event_id already exists with different audit content")
+                return True, False
+            connection.execute(
+                """INSERT INTO kernel_events(event_id,event_name,payload,occurred_at)
+                   VALUES (?,?,?,?)""",
+                (event_id, event_name, encoded, occurred_at),
+            )
+            previous = connection.execute(
+                "SELECT entry_hash FROM kernel_audit_log ORDER BY audit_seq DESC LIMIT 1"
+            ).fetchone()
+            previous_hash = str(previous["entry_hash"]) if previous else "0" * 64
+            audit_body = {
+                "event_id": event_id, "actor_id": actor_id, "action": event_name,
+                "payload": json.loads(encoded), "occurred_at": occurred_at,
+                "previous_hash": previous_hash,
+            }
+            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+            entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            connection.execute(
+                """INSERT INTO kernel_audit_log
+                   (event_id,actor_id,action,payload,occurred_at,previous_hash,entry_hash)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (event_id, actor_id, event_name, encoded, occurred_at, previous_hash, entry_hash),
+            )
+            return True, True
+
     def has_tenant_grant(self, tenant_id: str, module_id: str, capability: str) -> bool:
         with self._lock, self._connect() as connection:
             row = connection.execute(
