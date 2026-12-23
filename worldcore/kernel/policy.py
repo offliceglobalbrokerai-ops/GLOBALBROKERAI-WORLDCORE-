@@ -119,7 +119,10 @@ class PolicyStore:
         if module_id is not None: _token(module_id, "module_id")
         if action is not None: _action(action)
         if resource_type is not None: _action(resource_type)
-        if isinstance(priority, bool) or not isinstance(priority, int) or not -100000 <= priority <= 100000:
+        if (
+            isinstance(priority, bool) or not isinstance(priority, int)
+            or not -100000 <= priority <= 100000
+        ):
             raise ValueError("priority is outside the supported range")
         conditions = {} if conditions is None else dict(conditions)
         if len(conditions) > 32 or any(not isinstance(k, str) or len(k) > 80 for k in conditions):
@@ -161,7 +164,9 @@ class PolicyStore:
                 "SELECT * FROM central_policy_rules WHERE enabled=1 ORDER BY priority DESC,rule_id"
             ).fetchall()]
 
-    def record_decision(self, request: PolicyRequest, decision: PolicyDecision, matched: list[int]) -> int:
+    def record_decision(
+        self, request: PolicyRequest, decision: PolicyDecision, matched: list[int]
+    ) -> int:
         with self.db() as connection:
             cursor = connection.execute(
                 """INSERT INTO central_policy_decisions
@@ -180,7 +185,8 @@ class PolicyStore:
             raise ValueError("limit must be between 1 and 1000")
         with self.db() as connection:
             return [dict(row) for row in connection.execute(
-                "SELECT * FROM central_policy_decisions WHERE principal_id=? ORDER BY decision_id DESC LIMIT ?",
+                """SELECT * FROM central_policy_decisions
+                   WHERE principal_id=? ORDER BY decision_id DESC LIMIT ?""",
                 (principal_id, limit),
             ).fetchall()]
 
@@ -226,14 +232,21 @@ class CentralPolicyDecisionService:
                 decision = PolicyDecision(False, "deny", "no_matching_allow_rule", ())
                 matched = []
             else:
-                obligations = tuple(sorted({item for r in allows for item in json.loads(r["obligations_json"])}))
+                obligations = tuple(sorted({
+                    item for rule in allows
+                    for item in json.loads(rule["obligations_json"])
+                }))
                 if self.permissions is not None and not self.permissions.is_allowed(
                     module_id=request.module_id, principal_id=request.principal_id,
                     capability=request.action, tenant_id=request.tenant_id,
                 ):
-                    decision = PolicyDecision(False, "deny", "capability_grant_missing", obligations)
+                    decision = PolicyDecision(
+                        False, "deny", "capability_grant_missing", obligations
+                    )
                 else:
-                    decision = PolicyDecision(True, "allow", "policy_and_capability_allow", obligations)
+                    decision = PolicyDecision(
+                        True, "allow", "policy_and_capability_allow", obligations
+                    )
                 matched = [int(r["rule_id"]) for r in allows]
         except (AttributeError, TypeError, ValueError, KeyError, json.JSONDecodeError):
             decision = PolicyDecision(False, "deny", "invalid_request_or_policy", ())
