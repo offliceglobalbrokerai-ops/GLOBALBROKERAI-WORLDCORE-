@@ -218,8 +218,8 @@ def create_app(
         # With no admin token configured, fail closed instead of silently exposing
         # module lifecycle and capability-management endpoints.
         if (
-            request.url.path.startswith("/kernel/")
-            or request.url.path == "/kernel"
+            request.url.path.startswith(("/kernel/", "/omega/"))
+            or request.url.path in {"/kernel", "/omega"}
         ) and request.method not in {"GET", "HEAD", "OPTIONS"} and not admin_token:
             if read_token:
                 return JSONResponse(
