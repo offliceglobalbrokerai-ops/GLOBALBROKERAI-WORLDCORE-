@@ -10,6 +10,9 @@ import asyncio
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any, Awaitable, Callable
+import sqlite3
+
+from worldcore.agent_store import AgentTaskStore
 
 
 class TaskState(StrEnum):
@@ -87,16 +90,29 @@ TaskHandler = Callable[[AgentTask, AgentSpec], Awaitable[Any]]
 
 
 class AgentFleet:
-    """In-memory bounded dispatcher; persistence and model adapters are host concerns."""
+    """Bounded dispatcher backed by a durable SQLite task queue."""
 
-    def __init__(self, max_concurrency: int = 4) -> None:
+    def __init__(
+        self,
+        max_concurrency: int = 4,
+        *,
+        database_path: str = ":memory:",
+        lease_timeout_seconds: int = 900,
+        handler_timeout_seconds: float = 300.0,
+    ) -> None:
         if not isinstance(max_concurrency, int) or max_concurrency < 1:
             raise ValueError("max_concurrency must be a positive integer")
+        if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
+            raise ValueError("lease_timeout_seconds must be between 1 and 604800")
+        if handler_timeout_seconds <= 0:
+            raise ValueError("handler_timeout_seconds must be positive")
         self.max_concurrency = max_concurrency
+        self.lease_timeout_seconds = lease_timeout_seconds
+        self.handler_timeout_seconds = handler_timeout_seconds
+        self.store = AgentTaskStore(database_path)
+        self.store.recover_stale_tasks(lease_timeout_seconds)
         self._agents = {agent.agent_id: agent for agent in AGENTS}
         self._handlers: dict[str, TaskHandler] = {}
-        self._tasks: dict[str, AgentTask] = {}
-        self._queue: asyncio.Queue[str] = asyncio.Queue()
 
     def register_handler(self, agent_id: str, handler: TaskHandler) -> None:
         if agent_id not in self._agents:
@@ -106,38 +122,81 @@ class AgentFleet:
         self._handlers[agent_id] = handler
 
     async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
-        if not task_id or task_id in self._tasks:
-            raise ValueError("task_id must be non-empty and unique")
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
-        if not objective or not objective.strip():
-            raise ValueError("objective must be non-empty")
-        task = AgentTask(task_id=task_id, agent_id=agent_id, objective=objective.strip())
-        self._tasks[task_id] = task
-        await self._queue.put(task_id)
-        return task
+        try:
+            row = self.store.create_task(task_id, agent_id, objective)
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("task_id must be non-empty and unique") from exc
+        return self._from_record(row)
 
     async def run_one(self) -> AgentTask | None:
-        if self._queue.empty():
+        claimed = self.store.claim_next()
+        if claimed is None:
             return None
-        task_id = await self._queue.get()
-        task = self._tasks[task_id]
+        task_id = str(claimed["task_id"])
+        claim_token = str(claimed["claim_token"])
+        task = self._from_record(claimed)
+        task.state = TaskState.RUNNING
         handler = self._handlers.get(task.agent_id)
         if handler is None:
-            task.state = TaskState.FAILED
-            task.error = "No runtime handler is configured for this agent"
-            self._queue.task_done()
-            return task
-        task.state = TaskState.RUNNING
+            row = self.store.finish_task(
+                task_id, claim_token, "failed",
+                error="No runtime handler is configured for this agent",
+            )
+            return self._from_record(row) if row is not None else None
+
+        stop_heartbeat = asyncio.Event()
+        lease_lost = asyncio.Event()
+        interval = max(0.1, self.lease_timeout_seconds / 3)
+
+        async def renew_lease() -> None:
+            while not stop_heartbeat.is_set():
+                try:
+                    await asyncio.wait_for(stop_heartbeat.wait(), timeout=interval)
+                except asyncio.TimeoutError:
+                    if not self.store.renew_lease(task_id, claim_token):
+                        lease_lost.set()
+                        return
+
+        heartbeat = asyncio.create_task(renew_lease())
+        execution = asyncio.create_task(
+            asyncio.wait_for(
+                handler(task, self._agents[task.agent_id]),
+                timeout=self.handler_timeout_seconds,
+            )
+        )
         try:
-            task.result = await handler(task, self._agents[task.agent_id])
-            task.state = TaskState.SUCCEEDED
-        except Exception as exc:  # handler boundary: capture task failure, keep fleet alive
-            task.state = TaskState.FAILED
-            task.error = f"{type(exc).__name__}: {exc}"
+            done, _ = await asyncio.wait(
+                {execution, heartbeat}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if heartbeat in done and lease_lost.is_set():
+                execution.cancel()
+                await asyncio.gather(execution, return_exceptions=True)
+                return None
+
+            result = await execution
+            if lease_lost.is_set():
+                return None
+            row = self.store.finish_task(
+                task_id, claim_token, "succeeded", result=result
+            )
+            return self._from_record(row) if row is not None else None
+        except asyncio.CancelledError:
+            execution.cancel()
+            await asyncio.gather(execution, return_exceptions=True)
+            raise
+        except Exception as exc:
+            if lease_lost.is_set():
+                return None
+            row = self.store.finish_task(
+                task_id, claim_token, "failed", error=type(exc).__name__
+            )
+            return self._from_record(row) if row is not None else None
         finally:
-            self._queue.task_done()
-        return task
+            stop_heartbeat.set()
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
 
     async def run_pending(self) -> list[AgentTask]:
         semaphore = asyncio.Semaphore(self.max_concurrency)
@@ -146,21 +205,37 @@ class AgentFleet:
             async with semaphore:
                 return await self.run_one()
 
-        count = self._queue.qsize()
+        count = self.store.count_queued()
         results = await asyncio.gather(*(run_bounded() for _ in range(count)))
         return [item for item in results if item is not None]
 
+    def _from_record(self, row: dict[str, Any]) -> AgentTask:
+        return AgentTask(
+            task_id=str(row["task_id"]),
+            agent_id=str(row["agent_id"]),
+            objective=str(row["objective"]),
+            state=TaskState(str(row["state"])),
+            result=row.get("result"),
+            error=row.get("error"),
+        )
+
     def status(self) -> dict[str, Any]:
+        tasks = self.store.list_tasks(500)
         return {
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
-            "queued_count": self._queue.qsize(),
-            "tasks": [asdict(task) | {"state": task.state.value} for task in self._tasks.values()],
+            "queued_count": self.store.count_queued(),
+            "tasks": [
+                asdict(self._from_record(task)) | {"state": str(task["state"])}
+                for task in tasks
+            ],
             "agents": [asdict(agent) for agent in AGENTS],
-            "execution_mode": "explicit_handler_adapter_required",
+            "execution_mode": "durable_sqlite_queue_explicit_handler_adapter_required",
+            "durable_storage": self.store.database_path != ":memory:",
+            "lease_timeout_seconds": self.lease_timeout_seconds,
+            "handler_timeout_seconds": self.handler_timeout_seconds,
         }
-
 
 def list_agents() -> list[dict[str, str]]:
     """Return all agent role definitions without starting workers."""
