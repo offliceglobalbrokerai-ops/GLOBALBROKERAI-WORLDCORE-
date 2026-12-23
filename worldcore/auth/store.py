@@ -6,6 +6,9 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
+from worldcore.schema_migrations import run_migrations
+
+
 class AuthStore:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
@@ -46,11 +49,6 @@ class AuthStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_one_time_tokens(user_id,purpose);
             """)
-            columns = {row["name"] for row in db.execute("PRAGMA table_info(auth_sessions)")}
-            if "mfa_verified" not in columns:
-                db.execute(
-                    "ALTER TABLE auth_sessions ADD COLUMN mfa_verified INTEGER NOT NULL DEFAULT 0"
-                )
             db.execute("""
                 CREATE TABLE IF NOT EXISTS auth_mfa_accounts (
                     user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
@@ -62,6 +60,7 @@ class AuthStore:
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 )
             """)
+        run_migrations(self.database_path)
 
     def create_user(self, *, email: str, display_name: str, password_hash: str) -> dict[str, Any]:
         uid = str(uuid4())
