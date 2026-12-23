@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any, Callable
 
@@ -16,9 +17,11 @@ class KernelConfigManager:
     def __init__(
         self, store: Any,
         mutation_commit: Callable[[tuple, str, dict[str, object]], bool] | None = None,
+        access_lock: Any | None = None,
     ) -> None:
         self.store = store
         self.mutation_commit = mutation_commit
+        self.access_lock = access_lock
 
     @staticmethod
     def _validate_key(key: str) -> None:
@@ -53,35 +56,39 @@ class KernelConfigManager:
         inspect(value)
 
     def set(self, key: str, value: object) -> dict[str, object]:
-        self._validate_key(key)
-        self._validate_value(value)
-        updated_at = datetime.now(UTC).isoformat()
-        if self.mutation_commit is None:
-            self.store.save_config(key, value, updated_at)
-        else:
-            self.mutation_commit(
-                ("save_config", key, value, updated_at),
-                "kernel.config.updated",
-                {"key": key},
-            )
-        result = self.store.get_config(key)
-        if result is None:
-            raise RuntimeError("configuration write could not be read back")
-        return result
+        with self.access_lock if self.access_lock is not None else nullcontext():
+            self._validate_key(key)
+            self._validate_value(value)
+            updated_at = datetime.now(UTC).isoformat()
+            if self.mutation_commit is None:
+                self.store.save_config(key, value, updated_at)
+            else:
+                self.mutation_commit(
+                    ("save_config", key, value, updated_at),
+                    "kernel.config.updated",
+                    {"key": key},
+                )
+            result = self.store.get_config(key)
+            if result is None:
+                raise RuntimeError("configuration write could not be read back")
+            return result
 
     def get(self, key: str) -> dict[str, object] | None:
-        self._validate_key(key)
-        return self.store.get_config(key)
+        with self.access_lock if self.access_lock is not None else nullcontext():
+            self._validate_key(key)
+            return self.store.get_config(key)
 
     def list(self) -> list[dict[str, object]]:
-        return self.store.list_config()
+        with self.access_lock if self.access_lock is not None else nullcontext():
+            return self.store.list_config()
 
     def delete(self, key: str) -> bool:
-        self._validate_key(key)
-        if self.mutation_commit is None:
-            return self.store.delete_config(key)
-        return self.mutation_commit(
-            ("delete_config", key),
-            "kernel.config.deleted",
-            {"key": key},
-        )
+        with self.access_lock if self.access_lock is not None else nullcontext():
+            self._validate_key(key)
+            if self.mutation_commit is None:
+                return self.store.delete_config(key)
+            return self.mutation_commit(
+                ("delete_config", key),
+                "kernel.config.deleted",
+                {"key": key},
+            )
