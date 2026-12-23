@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -15,6 +16,7 @@ from worldcore.plugins.package_manifest import PackageManifest
 
 
 MAX_PACKAGE_BYTES = 5 * 1024 * 1024
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 
 
 class TenantPluginPackageManager:
@@ -37,7 +39,23 @@ class TenantPluginPackageManager:
         db.row_factory = sqlite3.Row
         return db
 
+    @staticmethod
+    def _validate_scope(tenant_id: str, plugin_id: str) -> None:
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or len(tenant_id) > 200
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+        ):
+            raise ValueError("valid tenant and plugin identifiers are required")
+
+    @staticmethod
+    def _validate_actor(actor_id: str) -> None:
+        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 200:
+            raise ValueError("valid actor identifier is required")
+
     def _tenant_root(self, tenant_id: str) -> Path:
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 200:
+            raise ValueError("valid tenant identifier is required")
         digest = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
         root = (self.root / digest).resolve()
         if self.root.resolve() not in root.parents:
@@ -46,13 +64,30 @@ class TenantPluginPackageManager:
         return root
 
     def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str) -> dict[str, Any]:
-        if not tenant_id or not actor_id or not package_bytes or len(package_bytes) > MAX_PACKAGE_BYTES:
-            raise ValueError("package must be between 1 byte and 5 MiB")
-        if len(expected_sha256) != 64 or any(c not in "0123456789abcdefABCDEF" for c in expected_sha256):
+        self._validate_scope(tenant_id, plugin_id)
+        self._validate_actor(actor_id)
+        if (
+            not isinstance(package_bytes, bytes)
+            or not 1 <= len(package_bytes) <= MAX_PACKAGE_BYTES
+        ):
+            raise ValueError("package must be bytes between 1 byte and 5 MiB")
+        if (
+            not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(c not in "0123456789abcdefABCDEF" for c in expected_sha256)
+        ):
             raise ValueError("expected_sha256 must be a 64-character hexadecimal digest")
         declaration = self.metadata_store.get(tenant_id, plugin_id)
         if declaration is None:
             raise KeyError("Organization plugin declaration not found")
+        if (
+            not isinstance(declaration, dict)
+            or not isinstance(declaration.get("version"), str)
+            or not declaration["version"].strip()
+            or not isinstance(declaration.get("permissions"), list)
+            or any(not isinstance(item, str) for item in declaration["permissions"])
+        ):
+            raise ValueError("organization plugin declaration is malformed")
         actual = hashlib.sha256(package_bytes).hexdigest()
         if actual.lower() != expected_sha256.lower():
             raise ValueError("package SHA-256 digest does not match expected value")
@@ -106,12 +141,16 @@ class TenantPluginPackageManager:
              tenant_id, plugin_id, action, version, actor_id, self._now()))
 
     def list_versions(self, tenant_id: str, plugin_id: str) -> list[dict[str, Any]]:
+        self._validate_scope(tenant_id, plugin_id)
         with self._connect() as db:
             rows = db.execute("SELECT version,sha256,installed_by,installed_at FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=? ORDER BY installed_at DESC",
                               (tenant_id, plugin_id)).fetchall()
         return [dict(row) for row in rows]
 
     def _record(self, tenant_id: str, plugin_id: str, version: str) -> sqlite3.Row:
+        self._validate_scope(tenant_id, plugin_id)
+        if not isinstance(version, str) or not version.strip() or len(version) > 100:
+            raise ValueError("valid package version is required")
         with self._connect() as db:
             row = db.execute("SELECT * FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=? AND version=?",
                              (tenant_id, plugin_id, version)).fetchone()
@@ -125,6 +164,8 @@ class TenantPluginPackageManager:
         return {**result, "version": version, "sha256": row["sha256"], "executed": False}
 
     def uninstall(self, tenant_id: str, plugin_id: str, version: str, actor_id: str) -> bool:
+        self._validate_scope(tenant_id, plugin_id)
+        self._validate_actor(actor_id)
         row = self._record(tenant_id, plugin_id, version)
         path = Path(row["install_path"]).resolve()
         tenant_root = self._tenant_root(tenant_id).resolve()
