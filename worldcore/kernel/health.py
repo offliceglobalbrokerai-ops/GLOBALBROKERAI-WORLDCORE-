@@ -1,12 +1,12 @@
 """Read-only local kernel diagnostics."""
 from __future__ import annotations
 
-from typing import Any
-
-from worldcore.kernel.registry import ModuleState
-from worldcore.kernel.readiness import evaluate_production_readiness
 import json
 import os
+from typing import Any
+
+from worldcore.kernel.readiness import evaluate_production_readiness
+from worldcore.kernel.registry import ModuleState
 
 
 class KernelHealthMonitor:
@@ -48,7 +48,9 @@ class KernelHealthMonitor:
             raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
             launcher = json.loads(raw_launcher) if raw_launcher else []
             sandbox_configured = bool(launcher)
-            sandbox_config_valid = isinstance(launcher, list) and all(isinstance(item, str) and item for item in launcher)
+            sandbox_config_valid = isinstance(launcher, list) and all(
+                isinstance(item, str) and item for item in launcher
+            )
         except (ValueError, TypeError):
             sandbox_configured = False
             sandbox_config_valid = False
@@ -62,7 +64,10 @@ class KernelHealthMonitor:
             "execution_enabled": False,
             "enforcement": "unverified",
             "sandbox_launcher_configured": sandbox_configured,
-            "note": "Plugin execution is disabled; a configured launcher is not proof of OS isolation.",
+            "note": (
+                "Plugin execution is disabled; a configured launcher is not "
+                "proof of OS isolation."
+            ),
         }
         try:
             audit = self.kernel.audit_integrity()
