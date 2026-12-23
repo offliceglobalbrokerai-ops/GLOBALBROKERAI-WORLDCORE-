@@ -7,6 +7,8 @@ export type OmegaStatus = {
   service_count: number;
   initialized_service_count: number;
   external_component_count: number;
+  agent_count: number;
+  agent_fleet: { agent_count: number; configured_handler_count: number; max_concurrency: number; queued_count: number; execution_mode: string };
   external_components: Array<{
     path: string;
     repository: string;
