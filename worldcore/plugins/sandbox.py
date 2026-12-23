@@ -96,6 +96,15 @@ class PluginProcessSupervisor:
             self._terminate_process_tree(process)
         return len(processes)
 
+    def execution_generation(self, tenant_id: str, plugin_id: str) -> int:
+        """Capture the cancellation generation before authorization begins."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not isinstance(plugin_id, str) or not plugin_id.strip():
+            raise ValueError("plugin_id is required")
+        with self._active_lock:
+            return self._termination_generation[(tenant_id, plugin_id)]
+
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
         raw = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
@@ -145,6 +154,7 @@ class PluginProcessSupervisor:
         version: str,
         package_root: str | Path,
         tenant_id: str = "",
+        expected_generation: int | None = None,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -161,7 +171,13 @@ class PluginProcessSupervisor:
 
         scope = (tenant_id, plugin_id)
         with self._active_lock:
-            generation = self._termination_generation[scope]
+            generation = (
+                self._termination_generation[scope]
+                if expected_generation is None
+                else expected_generation
+            )
+            if generation != self._termination_generation[scope]:
+                raise SandboxExecutionError("plugin execution was cancelled before launch")
 
         request = {
             "protocol": "worldcore.plugin.v1",
@@ -173,6 +189,10 @@ class PluginProcessSupervisor:
         request_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
         if len(request_bytes) > self.max_input_bytes:
             raise SandboxExecutionError("plugin request exceeded configured input limit")
+
+        with self._active_lock:
+            if self._termination_generation[scope] != generation:
+                raise SandboxExecutionError("plugin execution was cancelled before launch")
 
         try:
             process = subprocess.Popen(
@@ -192,7 +212,7 @@ class PluginProcessSupervisor:
             if self._termination_generation[scope] != generation:
                 self._terminate_process_tree(process)
                 process.wait()
-                raise SandboxExecutionError("plugin execution was revoked during process launch")
+                raise SandboxExecutionError("plugin execution was cancelled during process launch")
             self._active[scope].add(process)
 
         output_exceeded = Event()
