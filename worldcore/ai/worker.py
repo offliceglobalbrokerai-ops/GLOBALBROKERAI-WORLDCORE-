@@ -73,7 +73,10 @@ class TaskWorker:
         return self._execute(task)
 
     def run_once(self) -> dict[str, Any] | None:
-        task = self.store.claim_task(lease_seconds=self.lease_seconds)
+        task = self.store.claim_task(
+            lease_seconds=self.lease_seconds,
+            max_attempts=self.max_attempts,
+        )
         if task is None:
             return None
         return self._execute(task)
