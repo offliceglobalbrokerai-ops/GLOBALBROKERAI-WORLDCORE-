@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from worldcore.kernel.policy import CentralPolicyDecisionService, PolicyRequest
 from worldcore.plugins.sandbox import (
     PluginProcessSupervisor,
     SandboxResult,
@@ -38,10 +39,12 @@ class KernelExecutionGateway:
     def __init__(
         self, kernel: Any, supervisor: PluginProcessSupervisor,
         audit_store: Any | None = None,
+        policy_service: CentralPolicyDecisionService | None = None,
     ) -> None:
         self.kernel = kernel
         self.supervisor = supervisor
         self.audit_store = audit_store
+        self.policy_service = policy_service
 
     def _audit(
         self, request: ExecutionRequest, execution_id: str | None,
@@ -118,10 +121,34 @@ class KernelExecutionGateway:
                 # The original authorization failure already denies execution.
                 pass
             raise
+        # Once central policy rules are activated, every kernel execution must
+        # also satisfy an exact principal/module/action/tenant policy decision.
+        if self.policy_service is not None and self.policy_service.is_configured:
+            if not request.principal_id:
+                try:
+                    self._audit(request, execution_id, "deny", "authenticated_principal_missing")
+                except Exception:
+                    pass
+                raise PermissionError("execution denied: authenticated principal is required")
+            try:
+                self.policy_service.require(PolicyRequest(
+                    principal_id=request.principal_id,
+                    action=request.permission,
+                    resource_type="plugin",
+                    resource_id=request.plugin_id,
+                    module_id=request.module_id,
+                    tenant_id=request.tenant_id,
+                ))
+            except Exception as exc:
+                try:
+                    self._audit(request, execution_id, "deny", "central_policy_denied")
+                except Exception:
+                    pass
+                raise PermissionError("execution denied by central policy") from exc
         # The allow record must be durable before any resource reservation or
         # sandbox side effect. Audit unavailability therefore fails closed.
         try:
-            self._audit(request, execution_id, "allow", "tenant_capability_granted")
+            self._audit(request, execution_id, "allow", "tenant_and_central_policy_granted")
         except Exception as exc:
             raise PermissionError("execution denied: security audit is unavailable") from exc
         # A module must have explicit quotas before it can request execution.
