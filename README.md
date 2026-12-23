@@ -35,7 +35,7 @@ The repository contains an incremental local-first implementation. Components ar
 
 ## Database schema migrations
 
-Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations are applied atomically at store initialization; missing prerequisite tables are deferred until the corresponding store is initialized. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
+Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with version, name and checksum. Additive migrations cover task ownership, MFA session state, account localization preferences and AI Personal X consent/confirmation records. They are applied atomically when their owning tables are initialized; missing prerequisite tables are deferred. See [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md).
 
 ## Development
 
