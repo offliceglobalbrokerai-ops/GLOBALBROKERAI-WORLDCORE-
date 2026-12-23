@@ -408,26 +408,63 @@ class IdentityStore:
             self._audit(db, user_id, "mfa.enabled", {})
             db.commit()
 
-    def set_role(self, actor_id: str, actor_role: str, target_user_id: str, new_role: str) -> None:
-        """Change a role only for an explicitly authorized local administrative actor."""
+    def bootstrap_owner(self, email: str, password: str, bootstrap_token: str) -> dict:
+        """Create the first owner only when a strong one-time local bootstrap secret is configured."""
+        configured = os.environ.get("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", "")
+        if len(configured.encode("utf-8")) < 32 or not isinstance(bootstrap_token, str):
+            raise IdentityError("owner bootstrap is not configured")
+        if not hmac.compare_digest(configured.encode("utf-8"), bootstrap_token.encode("utf-8")):
+            raise IdentityError("owner bootstrap denied")
+        normalized = _normalize_email(email)
+        password_hash = hash_password(password)
+        user_id = "usr_" + secrets.token_urlsafe(18)
+        now = _utc_now()
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM identity_users LIMIT 1").fetchone():
+                db.rollback()
+                raise IdentityError("owner bootstrap is already closed")
+            db.execute(
+                "INSERT INTO identity_users(user_id,email,password_hash,role,created_at,updated_at) "
+                "VALUES(?,?,?,'owner',?,?)",
+                (user_id, normalized, password_hash, now, now),
+            )
+            self._audit(db, user_id, "account.owner_bootstrapped", {"email": normalized})
+            db.commit()
+        return {"user_id": user_id, "email": normalized, "role": "owner"}
+
+    def set_role(self, actor_session_token: str, target_user_id: str, new_role: str) -> None:
+        """Change a role only when the supplied live session belongs to an owner."""
         from worldcore.kernel_product.authorization import AuthorizationPolicy, Principal, ROLE_PERMISSIONS
 
         if new_role not in ROLE_PERMISSIONS:
             raise IdentityError("unknown role")
-        try:
-            AuthorizationPolicy().require(
-                Principal(actor_id=actor_id, role=actor_role), "kernel.roles.manage"
-            )
-        except (ValueError, PermissionError) as exc:
-            raise IdentityError("role change is not authorized") from exc
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            actor = db.execute(
+                "SELECT u.user_id,u.role,u.tenant_id,s.session_id "
+                "FROM identity_sessions s JOIN identity_users u ON u.user_id=s.user_id "
+                "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
+                (hash_api_token(actor_session_token), time.time()),
+            ).fetchone()
+            if actor is None:
+                db.rollback()
+                raise IdentityError("role change is not authorized")
+            try:
+                AuthorizationPolicy().require(
+                    Principal(actor_id=actor["user_id"], role=actor["role"], tenant_id=actor["tenant_id"]),
+                    "kernel.roles.manage",
+                )
+            except (ValueError, PermissionError) as exc:
+                db.rollback()
+                raise IdentityError("role change is not authorized") from exc
             target = db.execute(
                 "SELECT user_id,role FROM identity_users WHERE user_id=?", (target_user_id,)
             ).fetchone()
             if not target:
-                db.commit()
+                db.rollback()
                 raise IdentityError("account not found")
             previous_role = target["role"]
             db.execute(
@@ -435,7 +472,7 @@ class IdentityStore:
                 (new_role, _utc_now(), target_user_id),
             )
             self._audit(
-                db, actor_id, "authorization.role_changed",
+                db, actor["user_id"], "authorization.role_changed",
                 {"target_user_id": target_user_id, "previous_role": previous_role, "new_role": new_role},
             )
             db.commit()
