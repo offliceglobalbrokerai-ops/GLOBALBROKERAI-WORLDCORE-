@@ -2,31 +2,79 @@
 
 ## Product scope
 
-This package adds a separate product shell around the existing worldcore/kernel implementation. It provides:
+This package provides a standalone local product shell around the existing `worldcore/kernel` implementation:
 
-- Tkinter desktop dashboard: python -m worldcore.kernel_product.desktop
-- Local HTTP status API: python -m worldcore.kernel_product.server
-- JSON command-line inspection: python -m worldcore.kernel_product.cli status
-- Installed commands: worldcore-kernel, worldcore-kernel-desktop, worldcore-kernel-server
-- Native desktop packaging scripts for Linux and Windows: scripts/kernel_product/
+- Multi-panel Tkinter desktop control center.
+- Local HTTP status API.
+- JSON command-line inspection.
+- Linux and Windows PyInstaller build scripts.
+- Shared read-only status facade.
 
-The initial release is deliberately read-only. It discovers a fixed set of kernel components and reports whether their source files are present. It does not execute plugins, start jobs, change kernel configuration, grant permissions, or claim that a sandbox is secure.
+## Desktop control center
 
-## Run from the repository root
+Run:
+
+    python -m worldcore.kernel_product.desktop
+
+The desktop application contains these panels:
+
+| Panel | Current capability |
+|---|---|
+| Overview | Component totals, product state, execution and sandbox readiness flags |
+| Components | Search, select, and inspect discovered kernel source components |
+| Security | Explicit security readiness and locked high-risk controls |
+| Diagnostics | Python/platform information and component file checks |
+| Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
+| Configuration | Read-only view of current product boundaries |
+
+The toolbar supports refresh, copying the current status report, and exporting that report to a user-selected JSON file.
+
+## Safety boundary
+
+This desktop application is an inspection and reporting interface, not yet a privileged kernel administrator. The following capabilities remain unavailable:
+
+- Starting or stopping kernel execution and workers.
+- Installing, enabling, disabling, or mutating modules.
+- Changing security policy, permissions, credentials, or runtime configuration.
+- Remote administration or network exposure.
+- Claiming that sandbox isolation, audit integrity, or production health has been independently verified.
+
+Disabled controls are intentional. They must not be enabled by UI changes alone. Before adding mutating controls, implement and test authenticated actor identity, role/capability authorization, durable tamper-evident audit, transaction boundaries, concurrency/race protection, recovery behavior, and independently reviewed OS-level sandbox enforcement. UI state must never be treated as the security authority.
+
+## Local API and CLI
 
     python -m worldcore.kernel_product.cli status
-    python -m worldcore.kernel_product.desktop
     python -m worldcore.kernel_product.server --host 127.0.0.1 --port 8765
 
-The desktop application requires Python with Tk support. The HTTP interface requires FastAPI and Uvicorn. Open http://127.0.0.1:8765/api/kernel/status for the report.
+The HTTP interface requires FastAPI and Uvicorn. Open `http://127.0.0.1:8765/api/kernel/status` for the JSON report.
 
 ## Network safety
 
-The server is loopback-only. Remote binding is rejected because this first version does not yet implement authentication middleware. Do not expose it to a network.
+The status server is loopback-only. Remote binding is rejected because this release does not implement authentication middleware. Do not expose it to a network.
+
+## Packaging
+
+Build on the target operating system:
+
+    bash scripts/kernel_product/build_desktop.sh
+
+Windows PowerShell:
+
+    .\\scripts\\kernel_product\\build_desktop.ps1
+
+The scripts are build recipes; they are not evidence that executable installers have already been built or signed. Tk support must be present in the Python installation used for the build.
 
 ## Product maturity
 
-This is an initial application shell, not a finished commercial release. Before licensing, add and verify authentication, installer/build packaging, upgrade and rollback, platform-specific tests, accessibility, localization, signed releases, and a security review. Kernel execution remains disabled until a separately reviewed external sandbox is configured.
+The control center is an expanded functional inspection GUI, not a finished commercial administration product. Remaining release gates include:
+
+1. Verify the GUI and backend tests on supported Windows and Linux versions.
+2. Add authenticated local user/session management and role-based authorization.
+3. Integrate the kernel's real health, worker, event, and audit interfaces through narrow adapters.
+4. Implement transactional configuration and lifecycle operations with durable audit and recovery.
+5. Prove sandbox isolation independently before enabling execution.
+6. Build, test, sign, and document platform-specific installers and upgrade/rollback.
+7. Complete accessibility, localization, threat modeling, and independent security review.
 
 ## CI
 
