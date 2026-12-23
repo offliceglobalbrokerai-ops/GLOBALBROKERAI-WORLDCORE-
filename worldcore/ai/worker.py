@@ -81,7 +81,7 @@ class TaskWorker:
             failure = exc
         finally:
             stop_heartbeat.set()
-            heartbeat.join(timeout=heartbeat_interval + 1)
+            heartbeat.join(timeout=min(heartbeat_interval + 1, 5.0))
             # A heartbeat call can block in storage I/O. If its thread has not
             # exited, lease ownership is uncertain and completion must fail closed.
             if heartbeat.is_alive():
