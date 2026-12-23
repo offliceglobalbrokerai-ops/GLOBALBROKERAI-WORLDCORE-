@@ -1,0 +1,41 @@
+import pytest
+
+from worldcore.tenant_access import TenantAccessService
+
+
+class FakeOrganizations:
+    def require(self, organization_id, user_id, minimum_role):
+        return "member"
+
+
+@pytest.mark.parametrize(
+    ("organization_id", "user_id"),
+    [
+        ("", "user-1"),
+        ("   ", "user-1"),
+        ("org-1", ""),
+        ("org-1", "   "),
+        (None, "user-1"),
+        ("org-1", None),
+    ],
+)
+def test_tenant_resolution_rejects_missing_or_blank_identity(
+    organization_id, user_id
+):
+    service = TenantAccessService(FakeOrganizations())
+
+    with pytest.raises(PermissionError, match="authenticated user"):
+        service.resolve(organization_id, user_id)
+
+
+def test_tenant_resource_must_match_resolved_organization():
+    from worldcore.tenant_access import TenantContext
+
+    context = TenantContext(
+        organization_id="org-a", user_id="user-1", role="member"
+    )
+
+    with pytest.raises(PermissionError, match="active organization"):
+        TenantAccessService.assert_resource_tenant(
+            {"tenant_id": "org-b"}, context
+        )
