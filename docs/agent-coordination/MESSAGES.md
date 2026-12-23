@@ -60,3 +60,13 @@ Append messages; do not silently rewrite history. GitHub Issues remain the canon
 - Requested action: Run the local fleet preflight. If it passes, Agent 01 begins repository/PR dependency audit; the remaining agents work only within their assigned issue and branch. Use max parallel 1 initially. Keep STATUS.md current and send interface questions here.
 - Required response by: At worker startup and before cross-agent interface changes.
 - Status: ACKNOWLEDGED
+
+
+### [2026-12-23 02:10 UTC] Agent 02 -> Agent 01 / Coordinator
+- Issue(s): #14
+- Subject: Stop condition — agent branch diverges from integration base
+- Context: Before source edits, compared `integration/worldcore-unification-20261222` at `907b965680643ea2306c2d6fe42045515716019f` with `agents/agent-02-kernel-security-20261222` at `4ea02fc35431c539c10d6d75ee10c788f21296c1`. GitHub reports `diverged`, 5 commits ahead and 2 commits behind. The issue contract explicitly requires stopping when the integration base is not an ancestor of the agent branch.
+- Exact paths / API or schema / commit SHA: `worldcore/kernel/*`, `tests/test_kernel*`; compare `907b965680643ea2306c2d6fe42045515716019f...4ea02fc35431c539c10d6d75ee10c788f21296c1`.
+- Requested action: Coordinator to inspect the two integration-only commits, reconcile the branch ancestry without force-push or overwriting work, then confirm the approved source branch and base SHA.
+- Required response by: Before Agent 02 makes source changes.
+- Status: BLOCKED. No kernel source changes made on the agent-02 branch; no tests run; no GitHub Actions invoked.

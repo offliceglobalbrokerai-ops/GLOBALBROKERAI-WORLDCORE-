@@ -7,7 +7,7 @@ Update this file whenever an agent starts, becomes blocked, changes scope, or ha
 | Agent | Issue | Assigned branch | Status | Latest commit | Tests actually run | Blocker / next action |
 |---|---:|---|---|---|---|---|
 | 01 Coordinator | #13 | agents/agent-01-coordination-20261222 | NOT STARTED | — | NOT RUN | Establish dependency map and review all handoffs |
-| 02 Kernel Security | #14 | agents/agent-02-kernel-security-20261222 | NOT STARTED | — | NOT RUN | Verify auth, tenant isolation and real sandbox boundary |
+| 02 Kernel Security | #14 | agents/agent-02-kernel-security-20261222 | BLOCKED | integration head `907b965680643ea2306c2d6fe42045515716019f` | NOT RUN | Agent branch diverges from integration base (5 ahead, 2 behind); coordinator must reconcile ancestry before source edits |
 | 03 Free Core/Data | #15 | agents/agent-03-free-core-database-20261222 | NOT STARTED | — | NOT RUN | Verify SQLite migrations, local scope and API |
 | 04 AI Orchestrator | #16 | agents/agent-04-ai-orchestrator-20261222 | NOT STARTED | — | NOT RUN | Verify worker lifecycle, retry, timeout and cancellation |
 | 05 AI Personal X | #17 | agents/agent-05-ai-personal-20261222 | NOT STARTED | — | NOT RUN | Deliver one end-to-end authorized user workflow |
