@@ -10,3 +10,8 @@ Inspect actual source first. Implement code and regression tests, not only docum
 
 ## Done means
 Implementation exists, focused tests pass locally on a supported environment, and platform limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, integrate descendant termination tests with runtime revocation gates and verify that uncertain cleanup remains a hard failure.
+
+Do not self-start the next stage. Coordinator review and explicit authorization are required. No merge, rebase, deployment, force-push or GitHub Actions.
