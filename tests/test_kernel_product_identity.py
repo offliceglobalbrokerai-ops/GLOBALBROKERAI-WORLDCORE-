@@ -279,7 +279,11 @@ def test_worker_security_event_requires_live_authorized_session_and_preserves_au
 def test_worker_cancellation_audit_rejects_missing_module_operate_grant(store, monkeypatch):
     secret = "worker-audit-deny-" + "x" * 40
     monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
-    store.bootstrap_owner("worker-deny-owner@example.com", "owner password sufficiently long", secret)
+    store.bootstrap_owner(
+        "worker-deny-owner@example.com",
+        "owner password sufficiently long",
+        secret,
+    )
     member = store.register("worker-deny@example.com", "a sufficiently long password")
     owner_token = store.login(
         "worker-deny-owner@example.com", "owner password sufficiently long"
