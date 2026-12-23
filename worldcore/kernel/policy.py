@@ -243,8 +243,8 @@ class CentralPolicyDecisionService:
                 decision_id = self.store.record_decision(request, decision, matched)
                 decision = PolicyDecision(decision.allowed, decision.effect, decision.reason,
                                           decision.obligations, decision_id)
-            except (TypeError, ValueError, sqlite3.Error):
-                # If decision journaling fails, do not return an allow decision.
+            except Exception:
+                # If decision journaling fails for any reason, do not return an allow decision.
                 decision = PolicyDecision(False, "deny", "decision_audit_unavailable", ())
         return decision
 
