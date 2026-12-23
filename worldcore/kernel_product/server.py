@@ -333,7 +333,7 @@ def kernel_tenant_audit(
         raise HTTPException(status_code=403, detail='Tenant-scoped audit access denied.') from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail='Invalid audit query.') from exc
-    except (OSError, __import__('sqlite3').Error) as exc:
+    except (OSError, sqlite3.Error) as exc:
         raise HTTPException(status_code=503, detail='Tenant-scoped audit data is unavailable.') from exc
 
 
