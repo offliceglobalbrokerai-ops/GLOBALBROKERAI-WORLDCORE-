@@ -415,6 +415,18 @@ class PluginProcessSupervisor:
                         raise
         except OSError as exc:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
+        except Exception:
+            if "process" in locals():
+                try:
+                    self._terminate_process_tree(process)
+                    process.wait(timeout=2.0)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                with self._active_lock:
+                    self._active[scope].discard(process)
+            if unregister_process is not None:
+                unregister_process()
+            raise
 
         output_exceeded = Event()
         output_lock = Lock()
