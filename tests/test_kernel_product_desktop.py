@@ -95,19 +95,25 @@ def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypa
             }).encode("utf-8")
 
     captured = {}
-    def fake_urlopen(request, timeout):
-        captured["url"] = request.full_url
-        captured["authorization"] = request.get_header("Authorization")
-        captured["timeout"] = timeout
-        return FakeResponse()
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["url"] = request.full_url
+            captured["authorization"] = request.get_header("Authorization")
+            captured["timeout"] = timeout
+            return FakeResponse()
 
-    monkeypatch.setattr(worker_metrics, "urlopen", fake_urlopen)
+    def fake_build_opener(handler):
+        captured["redirect_handler"] = type(handler).__name__
+        return FakeOpener()
+
+    monkeypatch.setattr(worker_metrics, "build_opener", fake_build_opener)
     result = fetch_worker_runtime("http://127.0.0.1:8765", "live-session")
 
     assert captured == {
         "url": "http://127.0.0.1:8765/api/kernel/workers/runtime",
         "authorization": "Bearer live-session",
         "timeout": 1.5,
+        "redirect_handler": "RejectRedirects",
     }
     assert result == {
         "connected": True,
