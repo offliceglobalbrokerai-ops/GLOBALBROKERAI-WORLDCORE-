@@ -292,3 +292,37 @@ def test_process_registration_rejects_revoked_grant(tmp_path):
             machine_id="machine-a", boot_id="boot-a",
             permission="reports.read", generation=0,
         )
+
+def test_delete_and_reregister_fences_old_execution_generation(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register(
+        "org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a"
+    )
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    old_generation = store.get_execution_generation("org-a", "report.export")
+    assert old_generation == 0
+    assert store.is_execution_authorized(
+        "org-a", "report.export", "reports.read", old_generation
+    )
+
+    assert store.delete("org-a", "report.export", "admin-a")
+    assert store.get_execution_generation("org-a", "report.export") == 1
+
+    store.register(
+        "org-a", "report.export", "2.0.0", "Re-registered export",
+        ["reports.read"], "owner-b",
+    )
+    store.grant("org-a", "report.export", "reports.read", "admin-b")
+
+    assert not store.is_execution_authorized(
+        "org-a", "report.export", "reports.read", old_generation
+    )
+    assert store.is_execution_authorized(
+        "org-a", "report.export", "reports.read", 1
+    )
+    with pytest.raises(PermissionError, match="revoked or superseded"):
+        with store.execution_launch_guard(
+            "org-a", "report.export", "reports.read", old_generation
+        ):
+            pytest.fail("an execution from the deleted plugin generation must stay fenced")
+
