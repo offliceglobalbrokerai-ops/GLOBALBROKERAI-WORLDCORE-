@@ -118,7 +118,10 @@ def main(argv: list[str] | None = None) -> int:
         bwrap = shutil.which("bwrap")
         if not bwrap:
             raise LinuxSandboxUnavailable("bubblewrap (bwrap) is not installed")
-        python = str(Path(sys.executable).resolve(strict=True))
+        python_candidate = shutil.which("python3")
+        if not python_candidate:
+            raise LinuxSandboxUnavailable("system python3 is not installed")
+        python = str(Path(python_candidate).resolve(strict=True))
         if not any(
             Path(python).is_relative_to(Path(base))
             for base in ("/usr", "/bin", "/lib", "/lib64")
