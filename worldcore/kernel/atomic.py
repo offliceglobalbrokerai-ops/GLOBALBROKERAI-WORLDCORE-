@@ -78,11 +78,12 @@ def _validate_mutation_contract(
         if event_name not in states or state != states[event_name]:
             raise ValueError("save_module state does not match its audit event")
         _validate_dependencies(module_id, raw_dependencies)
-        expected_payload = (
-            {"module_id": module_id, "version": version}
-            if event_name == "kernel.module.registered"
-            else {"module_id": module_id}
-        )
+        if event_name == "kernel.module.registered":
+            expected_payload = {"module_id": module_id, "version": version}
+        elif event_name.startswith("kernel.plugin."):
+            expected_payload = {"plugin_id": module_id}
+        else:
+            expected_payload = {"module_id": module_id}
     elif action in ("save_grant", "delete_grant"):
         if len(args) != 2:
             raise ValueError(f"{action} requires module_id and capability")
