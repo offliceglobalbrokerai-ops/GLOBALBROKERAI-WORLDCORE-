@@ -448,7 +448,7 @@ def kernel_worker_admission(
             status_code=503, detail='Worker admission audit is unavailable.'
         ) from exc
     try:
-        pool.set_accepting(payload.accepting)
+        pool.set_accepting(payload.accepting, tenant_id=principal.tenant_id)
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(
             status_code=503, detail='Worker admission state could not be changed.'
