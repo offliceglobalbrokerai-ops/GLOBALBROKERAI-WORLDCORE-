@@ -293,6 +293,7 @@ These source changes are committed to `feature/asia-world-core-x`. Test addition
 ## Global account and market personalization
 
 - [x] Add per-account language, country, display-currency, timezone and customer-type preferences
+- [x] Accept country and customer type during account registration for localized onboarding
 - [x] Add the bundled ISO 3166-1 country/territory reference list to account onboarding options without automatically activating markets
 - [x] Surface jurisdiction market/payment/tax readiness separately from user display preferences
 - [ ] Add reviewed locale translation bundles and language coverage validation
