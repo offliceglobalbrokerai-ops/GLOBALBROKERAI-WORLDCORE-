@@ -133,7 +133,8 @@ class KernelDashboard:
         frame = self.identity_tab
         toolbar = ttk.Frame(frame)
         toolbar.pack(fill="x", pady=(0, 10))
-        ttk.Button(toolbar, text="Sign in", command=self.identity_login).pack(side="left")
+        ttk.Button(toolbar, text="Create account", command=self.identity_register).pack(side="left")
+        ttk.Button(toolbar, text="Sign in", command=self.identity_login).pack(side="left", padx=6)
         ttk.Button(toolbar, text="Sign out", command=self.identity_logout).pack(side="left", padx=6)
         ttk.Button(toolbar, text="Refresh", command=self.identity_refresh).pack(side="left")
         self.identity_status = ttk.Label(frame, text="Not signed in", style="Section.TLabel")
@@ -175,6 +176,28 @@ class KernelDashboard:
             messagebox.showerror("Permission denied", "This operation requires the owner role.")
             return False
         return True
+
+    def identity_register(self) -> None:
+        email = simpledialog.askstring("Create local account", "Account email:", parent=self.root)
+        if not email:
+            return
+        password = simpledialog.askstring(
+            "Create local account", "Password (at least 12 characters):",
+            show="*", parent=self.root,
+        )
+        if not password:
+            return
+        try:
+            self.identity.register(email, password)
+            result = self.identity.login(email, password)
+            self.identity_token = result["access_token"]
+            self.identity_user = result["user"]
+            self.identity_refresh()
+        except (IdentityError, ValueError):
+            messagebox.showerror(
+                "Account creation failed",
+                "The account could not be created. Check the email and password requirements.",
+            )
 
     def identity_login(self) -> None:
         email = simpledialog.askstring("Sign in", "Account email:", parent=self.root)
@@ -297,6 +320,7 @@ class KernelDashboard:
             self.identity.grant_module_access(
                 self.identity_token, user_id, module_id.strip(), permission.strip()
             )
+            self.identity_refresh()
             messagebox.showinfo("Module access", "Module permission saved and audited.")
         except (IdentityError, ValueError) as exc:
             messagebox.showerror("Module access failed", str(exc))
