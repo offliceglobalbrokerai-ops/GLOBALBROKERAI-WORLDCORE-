@@ -84,3 +84,26 @@ def test_preferences_are_isolated_between_accounts(tmp_path):
     preferences.update(first["user_id"], {"language": "cs-CZ", "country_code": "CZ"})
     assert preferences.get(second["user_id"])["language"] == "en"
     assert preferences.get(second["user_id"])["country_code"] is None
+
+
+def test_concurrent_partial_preference_updates_do_not_overwrite_each_other(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    database = tmp_path / "preference-concurrency.sqlite3"
+    user = _user(database)
+    preferences = AccountPreferences(database)
+    barrier = Barrier(2)
+
+    def update(values):
+        barrier.wait()
+        return preferences.update(user["user_id"], values)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(update, (
+            {"language": "cs-CZ"},
+            {"time_zone": "Europe/Prague"},
+        )))
+    final = preferences.get(user["user_id"])
+    assert final["language"] == "cs-CZ"
+    assert final["time_zone"] == "Europe/Prague"
