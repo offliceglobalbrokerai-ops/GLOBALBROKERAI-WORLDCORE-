@@ -33,12 +33,31 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self._services: dict[str, object] = {}
-        self.agent_fleet = AgentFleet(max_concurrency=4)
+        self.agent_fleet = AgentFleet(
+            max_concurrency=4, database_path=kernel.store.database_path
+        )
         current = kernel.registry.get(self.module_id)
         if current is None:
             current = kernel.register_module(self.module_id, self.version)
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id)
+
+    async def submit_agent_task(
+        self, task_id: str, agent_id: str, objective: str
+    ):
+        """Submit a durable specialist task under OMEGA authority."""
+        self._require_authority()
+        return await self.agent_fleet.submit(task_id, agent_id, objective)
+
+    async def run_agent_tasks(self):
+        """Run queued specialist tasks using only explicitly registered handlers."""
+        self._require_authority()
+        return await self.agent_fleet.run_pending()
+
+    def list_agent_tasks(self):
+        """Return persisted specialist task state without exposing claim tokens."""
+        self._require_authority()
+        return self.agent_fleet.store.list_tasks(500)
 
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
