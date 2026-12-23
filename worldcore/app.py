@@ -3,6 +3,7 @@
 import hmac
 import os
 import sqlite3
+from uuid import uuid4
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -21,6 +22,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omega import OmegaControlPlane
+from worldcore.agents import list_agents
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -35,6 +37,11 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+
+
+class OmegaAgentTaskCreate(BaseModel):
+    agent_id: str = Field(min_length=8, max_length=20, pattern=r"^agent-[0-9]{2}$")
+    objective: str = Field(min_length=1, max_length=10_000)
 
 
 class TaskCreate(BaseModel):
@@ -338,6 +345,38 @@ def create_app(
     def omega_status() -> dict[str, object]:
         """Return the central OMEGA control-plane status and truthful readiness."""
         return omega.status()
+
+    @application.get("/omega/agents", tags=["omega"])
+    def omega_agents(request: Request) -> dict[str, object]:
+        """List agent roles and durable queue state for the authenticated account."""
+        user, _ = require_account(request)
+        return {
+            "agents": list_agents(),
+            "fleet": omega.agent_fleet.status(),
+            "requested_by": user["user_id"],
+        }
+
+    @application.post("/omega/agents/tasks", status_code=202, tags=["omega"])
+    async def omega_submit_agent_task(
+        payload: OmegaAgentTaskCreate, request: Request
+    ) -> dict[str, object]:
+        """Persist a task request; execution requires a separately injected handler."""
+        user, _ = require_account(request)
+        try:
+            task = await omega.agent_fleet.submit(
+                str(uuid4()), payload.agent_id, payload.objective,
+                actor_id=str(user["user_id"]),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Agent role not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "task_id": task.task_id,
+            "agent_id": task.agent_id,
+            "state": task.state.value,
+            "message": "Task persisted. Execution starts only when a trusted runtime handler is configured.",
+        }
 
     @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
     def omega_enable_module(module_id: str) -> dict[str, object]:
