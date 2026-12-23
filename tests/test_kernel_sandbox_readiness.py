@@ -29,3 +29,17 @@ def test_sandbox_readiness_rejects_malformed_launcher_configuration():
 def test_sandbox_readiness_does_not_claim_windows_tree_containment():
     report = _sandbox_execution_readiness(json.dumps(["wrapper"]), platform="nt")
     assert report["process_tree_containment"] == "not_provided"
+
+
+def test_sandbox_readiness_reports_operator_review_separately(monkeypatch):
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        json.dumps(["/usr/local/bin/reviewed-wrapper"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "true")
+    report = _sandbox_execution_readiness(
+        json.dumps(["/usr/local/bin/reviewed-wrapper"])
+    )
+    assert report["sandbox_launcher_operator_reviewed"] is True
+    assert report["mode"] == "external_launcher_reviewed_but_unverified"
+    assert report["os_isolation_verified"] is False
