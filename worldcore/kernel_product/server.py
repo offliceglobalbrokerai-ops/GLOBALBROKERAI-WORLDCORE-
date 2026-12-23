@@ -28,10 +28,11 @@ _worker_runtime: Any | None = None
 
 def configure_worker_runtime(runtime: Any) -> None:
     """Retain the composed runtime and expose its single worker pool to the API."""
-    if not callable(getattr(runtime, "pool", None)) and not hasattr(runtime, "pool"):
+    pool = getattr(runtime, "pool", None)
+    if pool is None:
         raise TypeError("worker runtime must expose a pool")
     global _worker_runtime
-    configure_worker_pool(runtime.pool)
+    configure_worker_pool(pool)
     _worker_runtime = runtime
 
 
