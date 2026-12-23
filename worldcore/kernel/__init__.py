@@ -3,6 +3,7 @@
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.permissions import ModulePermissionService, ModulePermissionStore
 from worldcore.kernel.policy import (CentralPolicyDecisionService, PolicyDecision, PolicyRequest, PolicyStore)
+from worldcore.kernel.security_audit import SecurityAuditStore
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
@@ -24,6 +25,7 @@ __all__ = [
     "PolicyDecision",
     "PolicyRequest",
     "PolicyStore",
+    "SecurityAuditStore",
     "Event",
     "EventBus",
     "ExecutionAlreadyInProgress",
