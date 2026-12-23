@@ -35,8 +35,11 @@ def main() -> int:
     if (
         not math.isfinite(args.lease_seconds)
         or args.lease_seconds <= args.request_timeout
+        or args.lease_seconds > 2_592_000
     ):
-        parser.error("--lease-seconds must be finite and greater than --request-timeout")
+        parser.error(
+            "--lease-seconds must exceed --request-timeout and not exceed 30 days"
+        )
 
     application = create_app(database_path=args.database)
     worker = TaskWorker(
