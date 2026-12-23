@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+
+from worldcore.kernel_product.desktop import _execution_lease_state
 from worldcore.kernel_product.service import KernelProduct
 
 def test_kernel_product_reports_existing_components(tmp_path):
@@ -108,4 +111,27 @@ def test_database_snapshot_supports_legacy_execution_schema(tmp_path):
     assert worker["heartbeat_at"] is None
     assert worker["lease_expires_at"] is None
     assert worker["error_code"] is None
+
+def test_worker_lease_state_uses_explicit_timezone_and_never_guesses(tmp_path):
+    now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+    assert _execution_lease_state(
+        {"status": "running", "lease_expires_at": "2026-12-23T12:01:00+00:00"},
+        now=now,
+    ) == "VALID"
+    assert _execution_lease_state(
+        {"status": "running", "lease_expires_at": "2026-12-23T11:59:00Z"},
+        now=now,
+    ) == "EXPIRED"
+    assert _execution_lease_state(
+        {"status": "running", "lease_expires_at": "not-a-date"},
+        now=now,
+    ) == "UNKNOWN"
+    assert _execution_lease_state(
+        {"status": "running", "lease_expires_at": "2026-12-23T12:30:00"},
+        now=now,
+    ) == "UNKNOWN"
+    assert _execution_lease_state(
+        {"status": "queued", "lease_expires_at": None},
+        now=now,
+    ) == "—"
 
