@@ -79,7 +79,9 @@ pytest or Ruff has been run in the target Termux/Ubuntu environment.
 ## Fair queue and capacity governance
 
 Schema migration 7 creates the durable `task_scheduler_state` cursor and a
-scope/status index. Each general worker claim selects the next eligible scope
+scope/status index. Migration 8 adds an expression index over the normalized
+scope key, status and lease expiry so per-scope active-capacity checks remain
+indexed as the task table grows. Each general worker claim selects the next eligible scope
 after the last served scope, wrapping to the first eligible scope when needed.
 Within a selected scope, tasks are ordered by descending priority and then
 FIFO creation order. The cursor update and task lease claim share the same
