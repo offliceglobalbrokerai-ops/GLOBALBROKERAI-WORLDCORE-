@@ -54,3 +54,23 @@ def test_worker_cli_requires_lease_longer_than_request_timeout(
         main()
 
     assert exc_info.value.code == 2
+
+
+
+@pytest.mark.parametrize("workers", ["0", "-1", "65"])
+def test_worker_cli_rejects_invalid_worker_count(monkeypatch, workers):
+    monkeypatch.setattr(
+        sys, "argv", ["worldcore-worker", "--workers", workers]
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 2
+
+
+def test_worker_cli_rejects_poll_interval_above_limit(monkeypatch):
+    monkeypatch.setattr(
+        sys, "argv", ["worldcore-worker", "--interval", "3601"]
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 2
