@@ -6,8 +6,8 @@ external sandbox launcher. It does not itself provide OS isolation.
 """
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 import os
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import uuid4
