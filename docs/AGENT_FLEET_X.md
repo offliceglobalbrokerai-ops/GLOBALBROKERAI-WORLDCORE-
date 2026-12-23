@@ -30,8 +30,12 @@ async def review_handler(task, agent):
     return {"agent_id": agent.agent_id, "reviewed_objective": task.objective}
 
 fleet.register_handler("agent-15", review_handler)
-await fleet.submit("review-001", "agent-15", "Review the local test report")
-results = await fleet.run_pending()
+
+async def main():
+    await fleet.submit("review-001", "agent-15", "Review the local test report")
+    return await fleet.run_pending()
+
+# Run main() from your application's existing asyncio event loop.
 ```
 
 The example handler is an adapter boundary, not a built-in AI model. Production
