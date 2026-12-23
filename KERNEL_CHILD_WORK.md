@@ -20,3 +20,8 @@ Host enforcement contract: specify and implement only verifiable capability prob
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, reconcile the host enforcement verifier with resource-limit results and produce a fail-closed platform capability report; do not enable execution on unverified hosts.
+
+Do not self-start the next stage. Coordinator review and explicit authorization are required. No merge, rebase, deployment, force-push or GitHub Actions.
