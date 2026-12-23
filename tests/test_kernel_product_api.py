@@ -356,3 +356,88 @@ def test_worker_runtime_api_reports_only_current_tenant_operational_state(monkey
         app.dependency_overrides.pop(server.identity_principal, None)
         server.configure_worker_pool(None)
         server._worker_runtime = None
+
+
+
+def test_worker_admission_api_requires_owner_and_records_audit(monkeypatch):
+    class FakePool:
+        def __init__(self):
+            self.accepting = True
+
+        def set_accepting(self, accepting):
+            self.accepting = accepting
+
+    pool = FakePool()
+    events = []
+    monkeypatch.setattr(server, "_worker_pool", pool)
+    monkeypatch.setattr(
+        server._identity,
+        "record_security_event",
+        lambda token, action, detail: events.append((token, action, detail)),
+    )
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="owner-a", role="owner", tenant_id="tenant-a"
+    )
+    try:
+        response = client.put(
+            "/api/kernel/workers/admission",
+            json={"accepting": False},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {
+            "accepting": False,
+            "status": "paused",
+            "existing_work_affected": False,
+        }
+        assert pool.accepting is False
+        assert events == [(
+            TOKEN,
+            "kernel.worker.admission_changed",
+            {"tenant_id": "tenant-a", "accepting": False},
+        )]
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
+        monkeypatch.setattr(server, "_worker_pool", None)
+
+
+def test_worker_admission_api_denies_non_owner_and_fails_closed_on_audit(monkeypatch):
+    class FakePool:
+        def __init__(self):
+            self.accepting = True
+
+        def set_accepting(self, accepting):
+            self.accepting = accepting
+
+    pool = FakePool()
+    monkeypatch.setattr(server, "_worker_pool", pool)
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="operator-a", role="operator", tenant_id="tenant-a"
+    )
+    try:
+        denied = client.put(
+            "/api/kernel/workers/admission",
+            json={"accepting": False},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert denied.status_code == 403
+        assert pool.accepting is True
+
+        app.dependency_overrides[server.identity_principal] = lambda: Principal(
+            actor_id="owner-a", role="owner", tenant_id="tenant-a"
+        )
+
+        def fail_audit(*_args):
+            raise server.IdentityError("audit unavailable")
+
+        monkeypatch.setattr(server._identity, "record_security_event", fail_audit)
+        unavailable = client.put(
+            "/api/kernel/workers/admission",
+            json={"accepting": False},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert unavailable.status_code == 503
+        assert pool.accepting is True
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
+        monkeypatch.setattr(server, "_worker_pool", None)
