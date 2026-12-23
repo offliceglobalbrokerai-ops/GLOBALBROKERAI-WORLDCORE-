@@ -29,12 +29,15 @@ operating-system sandbox.
 ## Persistence and audit
 
 - SQLite stores metadata, grants, non-secret operational configuration, events, and audit rows.
-- The in-memory database mode uses one shared connection for the lifetime of the store.
+- The in-memory database mode uses one shared connection for the lifetime of the store; `Kernel.close()` and the context-manager interface release it.
+- File-backed databases use WAL journaling, a 10-second busy timeout and FULL synchronous commits. Schema version 1 is tracked with SQLite `user_version`; unknown newer versions fail closed.
 - File-backed connections are managed and closed after each operation; the store serializes access with a re-entrant lock.
 - Lifecycle state, event journal entry, and hash-chain audit row are committed atomically.
 - Event IDs are idempotent; reuse with different content is rejected.
 - Integrity verification checks both the hash chain and the one-to-one match between event and audit rows. New writes fail closed when the existing chain is invalid.
 - Audit verification currently scans the full local journal on each append; this is intentionally conservative for the current local kernel, but should be replaced by a separately anchored/checkpointed audit design before high-volume production use.
+- Kernel startup refuses to load a database whose event/audit history fails integrity verification; orphaned or mismatched plugin manifests also fail closed.
+- Event names, actor IDs and event payloads are validated; event payloads must be finite JSON objects no larger than 64 KiB.
 - A successful local integrity check does not prove protection against an attacker who can rewrite the database and recompute the entire chain. Production deployments need external/remote audit anchoring and protected backups.
 
 ## Configuration boundary
@@ -43,12 +46,12 @@ Kernel configuration accepts small finite JSON values only. Secret-like keys and
 
 ## Event delivery
 
-The event bus is synchronous and in-process. Each subscriber receives an isolated event copy so one handler cannot mutate the payload seen by another. Durable delivery to external workers, retries, dead-letter handling, cross-process delivery, and distributed ordering require a separate durable messaging layer. A successful database commit is not equivalent to successful downstream processing.
+The event bus is synchronous and in-process. Each subscriber receives an isolated event copy so one handler cannot mutate the payload seen by another. Kernel lifecycle methods do not report a committed mutation as failed if a subscriber raises; the failure is recorded in the bounded in-memory delivery diagnostics and exposed by health reporting. Direct EventBus.publish calls still propagate handler exceptions. Durable delivery to external workers, retries, dead-letter handling, cross-process delivery, and distributed ordering require a separate durable messaging layer. A successful database commit is not equivalent to successful downstream processing.
 
 ## Operational checks
 
 Use `Kernel.health.report()` for a read-only diagnostic snapshot and `Kernel.audit_integrity()`
-for event/audit consistency. Back up the SQLite database using SQLite's backup API or a
+for event/audit consistency. Close long-lived kernels with `Kernel.close()` or a `with Kernel(...)` context manager. Back up the SQLite database using SQLite's backup API or a
 consistent filesystem snapshot; do not copy a live database file without accounting for
 its journal/WAL state.
 
