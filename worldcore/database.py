@@ -8,6 +8,8 @@ from threading import RLock
 from typing import Any
 from uuid import uuid4
 
+from worldcore.schema_migrations import run_migrations
+
 
 class TaskStore:
     """Small SQLite repository. No network connection or external database is required."""
@@ -40,13 +42,7 @@ class TaskStore:
                     owner_id TEXT
                 )
             """)
-            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (
-                ("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"),
-                ("tenant_id", "TEXT"), ("owner_id", "TEXT"),
-            ):
-                if name not in columns:
-                    connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
+        run_migrations(self.database_path)
 
     def create_task(
         self, *, prompt: str, provider: str, model: str,
