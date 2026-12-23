@@ -86,3 +86,15 @@ Follow-up input hardening: role validation now checks type before set membership
 - Implementation commit: `d198517c0c30defd2c3dc3b3d859f22042d80d16`.
 - Concurrency test commit: `8d5a61cd27143770f7e8e7886d7161637ab85793`.
 - Test execution: NOT RUN. The behavior is source-reviewed, not runtime-verified.
+
+
+## Atomic membership authorization and mutation — 2026-12-23
+
+- `change_role` now obtains `BEGIN IMMEDIATE`, reads the actor and target membership roles, checks owner constraints, updates the role, and inserts the audit event in one transaction.
+- `remove` performs the same transactional actor-role recheck, owner-protection check, deletion, and audit insert.
+- This closes the previous service-level check-then-write race for these two organization membership mutations when all application instances use the same SQLite database.
+- Application initialization was checked: `OrganizationStore` and `OrganizationAccessService` receive the same `database_path`.
+- Added tests for unauthorized actor denial, malformed actor scope, and membership/audit outcomes.
+- Implementation commits: `92b597fc3fdbbb57fa7fe60d5f24f9a736c752aa`, `617bf8a46708e7069ec29685f8e48aaf7db656a6`.
+- Test commit: `c0f90d136eb4ce1a4ebbc5dc69df636998974abe`.
+- Test execution: NOT RUN.
