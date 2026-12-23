@@ -372,3 +372,29 @@ installer implementation; it has not been run against a real Bubblewrap,
 cgroup v2 hierarchy or Linux kernel in this workflow. The readiness flag
 therefore remains false until an integration run verifies the installed
 filter (including a denied syscall probe) and all other sandbox boundaries.
+
+
+## Host acceptance probe
+
+A non-destructive host preflight is available as:
+
+```bash
+WORLDCORE_PLUGIN_CGROUP_ROOT=/sys/fs/cgroup/worldcore-delegated \\
+  python -m worldcore.kernel.linux_sandbox_probe
+```
+
+The command emits a JSON report and exits non-zero if any required check is
+missing or fails. It checks the Linux host, executable Bubblewrap availability,
+a real Bubblewrap namespace canary, libseccomp availability, a seccomp
+`ptrace` denial canary, and the delegated cgroup v2 `cpu`, `memory` and
+`pids` controllers. It does not modify cgroup controller configuration or
+create persistent groups. The cgroup directory must already be delegated and
+have the required controllers enabled.
+
+A successful result is host-specific preflight evidence only. It does not
+certify the sandbox, verify every policy edge case, or automatically enable
+plugin execution. Keep `WORLDCORE_PLUGIN_SANDBOX_REVIEWED` unset until the
+operator has reviewed the exact launcher and policy on the target host and
+completed independent security acceptance. The probe is intentionally
+fail-closed when Bubblewrap, libseccomp, namespace support or cgroup controls
+are unavailable.
