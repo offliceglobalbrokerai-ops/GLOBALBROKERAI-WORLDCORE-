@@ -966,3 +966,15 @@ def test_cancel_rejects_execution_not_owned_by_supervisor(tmp_path):
     assert supervisor.cancel("never-submitted") is False
     assert supervisor.cancel("") is False
     assert supervisor.gateway.supervisor._cancelled_ids == set()
+
+
+def test_supervisor_can_cancel_prepared_execution_before_worker_claim(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    request = _request(tmp_path)
+    supervisor.prepare("cancel-before-claim", request)
+
+    assert supervisor.cancel("cancel-before-claim") is True
+    assert supervisor.get("cancel-before-claim")["status"] == "cancelled"
+    assert kernel.store.audit_integrity()["ok"] is True
+    assert supervisor.run("cancel-before-claim", request)["status"] == "cancelled"

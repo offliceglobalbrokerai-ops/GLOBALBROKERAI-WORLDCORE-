@@ -191,13 +191,20 @@ class ExecutionSupervisor:
         self._unsubscribe_events.clear()
 
     def cancel(self, execution_id: str) -> bool:
-        """Cancel only an execution currently owned by this supervisor."""
+        """Cancel queued work durably or signal a currently owned process."""
         if not isinstance(execution_id, str) or not execution_id.strip():
             return False
         with self._active_lock:
-            if execution_id not in self._active_executions:
-                return False
-        return self.gateway.cancel(execution_id)
+            active = execution_id in self._active_executions
+        if active:
+            return self.gateway.cancel(execution_id)
+        record = self.store.get_execution(execution_id)
+        if record is None or record["status"] != "queued":
+            return False
+        # The compare-and-set closes the race with a worker claiming the row:
+        # either cancellation wins while queued, or the worker becomes active
+        # and a subsequent cancellation targets its process.
+        return self.cancel_queued(execution_id)
 
     def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
         stop = Event()
@@ -288,6 +295,11 @@ class ExecutionSupervisor:
                 clear_cancelled = getattr(self.gateway, "clear_cancelled", None)
                 if callable(clear_cancelled):
                     clear_cancelled(execution_id)
+                current = self.get(execution_id)
+                if current is not None and current["status"] in {
+                    "cancelled", "succeeded", "failed", "interrupted"
+                }:
+                    return current
                 raise RuntimeError("could not atomically claim queued execution")
 
         stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
