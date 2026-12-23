@@ -16,6 +16,7 @@ from worldcore.kernel.worker_pool import (
     KernelWorkerPool,
     WorkerPoolClosed,
     WorkerPoolFull,
+    WorkerPoolPaused,
 )
 
 
@@ -339,3 +340,40 @@ def test_worker_pool_control_context_does_not_expose_unscoped_module_data():
     supervisor.release.set()
     assert future.result(timeout=2)["status"] == "succeeded"
     pool.shutdown()
+
+
+
+def test_worker_pool_pause_blocks_new_work_without_affecting_existing_tasks():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    running = pool.submit("pause-running", _request("tenant-a"))
+    assert supervisor.started.wait(timeout=2)
+    queued = pool.submit("pause-queued", _request("tenant-b"))
+
+    pool.set_accepting(False)
+    snapshot = pool.snapshot()
+    assert snapshot["accepting"] is False
+    assert snapshot["pending"] == 2
+    assert snapshot["running"] == 1
+    assert snapshot["queued"] == 1
+    with pytest.raises(WorkerPoolPaused):
+        pool.submit("pause-rejected", _request("tenant-c"))
+
+    supervisor.release.set()
+    assert running.result(timeout=2)["status"] == "succeeded"
+    assert queued.result(timeout=2)["status"] == "succeeded"
+    pool.set_accepting(True)
+    assert pool.snapshot()["accepting"] is True
+    resumed = pool.submit("pause-resumed", _request("tenant-a"))
+    assert resumed.result(timeout=2)["status"] == "succeeded"
+    pool.shutdown()
+
+
+def test_worker_pool_cannot_resume_after_shutdown():
+    from worldcore.kernel.worker_pool import WorkerPoolClosed
+
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    pool.shutdown()
+    with pytest.raises(WorkerPoolClosed):
+        pool.set_accepting(True)
+    assert pool.snapshot()["accepting"] is False
