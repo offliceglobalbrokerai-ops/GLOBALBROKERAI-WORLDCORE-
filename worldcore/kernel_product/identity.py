@@ -104,6 +104,7 @@ class IdentityStore:
                 CREATE TABLE IF NOT EXISTS identity_module_grants (
                     user_id TEXT NOT NULL REFERENCES identity_users(user_id) ON DELETE CASCADE,
                     module_id TEXT NOT NULL,
+                    tenant_id TEXT,
                     permission TEXT NOT NULL CHECK(permission IN ('read','operate','admin')),
                     granted_by TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -157,6 +158,13 @@ class IdentityStore:
                     BEFORE DELETE ON identity_audit
                     BEGIN SELECT RAISE(ABORT, 'identity audit is append-only'); END;
             """)
+            module_columns = {
+                row["name"] for row in db.execute(
+                    "PRAGMA table_info(identity_module_grants)"
+                ).fetchall()
+            }
+            if "tenant_id" not in module_columns:
+                db.execute("ALTER TABLE identity_module_grants ADD COLUMN tenant_id TEXT")
         try:
             os.chmod(self.database_path, 0o600)
         except OSError:
@@ -534,16 +542,21 @@ class IdentityStore:
             if actor is None or actor["role"] != "owner":
                 db.rollback()
                 raise IdentityError("module access change is not authorized")
-            if not db.execute(
-                "SELECT 1 FROM identity_users WHERE user_id=?", (target_user_id,)
-            ).fetchone():
+            target = db.execute(
+                "SELECT user_id,tenant_id FROM identity_users WHERE user_id=?", (target_user_id,)
+            ).fetchone()
+            if target is None:
                 db.rollback()
                 raise IdentityError("account not found")
+            if not target["tenant_id"]:
+                db.rollback()
+                raise IdentityError("module access requires an assigned workspace")
             db.execute(
-                "INSERT INTO identity_module_grants(user_id,module_id,permission,granted_by,created_at) "
-                "VALUES(?,?,?,?,?) ON CONFLICT(user_id,module_id) DO UPDATE SET "
-                "permission=excluded.permission,granted_by=excluded.granted_by,created_at=excluded.created_at",
-                (target_user_id, module_id, permission, actor["user_id"], _utc_now()),
+                "INSERT INTO identity_module_grants(user_id,module_id,tenant_id,permission,granted_by,created_at) "
+                "VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,module_id) DO UPDATE SET "
+                "tenant_id=excluded.tenant_id,permission=excluded.permission,"
+                "granted_by=excluded.granted_by,created_at=excluded.created_at",
+                (target_user_id, module_id, target["tenant_id"], permission, actor["user_id"], _utc_now()),
             )
             self._audit(
                 db, actor["user_id"], "authorization.module_access_granted",
@@ -556,8 +569,9 @@ class IdentityStore:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT module_id,permission,granted_by,created_at "
-                "FROM identity_module_grants WHERE user_id=? ORDER BY module_id",
-                (user_id,),
+                "FROM identity_module_grants WHERE user_id=? AND tenant_id=("
+                "SELECT tenant_id FROM identity_users WHERE user_id=?) ORDER BY module_id",
+                (user_id, user_id),
             ).fetchall()
             return [dict(row) for row in rows]
 
@@ -567,15 +581,18 @@ class IdentityStore:
         self.initialize()
         with self._connect() as db:
             user = db.execute(
-                "SELECT role FROM identity_users WHERE user_id=?", (user_id,)
+                "SELECT role,tenant_id FROM identity_users WHERE user_id=?", (user_id,)
             ).fetchone()
             if user is None:
                 return False
             if user["role"] == "owner":
                 return True
+            if not user["tenant_id"]:
+                return False
             grant = db.execute(
-                "SELECT permission FROM identity_module_grants WHERE user_id=? AND module_id=?",
-                (user_id, module_id),
+                "SELECT permission FROM identity_module_grants "
+                "WHERE user_id=? AND module_id=? AND tenant_id=?",
+                (user_id, module_id, user["tenant_id"]),
             ).fetchone()
         if grant is None:
             return False
@@ -658,9 +675,17 @@ class IdentityStore:
                 "UPDATE identity_users SET tenant_id=?,updated_at=? WHERE user_id=?",
                 (tenant_id, _utc_now(), target_user_id),
             )
+            revoked_grants = 0
+            if previous != tenant_id:
+                revoked_grants = db.execute(
+                    "DELETE FROM identity_module_grants WHERE user_id=?", (target_user_id,)
+                ).rowcount
             self._audit(
                 db, actor["user_id"], "tenant.membership_changed",
-                {"target_user_id": target_user_id, "previous_tenant_id": previous, "tenant_id": tenant_id},
+                {
+                    "target_user_id": target_user_id, "previous_tenant_id": previous,
+                    "tenant_id": tenant_id, "module_grants_revoked": revoked_grants,
+                },
             )
             db.commit()
 
