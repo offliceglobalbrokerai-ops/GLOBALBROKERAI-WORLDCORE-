@@ -217,7 +217,9 @@ class KernelStore:
                 "occurred_at": occurred_at,
                 "previous_hash": previous_hash,
             }
-            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+            canonical = json.dumps(
+                audit_body, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )
             entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             connection.execute(
                 """INSERT INTO kernel_audit_log
