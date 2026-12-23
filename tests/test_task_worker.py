@@ -127,3 +127,22 @@ def test_worker_claim_is_scoped_to_requested_tenant(tmp_path):
     completed = worker.run_task(task["task_id"], tenant_id="org-a")
     assert completed["status"] == "succeeded"
     assert completed["result"] == "done:tenant private"
+
+
+def test_default_recovery_age_matches_configured_worker_lease(tmp_path):
+    store = TaskStore(tmp_path / "tasks-custom-lease.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=3600)
+    task = store.create_task(prompt="active", provider="fake", model="x")
+    store.claim_task(task["task_id"])
+
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1200 seconds') WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    # A fixed 900-second recovery default would incorrectly steal this 3600-second lease.
+    assert worker.recover_stale_tasks() == 0
+    assert store.get_task(task["task_id"])["status"] == "running"
