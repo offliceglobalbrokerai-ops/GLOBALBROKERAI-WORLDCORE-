@@ -139,3 +139,30 @@ def test_kernel_store_migrates_existing_database_to_schema_one(tmp_path):
     with kernel.store._lock, kernel.store._connect() as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+
+
+def test_kernel_online_backup_is_consistent_and_restorable(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    destination = tmp_path / "backups" / "kernel-copy.sqlite3"
+    kernel = Kernel(source)
+    kernel.register_module("backup_module", "1.0.0")
+    kernel.record_event("kernel.backup.marker", {"safe": True})
+
+    assert kernel.backup_to(destination) == destination
+    restored = Kernel(destination)
+    assert [item.module_id for item in restored.list_modules()] == ["backup_module"]
+    assert restored.audit_integrity()["ok"] is True
+
+
+def test_kernel_backup_refuses_to_overwrite_live_database(tmp_path):
+    database = tmp_path / "same.sqlite3"
+    kernel = Kernel(database)
+    with pytest.raises(ValueError, match="differ"):
+        kernel.backup_to(database)
+
+
+def test_kernel_events_reject_secret_like_fields():
+    from worldcore.kernel import Event
+
+    with pytest.raises(ValueError, match="secret or credential"):
+        Event("kernel.invalid", {"nested": {"access_token": "must-not-be-audited"}})
