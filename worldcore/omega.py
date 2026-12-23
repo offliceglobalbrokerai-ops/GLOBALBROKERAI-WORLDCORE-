@@ -74,6 +74,8 @@ class OmegaControlPlane:
 
         health = self.kernel.health.report()
         modules = self.kernel.list_modules()
+        agent_fleet = self.agent_fleet.status()
+        external_components = list_pinned_components()
         services = {
             name: {
                 "initialized": service is not None,
@@ -103,10 +105,10 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
-            "external_components": list_pinned_components(),
-            "external_component_count": len(list_pinned_components()),
+            "agent_fleet": agent_fleet,
+            "agent_count": len(agent_fleet["agents"]),
+            "external_components": external_components,
+            "external_component_count": len(external_components),
             "service_count": len(services),
             "initialized_service_count": sum(
                 1 for service in services.values() if service["initialized"]
