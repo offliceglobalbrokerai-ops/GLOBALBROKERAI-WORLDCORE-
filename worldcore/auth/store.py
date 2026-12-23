@@ -153,6 +153,19 @@ class AuthStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def session_belongs_to_token(
+        self, user_id: str, token_hash: str, session_id: str
+    ) -> bool:
+        with self._lock, self._connect() as db:
+            row = db.execute(
+                """SELECT 1 FROM auth_sessions
+                   WHERE user_id=? AND token_hash=? AND session_id=?
+                   AND revoked_at IS NULL
+                   AND expires_at>CAST(strftime('%s','now') AS INTEGER)""",
+                (user_id, token_hash, session_id),
+            ).fetchone()
+        return row is not None
+
     def revoke_user_session(self, user_id: str, session_id: str) -> bool:
         """Revoke one session only when it belongs to the authenticated user."""
         with self._lock, self._connect() as db:
