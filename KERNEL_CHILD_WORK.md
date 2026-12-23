@@ -20,3 +20,8 @@ Actor binding: trace authenticated identity from API session to tenant task subm
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, run cross-tenant negative tests against the resource-boundary workstream and submit a unified actor/tenant identity handoff.
+
+Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
