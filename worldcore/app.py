@@ -21,6 +21,8 @@ from worldcore.personal.catalog import get_provider, list_providers
 from worldcore.personal.consent_store import PersonalConsentStore
 from worldcore.personal.policy import PermissionContext
 from worldcore.auth.rate_limit import SQLiteAuthRateLimiter
+from worldcore.security.audit import SecurityAuditJournal
+from worldcore.api.governance import RequestGovernanceMiddleware
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.core_one import AICoreOne, detect_device_profile
@@ -469,6 +471,13 @@ def create_app(
         version="0.4.0",
         description="Local-first modular intelligence platform",
     )
+    application.state.security_audit_journal = SecurityAuditJournal(str(database_path))
+    max_body_bytes = int(os.environ.get("WORLDCORE_API_MAX_BODY_BYTES", str(16 * 1024 * 1024)))
+    application.add_middleware(
+        RequestGovernanceMiddleware,
+        max_body_bytes=max_body_bytes,
+        audit_journal=application.state.security_audit_journal,
+    )
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
     application.state.api_auth_enabled = bool(admin_token or read_token)
@@ -490,6 +499,13 @@ def create_app(
             session_token = supplied.split(" ", 1)[1].strip()
             if session_token and hasattr(application.state, "auth_service"):
                 account_user = application.state.auth_service.authenticate(session_token)
+
+        if account_user is not None:
+            request.state.actor_id = str(account_user["user_id"])
+        elif admin_match:
+            request.state.actor_id = "service:admin-token"
+        elif read_match:
+            request.state.actor_id = "service:read-token"
 
         public_paths = {
             "/health", "/auth/register", "/auth/login",
