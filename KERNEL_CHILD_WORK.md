@@ -147,3 +147,12 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added package-path integrity tests and a runtime test proving that a rejected path never reaches the supervisor.
 - Commits: package path binding 974550134f41724c32a2f5fb8c864c71df91c8bb; runtime policy change c7b12cee9c6d5ea690f5c727a1747a46c20a33c1; policy test 34bbdc3e3f529ed22bb281c67a394297e2a98860; package path tests 4672edc4656e87c505652f42007bba832cca9b68; runtime denial test 9a243518d83f42a3c7d2162e86bbf276339a8596.
 - Test execution remains NOT RUN. The supervisor still requires an independently verified host OS sandbox; no plugin execution is enabled or claimed.
+## Tenant-scoped active plugin process cancellation — 2026-12-23
+
+- PluginProcessSupervisor now tracks active process groups by (tenant_id, plugin_id). `terminate_plugin()` increments a generation and kills all registered process groups for that exact scope.
+- The generation check closes the launch race: a process created after a termination request but originating from a launch that began before the request is killed before registration/execution continues.
+- TenantPluginRuntimePolicy forwards the tenant-scoped cancellation primitive; runtime execution now passes the tenant identity into the supervisor registry.
+- Added regressions for active process termination, launch-window invalidation, tenant-to-tenant isolation, and runtime-policy delegation.
+- Important limitation: this is an in-memory cancellation primitive for active/concurrently launching processes, NOT persistent permission revocation. A later independently authorized request may launch again. Persistent grant revocation, cross-process coordination, and independently verified host OS process containment remain separate blockers.
+- Commits: supervisor tracking 5685377ebbcd623c17c02041b8a60d723b26dbf7; runtime integration d31f9b16f5dea3370f601db9a84ea2ffe011ac92; active termination test 52ae5ce992aba4058422c00aadb7a51f3a1bd044; policy delegation test 0eee17db8124a95c5ee6112cacf0abe91df271e0; cancellation contract/import cleanup c3ea95f061d39cf23141590bdf5b645fd9a6e193; launch race test ab6ae151e73abfce67202a250c01a546a39cee8c; tenant isolation test 3163587b21262969549453764ea9445b9f99e3c7.
+- Test execution: NOT RUN. The focused runner includes `tests/test_plugin_sandbox.py` and `tests/test_tenant_plugin_runtime_policy.py`, but no local runtime test has been executed.
