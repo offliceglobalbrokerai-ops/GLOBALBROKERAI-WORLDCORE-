@@ -99,7 +99,7 @@ def test_password_login_cannot_bypass_enabled_mfa(tmp_path, monkeypatch):
     assert auth.login(email="mfa@example.com", password="a-long-secure-password") is None
     started = auth.login_start(email="mfa@example.com", password="a-long-secure-password")
     assert started and started["mfa_required"]
-    valid = MFAManager._totp(secret, int(time.time()) // 30)
+    valid = MFAManager._totp(secret, int(time.time()) // 30 + 1)
     completed = auth.complete_mfa_login(started["challenge_token"], valid)
     assert completed is not None
     assert auth.authenticate(completed[1])["mfa_verified"] is True
