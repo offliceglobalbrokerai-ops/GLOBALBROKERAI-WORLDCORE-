@@ -16,7 +16,7 @@ The authenticated HTTP surface is owned by `worldcore/app.py`; OMEGA delegates t
 - `DELETE /organizations/{organization_id}/omega/agent-tasks/{task_id}` — cancel after membership validation and owner matching.
 - `GET /organizations/{organization_id}/omega/agent-tasks/{task_id}/events` — read audit events after membership and owner checks.
 
-The authenticated account ID is the owner identifier. Organization scope is resolved by the tenant access service; callers cannot select an arbitrary owner ID. Missing or out-of-scope task reads return not found rather than disclosing another tenant's task.
+The authenticated account ID is the owner identifier. Organization scope is resolved by the tenant access service; callers cannot select an arbitrary owner ID. The global OMEGA status endpoint exposes aggregate worker counts only; it does not expose per-task identifiers, errors or owner metadata. Missing or out-of-scope task reads return not found rather than disclosing another tenant's task.
 
 ## Internal host API
 
