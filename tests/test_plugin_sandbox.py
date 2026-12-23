@@ -548,3 +548,26 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
             package_root=tmp_path, entrypoint="main.py", payload={},
             execution_id="cgroup-cleanup-failure",
         )
+
+
+def test_supervisor_latches_cancellation_before_process_start(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    import subprocess
+
+    def forbidden_popen(*_args, **_kwargs):
+        raise AssertionError("cancelled execution must not launch a process")
+
+    monkeypatch.setattr("worldcore.plugins.sandbox.subprocess.Popen", forbidden_popen)
+    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    assert supervisor.cancel_pending("cancel-before-start") is True
+    with pytest.raises(SandboxExecutionCancelled, match="before process startup"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+            execution_id="cancel-before-start",
+        )
+    supervisor.clear_cancelled("cancel-before-start")
+    assert "cancel-before-start" not in supervisor._cancelled_ids
