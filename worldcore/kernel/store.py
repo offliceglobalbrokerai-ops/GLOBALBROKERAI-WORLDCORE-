@@ -406,27 +406,6 @@ class KernelStore:
             }
         return {"ok": result == "ok", "integrity": result, "counts": counts}
 
-    def save_plugin_manifest(
-        self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
-    ) -> None:
-        encoded = json.dumps(permissions, separators=(",", ":"))
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_plugin_manifests(plugin_id, version, description, permissions)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(plugin_id) DO UPDATE SET
-                   version=excluded.version, description=excluded.description,
-                   permissions=excluded.permissions""",
-                (plugin_id, version, description, encoded),
-            )
-
-    def delete_plugin_manifest(self, plugin_id: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute(
-                "DELETE FROM kernel_plugin_manifests WHERE plugin_id = ?", (plugin_id,)
-            )
-        return cursor.rowcount == 1
-
     def list_plugin_manifests(self) -> list[dict[str, object]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
