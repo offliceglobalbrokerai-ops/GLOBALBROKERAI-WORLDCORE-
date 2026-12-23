@@ -6,9 +6,10 @@ import platform
 import tkinter as tk
 from datetime import datetime, timezone
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from worldcore.kernel_product.service import KernelProduct, execution_lease_state
+from worldcore.kernel_product.identity import IdentityError, IdentityStore
 
 
 class KernelDashboard:
@@ -19,6 +20,9 @@ class KernelDashboard:
         self.product = KernelProduct()
         self.report: dict = {}
         self.database_report: dict = {}
+        self.identity = IdentityStore()
+        self.identity_token: str | None = None
+        self.identity_user: dict | None = None
         self.filter_var = tk.StringVar()
         self.refresh_interval_var = tk.StringVar(value="15 seconds")
         self.refresh_job: str | None = None
@@ -90,6 +94,7 @@ class KernelDashboard:
         self.diagnostics_tab = ttk.Frame(self.tabs, padding=14)
         self.audit_tab = ttk.Frame(self.tabs, padding=14)
         self.configuration_tab = ttk.Frame(self.tabs, padding=14)
+        self.identity_tab = ttk.Frame(self.tabs, padding=14)
 
         for frame, label in (
             (self.overview_tab, "Overview"),
@@ -100,6 +105,7 @@ class KernelDashboard:
             (self.diagnostics_tab, "Diagnostics"),
             (self.audit_tab, "Audit & Events"),
             (self.configuration_tab, "Configuration"),
+            (self.identity_tab, "Identity & Tenants"),
         ):
             self.tabs.add(frame, text=label)
 
@@ -111,6 +117,7 @@ class KernelDashboard:
         self._build_diagnostics()
         self._build_audit()
         self._build_configuration()
+        self._build_identity()
 
         footer = ttk.Frame(shell)
         footer.pack(fill="x", pady=(10, 0))
@@ -121,6 +128,165 @@ class KernelDashboard:
         ).pack(side="left")
         self.last_refresh = ttk.Label(footer, text="", style="Muted.TLabel")
         self.last_refresh.pack(side="right")
+
+    def _build_identity(self) -> None:
+        frame = self.identity_tab
+        toolbar = ttk.Frame(frame)
+        toolbar.pack(fill="x", pady=(0, 10))
+        ttk.Button(toolbar, text="Sign in", command=self.identity_login).pack(side="left")
+        ttk.Button(toolbar, text="Sign out", command=self.identity_logout).pack(side="left", padx=6)
+        ttk.Button(toolbar, text="Refresh", command=self.identity_refresh).pack(side="left")
+        self.identity_status = ttk.Label(frame, text="Not signed in", style="Section.TLabel")
+        self.identity_status.pack(anchor="w", pady=(0, 8))
+        self.identity_detail = self._text_panel(frame, height=7)
+        ttk.Label(frame, text="Accessible workspaces", style="Section.TLabel").pack(
+            anchor="w", pady=(12, 6)
+        )
+        self.tenant_tree = ttk.Treeview(
+            frame, columns=("tenant_id", "created_at"), show="tree headings", height=7
+        )
+        self.tenant_tree.heading("#0", text="WORKSPACE")
+        self.tenant_tree.heading("tenant_id", text="TENANT ID")
+        self.tenant_tree.heading("created_at", text="CREATED")
+        self.tenant_tree.column("#0", width=220)
+        self.tenant_tree.column("tenant_id", width=280)
+        self.tenant_tree.column("created_at", width=190)
+        self.tenant_tree.pack(fill="both", expand=True)
+        actions = ttk.Frame(frame)
+        actions.pack(fill="x", pady=(10, 0))
+        ttk.Button(actions, text="Create workspace", command=self.identity_create_tenant).pack(side="left")
+        ttk.Button(actions, text="Assign member", command=self.identity_assign_tenant).pack(side="left", padx=6)
+        ttk.Button(actions, text="Change role", command=self.identity_change_role).pack(side="left")
+
+    def _require_identity(self, *, owner: bool = False) -> bool:
+        if not self.identity_token:
+            messagebox.showwarning("Identity", "Sign in with a local account first.")
+            return False
+        try:
+            self.identity_user = self.identity.authenticate(self.identity_token)
+        except IdentityError:
+            self.identity_token = None
+            self.identity_user = None
+            self.identity_refresh()
+            messagebox.showerror("Identity", "The session is invalid or expired. Sign in again.")
+            return False
+        if owner and self.identity_user.get("role") != "owner":
+            messagebox.showerror("Permission denied", "This operation requires the owner role.")
+            return False
+        return True
+
+    def identity_login(self) -> None:
+        email = simpledialog.askstring("Sign in", "Account email:", parent=self.root)
+        if not email:
+            return
+        password = simpledialog.askstring("Sign in", "Password:", show="*", parent=self.root)
+        if not password:
+            return
+        code = None
+        try:
+            try:
+                result = self.identity.login(email, password)
+            except IdentityError:
+                code = simpledialog.askstring("MFA", "Authenticator code:", parent=self.root)
+                if not code:
+                    return
+                result = self.identity.login(email, password, mfa_code=code)
+            self.identity_token = result["access_token"]
+            self.identity_user = result["user"]
+            self.identity_refresh()
+        except (IdentityError, ValueError):
+            messagebox.showerror("Sign in failed", "Account credentials or MFA code are invalid.")
+
+    def identity_logout(self) -> None:
+        if self.identity_token:
+            try:
+                self.identity.logout(self.identity_token)
+            except IdentityError:
+                pass
+        self.identity_token = None
+        self.identity_user = None
+        self.identity_refresh()
+
+    def identity_refresh(self) -> None:
+        for item in self.tenant_tree.get_children():
+            self.tenant_tree.delete(item)
+        if not self.identity_token:
+            self.identity_status.configure(text="Not signed in")
+            self._set_text(self.identity_detail, "Sign in to view your account, sessions, role and workspace access.")
+            return
+        try:
+            user = self.identity.authenticate(self.identity_token)
+            self.identity_user = user
+            tenants = self.identity.list_tenants(user["user_id"], is_owner=user["role"] == "owner")
+            sessions = self.identity.list_sessions(user["user_id"])
+        except (IdentityError, OSError):
+            self.identity_token = None
+            self.identity_user = None
+            self.identity_status.configure(text="Session unavailable")
+            self._set_text(self.identity_detail, "The local identity database or session is unavailable.")
+            return
+        self.identity_status.configure(text=f"Signed in · {user['role'].upper()}")
+        self._set_text(self.identity_detail, json.dumps({
+            "user_id": user["user_id"],
+            "email": user["email"],
+            "role": user["role"],
+            "tenant_id": user["tenant_id"],
+            "mfa_enabled": user["mfa_enabled"],
+            "active_sessions": sum(1 for session in sessions if session["active"]),
+            "session_token_storage": "memory_only",
+        }, indent=2))
+        for index, tenant in enumerate(tenants):
+            self.tenant_tree.insert(
+                "", "end", iid=str(index),
+                text=tenant["name"],
+                values=(tenant["tenant_id"], tenant["created_at"]),
+            )
+
+    def identity_create_tenant(self) -> None:
+        if not self._require_identity(owner=True):
+            return
+        name = simpledialog.askstring("Create workspace", "Workspace name:", parent=self.root)
+        if not name:
+            return
+        try:
+            self.identity.create_tenant(self.identity_token, name)
+            self.identity_refresh()
+        except (IdentityError, ValueError) as exc:
+            messagebox.showerror("Workspace creation failed", str(exc))
+
+    def identity_assign_tenant(self) -> None:
+        if not self._require_identity(owner=True):
+            return
+        user_id = simpledialog.askstring("Workspace membership", "Target user ID:", parent=self.root)
+        if not user_id:
+            return
+        tenant_id = simpledialog.askstring(
+            "Workspace membership", "Tenant ID (leave blank to remove membership):", parent=self.root
+        )
+        if tenant_id is None:
+            return
+        try:
+            self.identity.assign_user_tenant(self.identity_token, user_id, tenant_id.strip() or None)
+            self.identity_refresh()
+        except (IdentityError, ValueError) as exc:
+            messagebox.showerror("Membership update failed", str(exc))
+
+    def identity_change_role(self) -> None:
+        if not self._require_identity(owner=True):
+            return
+        user_id = simpledialog.askstring("Change role", "Target user ID:", parent=self.root)
+        if not user_id:
+            return
+        role = simpledialog.askstring(
+            "Change role", "New role (viewer, operator, security_admin, owner):", parent=self.root
+        )
+        if not role:
+            return
+        try:
+            self.identity.set_role(self.identity_token, user_id, role.strip())
+            self.identity_refresh()
+        except (IdentityError, ValueError) as exc:
+            messagebox.showerror("Role change failed", str(exc))
 
     def _build_overview(self) -> None:
         frame = self.overview_tab
