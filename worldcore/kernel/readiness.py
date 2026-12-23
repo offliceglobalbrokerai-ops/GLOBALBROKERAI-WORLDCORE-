@@ -1,0 +1,59 @@
+"""Explicit production-readiness gates for the WORLDCORE kernel.
+
+Core health and production readiness are intentionally separate: a healthy
+metadata/control plane does not imply that untrusted plugin code can execute
+safely on this host.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+REQUIRED_PRODUCTION_GATES = (
+    "host_os_sandbox",
+    "linux_namespaces",
+    "seccomp_enforcement",
+    "filesystem_isolation",
+    "network_isolation",
+    "cgroups_v2_limits",
+    "process_tree_containment",
+    "external_audit_checkpoint",
+    "independent_security_review",
+    "full_test_suite",
+)
+
+
+def evaluate_production_readiness(
+    evidence: Mapping[str, Any] | None = None,
+) -> dict[str, object]:
+    """Return ready only when every required gate has explicit verified evidence.
+
+    Missing, malformed, or merely configured evidence is never treated as
+    verified. This function does not perform OS security checks itself.
+    """
+    supplied = evidence if isinstance(evidence, Mapping) else {}
+    gates: dict[str, dict[str, str]] = {}
+    blockers: list[str] = []
+    for name in REQUIRED_PRODUCTION_GATES:
+        raw = supplied.get(name)
+        status = raw.get("status") if isinstance(raw, Mapping) else None
+        if status != "verified":
+            gates[name] = {
+                "status": "unverified",
+                "reason": "missing_verified_evidence",
+            }
+            blockers.append(name)
+        else:
+            gates[name] = {"status": "verified", "reason": "evidence_supplied"}
+    ready = not blockers
+    return {
+        "status": "ready" if ready else "not_ready",
+        "ready": ready,
+        "gates": gates,
+        "blockers": blockers,
+        "note": (
+            "All required production gates have explicit verified evidence."
+            if ready
+            else "Kernel control-plane health does not certify production security."
+        ),
+    }
