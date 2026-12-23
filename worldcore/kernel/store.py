@@ -378,7 +378,12 @@ class KernelStore:
     def integrity_check(self) -> dict[str, object]:
         """Check SQLite pages and relational constraints in one consistent snapshot."""
         with self._lock, self._connect() as connection:
-            result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            integrity_rows = [
+                str(row[0])
+                for row in connection.execute("PRAGMA integrity_check").fetchall()
+            ]
+            integrity_ok = integrity_rows == ["ok"]
+            result = "; ".join(integrity_rows)
             foreign_key_rows = connection.execute("PRAGMA foreign_key_check").fetchall()
             foreign_key_violations = [
                 {
@@ -398,7 +403,7 @@ class KernelStore:
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
         return {
-            "ok": result == "ok" and not foreign_key_violations,
+            "ok": integrity_ok and not foreign_key_violations,
             "integrity": result,
             "foreign_key_violations": foreign_key_violations,
             "counts": counts,
