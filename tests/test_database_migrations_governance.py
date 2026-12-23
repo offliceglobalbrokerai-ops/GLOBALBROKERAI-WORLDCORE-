@@ -86,3 +86,8 @@ def test_sql_splitter_preserves_trigger_body(tmp_path):
     connection.execute("INSERT INTO source(value) VALUES ('ok')")
     assert connection.execute("SELECT value FROM audit").fetchone()[0] == "ok"
     connection.close()
+
+
+def test_migration_runner_rejects_non_persistent_memory_database():
+    with pytest.raises(ValueError, match="file-backed"):
+        SQLiteMigrationRunner(":memory:")

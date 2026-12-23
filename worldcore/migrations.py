@@ -60,6 +60,8 @@ class SQLiteMigrationRunner:
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         self.database_path = str(database_path)
+        if self.database_path == ":memory:":
+            raise ValueError("migration governance requires a persistent file-backed database")
         self.timeout = float(timeout)
         if self.database_path != ":memory:":
             path = Path(self.database_path).expanduser()
