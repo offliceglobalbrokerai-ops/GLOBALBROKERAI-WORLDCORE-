@@ -478,7 +478,9 @@ def test_orphan_recovery_does_not_kill_reused_pid(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [recorded], removed.append
     )
-    assert report == {"status": "complete", "terminated": 0, "stale": 1, "active": 0, "unresolved": 0}
+    assert report == {
+        "status": "complete", "terminated": 0, "stale": 1, "active": 0, "unresolved": 0
+    }
     assert removed == ["exec-reused"]
 
 
