@@ -16,7 +16,7 @@ class TaskWorker:
         self, store: TaskStore, orchestrator: AIOrchestrator,
         *, lease_timeout_seconds: int = 900,
     ) -> None:
-        if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
+        if type(lease_timeout_seconds) is not int or not 1 <= lease_timeout_seconds <= 604800:
             raise ValueError("lease_timeout_seconds must be between 1 and 604800")
         self.store = store
         self.orchestrator = orchestrator
