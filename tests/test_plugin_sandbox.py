@@ -310,3 +310,24 @@ def test_supervisor_rejects_malformed_expected_cancellation_generation(tmp_path,
             entrypoint="main.py",
             payload={},
         )
+
+
+def test_termination_fails_closed_when_process_group_and_fallback_cannot_be_signaled(
+    tmp_path, monkeypatch
+):
+    import worldcore.plugins.sandbox as sandbox_module
+
+    class UnsignalableProcess:
+        pid = 123456
+
+        @staticmethod
+        def kill():
+            raise PermissionError("process kill denied")
+
+    def deny_group_signal(*args, **kwargs):
+        raise PermissionError("process group signal denied")
+
+    monkeypatch.setattr(sandbox_module.os, "killpg", deny_group_signal)
+    supervisor = PluginProcessSupervisor()
+    with pytest.raises(SandboxExecutionError, match="unable to signal"):
+        supervisor._terminate_process_tree(UnsignalableProcess())
