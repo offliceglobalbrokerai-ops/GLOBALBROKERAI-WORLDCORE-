@@ -31,7 +31,10 @@ from worldcore.database import TaskQueueFull, TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
-from worldcore.kernel import (Kernel, ModuleState, ModulePermissionService, ModulePermissionStore, CentralPolicyDecisionService, PolicyStore)
+from worldcore.kernel import (
+    Kernel, ModuleState, ModulePermissionService, ModulePermissionStore,
+    CentralPolicyDecisionService, PolicyStore,
+)
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
 from worldcore.kernel.worker_pool import (
