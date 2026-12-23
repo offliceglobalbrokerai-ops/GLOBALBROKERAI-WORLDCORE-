@@ -148,3 +148,26 @@ def test_supervisor_enforces_one_combined_stdout_stderr_budget(tmp_path):
             entrypoint="main.py",
             payload={},
         )
+
+
+def test_supervisor_reports_process_group_termination_failure(tmp_path, monkeypatch):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{\"ok\":true}')"],
+        enforcement_verifier=lambda argv: True,
+    )
+
+    def deny_process_group_kill(pid, signum):
+        raise PermissionError("process group signal denied")
+
+    monkeypatch.setattr("worldcore.plugins.sandbox.os.killpg", deny_process_group_kill)
+    with pytest.raises(
+        SandboxExecutionError, match="could not verify process-tree termination"
+    ):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )
