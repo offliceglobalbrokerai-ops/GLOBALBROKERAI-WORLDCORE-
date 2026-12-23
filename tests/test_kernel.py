@@ -406,3 +406,20 @@ def test_kernel_context_manager_closes_in_memory_store():
     with Kernel(":memory:") as kernel:
         kernel.register_module("context_module", "1.0.0")
     assert kernel.store._memory_connection is None
+
+
+def test_resilient_event_delivery_continues_after_handler_failure(tmp_path):
+    kernel = Kernel(tmp_path / "resilient-delivery.sqlite3")
+    received = []
+
+    def fail(_event):
+        raise RuntimeError("first consumer failed")
+
+    kernel.events.subscribe("kernel.module.registered", fail)
+    kernel.events.subscribe("kernel.module.registered", received.append)
+    kernel.register_module("delivered_module", "1.0.0")
+
+    assert len(received) == 1
+    assert received[0].payload["module_id"] == "delivered_module"
+    assert kernel.event_delivery_status()["ok"] is False
+    assert kernel.health.report()["checks"]["event_bus"]["ok"] is False
