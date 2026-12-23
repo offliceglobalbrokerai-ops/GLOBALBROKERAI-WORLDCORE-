@@ -111,3 +111,5 @@ Follow-up input hardening: role validation now checks type before set membership
 - Runtime gate commit: `b7131f31c6efb02c009fde0ba46ae0b349029c48`.
 - Runtime gate tests commit: `3d4db61851ad6dcc32b5c81019465401d981e860`.
 - Test execution: NOT RUN. Source and diffs were retrieved for review only; no local test environment was invoked.
+
+- Follow-up runtime metadata validation also rejects installed-version records whose version field is missing, non-text, or blank. Commit: `10beda5a478e25d04d0c2b782660ae386037862d`.
