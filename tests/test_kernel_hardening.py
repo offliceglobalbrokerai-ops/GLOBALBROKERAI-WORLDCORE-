@@ -3,7 +3,7 @@
 
 import pytest
 
-from worldcore.kernel import Kernel
+from worldcore.kernel import Event, Kernel
 
 
 def test_in_memory_kernel_store_uses_one_persistent_database_connection():
@@ -306,6 +306,6 @@ def test_publish_committed_event_requires_validated_event(tmp_path):
 
     with pytest.raises(TypeError, match="committed must be a boolean"):
         kernel.publish_committed_event(
-            __import__("worldcore.kernel", fromlist=["Event"]).Event("kernel.valid"),
+            Event("kernel.valid"),
             committed=1,
         )
