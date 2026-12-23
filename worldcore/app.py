@@ -228,6 +228,13 @@ def create_app(
                     content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
+            if read_match and (
+                request.url.path == "/tasks" or request.url.path.startswith("/tasks/")
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Read-only token cannot access task content"},
+                )
             if read_match and request.method not in {"GET", "HEAD", "OPTIONS"}:
                 return JSONResponse(
                     status_code=403,
