@@ -21,6 +21,7 @@ class TenantMetadataStore(Protocol):
     def revoke(
         self, tenant_id: str, plugin_id: str, permission: str, actor_id: str
     ) -> dict[str, Any]: ...
+    def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int: ...
 
 
 class TenantPackageStore(Protocol):
@@ -110,9 +111,10 @@ class TenantPluginRuntimePolicy:
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
-        # Capture before reading grants: a concurrent revoke increments this
-        # generation and invalidates the authorization-to-launch window.
-        generation = self.supervisor.execution_generation(tenant_id, plugin_id)
+        # Read the durable epoch before authorization. A revoke committed by
+        # another application process invalidates this snapshot as well.
+        generation = self.metadata_store.get_execution_generation(tenant_id, plugin_id)
+        local_generation = self.supervisor.execution_generation(tenant_id, plugin_id)
         self.authorize(
             tenant_id=tenant_id,
             plugin_id=plugin_id,
@@ -124,6 +126,8 @@ class TenantPluginRuntimePolicy:
         # The package path is resolved from the authoritative tenant package
         # store; callers cannot substitute an arbitrary filesystem directory.
         package_root = self.package_store.get_install_path(tenant_id, plugin_id, version)
+        if self.metadata_store.get_execution_generation(tenant_id, plugin_id) != generation:
+            raise PermissionError("plugin execution authorization was invalidated by a concurrent revoke")
         # Tenant context is explicit in the process protocol; the external
         # sandbox remains responsible for enforcing filesystem/network limits.
         scoped_payload: dict[str, object] = {
@@ -135,7 +139,7 @@ class TenantPluginRuntimePolicy:
             version=version,
             package_root=package_root,
             tenant_id=tenant_id,
-            expected_generation=generation,
+            expected_generation=local_generation,
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
@@ -149,6 +153,9 @@ class TenantPluginRuntimePolicy:
     ) -> dict[str, Any]:
         """Persist a permission revoke, then cancel active and in-flight plugin executions."""
         updated = self.metadata_store.revoke(tenant_id, plugin_id, permission, actor_id)
+        # The durable epoch invalidates stale authorization snapshots in every
+        # process sharing this SQLite database. Local termination additionally
+        # stops processes owned by this supervisor instance.
         self.terminate_plugin(tenant_id=tenant_id, plugin_id=plugin_id)
         return updated
 
