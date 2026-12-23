@@ -78,10 +78,11 @@ class PluginProcessSupervisor:
         if (cgroup_manager is None) != (cgroup_limits is None):
             raise ValueError("cgroup_manager and cgroup_limits must be configured together")
         if cgroup_manager is not None:
-            if not callable(getattr(cgroup_manager, "create", None)) or not callable(
-                getattr(cgroup_manager, "remove", None)
+            if not callable(getattr(cgroup_manager, "create", None)) or not (
+                callable(getattr(cgroup_manager, "remove", None))
+                or callable(getattr(cgroup_manager, "terminate_and_remove", None))
             ):
-                raise TypeError("cgroup_manager must provide create() and remove()")
+                raise TypeError("cgroup_manager must provide create() and safe cleanup")
             if sum(item.count("{cgroup_path}") for item in (launcher or ())) != 1:
                 raise ValueError("cgroup-enabled launcher must contain exactly one {cgroup_path} placeholder")
         self._cgroup_manager = cgroup_manager
@@ -250,7 +251,7 @@ class PluginProcessSupervisor:
         except BaseException:
             if cgroup_group is not None:
                 try:
-                    self._cgroup_manager.remove(cgroup_group)
+                    getattr(self._cgroup_manager, "terminate_and_remove", self._cgroup_manager.remove)(cgroup_group)
                 except Exception as cleanup_error:
                     raise SandboxExecutionError("failed to clean up execution cgroup after launch failure") from cleanup_error
             if execution_id is not None:
@@ -293,7 +294,7 @@ class PluginProcessSupervisor:
                         self._starting_ids.discard(execution_id)
                         self._cancelled_ids.discard(execution_id)
                     if cgroup_group is not None:
-                        self._cgroup_manager.remove(cgroup_group)
+                        getattr(self._cgroup_manager, "terminate_and_remove", self._cgroup_manager.remove)(cgroup_group)
                         cgroup_group = None
                 if termination_error is not None:
                     raise SandboxExecutionError(
@@ -343,7 +344,7 @@ class PluginProcessSupervisor:
             if cgroup_group is not None:
                 group = cgroup_group
                 try:
-                    self._cgroup_manager.remove(group)
+                    getattr(self._cgroup_manager, "terminate_and_remove", self._cgroup_manager.remove)(group)
                 except Exception as exc:
                     raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
                 cgroup_group = None
