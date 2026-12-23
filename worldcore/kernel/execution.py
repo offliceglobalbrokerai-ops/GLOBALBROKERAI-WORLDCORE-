@@ -85,19 +85,10 @@ class KernelExecutionGateway:
                 "execution denied: no independently reviewed external sandbox is configured"
             )
 
-        package_root = Path(request.package_root)
-        entrypoint = request.entrypoint
-        if self.runtime_policy is not None:
-            if not isinstance(request.tenant_permission, str) or not request.tenant_permission.strip():
-                raise PermissionError("tenant plugin permission is required for runtime authorization")
-            package_root, entrypoint = self.runtime_policy.prepare_execution(
-                tenant_id=request.tenant_id,
-                plugin_id=request.plugin_id,
-                version=request.version,
-                permission=request.tenant_permission,
-                package_root=request.package_root,
-                entrypoint=request.entrypoint,
-            )
+        if self.runtime_policy is not None and (
+            not isinstance(request.tenant_permission, str) or not request.tenant_permission.strip()
+        ):
+            raise PermissionError("tenant plugin permission is required for runtime authorization")
 
         # Apply the launcher's exact wire-size limit before reserving tenant
         # resources. The sandbox repeats this check at the process boundary;
@@ -111,7 +102,7 @@ class KernelExecutionGateway:
             "protocol": "worldcore.plugin.v1",
             "plugin_id": request.plugin_id,
             "version": request.version,
-            "entrypoint": str(entrypoint),
+            "entrypoint": str(Path(request.entrypoint)),
             "payload": scoped_payload,
         }
         encoded_request = json.dumps(
@@ -129,6 +120,19 @@ class KernelExecutionGateway:
             memory_mb=request.memory_mb,
         )
         try:
+            # Revalidate tenant grant, installation health and package integrity
+            # after admission, immediately before crossing the process boundary.
+            package_root = Path(request.package_root)
+            entrypoint = request.entrypoint
+            if self.runtime_policy is not None:
+                package_root, entrypoint = self.runtime_policy.prepare_execution(
+                    tenant_id=request.tenant_id,
+                    plugin_id=request.plugin_id,
+                    version=request.version,
+                    permission=request.tenant_permission,
+                    package_root=request.package_root,
+                    entrypoint=request.entrypoint,
+                )
             return self.supervisor.execute(
                 plugin_id=request.plugin_id,
                 version=request.version,
