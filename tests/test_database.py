@@ -74,13 +74,18 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
             "SELECT 1 FROM sqlite_master WHERE type='index' "
             "AND name='idx_tasks_scope_status'"
         ).fetchone()
+        active_scope_index = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' "
+            "AND name='idx_tasks_scope_active'"
+        ).fetchone()
     assert {
         "result", "error", "updated_at", "tenant_id", "owner_id",
         "lease_token", "lease_expires_at", "attempt_count", "priority",
     } <= columns
-    assert applied == [(1,), (5,), (6,), (7,)]
+    assert applied == [(1,), (5,), (6,), (7,), (8,)]
     assert scheduler_table is not None
     assert scheduler_index is not None
+    assert active_scope_index is not None
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
@@ -431,5 +436,5 @@ def test_fair_scheduler_migration_is_deferred_until_task_table_exists(tmp_path):
         scheduler = db.execute(
             "SELECT last_scope_key FROM task_scheduler_state WHERE singleton_id=1"
         ).fetchone()
-    assert versions == [(1,), (5,), (6,), (7,)]
+    assert versions == [(1,), (5,), (6,), (7,), (8,)]
     assert scheduler == (None,)
