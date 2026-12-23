@@ -571,3 +571,16 @@ def test_supervisor_latches_cancellation_before_process_start(tmp_path, monkeypa
         )
     supervisor.clear_cancelled("cancel-before-start")
     assert "cancel-before-start" not in supervisor._cancelled_ids
+
+
+def test_environment_launcher_requires_explicit_operator_review(monkeypatch):
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        __import__("json").dumps([sys.executable, "-c", "print('{}')"]),
+    )
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", raising=False)
+    unreviewed = PluginProcessSupervisor.from_environment()
+    assert unreviewed.enabled is False
+    monkeypatch.setenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "true")
+    reviewed = PluginProcessSupervisor.from_environment()
+    assert reviewed.enabled is True
