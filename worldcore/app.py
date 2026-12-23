@@ -2296,7 +2296,7 @@ def create_app(
 
 
     def tenant_plugin_module_id(tenant_id: str, plugin_id: str) -> str:
-        identity = f"{tenant_id}\\0{plugin_id}".encode("utf-8")
+        identity = f"{tenant_id}:{plugin_id}".encode("utf-8")
         digest = hashlib.sha256(identity).hexdigest()
         return f"tenant.{digest}"
 
