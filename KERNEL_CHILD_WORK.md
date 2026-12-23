@@ -88,3 +88,11 @@ Aligned cancellation/recovery branch with the heartbeat branch's lease contract.
 
 ## Coordinator follow-up — PARTIAL
 Aligned this branch with the worker heartbeat sibling: heartbeat shutdown now uses `join(timeout=min(heartbeat_interval + 1, 5.0))` so a long configured lease cannot cause an unbounded multi-day completion wait. Added a deterministic stuck-heartbeat test at the maximum seven-day lease; it verifies the worker fails closed and join is capped at five seconds. Commits: `5d7627ac8fdf70a82da8b72da8656a12f33bee5e`, `5973b0843b3f33272ec2e36986833b09a10d8ab4`. Tests were NOT executed.
+
+## Lease-expiry completion gate — 2026-12-23
+
+- `TaskStore.set_task_state` now requires a valid bounded lease timeout and includes the live-lease expiry predicate in the same SQLite conditional UPDATE that commits the terminal state.
+- `TaskWorker` passes its configured lease timeout for both success and failure completion.
+- A worker holding the old claim token cannot complete after lease expiry, even before stale-task recovery clears/reissues the claim.
+- Added regression test `test_expired_claim_cannot_complete_before_stale_recovery`.
+- Implementation is committed on this branch. Tests have **not** been executed; no GitHub Actions, merge, or deployment was used.
