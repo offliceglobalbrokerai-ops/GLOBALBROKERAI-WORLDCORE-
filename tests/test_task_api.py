@@ -81,8 +81,10 @@ def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
 
 def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "pico.sqlite3"))
+    headers = authenticated_client(client)
     response = client.post(
         "/pico/analyze",
+        headers=headers,
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, 2, 3]},
     )
     assert response.status_code == 200
@@ -93,8 +95,10 @@ def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
 
 def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "pico.sqlite3"))
+    headers = authenticated_client(client)
     response = client.post(
         "/pico/analyze",
+        headers=headers,
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, "NaN"]},
     )
     assert response.status_code == 422
