@@ -118,27 +118,92 @@ class OrganizationAccessService:
             ).fetchone()
         return dict(membership)
     def change_role(self,org,actor,target,role):
-        actor_role=self.require(org,actor,"admin")
         if not isinstance(target, str) or not target.strip():
             raise ValueError("Valid target user ID required")
         if not isinstance(role, str) or role not in {"owner","admin","member","viewer"}:
             raise ValueError("Unknown organization role")
-        target_role=self.role(org,target)
-        if target_role is None: raise KeyError("Membership not found")
-        if actor_role!="owner" and (target_role=="owner" or role=="owner"):
-            raise PermissionError("Only owner may manage ownership")
-        result=self.store.set_member_role(org,target,role)
-        self.audit(org,actor,"member.role_changed",subject=target,details={"role":role}); return result
+        with self.db() as c:
+            # Authorization and mutation share one write transaction. This
+            # prevents a concurrent role revocation from racing this update.
+            c.execute("BEGIN IMMEDIATE")
+            rows=c.execute(
+                "SELECT user_id,role FROM organization_members WHERE organization_id=? "
+                "AND user_id IN (?,?)",
+                (org, actor, target),
+            ).fetchall()
+            roles={row["user_id"]:row["role"] for row in rows}
+            actor_role=roles.get(actor)
+            target_role=roles.get(target)
+            if actor_role not in {"admin","owner"}:
+                raise PermissionError("Insufficient organization permissions")
+            if target_role is None:
+                raise KeyError("Membership not found")
+            if actor_role!="owner" and (target_role=="owner" or role=="owner"):
+                raise PermissionError("Only owner may manage ownership")
+            if target_role=="owner" and role!="owner":
+                owners=c.execute(
+                    "SELECT COUNT(*) FROM organization_members "
+                    "WHERE organization_id=? AND role='owner'",
+                    (org,),
+                ).fetchone()[0]
+                if owners<=1:
+                    raise ValueError("An organization must retain at least one owner")
+            c.execute(
+                "UPDATE organization_members SET role=? "
+                "WHERE organization_id=? AND user_id=?",
+                (role,org,target),
+            )
+            c.execute(
+                "INSERT INTO organization_audit"
+                "(organization_id,actor_user_id,event_type,subject_user_id,details) "
+                "VALUES(?,?,?,?,?)",
+                (org,actor,"member.role_changed",target,json.dumps({"role":role},sort_keys=True)),
+            )
+            result=c.execute(
+                "SELECT organization_id,user_id,role,created_at FROM organization_members "
+                "WHERE organization_id=? AND user_id=?",
+                (org,target),
+            ).fetchone()
+        return dict(result)
     def remove(self,org,actor,target):
-        actor_role=self.require(org,actor,"admin")
         if not isinstance(target, str) or not target.strip():
             raise ValueError("Valid target user ID required")
-        target_role=self.role(org,target)
-        if target_role is None: return False
-        if actor_role!="owner" and target_role=="owner": raise PermissionError("Only owner may remove an owner")
-        done=self.store.remove_member(org,target)
-        if done: self.audit(org,actor,"member.removed",subject=target)
-        return done
+        with self.db() as c:
+            # Re-check the actor's current role under the same lock as deletion.
+            c.execute("BEGIN IMMEDIATE")
+            rows=c.execute(
+                "SELECT user_id,role FROM organization_members WHERE organization_id=? "
+                "AND user_id IN (?,?)",
+                (org,actor,target),
+            ).fetchall()
+            roles={row["user_id"]:row["role"] for row in rows}
+            actor_role=roles.get(actor)
+            target_role=roles.get(target)
+            if actor_role not in {"admin","owner"}:
+                raise PermissionError("Insufficient organization permissions")
+            if target_role is None:
+                return False
+            if actor_role!="owner" and target_role=="owner":
+                raise PermissionError("Only owner may remove an owner")
+            if target_role=="owner":
+                owners=c.execute(
+                    "SELECT COUNT(*) FROM organization_members "
+                    "WHERE organization_id=? AND role='owner'",
+                    (org,),
+                ).fetchone()[0]
+                if owners<=1:
+                    raise ValueError("Transfer ownership before removing the last owner")
+            c.execute(
+                "DELETE FROM organization_members WHERE organization_id=? AND user_id=?",
+                (org,target),
+            )
+            c.execute(
+                "INSERT INTO organization_audit"
+                "(organization_id,actor_user_id,event_type,subject_user_id,details) "
+                "VALUES(?,?,?,?,?)",
+                (org,actor,"member.removed",target,"{}"),
+            )
+        return True
     def audit(self,org,actor,event,subject=None,details=None):
         with self.db() as c:
             c.execute("INSERT INTO organization_audit(organization_id,actor_user_id,event_type,subject_user_id,details) VALUES(?,?,?,?,?)",
