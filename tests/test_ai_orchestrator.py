@@ -168,3 +168,22 @@ def test_generation_is_rejected_after_shutdown() -> None:
     orchestrator.shutdown()
     with pytest.raises(OrchestratorClosed):
         orchestrator.generate(GenerationRequest("hello", "local-test", "tiny"))
+
+
+
+def test_malformed_provider_response_is_rejected_at_boundary() -> None:
+    class MalformedProvider:
+        name = "malformed"
+
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0):
+            return None
+
+    from worldcore.ai.providers import ProviderUnavailable
+
+    orchestrator = AIOrchestrator()
+    try:
+        orchestrator.register_provider(MalformedProvider())
+        with pytest.raises(ProviderUnavailable, match="invalid response object"):
+            orchestrator.generate(GenerationRequest("hello", "malformed", "tiny"))
+    finally:
+        orchestrator.shutdown()
