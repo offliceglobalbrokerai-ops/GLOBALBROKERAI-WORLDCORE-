@@ -1,4 +1,6 @@
 from worldcore.plugins.tenant_store import TenantPluginStore
+import threading
+import time
 import pytest
 
 
@@ -163,3 +165,60 @@ def test_repeated_revoke_does_not_increment_epoch_without_state_change(tmp_path)
     store.revoke("org-a", "report.export", "reports.read", "admin-b")
 
     assert store.get_execution_generation("org-a", "report.export") == 1
+
+
+
+def test_launch_guard_serializes_process_start_against_revoke(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    guard_entered = threading.Event()
+    release_guard = threading.Event()
+    revoke_finished = threading.Event()
+    failures = []
+
+    def hold_launch_guard():
+        try:
+            with store.execution_launch_guard("org-a", "report.export", "reports.read", 0):
+                guard_entered.set()
+                assert release_guard.wait(timeout=2)
+        except Exception as exc:
+            failures.append(exc)
+
+    def revoke():
+        try:
+            store.revoke("org-a", "report.export", "reports.read", "admin-b")
+        except Exception as exc:
+            failures.append(exc)
+        finally:
+            revoke_finished.set()
+
+    launcher = threading.Thread(target=hold_launch_guard)
+    launcher.start()
+    assert guard_entered.wait(timeout=2)
+
+    revoker = threading.Thread(target=revoke)
+    revoker.start()
+    time.sleep(0.05)
+    assert not revoke_finished.is_set(), "revoke must wait for the guarded Popen critical section"
+
+    release_guard.set()
+    launcher.join(timeout=2)
+    revoker.join(timeout=2)
+    assert not launcher.is_alive()
+    assert not revoker.is_alive()
+    assert not failures
+    assert revoke_finished.is_set()
+    assert store.get_execution_generation("org-a", "report.export") == 1
+    assert store.get("org-a", "report.export")["granted_permissions"] == []
+
+
+def test_launch_guard_rejects_stale_generation_and_missing_grant(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    store.revoke("org-a", "report.export", "reports.read", "admin-a")
+
+    with pytest.raises(PermissionError, match="revoked or superseded"):
+        with store.execution_launch_guard("org-a", "report.export", "reports.read", 0):
+            pytest.fail("stale launch guard must not yield")
