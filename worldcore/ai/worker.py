@@ -15,8 +15,13 @@ class TaskWorker:
         self.store = store
         self.orchestrator = orchestrator
 
-    def run_task(self, task_id: str) -> dict[str, Any] | None:
-        task = self.store.claim_task(task_id)
+    def run_task(
+        self, task_id: str, *, owner_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        task = self.store.claim_task(
+            task_id, owner_id=owner_id, tenant_id=tenant_id
+        )
         if task is None:
             return None
         return self._execute(task)
