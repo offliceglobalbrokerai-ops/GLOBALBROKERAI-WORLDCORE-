@@ -52,3 +52,10 @@ This is a metadata and authorization catalogue only. It does not install ZIP pac
 - DELETE `.../{version}` removes only the selected organization-owned version; admin role required.
 
 The API package upload is bounded by the request model and decoded package limit. Installation requires a previously registered organization plugin declaration. The package's identifier, version and declared permissions must match that declaration. Package installation does not activate or execute the plugin.
+
+
+## Personal task ownership boundary
+
+The global personal task API now requires an authenticated account. Task records carry an immutable owner ID; personal list/read/run queries require that owner and explicitly exclude organization-owned rows. Organization task APIs require a valid organization membership and filter all task reads and claims by tenant ID. Existing ownerless legacy tasks remain unassigned and are not visible through personal APIs; they are not silently migrated to a person or company.
+
+Regression coverage was added for cross-account task reads and execution. Tests have not yet been executed in the target local environment.
