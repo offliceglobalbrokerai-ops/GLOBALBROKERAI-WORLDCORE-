@@ -53,6 +53,8 @@ in-process scheduler. No paid fallback is permitted.
 
 ## Validation
 
-Run `pytest -q tests/test_ai_orchestrator.py` and `ruff check
-worldcore/ai/orchestrator.py tests/test_ai_orchestrator.py` in the supported
-project environment.
+Run `pytest -q tests/test_ai_providers.py tests/test_ai_orchestrator.py` and
+`ruff check worldcore/ai/providers.py worldcore/ai/orchestrator.py
+worldcore/app.py tests/test_ai_providers.py tests/test_ai_orchestrator.py` in
+the supported project environment. These commands are local-only; this change
+does not enable GitHub Actions.
