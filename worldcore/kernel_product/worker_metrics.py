@@ -69,7 +69,9 @@ def worker_dashboard_metrics(
     live = bool(runtime.get("connected"))
     queue = runtime.get("queue", {}) if live else {}
     return {
-        "persisted_total": str(database_report.get("counts", {}).get("executions", len(executions))),
+        "persisted_total": str(
+            database_report.get("counts", {}).get("executions", len(executions))
+        ),
         "recent_queued": str(queue.get("queued", counts.get("queued", 0))),
         "recent_running": str(queue.get("running", counts.get("running", 0))),
         "recent_failed": str(counts.get("failed", 0) + counts.get("interrupted", 0)),
