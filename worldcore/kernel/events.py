@@ -23,7 +23,7 @@ EventHandler = Callable[[Event], None]
 
 
 class EventBus:
-    """Dispatches to a stable subscriber snapshot; handler exceptions propagate."""
+    """Dispatches to every handler in a stable snapshot, then re-raises the first error."""
 
     def __init__(self) -> None:
         self._handlers: dict[str, dict[str, EventHandler]] = {}
@@ -53,8 +53,15 @@ class EventBus:
     def publish(self, event: Event) -> int:
         with self._lock:
             handlers = tuple(self._handlers.get(event.name, {}).values())
+        first_error: Exception | None = None
         for handler in handlers:
-            handler(event)
+            try:
+                handler(event)
+            except Exception as exc:
+                if first_error is None:
+                    first_error = exc
+        if first_error is not None:
+            raise first_error
         return len(handlers)
 
     def subscriber_count(self, event_name: str | None = None) -> int:
