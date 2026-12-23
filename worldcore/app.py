@@ -1962,7 +1962,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="Task not found")
         return task
 
-    @application.post("/organizations/{organization_id}/tasks/{task_id}/cancel", tags=["tenant-tasks"])
+    @application.post(
+        "/organizations/{organization_id}/tasks/{task_id}/cancel",
+        tags=["tenant-tasks"],
+    )
     def cancel_tenant_task(organization_id: str, task_id: str, request: Request):
         user, _ = require_account(request)
         try:
@@ -1984,7 +1987,10 @@ def create_app(
         )
         return task
 
-    @application.get("/organizations/{organization_id}/tasks/dead-letters/list", tags=["tenant-tasks"])
+    @application.get(
+        "/organizations/{organization_id}/tasks/dead-letters/list",
+        tags=["tenant-tasks"],
+    )
     def list_tenant_task_dead_letters(
         organization_id: str, request: Request,
         limit: int = Query(default=50, ge=1, le=200),
