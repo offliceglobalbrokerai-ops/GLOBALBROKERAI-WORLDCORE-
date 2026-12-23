@@ -160,7 +160,10 @@ class KernelWorkerPool:
 
     def task_context(self, execution_id: str) -> dict[str, object] | None:
         """Return the minimum live task context needed for tenant-scoped control."""
-        if not isinstance(execution_id, str) or not execution_id.strip():
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or execution_id != execution_id.strip() or len(execution_id) > 128
+        ):
             return None
         with self._lock:
             future = self._futures.get(execution_id)
@@ -168,20 +171,29 @@ class KernelWorkerPool:
             module_id = self._future_modules.get(execution_id)
             if future is None or tenant_id is None:
                 return None
+            state = "completed" if future.done() else ("running" if future.running() else "queued")
             return {
                 "execution_id": execution_id,
                 "tenant_id": tenant_id,
                 "module_id": module_id,
-                "state": "running" if future.running() else "queued",
+                "state": state,
             }
 
     def cancel_for_tenant(self, execution_id: str, *, tenant_id: str) -> bool:
         """Cancel only a task whose live dispatch record belongs to this tenant."""
-        if not isinstance(tenant_id, str) or not tenant_id.strip():
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or execution_id != execution_id.strip() or len(execution_id) > 128
+            or not isinstance(tenant_id, str) or not tenant_id.strip()
+            or tenant_id != tenant_id.strip() or len(tenant_id) > 128
+        ):
             return False
         with self._lock:
             future = self._futures.get(execution_id)
-            if future is None or self._future_tenants.get(execution_id) != tenant_id:
+            if (
+                future is None or future.done()
+                or self._future_tenants.get(execution_id) != tenant_id
+            ):
                 return False
         if future.cancel():
             return True
@@ -189,6 +201,7 @@ class KernelWorkerPool:
         with self._lock:
             if (
                 self._futures.get(execution_id) is not future
+                or future.done()
                 or self._future_tenants.get(execution_id) != tenant_id
             ):
                 return False
