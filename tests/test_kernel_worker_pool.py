@@ -364,3 +364,25 @@ def test_worker_pool_surfaces_failed_durable_queued_cancellation():
     blocker.set()
     running.result(timeout=2)
     pool.shutdown()
+
+
+def test_worker_pool_snapshot_exposes_aggregate_overload_and_cancellation_metrics():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(
+        supervisor, max_workers=1, max_pending=2, max_pending_per_tenant=1,
+    )
+    running = pool.submit("metrics-running", _request("tenant-a"))
+    assert supervisor.started.wait(timeout=2)
+    with pytest.raises(WorkerPoolFull):
+        pool.submit("metrics-tenant-rejected", _request("tenant-a"))
+    queued = pool.submit("metrics-queued", _request("tenant-b"))
+    assert pool.cancel("metrics-queued") is True
+    snapshot = pool.snapshot()
+    assert snapshot["rejected_tenant"] == 1
+    assert snapshot["cancellation_requests"] == 1
+    assert snapshot["cancellations_confirmed"] == 1
+    assert snapshot["cancellation_failures"] == 0
+    supervisor.release.set()
+    running.result(timeout=2)
+    assert queued.cancelled()
+    pool.shutdown()

@@ -58,6 +58,11 @@ class KernelWorkerPool:
         self._futures: dict[str, Future] = {}
         self._future_tenants: dict[str, str] = {}
         self._tenant_pending: dict[str, int] = {}
+        self._rejected_capacity = 0
+        self._rejected_tenant = 0
+        self._cancellation_requests = 0
+        self._cancellations_confirmed = 0
+        self._cancellation_failures = 0
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
@@ -83,8 +88,10 @@ class KernelWorkerPool:
                 raise ValueError("request tenant_id must be a non-empty string of at most 128 characters")
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
+                self._rejected_tenant += 1
                 raise WorkerPoolFull("tenant worker-pool capacity reached")
             if not self._slots.acquire(blocking=False):
+                self._rejected_capacity += 1
                 raise WorkerPoolFull("worker pool capacity reached")
             try:
                 future = self._executor.submit(self.supervisor.run, execution_id, request)
@@ -116,10 +123,16 @@ class KernelWorkerPool:
             future = self._futures.get(execution_id)
         if future is None:
             return False
+        with self._lock:
+            self._cancellation_requests += 1
         if future.cancel():
             cancel_queued = getattr(self.supervisor, "cancel_queued", None)
             if callable(cancel_queued) and not cancel_queued(execution_id):
+                with self._lock:
+                    self._cancellation_failures += 1
                 raise RuntimeError("queued future was cancelled but durable execution state did not transition")
+            with self._lock:
+                self._cancellations_confirmed += 1
             return True
         # The Future may have completed and its ID may have been submitted
         # again between the first lookup and this cancellation request.
@@ -130,8 +143,16 @@ class KernelWorkerPool:
                 return False
             cancel = getattr(self.supervisor, "cancel", None)
             if cancel is None:
+                with self._lock:
+                    self._cancellation_failures += 1
                 return False
-            return bool(cancel(execution_id))
+            confirmed = bool(cancel(execution_id))
+            with self._lock:
+                if confirmed:
+                    self._cancellations_confirmed += 1
+                else:
+                    self._cancellation_failures += 1
+            return confirmed
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and persist cancellation of queued executions."""
@@ -169,6 +190,11 @@ class KernelWorkerPool:
             futures = tuple(self._futures.values())
             tenant_pending = dict(self._tenant_pending)
             closed = self._closed
+            rejected_capacity = self._rejected_capacity
+            rejected_tenant = self._rejected_tenant
+            cancellation_requests = self._cancellation_requests
+            cancellations_confirmed = self._cancellations_confirmed
+            cancellation_failures = self._cancellation_failures
         # Future state is sampled without holding the submission lock; counts
         # are intentionally documented as an approximate point-in-time view.
         queued = sum(1 for future in futures if not future.running() and not future.done())
@@ -185,4 +211,9 @@ class KernelWorkerPool:
             "bounded": True,
             "counts_consistent": False,
             "cancellation_scope": "queued_or_active_external_process",
+            "rejected_capacity": rejected_capacity,
+            "rejected_tenant": rejected_tenant,
+            "cancellation_requests": cancellation_requests,
+            "cancellations_confirmed": cancellations_confirmed,
+            "cancellation_failures": cancellation_failures,
         }

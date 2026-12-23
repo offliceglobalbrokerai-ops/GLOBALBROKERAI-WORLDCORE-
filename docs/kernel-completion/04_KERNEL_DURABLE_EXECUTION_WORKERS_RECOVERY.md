@@ -85,6 +85,8 @@ Expose bounded, tenant-safe metrics:
 - resource reservation leakage;
 - sandbox failure and timeout codes.
 
+`ExecutionSupervisor.metrics()` provides aggregate execution counts, active workers, startup recovery totals, lease renewal failures/losses and cancellation request/confirmation totals. `KernelWorkerPool.snapshot()` provides bounded queue counts and aggregate overload/cancellation counters. These snapshots do not expose request payloads or credentials; tenant identifiers are not metric labels.
+
 Do not put request payloads, private content or credentials in metric labels.
 
 ## 9. Required tests
