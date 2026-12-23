@@ -5,6 +5,12 @@ from worldcore.kernel import Kernel
 from worldcore.app import create_app
 
 
+@pytest.fixture(autouse=True)
+def configure_kernel_admin_token(monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "test-kernel-admin-token")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+
+
 def test_kernel_config_persists_across_restart(tmp_path):
     database = tmp_path / "kernel-config.sqlite3"
     first = Kernel(database)
