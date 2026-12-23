@@ -41,7 +41,11 @@ known limitations are documented in
 [docs/COMPONENT_INTEGRATION_MAP.md](docs/COMPONENT_INTEGRATION_MAP.md).
 A submodule link is not proof of runtime integration or production readiness.
 
-## WORLDCORE Kernel\n\nThe kernel provides declarative module lifecycle management, deny-by-default capability grants, local SQLite metadata persistence, operational configuration, an in-process event bus and a hash-chained audit journal. Its runtime and security boundaries, recovery behavior and operational checks are documented in [docs/KERNEL_OPERATIONS.md](docs/KERNEL_OPERATIONS.md). The kernel does not execute plugin code or replace identity, tenant authorization, payments or domain-service policy.\n\n## OMEGA central control plane
+## WORLDCORE Kernel
+
+The kernel provides declarative module lifecycle management, deny-by-default capability grants, local SQLite metadata persistence, operational configuration, an in-process event bus and a hash-chained audit journal. Its runtime and security boundaries, recovery behavior and operational checks are documented in [docs/KERNEL_OPERATIONS.md](docs/KERNEL_OPERATIONS.md). The kernel does not execute plugin code or replace identity, tenant authorization, payments or domain-service policy.
+
+## OMEGA central control plane
 
 OMEGA is the supervisory control-plane entry point for WORLDCORE module lifecycle
 and operational visibility. It is registered and persisted in the kernel, exposes
