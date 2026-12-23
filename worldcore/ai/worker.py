@@ -79,6 +79,10 @@ class TaskWorker:
         finally:
             stop_heartbeat.set()
             heartbeat.join(timeout=heartbeat_interval + 1)
+            # A heartbeat call can block in storage I/O. If its thread has not
+            # exited, lease ownership is uncertain and completion must fail closed.
+            if heartbeat.is_alive():
+                lease_lost.set()
 
         if lease_lost.is_set():
             raise RuntimeError("task lease was lost before completion") from failure
