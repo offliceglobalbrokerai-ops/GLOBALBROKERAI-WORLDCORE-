@@ -8,6 +8,7 @@ plugin execution. This module does not itself implement an OS sandbox.
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import subprocess
@@ -44,12 +45,17 @@ class PluginProcessSupervisor:
         max_input_bytes: int = 1_048_576,
         enforcement_verifier: Callable[[tuple[str, ...]], bool] | None = None,
     ) -> None:
-        if timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be positive")
-        if max_output_bytes <= 0:
-            raise ValueError("max_output_bytes must be positive")
-        if max_input_bytes <= 0:
-            raise ValueError("max_input_bytes must be positive")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a finite positive number")
+        if type(max_output_bytes) is not int or max_output_bytes <= 0:
+            raise ValueError("max_output_bytes must be a positive integer")
+        if type(max_input_bytes) is not int or max_input_bytes <= 0:
+            raise ValueError("max_input_bytes must be a positive integer")
         self._launcher = tuple(launcher or ())
         # A launcher path is configuration, not evidence that OS isolation is active.
         # Only trusted host integration may provide a verifier for its enforcement
