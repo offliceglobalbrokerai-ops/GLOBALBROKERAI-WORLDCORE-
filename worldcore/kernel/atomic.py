@@ -11,6 +11,8 @@ def persist_mutation(
     payload: dict[str, object], occurred_at: str, actor_id: str = "system",
 ) -> bool:
     """Commit one lifecycle mutation and its audit/event rows in one SQLite transaction."""
+    if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 200:
+        raise ValueError("actor_id must be a non-empty string of at most 200 characters")
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     with store._lock, store._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
@@ -18,7 +20,7 @@ def persist_mutation(
         if not integrity["ok"]:
             raise RuntimeError("kernel audit integrity check failed; refusing mutation")
         existing = connection.execute(
-            """SELECT e.event_name, e.payload, a.actor_id, a.event_id AS audit_event_id
+            """SELECT e.event_name, e.payload, e.occurred_at, a.actor_id, a.event_id AS audit_event_id
                FROM kernel_events e LEFT JOIN kernel_audit_log a ON a.event_id=e.event_id
                WHERE e.event_id=?""",
             (event_id,),
@@ -26,8 +28,12 @@ def persist_mutation(
         if existing is not None:
             if existing["audit_event_id"] is None:
                 raise RuntimeError("event_id already exists without its audit record")
-            if (existing["event_name"] != event_name or existing["payload"] != encoded
-                    or existing["actor_id"] != actor_id):
+            if (
+                existing["event_name"] != event_name
+                or existing["payload"] != encoded
+                or existing["occurred_at"] != occurred_at
+                or existing["actor_id"] != actor_id
+            ):
                 raise ValueError("event_id already exists with different audit content")
             return False
 
