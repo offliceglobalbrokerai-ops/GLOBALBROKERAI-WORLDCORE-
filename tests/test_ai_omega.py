@@ -22,6 +22,8 @@ def test_omega_is_authority_for_explicit_worker_lifecycle():
         assert initial["status"] == "ready"
         assert initial["execution_mode"] == "local"
         assert initial["workers"]["alive"] == 0
+        assert initial["capacity_policy"]["scheduler"] == "durable_round_robin"
+        assert initial["capacity_policy"]["max_running_per_scope"] == 2
 
         running = omega.start()
         assert running["status"] == "running"
