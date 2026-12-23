@@ -212,12 +212,15 @@ class Kernel:
         if inserted:
             self._dispatch_committed(event)
 
+    @_serialized_mutation
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
 
+    @_serialized_mutation
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_audit(limit)
 
+    @_serialized_mutation
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
@@ -307,6 +310,12 @@ class Kernel:
             if self._closed:
                 raise RuntimeError("kernel is closed")
             return self.store.backup_to(destination)
+
+    @property
+    def closed(self) -> bool:
+        """Return whether the kernel has released its persistent resources."""
+        with self._mutation_lock:
+            return self._closed
 
     def close(self) -> None:
         """Close the kernel's persistent resources after in-flight operations finish."""
