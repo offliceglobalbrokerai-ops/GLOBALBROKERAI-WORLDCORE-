@@ -26,6 +26,7 @@ class TaskWorker:
         *,
         request_timeout: float = 60.0,
         lease_seconds: float = 120.0,
+        max_attempts: int = 3,
     ) -> None:
         if (
             isinstance(request_timeout, bool)
@@ -44,10 +45,17 @@ class TaskWorker:
             raise ValueError(
                 "lease_seconds must exceed request_timeout and not exceed 30 days"
             )
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 100
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 100")
         self.store = store
         self.orchestrator = orchestrator
         self.request_timeout = float(request_timeout)
         self.lease_seconds = float(lease_seconds)
+        self.max_attempts = max_attempts
 
     def run_task(
         self, task_id: str, *, owner_id: str | None = None,
@@ -58,6 +66,7 @@ class TaskWorker:
             owner_id=owner_id,
             tenant_id=tenant_id,
             lease_seconds=self.lease_seconds,
+            max_attempts=self.max_attempts,
         )
         if task is None:
             return None
