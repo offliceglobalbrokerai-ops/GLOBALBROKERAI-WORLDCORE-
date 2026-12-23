@@ -26,7 +26,7 @@ def test_legacy_execution_table_migrates_without_losing_records(tmp_path):
     connection.execute(
         """INSERT INTO kernel_executions
            (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
-           VALUES ('legacy-running','tenant-a','module-a','running',?,'t0','t1')""",
+           VALUES ('legacy-running','tenant-a','module-a','running',?,'2026-01-01T00:00:00Z','2026-01-01T00:00:01Z')""",
         ("a" * 64,),
     )
     connection.commit()
@@ -40,7 +40,7 @@ def test_legacy_execution_table_migrates_without_losing_records(tmp_path):
     assert record["started_at"] is None
 
     assert store.transition_execution(
-        "legacy-running", "running", "cancelled", "t2",
+        "legacy-running", "running", "cancelled", "2026-01-01T00:00:02Z",
         error_code="SandboxExecutionCancelled",
     )
     assert store.get_execution("legacy-running")["status"] == "cancelled"
@@ -49,13 +49,13 @@ def test_legacy_execution_table_migrates_without_losing_records(tmp_path):
 def test_new_execution_table_accepts_cancelled_terminal_state(tmp_path):
     store = KernelStore(tmp_path / "fresh-kernel.sqlite3")
     assert store.create_execution(
-        "fresh-execution", "tenant-b", "module-b", "b" * 64, "t0"
+        "fresh-execution", "tenant-b", "module-b", "b" * 64, "2026-01-01T00:00:00Z"
     )
     assert store.transition_execution(
-        "fresh-execution", "queued", "running", "t1"
+        "fresh-execution", "queued", "running", "2026-01-01T00:00:01Z"
     )
     assert store.transition_execution(
-        "fresh-execution", "running", "cancelled", "t2",
+        "fresh-execution", "running", "cancelled", "2026-01-01T00:00:02Z",
         error_code="SandboxExecutionCancelled",
     )
     assert store.get_execution("fresh-execution")["status"] == "cancelled"
@@ -83,7 +83,7 @@ def test_concurrent_store_startup_serializes_legacy_schema_migration(tmp_path):
     connection.execute(
         """INSERT INTO kernel_executions
            (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
-           VALUES ('concurrent-record','tenant-c','module-c','queued',?,'t0','t0')""",
+           VALUES ('concurrent-record','tenant-c','module-c','queued',?,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')""",
         ("c" * 64,),
     )
     connection.commit()
@@ -111,35 +111,35 @@ def test_concurrent_store_startup_serializes_legacy_schema_migration(tmp_path):
 
 def test_execution_store_rejects_incomplete_terminal_records(tmp_path):
     store = KernelStore(tmp_path / "terminal-invariants.sqlite3")
-    assert store.create_execution("bad-success", "tenant", "module", "d" * 64, "t0")
-    assert store.transition_execution("bad-success", "queued", "running", "t1")
+    assert store.create_execution("bad-success", "tenant", "module", "d" * 64, "2026-01-01T00:00:00Z")
+    assert store.transition_execution("bad-success", "queued", "running", "2026-01-01T00:00:01Z")
 
     import pytest
 
     with pytest.raises(ValueError, match="require a result"):
-        store.transition_execution("bad-success", "running", "succeeded", "t2")
+        store.transition_execution("bad-success", "running", "succeeded", "2026-01-01T00:00:02Z")
 
-    assert store.create_execution("bad-failure", "tenant", "module", "e" * 64, "t0")
-    assert store.transition_execution("bad-failure", "queued", "running", "t1")
+    assert store.create_execution("bad-failure", "tenant", "module", "e" * 64, "2026-01-01T00:00:00Z")
+    assert store.transition_execution("bad-failure", "queued", "running", "2026-01-01T00:00:01Z")
     with pytest.raises(ValueError, match="require an error_code"):
-        store.transition_execution("bad-failure", "running", "failed", "t2")
+        store.transition_execution("bad-failure", "running", "failed", "2026-01-01T00:00:02Z")
 
-    assert store.create_execution("bad-payload", "tenant", "module", "f" * 64, "t0")
-    assert store.transition_execution("bad-payload", "queued", "running", "t1")
+    assert store.create_execution("bad-payload", "tenant", "module", "f" * 64, "2026-01-01T00:00:00Z")
+    assert store.transition_execution("bad-payload", "queued", "running", "2026-01-01T00:00:01Z")
     with pytest.raises(ValueError, match="JSON object"):
         store.transition_execution(
-            "bad-payload", "running", "succeeded", "t2", result=["not", "an", "object"]
+            "bad-payload", "running", "succeeded", "2026-01-01T00:00:02Z", result=["not", "an", "object"]
         )
 
 
 def test_execution_store_rejects_error_code_on_success(tmp_path):
     store = KernelStore(tmp_path / "success-invariants.sqlite3")
-    assert store.create_execution("mixed-terminal", "tenant", "module", "1" * 64, "t0")
-    assert store.transition_execution("mixed-terminal", "queued", "running", "t1")
+    assert store.create_execution("mixed-terminal", "tenant", "module", "1" * 64, "2026-01-01T00:00:00Z")
+    assert store.transition_execution("mixed-terminal", "queued", "running", "2026-01-01T00:00:01Z")
     import pytest
     with pytest.raises(ValueError, match="cannot have an error_code"):
         store.transition_execution(
-            "mixed-terminal", "running", "succeeded", "t2",
+            "mixed-terminal", "running", "succeeded", "2026-01-01T00:00:02Z",
             result={"ok": True}, error_code="unexpected",
         )
 
