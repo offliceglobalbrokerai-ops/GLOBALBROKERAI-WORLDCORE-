@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from worldcore.kernel.events import Event
 from worldcore.kernel.runtime import Kernel
 
 
@@ -74,3 +75,35 @@ def test_unregister_rolls_back_module_and_grants_when_audit_insert_fails(tmp_pat
     assert kernel.store.list_grants() == [("atomic_module", "files.read")]
     assert len(kernel.store.list_events()) == previous_event_count
     assert published == []
+
+
+
+def test_public_lifecycle_commit_cannot_inject_unregistered_enabled_module(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-commit-boundary.sqlite3")
+    event = Event("kernel.module.enabled", {"module_id": "injected_module"})
+
+    with pytest.raises(KeyError, match="not registered in persistent state"):
+        kernel.commit_lifecycle_mutation(
+            event,
+            ("save_module", "injected_module", "1.0.0", "enabled", ()),
+            actor_id="test",
+        )
+
+    assert kernel.store.list_modules() == []
+    assert kernel.list_events() == []
+    assert kernel.audit_integrity()["ok"] is True
+
+
+def test_public_lifecycle_commit_rejects_mismatched_event_payload(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-commit-payload.sqlite3")
+    event = Event("kernel.module.registered", {"module_id": "declared_module", "version": "1.0"})
+
+    with pytest.raises(ValueError, match="do not match the audit event payload"):
+        kernel.commit_lifecycle_mutation(
+            event,
+            ("save_module", "different_module", "1.0", "registered", ()),
+            actor_id="test",
+        )
+
+    assert kernel.store.list_modules() == []
+    assert kernel.list_events() == []
