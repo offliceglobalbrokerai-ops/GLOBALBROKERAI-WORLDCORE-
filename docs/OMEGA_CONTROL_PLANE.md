@@ -12,6 +12,8 @@ provider, or lease logic.
   errors and consecutive errors.
 - Return to healthy `running` status after a worker completes a successful
   poll following a transient exception.
+- Mark the fleet `degraded` if any configured worker exits unexpectedly or
+  the orchestrator becomes unavailable.
 - Report orchestrator capacity counters and explicitly registered provider names.
 - Apply durable round-robin scheduling between personal accounts and organizations.
 - Enforce a configurable maximum number of active claims per account or
