@@ -472,6 +472,9 @@ class KernelDashboard:
         )
         worker_filter.pack(side="left", padx=(8, 0))
         worker_filter.bind("<<ComboboxSelected>>", lambda _event: self._populate_workers())
+        ttk.Button(
+            toolbar, text="Request cancel", command=self.cancel_selected_worker
+        ).pack(side="left", padx=(12, 0))
         columns = (
             "status", "module", "priority", "created", "heartbeat",
             "lease", "lease_state", "error",
@@ -694,6 +697,61 @@ class KernelDashboard:
         )
         details = {key: execution.get(key) for key in safe_fields if key in execution}
         self._set_text(self.worker_detail, json.dumps(details, indent=2))
+
+
+    def cancel_selected_worker(self) -> None:
+        """Request cancellation; the server performs all authorization and auditing."""
+        selection = self.worker_tree.selection()
+        if not selection:
+            messagebox.showwarning("Worker control", "Select a queued or running execution.")
+            return
+        try:
+            index = int(selection[0])
+            execution = self.worker_records[index]
+        except (ValueError, IndexError):
+            messagebox.showerror("Worker control", "The selected execution is unavailable.")
+            return
+        state = str(execution.get("status", "")).casefold()
+        execution_id = execution.get("execution_id")
+        if state not in {"queued", "running"} or not isinstance(execution_id, str):
+            messagebox.showwarning(
+                "Worker control", "Only a queued or running execution can be cancelled."
+            )
+            return
+        if not self.identity_token:
+            messagebox.showwarning("Worker control", "Sign in before requesting cancellation.")
+            return
+        if not messagebox.askyesno(
+            "Confirm cancellation",
+            "Send an audited cancellation request for this execution? "
+            "A request does not guarantee that a running process has already stopped.",
+            parent=self.root,
+        ):
+            return
+        result = request_worker_cancellation(
+            os.environ.get("WORLDCORE_KERNEL_API_URL", "http://127.0.0.1:8765"),
+            self.identity_token,
+            execution_id,
+        )
+        if result.get("requested") is True:
+            messagebox.showinfo(
+                "Worker control",
+                "Cancellation request accepted by the API. Refresh to inspect the latest state.",
+            )
+            self.refresh()
+            return
+        reason = str(result.get("reason", "request_failed"))
+        messages = {
+            "http_401": "Session expired or invalid. Sign in again.",
+            "http_403": "The account or module lacks worker-control permission.",
+            "http_404": "Execution was not found in the active workspace.",
+            "http_409": "Execution is no longer cancellable.",
+            "http_503": "Worker runtime or security audit is unavailable.",
+            "runtime_unavailable": "The local Kernel API is unavailable.",
+        }
+        messagebox.showerror(
+            "Worker control", messages.get(reason, f"Cancellation request failed ({reason}).")
+        )
 
     def refresh(self) -> None:
         tenant_id = None
