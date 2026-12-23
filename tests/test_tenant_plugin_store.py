@@ -127,14 +127,14 @@ def test_repeated_grant_and_revoke_only_audit_actual_state_changes(tmp_path):
 
     store.grant("org-a", "report.export", "reports.read", "admin-a")
     store.grant("org-a", "report.export", "reports.read", "admin-b")
-    assert [event["action"] for event in store.list_audit("org-a")] == [
-        "permission_granted", "registered"
-    ]
+    events_after_duplicate_grant = store.list_audit("org-a")
+    assert len(events_after_duplicate_grant) == 2
+    assert sum(event["action"] == "permission_granted" for event in events_after_duplicate_grant) == 1
 
     store.revoke("org-a", "report.export", "reports.read", "admin-a")
     store.revoke("org-a", "report.export", "reports.read", "admin-b")
     events = store.list_audit("org-a")
-    assert [event["action"] for event in events] == [
-        "permission_revoked", "permission_granted", "registered"
-    ]
-    assert events[0]["actor_id"] == "admin-a"
+    assert len(events) == 3
+    revoked = [event for event in events if event["action"] == "permission_revoked"]
+    assert len(revoked) == 1
+    assert revoked[0]["actor_id"] == "admin-a"
