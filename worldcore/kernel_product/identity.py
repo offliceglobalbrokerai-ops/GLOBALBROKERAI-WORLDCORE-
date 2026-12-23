@@ -601,6 +601,35 @@ class IdentityStore:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def require_tenant_membership(
+        self, tenant_id: str, user_id: str, minimum_role: str = "member"
+    ) -> dict:
+        """Resolve current workspace membership for the durable execution supervisor."""
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or tenant_id != tenant_id.strip() or len(tenant_id) > 128
+            or not isinstance(user_id, str) or not user_id.strip()
+            or user_id != user_id.strip() or len(user_id) > 128
+            or minimum_role not in {"member", "viewer"}
+        ):
+            raise PermissionError("valid tenant membership context is required")
+        self.initialize()
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT user_id,role,tenant_id FROM identity_users WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+        if (
+            row is None or row["tenant_id"] != tenant_id
+            or row["role"] not in {"viewer", "operator", "security_admin", "owner"}
+        ):
+            raise PermissionError("user is not a member of the requested workspace")
+        return {
+            "user_id": row["user_id"],
+            "tenant_id": row["tenant_id"],
+            "role": row["role"],
+        }
+
     def can_access_module(self, user_id: str, module_id: str, permission: str = "read") -> bool:
         if (
             not isinstance(permission, str) or permission not in {"read", "operate", "admin"}
