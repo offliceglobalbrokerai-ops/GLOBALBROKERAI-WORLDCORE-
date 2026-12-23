@@ -51,7 +51,7 @@ Organization-scoped products, typed quote snapshots and order lifecycle APIs are
 
 ## AI PERSONAL X
 
-The provider-neutral integration catalogue, OAuth PKCE primitives, command router, fail-closed action policy, and consent-gated voice/screen adapter contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Provider API approval, live OAuth callbacks, native Android/Windows capture and control adapters, and live account connections remain deployment work; catalogue entries do not imply live connectivity.
+The provider-neutral integration catalogue, authenticated per-account scope consent, one-time server-bound action confirmations, command planner, OAuth PKCE primitives and fail-closed voice/screen contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Assistant plans are not executed: provider OAuth callbacks, live account connections, native Android/Windows capture and control adapters remain unimplemented; catalogue entries and local consent do not imply connectivity.
 
 ## License
 
