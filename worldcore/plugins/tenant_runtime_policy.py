@@ -58,19 +58,32 @@ class TenantPluginRuntimePolicy:
         if declaration is None:
             raise PermissionError("plugin is not declared for this organization")
 
-        declared = declaration.get("permissions", [])
-        granted = declaration.get("granted_permissions", [])
+        if not isinstance(declaration, dict):
+            raise PermissionError("plugin declaration is malformed")
+        declared = declaration.get("permissions")
+        granted = declaration.get("granted_permissions")
+        if (
+            not isinstance(declared, list)
+            or not isinstance(granted, list)
+            or any(not isinstance(item, str) or not item.strip() for item in declared)
+            or any(not isinstance(item, str) or not item.strip() for item in granted)
+        ):
+            raise PermissionError("plugin permission metadata is malformed")
         if permission not in declared:
             raise PermissionError("permission is not declared by this organization's plugin")
         if permission not in granted:
             raise PermissionError("permission has not been granted by this organization")
 
         installed = self.package_store.list_versions(tenant_id, plugin_id)
+        if not isinstance(installed, list) or any(
+            not isinstance(item, dict) for item in installed
+        ):
+            raise PermissionError("installed plugin package metadata is malformed")
         if not any(item.get("version") == version for item in installed):
             raise PermissionError("requested plugin version is not installed for this organization")
 
         health = self.package_store.health(tenant_id, plugin_id, version)
-        if health.get("healthy") is not True:
+        if not isinstance(health, dict) or health.get("healthy") is not True:
             raise PermissionError("plugin package health check failed")
 
         if not self.supervisor.enabled:
