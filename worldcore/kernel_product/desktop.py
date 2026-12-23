@@ -12,6 +12,24 @@ from worldcore.kernel_product.service import KernelProduct, execution_lease_stat
 from worldcore.kernel_product.identity import IdentityError, IdentityStore
 
 
+def _worker_dashboard_metrics(database_report: dict) -> dict[str, str]:
+    """Summarize only the already tenant-scoped persisted execution snapshot."""
+    executions = database_report.get("executions", [])
+    counts: dict[str, int] = {}
+    for execution in executions:
+        status = str(execution.get("status", "unknown")).casefold()
+        counts[status] = counts.get(status, 0) + 1
+    return {
+        "persisted_total": str(database_report.get("counts", {}).get("executions", len(executions))),
+        "recent_queued": str(counts.get("queued", 0)),
+        "recent_running": str(counts.get("running", 0)),
+        "recent_failed": str(counts.get("failed", 0) + counts.get("interrupted", 0)),
+        "runtime_connection": "NOT CONNECTED",
+        "worker_capacity": "NOT AVAILABLE",
+        "sandbox_state": "UNVERIFIED",
+    }
+
+
 class KernelDashboard:
     """Desktop control center; all kernel-facing operations are read-only."""
 
@@ -429,6 +447,36 @@ class KernelDashboard:
             ),
             wraplength=900,
         ).pack(anchor="w", pady=(0, 10))
+        metrics = ttk.Frame(frame)
+        metrics.pack(fill="x", pady=(0, 10))
+        self.worker_metric_vars = {}
+        metric_specs = (
+            ("persisted_total", "PERSISTED RECORDS"),
+            ("recent_queued", "RECENT QUEUED"),
+            ("recent_running", "RECENT RUNNING"),
+            ("recent_failed", "RECENT FAILED"),
+            ("runtime_connection", "LIVE RUNTIME"),
+            ("worker_capacity", "WORKER CAPACITY"),
+            ("sandbox_state", "SANDBOX"),
+        )
+        for index, (key, caption) in enumerate(metric_specs):
+            card = ttk.LabelFrame(metrics, text=caption, padding=(8, 5))
+            card.grid(row=index // 4, column=index % 4, sticky="nsew", padx=3, pady=3)
+            value = tk.StringVar(value="—")
+            ttk.Label(card, textvariable=value, style="Metric.TLabel").pack(anchor="w")
+            self.worker_metric_vars[key] = value
+            metrics.columnconfigure(index % 4, weight=1)
+        self.worker_inventory_note = ttk.Label(
+            frame,
+            text=(
+                "Execution totals and recent status counts come from the tenant-scoped "
+                "read-only SQLite snapshot. Live runtime connectivity and worker capacity "
+                "are not inferred from persisted records."
+            ),
+            style="Muted.TLabel",
+            wraplength=900,
+        )
+        self.worker_inventory_note.pack(anchor="w", pady=(0, 8))
         toolbar = ttk.Frame(frame)
         toolbar.pack(fill="x", pady=(0, 8))
         ttk.Label(toolbar, text="Filter status:").pack(side="left")
@@ -595,6 +643,11 @@ class KernelDashboard:
         for item in self.worker_tree.get_children():
             self.worker_tree.delete(item)
         executions = self.database_report.get("executions", [])
+        metrics = _worker_dashboard_metrics(self.database_report)
+        for key, value in metrics.items():
+            variable = self.worker_metric_vars.get(key)
+            if variable is not None:
+                variable.set(value)
         selected_status = self.worker_status_var.get().casefold()
         active = sum(
             str(item.get("status", "")).casefold() in {"queued", "running"}
