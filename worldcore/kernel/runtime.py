@@ -121,7 +121,7 @@ class Kernel:
         try:
             self.store.delete_module(module_id)
         except Exception:
-            restored = self.registry.register(
+            self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
                 dependencies=entry.dependencies,
             )
