@@ -67,3 +67,45 @@ def test_require_fails_closed_for_invalid_membership_role(tmp_path, monkeypatch)
     monkeypatch.setattr(access, "role", lambda _org, _user: "global_admin")
     with pytest.raises(PermissionError, match="missing or invalid"):
         access.require(org["organization_id"], owner["user_id"], "viewer")
+
+
+@pytest.mark.parametrize("role", [None, [], {}, 1, "root"])
+def test_invite_rejects_malformed_role_without_type_error(tmp_path, role):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    with pytest.raises(ValueError, match="invitation role"):
+        access.invite(org["organization_id"], owner["user_id"], member["email"], role)
+
+
+@pytest.mark.parametrize("lifetime", [True, False, 1.5, "3600", None])
+def test_invite_rejects_non_integer_lifetime(tmp_path, lifetime):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    with pytest.raises(ValueError, match="invitation lifetime"):
+        access.invite(org["organization_id"], owner["user_id"], member["email"], lifetime=lifetime)
+
+
+@pytest.mark.parametrize(
+    "token,user,email",
+    [(None, "user-1", "user@example.com"), ("", "user-1", "user@example.com"),
+     ("token", None, "user@example.com"), ("token", "user-1", None)],
+)
+def test_accept_rejects_malformed_identity_inputs(tmp_path, token, user, email):
+    owner, member, store, access = fixture(tmp_path)
+    with pytest.raises(ValueError):
+        access.accept(token, user, email)
+
+
+@pytest.mark.parametrize("role", [None, [], {}, 1, "root"])
+def test_change_role_rejects_malformed_role_without_type_error(tmp_path, role):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    with pytest.raises(ValueError, match="organization role"):
+        access.change_role(org["organization_id"], owner["user_id"], owner["user_id"], role)
+
+
+def test_remove_rejects_missing_target_identity(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    with pytest.raises(ValueError, match="target user"):
+        access.remove(org["organization_id"], owner["user_id"], None)
