@@ -255,3 +255,44 @@ def test_audit_integrity_reports_non_finite_persisted_json(tmp_path):
 
     with pytest.raises(RuntimeError, match="integrity check failed"):
         kernel.record_event("kernel.test.next", {"value": "blocked"})
+
+
+def test_audit_integrity_rejects_non_object_persisted_payload(tmp_path):
+    kernel = Kernel(tmp_path / "audit-array.sqlite3")
+    kernel.record_event("kernel.test.recorded", {"value": "original"})
+    event = kernel.list_events()[0]
+
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            "UPDATE kernel_events SET payload = ? WHERE event_id = ?",
+            ("[]", event["event_id"]),
+        )
+        connection.execute(
+            "UPDATE kernel_audit_log SET payload = ? WHERE event_id = ?",
+            ("[]", event["event_id"]),
+        )
+
+    result = kernel.audit_integrity()
+    assert result["ok"] is False
+    assert result["reason"] == "malformed_audit_payload"
+
+
+def test_audit_integrity_rejects_oversized_persisted_payload(tmp_path):
+    kernel = Kernel(tmp_path / "audit-oversized.sqlite3")
+    kernel.record_event("kernel.test.recorded", {"value": "original"})
+    event = kernel.list_events()[0]
+    oversized = '{"value":"' + ("x" * 65536) + '"}'
+
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            "UPDATE kernel_events SET payload = ? WHERE event_id = ?",
+            (oversized, event["event_id"]),
+        )
+        connection.execute(
+            "UPDATE kernel_audit_log SET payload = ? WHERE event_id = ?",
+            (oversized, event["event_id"]),
+        )
+
+    result = kernel.audit_integrity()
+    assert result["ok"] is False
+    assert result["reason"] == "malformed_audit_payload"
