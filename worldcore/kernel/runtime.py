@@ -38,23 +38,39 @@ class Kernel:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
-        self.store.save_module(
-            entry.module_id, entry.version, entry.state.value, entry.dependencies
-        )
+        try:
+            self.store.save_module(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            )
+        except Exception:
+            self.registry.unregister(module_id)
+            raise
         self._emit(
             Event("kernel.module.registered", {"module_id": module_id, "version": version})
         )
         return entry
 
     def enable_module(self, module_id: str) -> RegisteredModule:
+        previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
-        self._persist(entry)
+        try:
+            self._persist(entry)
+        except Exception:
+            if previous is not None:
+                self.registry.restore(module_id, previous.state)
+            raise
         self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
         return entry
 
     def disable_module(self, module_id: str) -> RegisteredModule:
+        previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
-        self._persist(entry)
+        try:
+            self._persist(entry)
+        except Exception:
+            if previous is not None:
+                self.registry.restore(module_id, previous.state)
+            raise
         self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
 
@@ -63,7 +79,11 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
         if changed:
-            self.store.save_grant(module_id, capability)
+            try:
+                self.store.save_grant(module_id, capability)
+            except Exception:
+                self.policy.revoke(module_id, capability)
+                raise
             self._emit(
                 Event(
                     "kernel.capability.granted",
@@ -77,7 +97,11 @@ class Kernel:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
         if changed:
-            self.store.delete_grant(module_id, capability)
+            try:
+                self.store.delete_grant(module_id, capability)
+            except Exception:
+                self.policy.grant(module_id, capability)
+                raise
             self._emit(
                 Event(
                     "kernel.capability.revoked",
@@ -92,8 +116,20 @@ class Kernel:
         ):
             raise ValueError("unregister plugin modules through the Plugin Engine")
         entry = self.registry.unregister(module_id)
+        previous_grants = self.policy.list_grants(module_id).get(module_id, [])
         self.policy.revoke_all(module_id)
-        self.store.delete_module(module_id)
+        try:
+            self.store.delete_module(module_id)
+        except Exception:
+            restored = self.registry.register(
+                ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
+                dependencies=entry.dependencies,
+            )
+            if entry.state is not ModuleState.REGISTERED:
+                self.registry.restore(module_id, entry.state)
+            for capability in previous_grants:
+                self.policy.grant(module_id, capability)
+            raise
         self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
         return entry
 
