@@ -230,3 +230,6 @@ These are architecture and delivery-control documents. Proposed entities and end
 The desktop Workers panel can submit audited cancellation requests for queued or
 running executions through the authenticated loopback API; server-side tenant,
 role, module-grant and audit checks remain authoritative.
+
+
+The desktop Workers panel now shows live new-work admission state and provides owner-only, audited Pause intake / Resume intake controls. Pausing blocks new submissions but leaves already queued and running work untouched; it does not enable plugin execution.
