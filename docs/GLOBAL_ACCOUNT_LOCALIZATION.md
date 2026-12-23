@@ -9,7 +9,7 @@ Each authenticated account may save:
 - an IANA timezone;
 - a customer entry type: consumer, entrepreneur, family, student, company, provider or creator.
 
-The defaults are `en`, no country, no display currency, `UTC` and `consumer`. The system does not infer a user's country from IP address or device location.
+The defaults are `en`, no country, no display currency, `UTC` and `consumer`. The system does not infer a user's country from IP address or device location. Language tags are syntax-validated preferences; the current UI does not yet guarantee translated coverage for every tag.
 
 ## API
 
