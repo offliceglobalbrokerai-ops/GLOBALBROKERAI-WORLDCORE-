@@ -69,6 +69,34 @@ def _account_preferences(connection: sqlite3.Connection) -> bool:
     return True
 
 
+def _personal_integration_consent(connection: sqlite3.Connection) -> bool:
+    if not _table_exists(connection, "users"):
+        return False
+    connection.executescript("""
+        CREATE TABLE IF NOT EXISTS personal_integration_grants (
+            user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+            provider_id TEXT NOT NULL,
+            scopes_json TEXT NOT NULL,
+            consented_at INTEGER NOT NULL,
+            revoked_at INTEGER,
+            PRIMARY KEY(user_id,provider_id)
+        );
+        CREATE TABLE IF NOT EXISTS personal_action_confirmations (
+            confirmation_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+            provider_id TEXT NOT NULL,
+            command_text TEXT NOT NULL,
+            command_hash TEXT NOT NULL,
+            plan_json TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            consumed_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_personal_confirmations_user
+            ON personal_action_confirmations(user_id,expires_at);
+    """)
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -87,6 +115,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "per_account_locale_and_market_preferences",
         "account_preferences:user_id,language,country_code,currency_code,time_zone,customer_type",
         _account_preferences,
+    ),
+    (
+        4,
+        "personal_integration_consent_and_action_confirmations",
+        "personal_integration_grants+personal_action_confirmations",
+        _personal_integration_consent,
     ),
 )
 
