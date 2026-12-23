@@ -44,7 +44,9 @@ class KernelWorkerPool:
                 or not isinstance(max_pending_per_tenant, int)
                 or max_pending_per_tenant <= 0
                 or max_pending_per_tenant > max_pending):
-            raise ValueError("max_pending_per_tenant must be a positive integer no greater than max_pending")
+            raise ValueError(
+                "max_pending_per_tenant must be a positive integer no greater than max_pending"
+            )
         self.supervisor = supervisor
         self.max_workers = max_workers
         self.max_pending = max_pending
@@ -60,6 +62,22 @@ class KernelWorkerPool:
         self._tenant_pending: dict[str, int] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
+        """Queue trusted internal work; API callers must use submit_for_actor."""
+        return self._submit(execution_id, request, self.supervisor.run)
+
+    def submit_for_actor(
+        self, execution_id: str, request: ExecutionRequest, *, actor_id: str,
+    ) -> Future:
+        """Queue work through the supervisor's authenticated tenant boundary."""
+        runner = getattr(self.supervisor, "run_for_actor", None)
+        if not callable(runner):
+            raise PermissionError("tenant-authorized execution is not available")
+        return self._submit(
+            execution_id, request,
+            lambda task_id, task: runner(task_id, task, actor_id=actor_id),
+        )
+
+    def _submit(self, execution_id: str, request: ExecutionRequest, runner: Any) -> Future:
         """Queue one durable execution, rejecting overload instead of growing unbounded."""
         if (
             not isinstance(execution_id, str)
@@ -80,14 +98,16 @@ class KernelWorkerPool:
                 or tenant_id != tenant_id.strip()
                 or len(tenant_id) > 128
             ):
-                raise ValueError("request tenant_id must be a non-empty string of at most 128 characters")
+                raise ValueError(
+                    "request tenant_id must be a non-empty string of at most 128 characters"
+                )
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
                 raise WorkerPoolFull("tenant worker-pool capacity reached")
             if not self._slots.acquire(blocking=False):
                 raise WorkerPoolFull("worker pool capacity reached")
             try:
-                future = self._executor.submit(self.supervisor.run, execution_id, request)
+                future = self._executor.submit(runner, execution_id, request)
             except BaseException:
                 self._slots.release()
                 raise
@@ -125,7 +145,9 @@ class KernelWorkerPool:
         with self._lock:
             if self._futures.get(execution_id) is not future:
                 return False
-            cancel = getattr(self.supervisor, "cancel", None)
+            cancel = getattr(self.supervisor, "cancel_internal", None)
+            if cancel is None:
+                cancel = getattr(self.supervisor, "cancel", None)
             if cancel is None:
                 return False
             return bool(cancel(execution_id))

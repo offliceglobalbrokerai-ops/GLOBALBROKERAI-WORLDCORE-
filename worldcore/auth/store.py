@@ -9,13 +9,24 @@ from uuid import uuid4
 class AuthStore:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
+        self._memory_uri = (
+            f"file:worldcore_auth_{uuid4().hex}?mode=memory&cache=shared"
+            if self.database_path == ":memory:" else None
+        )
+        self._memory_anchor = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10, check_same_thread=False)
+            if self._memory_uri else None
+        )
         self._lock = RLock()
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        db = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else sqlite3.connect(self.database_path, timeout=10)
+        )
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         return db
@@ -87,6 +98,37 @@ class AuthStore:
             if cur.rowcount:
                 db.execute("UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND revoked_at IS NULL",(user_id,))
         return cur.rowcount == 1
+
+    def consume_password_reset(self, *, token_hash: str, password_hash: str, now: int) -> bool:
+        """Consume a reset token, change the password and revoke sessions atomically."""
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT t.token_id, t.user_id FROM auth_one_time_tokens t
+                   JOIN users u ON u.user_id=t.user_id
+                   WHERE t.token_hash=? AND t.purpose='password_reset'
+                     AND t.consumed_at IS NULL AND t.expires_at>? AND u.is_active=1""",
+                (token_hash, now),
+            ).fetchone()
+            if row is None:
+                return False
+            consumed = db.execute(
+                "UPDATE auth_one_time_tokens SET consumed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_id=? AND consumed_at IS NULL",
+                (row["token_id"],),
+            )
+            if consumed.rowcount != 1:
+                return False
+            updated = db.execute(
+                "UPDATE users SET password_hash=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND is_active=1",
+                (password_hash, row["user_id"]),
+            )
+            if updated.rowcount != 1:
+                raise RuntimeError("password reset target changed during transaction")
+            db.execute(
+                "UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND revoked_at IS NULL",
+                (row["user_id"],),
+            )
+            return True
 
     def create_session(self, *, user_id: str, token_hash: str, expires_at: int) -> str:
         sid=str(uuid4())

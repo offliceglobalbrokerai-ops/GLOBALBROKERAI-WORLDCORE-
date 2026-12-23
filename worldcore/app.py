@@ -2,11 +2,13 @@
 
 import base64
 import binascii
+from concurrent.futures import TimeoutError as FutureTimeoutError
 import hmac
 import os
 import sqlite3
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -14,9 +16,18 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from worldcore.auth import AuthService
-from worldcore.auth.rate_limit import AuthRateLimiter
+from worldcore.personal.assistant import process_request
+from worldcore.personal.catalog import get_provider, list_providers
+from worldcore.personal.consent_store import PersonalConsentStore
+from worldcore.personal.policy import PermissionContext
+from worldcore.auth.rate_limit import SQLiteAuthRateLimiter
+from worldcore.security.audit import SecurityAuditJournal
+from worldcore.api.governance import RequestGovernanceMiddleware
+from worldcore.readiness import readiness_report
+from worldcore.lifecycle import ServiceLifecycle
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.core_one import AICoreOne, detect_device_profile
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
@@ -25,14 +36,23 @@ from worldcore.storage import LocalObjectStorage, ObjectNotFound, StorageIntegri
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
-from worldcore.kernel import Kernel, ModuleState
+from worldcore.kernel import (
+    Kernel, KernelWorkerPool, ModuleState, ResourceManager,
+    WorkerPoolClosed, WorkerPoolFull,
+)
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.publisher_trust import PublisherTrustRegistry
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import (
+    PluginProcessSupervisor,
+    SandboxExecutionError,
+    SandboxUnavailableError,
+)
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
@@ -307,6 +327,13 @@ class PluginPermission(BaseModel):
     permission: str = Field(min_length=1, max_length=100)
 
 
+class TenantPluginExecute(BaseModel):
+    model_config = {"extra": "forbid"}
+    version: str = Field(min_length=1, max_length=100)
+    permission: str = Field(min_length=1, max_length=100)
+    payload: dict[str, object] = Field(default_factory=dict)
+
+
 class TenantPluginPackageInstall(BaseModel):
     model_config = {"extra": "forbid"}
     package_base64: str = Field(min_length=1, max_length=7_000_000)
@@ -425,6 +452,17 @@ class JurisdictionRoleGrant(BaseModel):
     role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
 
 
+class PersonalConsentGrant(BaseModel):
+    model_config = {"extra": "forbid"}
+    scopes: list[str] = Field(min_length=1, max_length=10)
+    consent_confirmed: bool = Field(strict=True)
+
+
+class PersonalAssistantPlanRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    text: str = Field(min_length=1, max_length=4000)
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
@@ -434,6 +472,13 @@ def create_app(
         title="GLOBALBROKERAI WORLDCORE",
         version="0.4.0",
         description="Local-first modular intelligence platform",
+    )
+    application.state.security_audit_journal = SecurityAuditJournal(str(database_path))
+    max_body_bytes = int(os.environ.get("WORLDCORE_API_MAX_BODY_BYTES", str(16 * 1024 * 1024)))
+    application.add_middleware(
+        RequestGovernanceMiddleware,
+        max_body_bytes=max_body_bytes,
+        audit_journal=application.state.security_audit_journal,
     )
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
@@ -457,8 +502,15 @@ def create_app(
             if session_token and hasattr(application.state, "auth_service"):
                 account_user = application.state.auth_service.authenticate(session_token)
 
+        if account_user is not None:
+            request.state.actor_id = str(account_user["user_id"])
+        elif admin_match:
+            request.state.actor_id = "service:admin-token"
+        elif read_match:
+            request.state.actor_id = "service:read-token"
+
         public_paths = {
-            "/health", "/auth/register", "/auth/login",
+            "/health", "/live", "/ready", "/auth/register", "/auth/login",
             "/commerce/offerings",
         }
         is_public = request.url.path in public_paths or request.url.path.startswith(
@@ -506,6 +558,7 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.personal_consent_store = PersonalConsentStore(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -531,13 +584,40 @@ def create_app(
         os.environ.get("WORLDCORE_STORAGE_ROOT", "data/objects"),
         max_object_bytes=storage_max_bytes,
     )
-    application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
+    application.state.auth_rate_limiter = SQLiteAuthRateLimiter(
+        str(database_path), limit=10, window_seconds=60
+    )
     application.state.task_store = TaskStore(database_path)
     application.state.workforce_store = WorkforceStore(database_path)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
+
+    # AI CORE ONE is created as an opt-in local scheduler. No task handler is
+    # registered here, so app creation does not execute background work.
+    ai_device_profile = detect_device_profile()
+    ai_resource_manager = ResourceManager(
+        cpu_units=ai_device_profile.max_workers,
+        memory_mb=ai_device_profile.max_workers * 128,
+    )
+    ai_resource_manager.set_module_limits(
+        "ai.core_one",
+        tenant_id="local",
+        cpu_units=ai_device_profile.max_workers,
+        memory_mb=ai_device_profile.max_workers * 128,
+    )
+    application.state.ai_resource_manager = ai_resource_manager
+    application.state.ai_core_one = AICoreOne(
+        profile=ai_device_profile,
+        max_workers=ai_device_profile.max_workers,
+        max_pending=max(4, ai_device_profile.max_workers * 2),
+        resource_manager=ai_resource_manager,
+        resource_tenant_id="local",
+        resource_cpu_units_per_task=1,
+        resource_memory_mb_per_task=128,
+    )
+
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
@@ -587,8 +667,61 @@ def create_app(
         application.state.tenant_plugin_packages,
         application.state.plugin_process_supervisor,
     )
+    application.state.kernel_execution_supervisor = ExecutionSupervisor(
+        kernel,
+        KernelExecutionGateway(
+            kernel,
+            application.state.plugin_process_supervisor,
+            runtime_policy=application.state.tenant_plugin_runtime_policy,
+        ),
+        tenant_access=application.state.tenant_access,
+    )
+    application.state.kernel_worker_pool = KernelWorkerPool(
+        application.state.kernel_execution_supervisor,
+        max_workers=4,
+        max_pending=16,
+        max_pending_per_tenant=4,
+    )
 
+    lifecycle = ServiceLifecycle()
+    def start_ai_core_one() -> None:
+        if application.state.ai_core_one.snapshot().get("closed"):
+            raise RuntimeError("AI CORE ONE is already shut down")
 
+    def start_kernel_worker_pool() -> None:
+        if application.state.kernel_worker_pool.snapshot().get("closed"):
+            raise RuntimeError("kernel worker pool is already shut down")
+
+    lifecycle.register("ai_core_one", start=start_ai_core_one,
+        stop=lambda: application.state.ai_core_one.shutdown(wait=False, cancel_pending=True))
+    lifecycle.register("kernel_worker_pool", start=start_kernel_worker_pool,
+        stop=lambda: application.state.kernel_worker_pool.shutdown(wait=False, cancel_pending=True),
+        depends_on=("ai_core_one",))
+    application.state.lifecycle = lifecycle
+
+    @application.on_event("startup")
+    def start_application_services() -> None:
+        lifecycle.start()
+
+    @application.on_event("shutdown")
+    def stop_application_services() -> None:
+        lifecycle.shutdown()
+
+    tenant_plugin_kernel_module_id = "tenant-plugin.runtime"
+    tenant_plugin_kernel_capability = "plugin.execute"
+    if kernel.registry.get(tenant_plugin_kernel_module_id) is None:
+        kernel.register_module(tenant_plugin_kernel_module_id, "1.0.0")
+    tenant_plugin_kernel_module = kernel.registry.get(tenant_plugin_kernel_module_id)
+    if tenant_plugin_kernel_module is not None and tenant_plugin_kernel_module.state is not ModuleState.ENABLED:
+        kernel.enable_module(tenant_plugin_kernel_module_id)
+    if tenant_plugin_kernel_capability not in kernel.list_capabilities(
+        tenant_plugin_kernel_module_id
+    ).get(tenant_plugin_kernel_module_id, []):
+        kernel.grant_capability(
+            tenant_plugin_kernel_module_id, tenant_plugin_kernel_capability
+        )
+    application.state.tenant_plugin_kernel_module_id = tenant_plugin_kernel_module_id
+    application.state.tenant_plugin_kernel_capability = tenant_plugin_kernel_capability
     @application.post("/organizations/{organization_id}/jurisdiction/governance/proposals", status_code=201, tags=["organization-jurisdiction"])
     def propose_organization_jurisdiction_rule(organization_id: str, payload: JurisdictionRulePayload, request: Request):
         user, _ = require_account(request)
@@ -858,6 +991,36 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/live", tags=["system"])
+    def liveness() -> dict[str, str]:
+        """Confirm that the HTTP process is alive; no dependency checks are run."""
+        return {"status": "alive", "service": "worldcore"}
+
+    @application.get("/ready", tags=["system"])
+    def readiness() -> dict[str, object]:
+        """Check required local services and SQLite before receiving traffic."""
+        required = (
+            "auth_service", "kernel", "task_store", "object_storage",
+            "ai_orchestrator",
+        )
+        available = tuple(
+            name for name in required
+            if getattr(application.state, name, None) is not None
+        )
+        report = readiness_report(
+            database_path,
+            required_components=required,
+            available_components=available,
+        )
+        if not report["ok"]:
+            return JSONResponse(status_code=503, content=report)
+        return report
+
+    @application.get("/system/lifecycle", tags=["system"])
+    def system_lifecycle() -> dict[str, object]:
+        """Expose sanitized lifecycle states for local operations monitoring."""
+        return application.state.lifecycle.snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
@@ -1131,6 +1294,88 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post(
+        "/organizations/{organization_id}/plugins/{plugin_id}/execute",
+        tags=["tenant-plugins"],
+    )
+    def execute_tenant_plugin(
+        organization_id: str,
+        plugin_id: str,
+        payload: TenantPluginExecute,
+        request: Request,
+    ):
+        user, _ = require_account(request)
+        actor_id = str(user["user_id"])
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, actor_id, "member"
+            )
+            descriptor = application.state.tenant_plugin_packages.runtime_descriptor(
+                ctx.organization_id, plugin_id, payload.version
+            )
+            installed_root, relative_entrypoint = (
+                application.state.tenant_plugin_runtime_policy.prepare_execution(
+                    tenant_id=ctx.organization_id,
+                    plugin_id=plugin_id,
+                    version=payload.version,
+                    permission=payload.permission,
+                    package_root=descriptor["package_root"],
+                    entrypoint=descriptor["entrypoint"],
+                )
+            )
+            module_id = application.state.tenant_plugin_kernel_module_id
+            kernel.resources.set_module_limits(
+                module_id,
+                tenant_id=ctx.organization_id,
+                cpu_units=100,
+                memory_mb=1024,
+            )
+            execution_id = str(uuid4())
+            execution_request = ExecutionRequest(
+                tenant_id=ctx.organization_id,
+                module_id=module_id,
+                plugin_id=plugin_id,
+                version=payload.version,
+                permission=application.state.tenant_plugin_kernel_capability,
+                package_root=str(installed_root),
+                entrypoint=relative_entrypoint,
+                payload=payload.payload,
+                tenant_permission=payload.permission,
+                cpu_units=1,
+                memory_mb=64,
+            )
+            future = application.state.kernel_worker_pool.submit_for_actor(
+                execution_id, execution_request, actor_id=actor_id
+            )
+            try:
+                result = future.result(timeout=15)
+            except FutureTimeoutError as exc:
+                application.state.kernel_worker_pool.cancel(execution_id)
+                raise HTTPException(
+                    status_code=504, detail="Plugin execution exceeded the API wait limit"
+                ) from exc
+            return {
+                "execution_id": execution_id,
+                "status": result["status"],
+                "result": result.get("result"),
+            }
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Installed plugin package not found") from exc
+        except SandboxUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except SandboxExecutionError as exc:
+            raise HTTPException(status_code=502, detail="Plugin execution failed") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except WorkerPoolFull as exc:
+            raise HTTPException(status_code=429, detail="Kernel worker capacity is currently full") from exc
+        except WorkerPoolClosed as exc:
+            raise HTTPException(status_code=503, detail="Kernel worker pool is unavailable") from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail="Kernel execution could not be completed") from exc
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
@@ -2290,6 +2535,120 @@ def create_app(
         return user, token.strip()
 
 
+    @application.get("/personal/integrations", tags=["personal"])
+    def list_personal_integrations(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        grants = application.state.personal_consent_store.list_grants(str(user["user_id"]))
+        return {
+            "integrations": [
+                {
+                    "provider_id": provider.provider_id,
+                    "display_name": provider.display_name,
+                    "category": provider.category,
+                    "mode": provider.mode.value,
+                    "capabilities": list(provider.capabilities),
+                    "access_note": provider.access_note,
+                    "requires_user_consent": provider.requires_user_consent,
+                    "granted_scopes": list(grants.get(provider.provider_id, ())),
+                    "connection_status": (
+                        "consented_not_connected"
+                        if grants.get(provider.provider_id)
+                        else "not_connected"
+                    ),
+                }
+                for provider in list_providers()
+            ]
+        }
+
+    @application.put("/personal/integrations/{provider_id}/consent", tags=["personal"])
+    def grant_personal_integration_consent(
+        provider_id: str, payload: PersonalConsentGrant, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        if payload.consent_confirmed is not True:
+            raise HTTPException(
+                status_code=400,
+                detail="Explicit integration consent is required.",
+            )
+        try:
+            provider = get_provider(provider_id)
+            scopes = application.state.personal_consent_store.grant_scopes(
+                str(user["user_id"]), provider_id, payload.scopes
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {
+            "provider_id": provider.provider_id,
+            "granted_scopes": list(scopes),
+            "connection_status": "consented_not_connected",
+            "notice": (
+                "Consent is stored locally. A live provider connection still requires "
+                "its approved OAuth or partner adapter."
+            ),
+        }
+
+    @application.delete("/personal/integrations/{provider_id}/consent", tags=["personal"])
+    def revoke_personal_integration_consent(
+        provider_id: str, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            get_provider(provider_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Integration provider not found") from exc
+        revoked = application.state.personal_consent_store.revoke_provider(
+            str(user["user_id"]), provider_id
+        )
+        return {
+            "provider_id": provider_id,
+            "revoked_scope_count": revoked,
+            "connection_status": "not_connected",
+        }
+
+    @application.post("/personal/assistant/plan", tags=["personal"])
+    def plan_personal_assistant_request(
+        payload: PersonalAssistantPlanRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        if not payload.text.strip():
+            raise HTTPException(status_code=422, detail="Request text cannot be blank.")
+        scopes = application.state.personal_consent_store.scopes_for_user(
+            str(user["user_id"])
+        )
+        result = process_request(
+            payload.text,
+            PermissionContext(
+                user_id=str(user["user_id"]),
+                granted_scopes=scopes,
+                screen_allowed=False,
+                app_control_allowed=False,
+            ),
+            user_confirmed=False,
+        )
+        return {
+            "status": result.status,
+            "message": result.message,
+            "command": result.command,
+            "plan": {
+                "intent": result.plan.intent,
+                "provider_id": result.plan.provider_id,
+                "capability": result.plan.capability,
+                "risk": result.plan.risk.value,
+                "requires_confirmation": result.plan.requires_confirmation,
+                "status": result.plan.status,
+                "explanation": result.plan.explanation,
+            },
+            "decision": {
+                "allowed": result.decision.allowed,
+                "requires_confirmation": result.decision.requires_confirmation,
+                "reason": result.decision.reason,
+            },
+            "execution": "planning_only_no_provider_action_executed",
+        }
+
+
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
         try:
             return application.state.jurisdiction_access.require(user_id, *roles)
@@ -2435,14 +2794,18 @@ def create_app(
             role_result = {"delivered": 0, "remaining": len(application.state.jurisdiction_access.pending_audit_events())}
         return {"governance": governance_result, "global_roles": role_result}
 
-    def check_auth_rate(request: Request) -> None:
+    def check_auth_rate(request: Request, email: str) -> None:
+        import hashlib
+
         client_host = request.client.host if request.client else "unknown"
-        if not application.state.auth_rate_limiter.allow(client_host):
+        email_fingerprint = hashlib.sha256(email.strip().casefold().encode("utf-8")).hexdigest()
+        keys = [f"ip:{client_host}", f"email:{email_fingerprint}"]
+        if not application.state.auth_rate_limiter.allow_many(keys):
             raise HTTPException(status_code=429, detail="Too many authentication attempts; try again later")
 
     @application.post("/auth/register", status_code=201, tags=["account"])
     def register_account(payload: AuthRegister, request: Request) -> dict[str, object]:
-        check_auth_rate(request)
+        check_auth_rate(request, payload.email)
         try:
             return application.state.auth_service.register(**payload.model_dump())
         except ValueError as exc:
@@ -2451,7 +2814,7 @@ def create_app(
 
     @application.post("/auth/login", tags=["account"])
     def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
-        check_auth_rate(request)
+        check_auth_rate(request, payload.email)
         logged_in = application.state.auth_service.login(**payload.model_dump())
         if logged_in is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")

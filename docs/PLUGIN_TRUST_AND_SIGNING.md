@@ -188,3 +188,12 @@ Tests have been added for revoked keys, modified installed files and modified
 retained archives. They have not been executed. This is integrity verification
 at the policy boundary, not a substitute for OS-level sandbox isolation,
 immutable storage, race-free file handles or a full runtime threat review.
+
+
+## Pre-execution trust gate hardening — 2026-12-23
+
+The runtime verifier now preserves publisher revocation for every package that was installed with a verified signature, even when the operator's current signature-required setting is disabled. A signed installation cannot silently fall back to digest-only runtime checks. Runtime verification requires the recorded publisher, key ID, signature and trust registry, then re-verifies the retained archive and extracted tree. Malformed Ed25519 signatures are rejected unless their decoded length is exactly 64 bytes.
+
+The API package-installation and execution routes require an authenticated organization administrator/member and derive tenant and actor identities from the authenticated account. Runtime preparation checks the tenant's installed package record, explicit capability grant, package health, signature/integrity state, canonical install path and contained relative entrypoint before submitting work to the kernel gateway.
+
+This chapter remains NOT VERIFIED until focused tests are executed and a real reviewed launcher is exercised on Linux. Hash verification immediately before launch does not eliminate all filesystem TOCTOU races; production launchers must use an immutable/read-only package view and enforce OS isolation.

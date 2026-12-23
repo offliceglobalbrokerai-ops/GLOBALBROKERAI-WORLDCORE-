@@ -77,10 +77,11 @@ class PluginProcessSupervisor:
         if (cgroup_manager is None) != (cgroup_limits is None):
             raise ValueError("cgroup_manager and cgroup_limits must be configured together")
         if cgroup_manager is not None:
-            if not callable(getattr(cgroup_manager, "create", None)) or not callable(
-                getattr(cgroup_manager, "remove", None)
+            if any(
+                not callable(getattr(cgroup_manager, method, None))
+                for method in ("create", "kill", "remove")
             ):
-                raise TypeError("cgroup_manager must provide create() and remove()")
+                raise TypeError("cgroup_manager must provide create(), kill() and remove()")
             if sum(item.count("{cgroup_path}") for item in (launcher or ())) != 1:
                 raise ValueError("cgroup-enabled launcher must contain exactly one {cgroup_path} placeholder")
         self._cgroup_manager = cgroup_manager
@@ -98,7 +99,10 @@ class PluginProcessSupervisor:
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
         raw = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
+        cgroup_root = os.environ.get("WORLDCORE_PLUGIN_CGROUP_ROOT", "").strip()
         if not raw:
+            if cgroup_root:
+                raise ValueError("WORLDCORE_PLUGIN_CGROUP_ROOT requires a configured sandbox launcher")
             return cls()
         try:
             launcher = json.loads(raw)
@@ -110,7 +114,32 @@ class PluginProcessSupervisor:
             or any(not isinstance(item, str) or not item for item in launcher)
         ):
             raise ValueError("sandbox launcher must be a non-empty JSON argv array")
-        return cls(launcher)
+        if not cgroup_root:
+            return cls(launcher)
+
+        from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
+        def positive_env(name: str, default: int) -> int:
+            raw_value = os.environ.get(name, str(default)).strip()
+            try:
+                value = int(raw_value)
+            except ValueError as exc:
+                raise ValueError(f"{name} must be a positive integer") from exc
+            if value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+            return value
+
+        limits = CgroupV2Limits(
+            cpu_quota_us=positive_env("WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US", 100_000),
+            cpu_period_us=positive_env("WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US", 100_000),
+            memory_max_bytes=positive_env("WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES", 268_435_456),
+            pids_max=positive_env("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", 64),
+        )
+        return cls(
+            launcher,
+            cgroup_manager=CgroupV2Manager(cgroup_root),
+            cgroup_limits=limits,
+        )
 
     @property
     def enabled(self) -> bool:
@@ -217,9 +246,12 @@ class PluginProcessSupervisor:
         except BaseException:
             if cgroup_group is not None:
                 try:
+                    self._cgroup_manager.kill(cgroup_group)
                     self._cgroup_manager.remove(cgroup_group)
                 except Exception as cleanup_error:
-                    raise SandboxExecutionError("failed to clean up execution cgroup after launch failure") from cleanup_error
+                    raise SandboxExecutionError(
+                        "failed to kill and clean up execution cgroup after launch failure"
+                    ) from cleanup_error
             if execution_id is not None:
                 with self._active_lock:
                     self._starting_ids.discard(execution_id)
@@ -260,7 +292,13 @@ class PluginProcessSupervisor:
                         self._starting_ids.discard(execution_id)
                         self._cancelled_ids.discard(execution_id)
                     if cgroup_group is not None:
-                        self._cgroup_manager.remove(cgroup_group)
+                        try:
+                            self._cgroup_manager.kill(cgroup_group)
+                            self._cgroup_manager.remove(cgroup_group)
+                        except Exception as cleanup_error:
+                            raise SandboxExecutionError(
+                                "startup cancellation left an execution cgroup populated"
+                            ) from cleanup_error
                         cgroup_group = None
                 if termination_error is not None:
                     raise SandboxExecutionError(
@@ -310,9 +348,15 @@ class PluginProcessSupervisor:
             if cgroup_group is not None:
                 group = cgroup_group
                 try:
+                    # cgroup.kill also terminates descendants that escaped the
+                    # launcher's POSIX process group, provided the trusted
+                    # launcher attached itself before spawning plugin code.
+                    self._cgroup_manager.kill(group)
                     self._cgroup_manager.remove(group)
                 except Exception as exc:
-                    raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
+                    raise SandboxExecutionError(
+                        "execution cgroup could not be killed and removed; process containment may remain"
+                    ) from exc
                 cgroup_group = None
 
         def unregister_process() -> None:

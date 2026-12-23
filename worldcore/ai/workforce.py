@@ -375,6 +375,14 @@ def plan_work(objective: str, task_type: str, selected_worker_ids: list[str] | N
             raise ValueError("Select between one and four unique workers")
         if any(worker_id not in known for worker_id in selected_worker_ids):
             raise ValueError("Unknown worker selected")
+        incompatible = [
+            worker_id for worker_id in selected_worker_ids
+            if normalized_task_type not in known[worker_id].supported_tasks
+        ]
+        if incompatible:
+            raise ValueError(
+                "Selected worker does not support task type: " + ", ".join(incompatible)
+            )
         worker_ids = selected_worker_ids
     else:
         matches = [worker.worker_id for worker in WORKERS if normalized_task_type in worker.supported_tasks]

@@ -248,3 +248,35 @@ def test_worker_pool_rejects_invalid_tenant_identity(tenant_id):
     with pytest.raises(ValueError, match="tenant_id"):
         pool.submit("invalid-tenant", TenantRequest(tenant_id))
     pool.shutdown()
+
+
+def test_worker_pool_actor_submission_uses_authorized_supervisor_path():
+    class ActorAwareSupervisor:
+        def run(self, execution_id, request):
+            raise AssertionError("internal execution path must not be used")
+
+        def run_for_actor(self, execution_id, request, *, actor_id):
+            assert actor_id == "user.authenticated"
+            return {
+                "execution_id": execution_id,
+                "tenant_id": request.tenant_id,
+                "actor_id": actor_id,
+                "status": "succeeded",
+            }
+
+    pool = KernelWorkerPool(ActorAwareSupervisor(), max_workers=1, max_pending=1)
+    result = pool.submit_for_actor(
+        "actor-execution", _request("tenant-a"), actor_id="user.authenticated"
+    ).result(timeout=2)
+    assert result["status"] == "succeeded"
+    assert result["actor_id"] == "user.authenticated"
+    pool.shutdown()
+
+
+def test_worker_pool_actor_submission_fails_closed_without_secure_runner():
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    with pytest.raises(PermissionError, match="tenant-authorized execution"):
+        pool.submit_for_actor(
+            "actor-execution-missing", _request(), actor_id="user.authenticated"
+        )
+    pool.shutdown()

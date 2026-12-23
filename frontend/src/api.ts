@@ -81,10 +81,53 @@ export type IntelligenceEvent = { event_id: string; event_type: string; subject:
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
+let sessionToken: string | null = typeof window === "undefined"
+  ? null
+  : window.localStorage.getItem("worldcore.session.token");
+
+export function setSessionToken(token: string | null): void {
+  sessionToken = token;
+  if (typeof window === "undefined") return;
+  if (token) window.localStorage.setItem("worldcore.session.token", token);
+  else window.localStorage.removeItem("worldcore.session.token");
+}
+
+export type Account = { user_id: string; email: string; display_name: string };
+export type PersonalIntegration = {
+  provider_id: string;
+  display_name: string;
+  category: string;
+  mode: string;
+  capabilities: string[];
+  access_note: string;
+  requires_user_consent: boolean;
+  granted_scopes: string[];
+  connection_status: "not_connected" | "consented_not_connected" | string;
+};
+export type PersonalPlan = {
+  status: string;
+  message: string;
+  command: string;
+  plan: {
+    intent: string;
+    provider_id: string | null;
+    capability: string | null;
+    risk: string;
+    requires_confirmation: boolean;
+    status: string;
+    explanation: string;
+  };
+  decision: { allowed: boolean; requires_confirmation: boolean; reason: string };
+  execution: string;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+  if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers }
+    headers
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -102,6 +145,30 @@ export type CommerceOffering = {
 };
 
 export const api = {
+  register: (payload: { email: string; display_name: string; password: string }) =>
+    request<Account>("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  login: (payload: { email: string; password: string }) =>
+    request<{ user: Account; access_token: string; token_type: string; expires_in: number }>(
+      "/auth/login", { method: "POST", body: JSON.stringify(payload) }
+    ),
+  currentAccount: () => request<Account>("/auth/me"),
+  logout: () => request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }),
+  personalIntegrations: () =>
+    request<{ integrations: PersonalIntegration[] }>("/personal/integrations"),
+  grantPersonalConsent: (providerId: string, scopes: string[]) =>
+    request<{ provider_id: string; granted_scopes: string[]; connection_status: string; notice: string }>(
+      `/personal/integrations/${encodeURIComponent(providerId)}/consent`,
+      { method: "PUT", body: JSON.stringify({ scopes, consent_confirmed: true }) }
+    ),
+  revokePersonalConsent: (providerId: string) =>
+    request<{ provider_id: string; revoked_scope_count: number; connection_status: string }>(
+      `/personal/integrations/${encodeURIComponent(providerId)}/consent`,
+      { method: "DELETE" }
+    ),
+  planPersonalRequest: (text: string) =>
+    request<PersonalPlan>("/personal/assistant/plan", {
+      method: "POST", body: JSON.stringify({ text })
+    }),
   commerceOfferings: () => request<{ offerings: CommerceOffering[]; sellable_offering_ids: string[]; checkout_enabled: boolean }>("/commerce/offerings"),
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
@@ -134,7 +201,9 @@ export const api = {
   importIntelligenceCsv: (payload: { source_id: string; csv_text: string; consent_confirmed: boolean }) => request<{ import_id: string; source_id: string; imported_count: number; skipped_duplicates: number }>("/intelligence/import/csv", { method: "POST", body: JSON.stringify(payload) }),
   intelligenceSources: () => request<{ sources: IntelligenceSource[] }>("/intelligence/sources"),
   exportIntelligenceCsv: async () => {
-    const response = await fetch(baseUrl + "/intelligence/export.csv");
+    const headers = new Headers();
+    if (sessionToken) headers.set("Authorization", `Bearer ${sessionToken}`);
+    const response = await fetch(baseUrl + "/intelligence/export.csv", { headers });
     if (!response.ok) throw new Error("CSV export failed (" + response.status + ")");
     return response.blob();
   }

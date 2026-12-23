@@ -21,7 +21,7 @@ Kernel execution requests now require an explicit tenant identity. The durable e
 
 ## Project status
 
-The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
+The repository contains an incremental local-first implementation. Components are not considered complete until local automated tests, static checks and relevant frontend builds have been executed and their output reviewed. The project does not require or use GitHub Actions for validation; run `bash scripts/validate_offline.sh` in a supported local environment.
 
 ## Planned components
 
@@ -47,11 +47,15 @@ Organization-scoped products, typed quote snapshots and order lifecycle APIs are
 
 ## AI PERSONAL X
 
-The provider-neutral integration catalogue, OAuth PKCE primitives, command router, fail-closed action policy, and consent-gated voice/screen adapter contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Provider API approval, live OAuth callbacks, native Android/Windows capture and control adapters, and live account connections remain deployment work; catalogue entries do not imply live connectivity.
+The provider-neutral integration catalogue, account-owned consent API, deterministic assistant planning endpoint, OAuth PKCE primitives, command router, fail-closed action policy, and consent-gated voice/screen adapter contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Provider API approval, live OAuth callbacks, native Android/Windows capture and control adapters, and live account connections remain deployment work; catalogue entries do not imply live connectivity.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## 32x32 virtual compute fabric
+
+WORLDCORE defines 1,024 logical scheduling lanes (32 groups × 32 lanes) over a bounded local worker pool. Logical lanes do not represent 1,024 OS processes or add physical RAM/CPU. Runtime concurrency is capped using available-memory and CPU estimates; see [the virtual compute fabric guide](docs/VIRTUAL_COMPUTE_FABRIC.md).
 
 ## Local AI worker
 

@@ -21,6 +21,32 @@ Providers requiring partner approval or restricted API access are identified exp
 Where a general public API is unavailable, the catalogue identifies a deep-link or local-adapter
 fallback rather than pretending that full API control exists.
 
+## Account-owned consent and API planning
+
+The FastAPI application exposes the first authenticated Personal X API slice:
+
+- `GET /personal/integrations` returns the 24-provider catalogue and the current
+  account's granted scopes. A consent record is reported as
+  `consented_not_connected`, never as a live connection.
+- `PUT /personal/integrations/{provider_id}/consent` records only scopes declared
+  by that provider manifest and requires an explicit consent confirmation.
+- `DELETE /personal/integrations/{provider_id}/consent` revokes all scopes for that
+  provider and the authenticated account.
+- `POST /personal/assistant/plan` parses a Czech-language command and evaluates it
+  against that account's stored scopes. The endpoint never executes provider actions
+  and never accepts a client-supplied execution-confirmation flag.
+
+Consent is stored in the local SQLite database in
+`worldcore/personal/consent_store.py`, keyed by account, provider and scope.
+No OAuth access token or provider secret is stored by this consent layer. The
+WORLDCORE IDE homepage includes an account sign-in/registration panel, provider
+scope controls, revocation and assistant-plan preview.
+
+This is an API and planning integration, not a live provider connector. OAuth
+authorization-code callbacks, encrypted token storage, refresh/revocation,
+native device actions and external provider calls remain separate implementation
+work. Sensitive actions remain blocked pending a trusted confirmation workflow.
+
 ## OAuth
 
 `worldcore/personal/oauth.py` creates high-entropy state and PKCE S256 verifier/challenge
@@ -64,6 +90,6 @@ confirmation. Never treat a spoken phrase alone as proof of identity.
 
 ## Verification
 
-Run `pytest -q tests/personal` and `ruff check worldcore/personal tests/personal`.
+Run `pytest -q tests/personal tests/test_personal_api.py` and `ruff check worldcore/personal tests/personal tests/test_personal_api.py worldcore/app.py`.
 No GitHub Actions workflow is required. This code has not been validated on Android or Windows
 and does not establish approval or live API access for any provider.

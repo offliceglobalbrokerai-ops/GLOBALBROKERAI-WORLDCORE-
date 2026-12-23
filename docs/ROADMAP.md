@@ -267,3 +267,39 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Run the test suite and independent security review before production claims.
 
 This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
+
+
+### Milestone 21 — AI PERSONAL X account and API integration (22 December 2026)
+
+- [x] Connect Personal X provider catalogue to authenticated account API.
+- [x] Persist provider scopes per account in local SQLite; never store provider tokens in the consent table.
+- [x] Validate every requested scope against the selected provider manifest.
+- [x] Add account-scoped grant, list and revoke endpoints.
+- [x] Add deterministic assistant request planning against the authenticated account's granted scopes.
+- [x] Keep provider execution disabled; client payloads cannot assert trusted confirmation.
+- [x] Add WORLD CORE homepage sign-in/registration, provider consent controls and plan preview.
+- [x] Add focused storage and API regression tests.
+- [ ] Execute the new backend tests and Ruff checks locally.
+- [ ] Execute the frontend TypeScript production build.
+- [ ] Implement reviewed OAuth callbacks, encrypted provider-token storage and provider-specific adapters.
+- [ ] Implement trusted confirmation records and idempotent execution before any sensitive side effect.
+- [ ] Validate native Android/Windows voice, screen and app-control adapters on supported devices.
+
+The completed items above are implementation commits, not a test-pass or production-readiness claim.
+
+
+### Milestone 22 — AI CORE ONE local compute fabric (integration stage)
+
+- [x] Port the 32×32 logical-slot scheduler as a separate opt-in component; logical slots are not physical CPU/GPU cores.
+- [x] Bound local worker count, global in-flight work and per-node capacity.
+- [x] Detect a conservative device profile from physical/container memory and CPU count.
+- [x] Require explicitly registered capability handlers; reject unregistered task types.
+- [x] Support virtual-node lifecycle, cancellation and immutable task receipts.
+- [x] Add adaptive batching with ordered result collection and conservative CPU batch sizing.
+- [x] Add opt-in per-task CPU/memory reservation accounting through the kernel ResourceManager, with release on completion and fail-closed quota denial.
+- [x] Add focused tests for resource limits, capability denial, scheduling, cancellation and batch ordering.
+- [x] Connect the component to an application-owned lifecycle with conservative local quotas and a FastAPI shutdown hook; no task handlers are registered automatically.
+- [ ] Port and review the authenticated remote-worker protocol, registry and worker agent separately; no remote worker is enabled by this milestone.
+- [ ] Run focused tests and Ruff locally; no GitHub Actions are used.
+
+This milestone adds importable local compute components. It does not create physical cores, start background services, execute arbitrary payload code, connect remote hosts, or replace the existing AIOrchestrator scheduler.

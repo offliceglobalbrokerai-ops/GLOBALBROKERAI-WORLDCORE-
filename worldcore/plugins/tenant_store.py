@@ -17,12 +17,23 @@ _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 class TenantPluginStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
+        self._memory_uri = (
+            f"file:worldcore_tenant_plugins_{uuid4().hex}?mode=memory&cache=shared"
+            if self.database_path == ":memory:" else None
+        )
+        self._memory_anchor = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else None
+        )
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        db = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else sqlite3.connect(self.database_path, timeout=10)
+        )
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         return db
@@ -86,7 +97,9 @@ class TenantPluginStore:
         return [self.get(tenant_id, row["plugin_id"]) for row in ids]  # type: ignore[list-item]
 
     def grant(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
-        if not _IDENTIFIER.fullmatch(permission):
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or not isinstance(actor_id, str) or not actor_id.strip():
+            raise ValueError("tenant_id and actor_id are required")
+        if not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission):
             raise ValueError("invalid permission identifier")
         with self._connect() as db:
             row = db.execute("SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
@@ -100,6 +113,10 @@ class TenantPluginStore:
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def revoke(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or not isinstance(actor_id, str) or not actor_id.strip():
+            raise ValueError("tenant_id and actor_id are required")
+        if not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission):
+            raise ValueError("invalid permission identifier")
         with self._connect() as db:
             exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
             if exists is None:
@@ -109,6 +126,8 @@ class TenantPluginStore:
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def delete(self, tenant_id: str, plugin_id: str, actor_id: str) -> bool:
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or not isinstance(actor_id, str) or not actor_id.strip():
+            raise ValueError("tenant_id and actor_id are required")
         with self._connect() as db:
             exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
             if exists is None:

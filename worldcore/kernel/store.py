@@ -41,6 +41,10 @@ class KernelStore:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
         connection.execute("PRAGMA busy_timeout = 10000")
+        # SQLite disables foreign-key enforcement by default on every connection.
+        # Enable it before any transaction so retry/dependency relationships are
+        # enforced consistently by the database, not only by application checks.
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.row_factory = sqlite3.Row
         return connection
 
@@ -113,11 +117,27 @@ class KernelStore:
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
             ).fetchone()
             if execution_schema is not None and "'cancelled'" not in str(execution_schema["sql"]):
-                # SQLite cannot alter a CHECK constraint in place. Rebuild the table
-                # transactionally and copy every existing execution record unchanged.
-                connection.execute(
-                    "ALTER TABLE kernel_executions RENAME TO kernel_executions_legacy"
-                )
+                # Rebuild the parent table without orphaning existing foreign-key
+                # child rows. SQLite rewrites child references on table rename, so
+                # snapshot and drop the child tables first, then recreate them.
+                retry_rows = []
+                dependency_rows = []
+                existing_tables = {
+                    row["name"] for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if "kernel_execution_retries" in existing_tables:
+                    retry_rows = connection.execute(
+                        "SELECT parent_execution_id,retry_execution_id,created_at FROM kernel_execution_retries"
+                    ).fetchall()
+                    connection.execute("DROP TABLE kernel_execution_retries")
+                if "kernel_execution_dependencies" in existing_tables:
+                    dependency_rows = connection.execute(
+                        "SELECT execution_id,depends_on_execution_id,created_at FROM kernel_execution_dependencies"
+                    ).fetchall()
+                    connection.execute("DROP TABLE kernel_execution_dependencies")
+                connection.execute("ALTER TABLE kernel_executions RENAME TO kernel_executions_legacy")
                 connection.execute(
                     """CREATE TABLE kernel_executions (
                         execution_id TEXT PRIMARY KEY,
@@ -145,6 +165,36 @@ class KernelStore:
                        FROM kernel_executions_legacy"""
                 )
                 connection.execute("DROP TABLE kernel_executions_legacy")
+                connection.execute(
+                    """CREATE TABLE kernel_execution_retries (
+                        parent_execution_id TEXT PRIMARY KEY,
+                        retry_execution_id TEXT NOT NULL UNIQUE,
+                        created_at TEXT NOT NULL,
+                        FOREIGN KEY(parent_execution_id) REFERENCES kernel_executions(execution_id),
+                        FOREIGN KEY(retry_execution_id) REFERENCES kernel_executions(execution_id)
+                    )"""
+                )
+                connection.execute(
+                    """CREATE TABLE kernel_execution_dependencies (
+                        execution_id TEXT NOT NULL,
+                        depends_on_execution_id TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        PRIMARY KEY(execution_id, depends_on_execution_id),
+                        CHECK(execution_id <> depends_on_execution_id),
+                        FOREIGN KEY(execution_id) REFERENCES kernel_executions(execution_id),
+                        FOREIGN KEY(depends_on_execution_id) REFERENCES kernel_executions(execution_id)
+                    )"""
+                )
+                if retry_rows:
+                    connection.executemany(
+                        "INSERT INTO kernel_execution_retries (parent_execution_id,retry_execution_id,created_at) VALUES (?,?,?)",
+                        [tuple(row) for row in retry_rows],
+                    )
+                if dependency_rows:
+                    connection.executemany(
+                        "INSERT INTO kernel_execution_dependencies (execution_id,depends_on_execution_id,created_at) VALUES (?,?,?)",
+                        [tuple(row) for row in dependency_rows],
+                    )
             execution_columns = {
                 row["name"] for row in connection.execute(
                     "PRAGMA table_info(kernel_executions)"
@@ -806,6 +856,12 @@ class KernelStore:
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
             result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            # quick_check does not report foreign-key violations. Check them
+            # separately so legacy databases with orphaned rows cannot be
+            # reported as fully healthy.
+            foreign_key_violations = [
+                dict(row) for row in connection.execute("PRAGMA foreign_key_check").fetchall()
+            ]
             counts = {
                 "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
                 "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
@@ -815,7 +871,12 @@ class KernelStore:
                 "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
-        return {"ok": result == "ok", "integrity": result, "counts": counts}
+        return {
+            "ok": result == "ok" and not foreign_key_violations,
+            "integrity": result,
+            "foreign_key_violations": foreign_key_violations,
+            "counts": counts,
+        }
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]

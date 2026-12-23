@@ -56,3 +56,60 @@ class OllamaProvider:
         if not isinstance(text, str):
             raise ProviderUnavailable("Ollama returned an invalid response payload")
         return ProviderResponse(text=text, provider=self.name, model=model)
+
+
+class LlamaCppServerProvider:
+    """Explicit adapter for a local llama.cpp OpenAI-compatible server.
+
+    The default endpoint is loopback-only. A caller may override the URL
+    deliberately, but production callers should enforce their own network
+    allow-list and authentication policy before using a remote endpoint.
+    """
+
+    name = "llama.cpp"
+
+    def __init__(self, base_url: str = "http://127.0.0.1:8088") -> None:
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("base_url must be an absolute HTTP(S) URL")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("base_url must not contain credentials, query, or fragment")
+        self.base_url = base_url.rstrip("/")
+
+    def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+        import math
+
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt must not be empty")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("model must not be empty")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise ValueError("timeout must be a finite positive number")
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a finite positive number")
+
+        payload = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+        }).encode("utf-8")
+        request = Request(
+            f"{self.base_url}/v1/chat/completions",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=float(timeout)) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (URLError, TimeoutError, OSError, ValueError) as exc:
+            raise ProviderUnavailable(f"llama.cpp request failed: {type(exc).__name__}") from exc
+        try:
+            text = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderUnavailable("llama.cpp returned an invalid chat completion") from exc
+        if not isinstance(text, str):
+            raise ProviderUnavailable("llama.cpp returned non-text message content")
+        return ProviderResponse(text=text, provider=self.name, model=model)

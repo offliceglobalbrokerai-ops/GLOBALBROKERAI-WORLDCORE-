@@ -7,6 +7,7 @@ import ConsumerEcosystem from "./ConsumerEcosystem";
 import GlobalEntry from "./GlobalEntry";
 import WorkforcePanel from "./WorkforcePanel";
 import BusinessOSPanel from "./BusinessOSPanel";
+import PersonalAssistantPanel from "./PersonalAssistantPanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -265,6 +266,7 @@ function App() {
       </section>
 
       <ConsumerEcosystem />
+      <PersonalAssistantPanel />
       <SalesCatalogue />
 
       <section className="home-security" id="bezpecnost">

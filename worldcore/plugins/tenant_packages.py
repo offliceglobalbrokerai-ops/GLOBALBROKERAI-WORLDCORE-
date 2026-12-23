@@ -10,6 +10,7 @@ import stat
 import tempfile
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from worldcore.plugins.health import check_plugin_directory
 from worldcore.plugins.installer import PackageInstaller
@@ -23,12 +24,20 @@ MAX_PACKAGE_BYTES = 5 * 1024 * 1024
 class TenantPluginPackageManager:
     def __init__(self, database_path: str | Path, metadata_store: Any, trust_registry: PublisherTrustRegistry | None = None, signature_required: bool = False) -> None:
         self.database_path = str(database_path)
+        self._memory_uri = (
+            f"file:worldcore_plugin_packages_{uuid4().hex}?mode=memory&cache=shared"
+            if self.database_path == ":memory:" else None
+        )
+        self._memory_anchor = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else None
+        )
         self.trust_registry = trust_registry
         self.signature_required = bool(signature_required)
         if self.signature_required and self.trust_registry is None:
             raise ValueError("signature-required mode needs a publisher trust registry")
         self.metadata_store = metadata_store
-        db_path = Path(self.database_path) if self.database_path != ":memory:" else Path.cwd() / ".worldcore-memory-placeholder"
+        db_path = Path(self.database_path) if self.database_path != ":memory:" else Path(tempfile.mkdtemp(prefix="worldcore-memory-")) / "worldcore.sqlite"
         self.root = db_path.expanduser().parent / "tenant_plugin_packages"
         self.root.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
@@ -55,7 +64,10 @@ class TenantPluginPackageManager:
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_packages ON tenant_plugin_packages(tenant_id, plugin_id)")
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        db = (
+            sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+            if self._memory_uri else sqlite3.connect(self.database_path, timeout=10)
+        )
         db.row_factory = sqlite3.Row
         return db
 
@@ -242,13 +254,19 @@ class TenantPluginPackageManager:
         if hashlib.sha256(package_bytes).hexdigest() != row["sha256"]:
             raise PermissionError("runtime denied: retained package archive was modified")
 
-        if self.signature_required:
-            if not row["signature_verified"] or not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
-                raise PermissionError("runtime denied: installed package has no verified publisher signature")
+        # A package signed at installation remains bound to that publisher key
+        # even when signature-required mode is later disabled. Revocation must
+        # therefore be enforced for every package whose record says it was signed.
+        if self.signature_required and not row["signature_verified"]:
+            raise PermissionError("runtime denied: installed package has no verified publisher signature")
+        if row["signature_verified"]:
+            if not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
+                raise PermissionError("runtime denied: signed package trust metadata is incomplete")
             if self.trust_registry is None:
                 raise PermissionError("runtime denied: publisher trust registry is unavailable")
-            self.trust_registry.verify_package(row["publisher_id"], row["publisher_key_id"],
-                                               package_bytes, row["signature_b64"])
+            self.trust_registry.verify_package(
+                row["publisher_id"], row["publisher_key_id"], package_bytes, row["signature_b64"]
+            )
 
         installed_root = Path(row["install_path"]).resolve()
         if tenant_root not in installed_root.parents or not installed_root.is_dir():
