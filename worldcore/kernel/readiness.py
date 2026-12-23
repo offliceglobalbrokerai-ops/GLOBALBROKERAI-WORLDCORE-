@@ -48,20 +48,19 @@ def evaluate_production_readiness(
             for field in evidence_fields
         )
         verified = False
-        if status == "verified" and traceable and evidence_verifier is not None:
-            try:
-                verified = evidence_verifier(name, raw) is True
-            except Exception:
-                verified = False
+        reason = "missing_verified_evidence"
+        if status == "verified":
+            reason = "missing_traceable_evidence"
+            if traceable:
+                reason = "trusted_verifier_unavailable"
+                if evidence_verifier is not None:
+                    reason = "trusted_verifier_rejected"
+                    try:
+                        verified = evidence_verifier(name, raw) is True
+                    except Exception:
+                        verified = False
         if not verified:
-            gates[name] = {
-                "status": "unverified",
-                "reason": (
-                    "missing_traceable_evidence"
-                    if status == "verified" and traceable
-                    else "missing_verified_evidence"
-                ),
-            }
+            gates[name] = {"status": "unverified", "reason": reason}
             blockers.append(name)
         else:
             gates[name] = {"status": "verified", "reason": "trusted_verifier_accepted"}
