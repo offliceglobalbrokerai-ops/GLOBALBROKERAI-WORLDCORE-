@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Any
@@ -16,14 +17,34 @@ class KernelStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_connection: sqlite3.Connection | None = None
+        if self.database_path == ":memory:":
+            self._memory_connection = sqlite3.connect(
+                ":memory:", timeout=10, check_same_thread=False
+            )
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+    @contextmanager
+    def _connect(self):
+        """Yield a managed SQLite connection; keep one connection for in-memory stores."""
+        connection = self._memory_connection
+        owns_connection = connection is None
+        if connection is None:
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        connection.execute("PRAGMA busy_timeout = 10000")
+        connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            if owns_connection:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
@@ -202,14 +223,33 @@ class KernelStore:
         ]
 
     def audit_integrity(self) -> dict[str, object]:
+        """Verify the hash chain and one-to-one consistency with the event journal."""
         with self._lock, self._connect() as connection:
             rows = connection.execute(
-                """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
-                          previous_hash, entry_hash
-                   FROM kernel_audit_log ORDER BY audit_seq ASC"""
+                """SELECT a.audit_seq, a.event_id, a.actor_id, a.action, a.payload,
+                          a.occurred_at, a.previous_hash, a.entry_hash,
+                          e.event_name, e.payload AS event_payload,
+                          e.occurred_at AS event_occurred_at
+                   FROM kernel_audit_log a
+                   LEFT JOIN kernel_events e ON e.event_id = a.event_id
+                   ORDER BY a.audit_seq ASC"""
             ).fetchall()
+            event_count = int(connection.execute(
+                "SELECT COUNT(*) FROM kernel_events"
+            ).fetchone()[0])
         expected_previous = "0" * 64
         for row in rows:
+            if (
+                row["event_name"] is None
+                or row["event_name"] != row["action"]
+                or row["event_payload"] != row["payload"]
+                or row["event_occurred_at"] != row["occurred_at"]
+            ):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"],
+                    "reason": "event_audit_mismatch",
+                }
             body = {
                 "event_id": row["event_id"], "actor_id": row["actor_id"],
                 "action": row["action"], "payload": json.loads(row["payload"]),
@@ -218,9 +258,19 @@ class KernelStore:
             canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
             calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
-                return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "hash_chain_invalid",
+                }
             expected_previous = row["entry_hash"]
-        return {"ok": True, "entries": len(rows), "invalid_sequence": None}
+        if event_count != len(rows):
+            return {
+                "ok": False, "entries": len(rows), "invalid_sequence": None,
+                "reason": "unpaired_event_or_audit_entry",
+            }
+        return {
+            "ok": True, "entries": len(rows), "invalid_sequence": None, "reason": None,
+        }
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
