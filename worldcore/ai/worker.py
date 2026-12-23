@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
@@ -11,9 +12,23 @@ from worldcore.database import TaskStore
 class TaskWorker:
     """Claims queued tasks atomically and records terminal outcomes."""
 
-    def __init__(self, store: TaskStore, orchestrator: AIOrchestrator) -> None:
+    def __init__(
+        self,
+        store: TaskStore,
+        orchestrator: AIOrchestrator,
+        *,
+        request_timeout: float = 60.0,
+    ) -> None:
+        if (
+            isinstance(request_timeout, bool)
+            or not isinstance(request_timeout, (int, float))
+            or not math.isfinite(request_timeout)
+            or request_timeout <= 0
+        ):
+            raise ValueError("request_timeout must be a finite positive number")
         self.store = store
         self.orchestrator = orchestrator
+        self.request_timeout = float(request_timeout)
 
     def run_task(
         self, task_id: str, *, owner_id: str | None = None,
@@ -40,6 +55,7 @@ class TaskWorker:
                     prompt=str(task["prompt"]),
                     provider=str(task["provider"]),
                     model=str(task["model"]),
+                    timeout=self.request_timeout,
                 )
             )
         except Exception as exc:
