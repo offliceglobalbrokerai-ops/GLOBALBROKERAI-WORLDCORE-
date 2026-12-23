@@ -199,7 +199,6 @@ class PluginProcessSupervisor:
             raise SandboxExecutionError("plugin process output exceeded configured limit")
 
         stdout = bytes(stdout_buffer)
-        stderr = bytes(stderr_buffer)
         if process.returncode != 0:
             raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
         try:
@@ -208,4 +207,4 @@ class PluginProcessSupervisor:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
             raise SandboxExecutionError("plugin process response must be a JSON object")
-        return SandboxResult(plugin_id, completed.returncode, output)
+        return SandboxResult(plugin_id, process.returncode, output)
