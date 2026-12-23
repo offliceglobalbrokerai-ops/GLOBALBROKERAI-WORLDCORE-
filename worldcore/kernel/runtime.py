@@ -154,6 +154,7 @@ class Kernel:
     @_serialized_mutation
     def require_capability(self, module_id: str, capability: str) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
+        self.policy.validate(module_id, capability)
         entry = self.registry.get(module_id)
         if entry is None:
             self._emit(
