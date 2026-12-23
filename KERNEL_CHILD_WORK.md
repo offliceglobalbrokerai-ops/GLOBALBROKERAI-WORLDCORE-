@@ -74,3 +74,9 @@ Return:
 6. Explicit final state: COMPLETE, PARTIAL, or BLOCKED.
 
 **Launch gate:** remain NOT STARTED until the coordinator gives an explicit start instruction.
+
+
+## Prepared next stage — after acceptance
+After acceptance, compare cancellation and stale recovery behavior with the sibling heartbeat workstream, add an integration regression test, and hand off exact evidence.
+
+Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
