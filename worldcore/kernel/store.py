@@ -376,8 +376,19 @@ class KernelStore:
         return cursor.rowcount == 1
 
     def integrity_check(self) -> dict[str, object]:
+        """Check SQLite pages and relational constraints in one consistent snapshot."""
         with self._lock, self._connect() as connection:
             result = str(connection.execute("PRAGMA quick_check").fetchone()[0])
+            foreign_key_rows = connection.execute("PRAGMA foreign_key_check").fetchall()
+            foreign_key_violations = [
+                {
+                    "table": str(row["table"]),
+                    "rowid": row["rowid"],
+                    "parent": str(row["parent"]),
+                    "foreign_key_index": int(row["fkid"]),
+                }
+                for row in foreign_key_rows
+            ]
             counts = {
                 "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
                 "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
@@ -386,7 +397,12 @@ class KernelStore:
                 "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
-        return {"ok": result == "ok", "integrity": result, "counts": counts}
+        return {
+            "ok": result == "ok" and not foreign_key_violations,
+            "integrity": result,
+            "foreign_key_violations": foreign_key_violations,
+            "counts": counts,
+        }
 
     def save_plugin_manifest(
         self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
