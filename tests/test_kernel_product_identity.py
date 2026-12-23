@@ -135,3 +135,20 @@ def test_session_inventory_and_revoke_others_preserve_current_session(store):
         store.authenticate(second["access_token"])
     sessions = store.list_sessions(user["user_id"])
     assert sum(item["active"] for item in sessions) == 1
+
+
+def test_tenant_creation_and_membership_require_owner_session(store, monkeypatch):
+    secret = "tenant-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner("tenant-owner@example.com", "owner password sufficiently long", secret)
+    member = store.register("tenant-member@example.com", "member password sufficiently long")
+    owner_token = store.login("tenant-owner@example.com", "owner password sufficiently long")["access_token"]
+    with pytest.raises(IdentityError):
+        store.create_tenant("forged-token", "Workspace")
+    workspace = store.create_tenant(owner_token, "North Division")
+    store.assign_user_tenant(owner_token, member["user_id"], workspace["tenant_id"])
+    assert store.list_tenants(member["user_id"]) == [workspace]
+    assert len(store.list_tenants("missing-user", is_owner=True)) == 1
+    assert store.authenticate(store.login("tenant-member@example.com", "member password sufficiently long")["access_token"])["tenant_id"] == workspace["tenant_id"]
+    store.assign_user_tenant(owner_token, member["user_id"], None)
+    assert store.list_tenants(member["user_id"]) == []
