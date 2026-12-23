@@ -100,3 +100,16 @@ def test_resource_manager_cannot_lower_tenant_limits_below_usage():
     )
     with pytest.raises(ValueError, match="current reservations"):
         manager.set_tenant_limits("tenant.alpha", cpu_units=4, memory_mb=5)
+
+
+def test_resource_snapshot_aggregates_tenant_usage_without_exposing_tenant_ids():
+    manager = ResourceManager()
+    manager.set_tenant_limits("tenant.private", cpu_units=10, memory_mb=10)
+    manager.set_module_limits("plugin.one", cpu_units=10, memory_mb=10)
+    manager.reserve(
+        "plugin.one", cpu_units=2, memory_mb=3, tenant_id="tenant.private"
+    )
+    snapshot = manager.snapshot()
+    assert snapshot["tenant_budgets"] == 1
+    assert snapshot["tenant_reserved"] == {"cpu_units": 2, "memory_mb": 3}
+    assert "tenant.private" not in repr(snapshot)

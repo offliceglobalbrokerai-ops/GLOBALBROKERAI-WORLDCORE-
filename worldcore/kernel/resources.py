@@ -131,18 +131,16 @@ class ResourceManager:
                 },
                 "used": {"cpu_units": total.cpu_units, "memory_mb": total.memory_mb},
                 "active_reservations": len(self._reservations),
-                "tenants": {
-                    tenant_id: {
-                        "limits": {
-                            "cpu_units": limits.cpu_units,
-                            "memory_mb": limits.memory_mb,
-                        },
-                        "used": {
-                            "cpu_units": self._usage_for(tenant_id=tenant_id).cpu_units,
-                            "memory_mb": self._usage_for(tenant_id=tenant_id).memory_mb,
-                        },
-                    }
-                    for tenant_id, limits in sorted(self._tenant_limits.items())
+                "tenant_budgets": len(self._tenant_limits),
+                "tenant_reserved": {
+                    "cpu_units": sum(
+                        self._usage_for(tenant_id=tenant_id).cpu_units
+                        for tenant_id in self._tenant_limits
+                    ),
+                    "memory_mb": sum(
+                        self._usage_for(tenant_id=tenant_id).memory_mb
+                        for tenant_id in self._tenant_limits
+                    ),
                 },
                 "modules": {
                     module_id: {
