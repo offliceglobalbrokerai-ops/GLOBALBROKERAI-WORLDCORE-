@@ -7,6 +7,7 @@ external sandbox launcher. It does not itself provide OS isolation.
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
+import os
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import uuid4
@@ -69,7 +70,7 @@ class TenantPluginRuntimePolicy:
         self.package_store = package_store
         self.supervisor = supervisor
         self.recovery_report: dict[str, int | str] = {"status": "not_configured"}
-        current = linux_process_identity(__import__("os").getpid())
+        current = linux_process_identity(os.getpid())
         if current is not None and all(
             hasattr(metadata_store, name)
             for name in ("list_host_executions", "remove_execution")
@@ -183,7 +184,7 @@ class TenantPluginRuntimePolicy:
 
     def _register_process(
         self, process: Any, tenant_id: str, plugin_id: str,
-        permission: str, generation: int,
+        permission: str, generation: int, db: object,
     ):
         identity = linux_process_identity(process.pid)
         if identity is None:
@@ -203,6 +204,7 @@ class TenantPluginRuntimePolicy:
             boot_id=str(identity["boot_id"]),
             permission=permission,
             generation=generation,
+            db=db,
         )
         return lambda: self.metadata_store.remove_execution(execution_id)
 
