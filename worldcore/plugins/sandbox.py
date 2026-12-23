@@ -186,6 +186,7 @@ class PluginProcessSupervisor:
         tenant_id: str = "",
         expected_generation: int | None = None,
         launch_guard: Callable[[], ContextManager[object]] | None = None,
+        authorization_check: Callable[[], bool] | None = None,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -309,12 +310,35 @@ class PluginProcessSupervisor:
         stdin_writer.start()
 
         timed_out = False
+        authorization_revoked = False
+        deadline = time.monotonic() + self.timeout_seconds
         try:
-            process.wait(timeout=self.timeout_seconds)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            terminate_process_tree()
-            process.wait()
+            while True:
+                if authorization_check is not None:
+                    try:
+                        authorized = authorization_check()
+                    except Exception as exc:
+                        terminate_process_tree()
+                        process.wait()
+                        raise SandboxExecutionError(
+                            "plugin execution stopped because authorization status is unavailable"
+                        ) from exc
+                    if authorized is not True:
+                        authorization_revoked = True
+                        terminate_process_tree()
+                        process.wait()
+                        break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    terminate_process_tree()
+                    process.wait()
+                    break
+                try:
+                    process.wait(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
         finally:
             # The launcher must not leave descendants holding inherited pipes open.
             terminate_process_tree()
@@ -333,6 +357,8 @@ class PluginProcessSupervisor:
                     if not active:
                         self._active.pop(scope, None)
 
+        if authorization_revoked:
+            raise SandboxExecutionError("plugin execution was revoked while running")
         if timed_out:
             raise SandboxExecutionError("plugin process exceeded its time limit")
         if stdout_reader.is_alive() or stderr_reader.is_alive() or stdin_writer.is_alive():
