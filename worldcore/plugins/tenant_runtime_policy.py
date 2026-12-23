@@ -37,6 +37,7 @@ class TenantMetadataStore(Protocol):
     def register_execution(
         self, *, execution_id: str, tenant_id: str, plugin_id: str,
         pid: int, process_group: int, start_ticks: int, uid: int,
+        owner_pid: int, owner_start_ticks: int, owner_uid: int,
         machine_id: str, boot_id: str, permission: str, generation: int,
         db: Any = None,
     ) -> None: ...
@@ -188,7 +189,8 @@ class TenantPluginRuntimePolicy:
         permission: str, generation: int, db: object,
     ):
         identity = linux_process_identity(process.pid)
-        if identity is None:
+        owner_identity = linux_process_identity(os.getpid())
+        if identity is None or owner_identity is None:
             raise SandboxUnavailableError(
                 "durable process recovery requires verified Linux /proc and machine identity"
             )
@@ -201,6 +203,9 @@ class TenantPluginRuntimePolicy:
             process_group=int(identity["process_group"]),
             start_ticks=int(identity["start_ticks"]),
             uid=int(identity["uid"]),
+            owner_pid=int(owner_identity["pid"]),
+            owner_start_ticks=int(owner_identity["start_ticks"]),
+            owner_uid=int(owner_identity["uid"]),
             machine_id=str(identity["machine_id"]),
             boot_id=str(identity["boot_id"]),
             permission=permission,
