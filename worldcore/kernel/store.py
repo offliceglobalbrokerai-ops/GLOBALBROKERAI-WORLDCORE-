@@ -797,9 +797,14 @@ class KernelStore:
                         or not isinstance(actor_id, str) or not actor_id.strip()):
                     raise ValueError("execution transition event requires an ID, name, payload and actor")
             cursor = connection.execute(
-                """UPDATE kernel_executions SET status=?,result=?,error_code=?,updated_at=?
+                """UPDATE kernel_executions
+                   SET status=?,result=?,error_code=?,updated_at=?,
+                       started_at=CASE
+                         WHEN ?='running' AND ?='queued'
+                         THEN COALESCE(started_at,?) ELSE started_at END
                    WHERE execution_id=? AND status=?""",
-                (status, encoded, error_code, updated_at, execution_id, expected_status),
+                (status, encoded, error_code, updated_at, status, expected_status,
+                 updated_at, execution_id, expected_status),
             )
             if cursor.rowcount != 1:
                 return False
