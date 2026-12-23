@@ -132,3 +132,25 @@ def test_declaration_cannot_be_deleted_while_package_is_installed(tmp_path):
 
     manager.uninstall("org-a", "crm.connector", "1.0.0", "user-a")
     assert metadata.delete("org-a", "crm.connector", "user-a") is True
+
+
+def test_install_rechecks_declaration_before_committing_package_metadata(tmp_path, monkeypatch):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    original_get = metadata.get
+
+    def get_then_remove(tenant_id, plugin_id):
+        declaration = original_get(tenant_id, plugin_id)
+        metadata.delete(tenant_id, plugin_id, "user-a")
+        return declaration
+
+    monkeypatch.setattr(metadata, "get", get_then_remove)
+    with pytest.raises(KeyError, match="removed during installation"):
+        manager.install(
+            "org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a"
+        )
+
+    assert manager.list_versions("org-a", "crm.connector") == []
+    tenant_root = manager._tenant_root("org-a")
+    assert not (tenant_root / "installed" / "crm.connector" / "1.0.0").exists()
