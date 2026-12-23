@@ -55,6 +55,7 @@ def execution_lease_state(execution: dict, *, now: datetime | None = None) -> st
         raise ValueError("now must be timezone-aware")
     return "EXPIRED" if parsed <= current else "VALID"
 
+
 @dataclass(frozen=True)
 class Component:
     name: str
