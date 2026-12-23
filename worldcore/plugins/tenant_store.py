@@ -56,6 +56,17 @@ class TenantPluginStore:
                 tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
                 generation INTEGER NOT NULL CHECK (generation >= 0),
                 PRIMARY KEY (tenant_id, plugin_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugin_executions (
+                execution_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
+                pid INTEGER NOT NULL, process_group INTEGER NOT NULL,
+                start_ticks INTEGER NOT NULL, uid INTEGER NOT NULL,
+                machine_id TEXT NOT NULL, boot_id TEXT NOT NULL,
+                generation INTEGER NOT NULL CHECK (generation >= 0),
+                started_at TEXT NOT NULL)""")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_tenant_plugin_executions "
+                "ON tenant_plugin_executions(machine_id, boot_id)"
+            )
 
     @staticmethod
     def _now() -> str:
@@ -236,6 +247,63 @@ class TenantPluginStore:
             ).fetchone()
         current_generation = int(epoch["generation"]) if epoch is not None else 0
         return current_generation == expected_generation and grant is not None
+
+    def register_execution(
+        self, *, execution_id: str, tenant_id: str, plugin_id: str,
+        pid: int, process_group: int, start_ticks: int, uid: int,
+        machine_id: str, boot_id: str, permission: str, generation: int,
+    ) -> None:
+        values = (execution_id, tenant_id, plugin_id, machine_id, boot_id, permission)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise ValueError("execution identity fields are required")
+        if (
+            not _IDENTIFIER.fullmatch(plugin_id)
+            or not _IDENTIFIER.fullmatch(permission)
+            or any(isinstance(value, bool) or not isinstance(value, int) or value < 0
+                   for value in (pid, process_group, start_ticks, uid, generation))
+            or pid == 0 or process_group != pid
+        ):
+            raise ValueError("invalid operating-system process identity")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            epoch = db.execute(
+                "SELECT generation FROM tenant_plugin_execution_epochs "
+                "WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)
+            ).fetchone()
+            current = int(epoch["generation"]) if epoch is not None else 0
+            grant = db.execute(
+                "SELECT 1 FROM tenant_plugin_grants "
+                "WHERE tenant_id=? AND plugin_id=? AND permission=?",
+                (tenant_id, plugin_id, permission),
+            ).fetchone()
+            if current != generation or grant is None:
+                raise PermissionError("cannot register execution after authorization revocation")
+            db.execute(
+                """INSERT INTO tenant_plugin_executions
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (execution_id, tenant_id, plugin_id, pid, process_group,
+                 start_ticks, uid, machine_id, boot_id, generation, self._now()),
+            )
+
+    def list_host_executions(self, machine_id: str) -> list[dict[str, Any]]:
+        if not isinstance(machine_id, str) or not machine_id.strip():
+            raise ValueError("machine_id is required")
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM tenant_plugin_executions WHERE machine_id=? "
+                "ORDER BY started_at", (machine_id,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def remove_execution(self, execution_id: str) -> bool:
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            raise ValueError("execution_id is required")
+        with self._connect() as db:
+            cursor = db.execute(
+                "DELETE FROM tenant_plugin_executions WHERE execution_id=?",
+                (execution_id,),
+            )
+        return cursor.rowcount == 1
 
     def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int:
         if (
