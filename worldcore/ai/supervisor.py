@@ -49,7 +49,9 @@ class TaskWorkerSupervisor:
         self._threads: list[Thread] = []
         self._started = False
         self._stopped = False
-        self._completed = 0
+        self._processed = 0
+        self._succeeded = 0
+        self._failed = 0
         self._idle_polls = 0
         self._worker_errors = 0
         self._last_error: str | None = None
@@ -80,7 +82,11 @@ class TaskWorkerSupervisor:
                     if result is None:
                         self._idle_polls += 1
                     else:
-                        self._completed += 1
+                        self._processed += 1
+                        if result.get("status") == "succeeded":
+                            self._succeeded += 1
+                        elif result.get("status") == "failed":
+                            self._failed += 1
             except Exception as exc:
                 with self._lock:
                     self._worker_errors += 1
@@ -113,7 +119,9 @@ class TaskWorkerSupervisor:
                 "started": self._started,
                 "stopping": self._stop.is_set(),
                 "alive": sum(thread.is_alive() for thread in threads),
-                "completed": self._completed,
+                "processed": self._processed,
+                "succeeded": self._succeeded,
+                "failed": self._failed,
                 "idle_polls": self._idle_polls,
                 "worker_errors": self._worker_errors,
                 "last_error": self._last_error,
