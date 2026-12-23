@@ -1,0 +1,59 @@
+"""OMEGA central control-plane regression tests."""
+
+import pytest
+
+from worldcore.kernel import Kernel, ModuleState
+from worldcore.omega import OmegaControlPlane
+
+
+def test_omega_registers_and_enables_persistent_control_authority(tmp_path):
+    database = tmp_path / "omega.sqlite3"
+    kernel = Kernel(database)
+    omega = OmegaControlPlane(kernel)
+
+    authority = kernel.registry.get(OmegaControlPlane.module_id)
+    assert authority is not None
+    assert authority.state is ModuleState.ENABLED
+    assert omega.status()["authority"]["module_id"] == "worldcore.omega"
+
+    restored = Kernel(database)
+    assert restored.registry.get("worldcore.omega").state is ModuleState.ENABLED
+
+
+def test_omega_status_reports_modules_and_does_not_claim_production_readiness(tmp_path):
+    kernel = Kernel(tmp_path / "omega-status.sqlite3")
+    kernel.register_module("worldcore.identity", "1.0.0")
+    omega = OmegaControlPlane(kernel)
+
+    report = omega.status()
+    assert report["module_count"] == 2
+    assert report["enabled_count"] == 1
+    assert report["production_ready"] is False
+    assert report["readiness"] == "development"
+    assert report["execution_mode"] == "declarative_metadata_only"
+
+
+def test_omega_controls_module_lifecycle(tmp_path):
+    kernel = Kernel(tmp_path / "omega-lifecycle.sqlite3")
+    kernel.register_module("worldcore.identity", "1.0.0")
+    omega = OmegaControlPlane(kernel)
+
+    assert omega.enable_module("worldcore.identity").state is ModuleState.ENABLED
+    assert omega.disable_module("worldcore.identity").state is ModuleState.DISABLED
+
+
+def test_omega_cannot_disable_its_own_authority(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-self.sqlite3"))
+    with pytest.raises(ValueError, match="cannot disable"):
+        omega.disable_module("worldcore.omega")
+    with pytest.raises(ValueError, match="cannot disable"):
+        omega.enable_module("worldcore.omega")
+
+
+def test_omega_rejects_lifecycle_requests_when_authority_is_disabled(tmp_path):
+    kernel = Kernel(tmp_path / "omega-disabled.sqlite3")
+    omega = OmegaControlPlane(kernel)
+    kernel.disable_module("worldcore.omega")
+
+    with pytest.raises(RuntimeError, match="not enabled"):
+        omega.enable_module("worldcore.identity")

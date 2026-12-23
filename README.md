@@ -33,6 +33,17 @@ The local plugin package manager is available as `worldcore-plugins`. See [docs/
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
+## OMEGA central control plane
+
+OMEGA is the supervisory control-plane entry point for WORLDCORE module lifecycle
+and operational visibility. It is registered and persisted in the kernel, exposes
+a consolidated status report at `GET /omega/status`, and delegates explicit
+module enable/disable requests through `POST /omega/modules/{module_id}/enable`
+and `POST /omega/modules/{module_id}/disable`. OMEGA cannot disable itself.
+The control plane manages declarative module metadata only; it does not execute
+module code or claim production readiness. See
+[docs/OMEGA_CONTROL_PLANE.md](docs/OMEGA_CONTROL_PLANE.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

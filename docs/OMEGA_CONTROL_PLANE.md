@@ -1,0 +1,39 @@
+# OMEGA central control plane
+
+## Purpose
+
+OMEGA is the supervisory control-plane entry point for WORLDCORE. It provides
+one place to inspect the registered module graph and request module lifecycle
+changes. The kernel remains responsible for dependency validation, persistence,
+capability policy and audit events.
+
+## API
+
+- `GET /omega/status` — OMEGA authority, kernel health, registered modules,
+  enabled counts and explicit readiness state.
+- `POST /omega/modules/{module_id}/enable` — request module activation.
+- `POST /omega/modules/{module_id}/disable` — request module deactivation.
+
+OMEGA is registered as `worldcore.omega`, enabled at application startup and
+persisted through the kernel store. OMEGA refuses requests when its authority
+is disabled and cannot disable itself.
+
+## Security and truthful readiness
+
+The API is covered by the existing WORLDCORE bearer-token middleware whenever
+API tokens are configured. Kernel dependency checks and lifecycle audit events
+remain authoritative. OMEGA does not grant capabilities implicitly.
+
+This integration is a supervisory control plane over declarative metadata. It
+does not load or execute modules, provide operating-system process isolation,
+or certify deployment security, legal compliance, scalability or production
+readiness. The status endpoint therefore reports `readiness=development` and
+`production_ready=false` until those properties are independently delivered
+and verified.
+
+## Next integration boundary
+
+Each domain service must expose a typed health/readiness probe and a versioned
+module contract before OMEGA can report service-level readiness. A registered
+kernel module alone is not evidence that the corresponding product capability
+is complete.

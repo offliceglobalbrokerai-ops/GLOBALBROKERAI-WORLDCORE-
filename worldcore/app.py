@@ -20,6 +20,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -267,6 +268,8 @@ def create_app(
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
+    omega = OmegaControlPlane(kernel)
+    application.state.omega = omega
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
@@ -305,6 +308,31 @@ def create_app(
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
         return kernel.health.report()
+
+    @application.get("/omega/status", tags=["omega"])
+    def omega_status() -> dict[str, object]:
+        """Return the central OMEGA control-plane status and truthful readiness."""
+        return omega.status()
+
+    @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
+    def omega_enable_module(module_id: str) -> dict[str, object]:
+        try:
+            item = omega.enable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
+
+    @application.post("/omega/modules/{module_id}/disable", tags=["omega"])
+    def omega_disable_module(module_id: str) -> dict[str, object]:
+        try:
+            item = omega.disable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
