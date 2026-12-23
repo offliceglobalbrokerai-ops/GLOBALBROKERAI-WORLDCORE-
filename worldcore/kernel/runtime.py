@@ -222,6 +222,7 @@ class Kernel:
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
+    @_serialized_mutation
     def commit_lifecycle_mutation(
         self, event: Event, operation: tuple, *, actor_id: str = "system"
     ) -> bool:
