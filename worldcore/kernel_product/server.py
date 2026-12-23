@@ -86,6 +86,89 @@ def kernel_status(
     return _product.status()
 
 
+from pydantic import BaseModel, Field
+from worldcore.kernel_product.identity import IdentityError, IdentityStore
+
+_identity = IdentityStore()
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+    tenant_id: str | None = Field(default=None, max_length=128)
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=6)
+
+class RecoveryRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    recovery_code: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+class MfaCodeRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+
+def identity_principal(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Principal:
+    if credentials is None or credentials.scheme.casefold() != 'bearer':
+        raise HTTPException(status_code=401, detail='Bearer session required.', headers={'WWW-Authenticate': 'Bearer'})
+    try:
+        user = _identity.authenticate(credentials.credentials)
+        return Principal(actor_id=user['user_id'], role=user['role'], tenant_id=user['tenant_id'])
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail='Invalid or expired session.', headers={'WWW-Authenticate': 'Bearer'}) from exc
+
+@app.post('/api/identity/register', status_code=201)
+def identity_register(payload: RegisterRequest) -> dict:
+    try:
+        return _identity.register(payload.email, payload.password, tenant_id=payload.tenant_id)
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail='Account could not be created.') from exc
+
+@app.post('/api/identity/login')
+def identity_login(payload: LoginRequest) -> dict:
+    try:
+        return _identity.login(payload.email, payload.password, mfa_code=payload.mfa_code)
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail='Authentication failed.') from exc
+
+@app.post('/api/identity/logout', status_code=204)
+def identity_logout(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), _principal: Principal = Depends(identity_principal)) -> None:
+    assert credentials is not None
+    _identity.logout(credentials.credentials)
+
+@app.get('/api/identity/me')
+def identity_me(principal: Principal = Depends(identity_principal)) -> dict:
+    return {'user_id': principal.actor_id, 'role': principal.role, 'tenant_id': principal.tenant_id}
+
+@app.post('/api/identity/recovery/reset', status_code=204)
+def identity_recovery_reset(payload: RecoveryRequest) -> None:
+    try:
+        _identity.recover_password(payload.email, payload.recovery_code, payload.new_password)
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail='Recovery could not be completed.') from exc
+
+@app.post('/api/identity/recovery/codes')
+def identity_recovery_codes(principal: Principal = Depends(identity_principal)) -> dict:
+    try:
+        return {'recovery_codes': _identity.create_recovery_codes(principal.actor_id)}
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail='Recovery codes unavailable.') from exc
+
+@app.post('/api/identity/mfa/enroll')
+def identity_mfa_enroll(principal: Principal = Depends(identity_principal)) -> dict:
+    try:
+        return _identity.begin_mfa_enrollment(principal.actor_id)
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail='MFA enrollment is not configured.') from exc
+
+@app.post('/api/identity/mfa/confirm', status_code=204)
+def identity_mfa_confirm(payload: MfaCodeRequest, principal: Principal = Depends(identity_principal)) -> None:
+    try:
+        _identity.confirm_mfa_enrollment(principal.actor_id, payload.code)
+    except IdentityError as exc:
+        raise HTTPException(status_code=400, detail='Invalid MFA confirmation code.') from exc
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run local Kernel Core status API.")
     parser.add_argument("--host", default="127.0.0.1")
