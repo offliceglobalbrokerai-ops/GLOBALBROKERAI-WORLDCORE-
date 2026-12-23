@@ -130,3 +130,22 @@ def test_supervisor_reports_incomplete_shutdown_until_worker_exits():
     release.set()
     assert supervisor.stop(timeout=2) is True
     assert supervisor.snapshot()["alive"] == 0
+
+
+
+def test_supervisor_handles_thread_start_failure_without_unjoinable_threads(monkeypatch):
+    def fail_start(_thread):
+        raise RuntimeError("thread resources unavailable")
+
+    monkeypatch.setattr("worldcore.ai.supervisor.Thread.start", fail_start)
+    supervisor = TaskWorkerSupervisor(QueueWorker(), workers=2)
+
+    with pytest.raises(RuntimeError, match="resources unavailable"):
+        supervisor.start()
+
+    snapshot = supervisor.snapshot()
+    assert snapshot["stopping"] is True
+    assert snapshot["alive"] == 0
+    assert supervisor.stop(timeout=0) is True
+    with pytest.raises(RuntimeError, match="current state"):
+        supervisor.start()
