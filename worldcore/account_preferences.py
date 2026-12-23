@@ -84,7 +84,7 @@ class AccountPreferences:
         if "currency_code" in clean and clean["currency_code"] is not None:
             value = clean["currency_code"]
             if not isinstance(value, str) or not _CURRENCY.fullmatch(value.upper()):
-                raise ValueError("currency_code must be a three-letter ISO code")
+                raise ValueError("currency_code must be a three-letter code")
             clean["currency_code"] = value.upper()
         if "time_zone" in clean:
             value = clean["time_zone"]
@@ -128,18 +128,29 @@ class AccountPreferences:
         clean = self._validate(updates)
         if not clean:
             return self.get(user_id)
-        current = self.get(user_id)
-        values = {
-            "language": current["language"],
-            "country_code": current["country_code"],
-            "currency_code": current["currency_code"],
-            "time_zone": current["time_zone"],
-            "customer_type": current["customer_type"],
+        defaults = {
+            "language": "en",
+            "country_code": None,
+            "currency_code": None,
+            "time_zone": "UTC",
+            "customer_type": "consumer",
         }
-        values.update(clean)
-        if values["country_code"] is not None and values["country_code"] not in self._countries:
-            raise ValueError("country_code is not present in the bundled ISO reference catalogue")
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT language,country_code,currency_code,time_zone,customer_type "
+                "FROM account_preferences WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+            values = dict(row) if row is not None else defaults.copy()
+            values.update(clean)
+            if (
+                values["country_code"] is not None
+                and values["country_code"] not in self._countries
+            ):
+                raise ValueError(
+                    "country_code is not present in the bundled ISO reference catalogue"
+                )
             db.execute("""
                 INSERT INTO account_preferences(
                     user_id,language,country_code,currency_code,time_zone,customer_type
