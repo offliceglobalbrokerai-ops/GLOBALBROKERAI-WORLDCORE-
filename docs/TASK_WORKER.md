@@ -92,7 +92,8 @@ application-owned orchestrator is closed.
 
 The queue uses schema migration 7 for durable round-robin scheduling between
 personal accounts and organizations. Migration 8 adds an expression index for
-scope/status/lease lookups used by the per-scope concurrency gate. The scheduler chooses the next eligible
+scope/status/lease lookups used by the per-scope concurrency gate. The
+scheduler chooses the next eligible
 scope after the previously served scope, wrapping at the end, then selects the
 highest-priority task within that scope with FIFO tie-breaking. The cursor and
 lease claim are committed in the same SQLite write transaction. Expired leases
