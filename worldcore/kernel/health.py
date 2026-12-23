@@ -76,13 +76,24 @@ class KernelHealthMonitor:
             "enforced_by_os": resource_snapshot["enforced_by_os"],
             "active_reservations": resource_snapshot["active_reservations"],
         }
-        checks["execution"] = _sandbox_execution_readiness(
+        execution = _sandbox_execution_readiness(
             os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
         )
+        if not execution["sandbox_launcher_configured"]:
+            # An intentionally disabled optional sandbox does not make the
+            # local metadata kernel unhealthy; execution remains explicitly unavailable.
+            execution["mode"] = "metadata_only"
+        checks["execution"] = execution
         try:
             audit = self.kernel.audit_integrity()
             checks["audit_chain"] = audit
         except Exception as exc:
             checks["audit_chain"] = {"ok": False, "error": type(exc).__name__}
-        ok = all(bool(item["ok"]) for item in checks.values())
+        # Execution readiness is reported separately: a missing optional
+        # sandbox blocks plugin execution, not core metadata and governance.
+        ok = all(
+            bool(item["ok"])
+            for name, item in checks.items()
+            if name != "execution"
+        )
         return {"status": "healthy" if ok else "degraded", "ok": ok, "checks": checks}
