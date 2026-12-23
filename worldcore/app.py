@@ -937,7 +937,10 @@ def create_app(
         try:
             return omega.start()
         except RuntimeError as exc:
-            raise HTTPException(status_code=409, detail="OMEGA worker fleet cannot start in its current state") from exc
+            raise HTTPException(
+                status_code=409,
+                detail="OMEGA worker fleet cannot start in its current state",
+            ) from exc
 
     @application.post("/omega/workers/stop", tags=["omega"])
     def omega_stop_workers() -> dict[str, object]:
