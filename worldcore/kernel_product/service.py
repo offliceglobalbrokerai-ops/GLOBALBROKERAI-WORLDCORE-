@@ -11,6 +11,30 @@ from pathlib import Path
 from typing import Any
 
 
+_SENSITIVE_KEY_PARTS = (
+    "password", "passwd", "secret", "token", "credential", "private_key",
+    "api_key", "access_key", "authorization", "cookie",
+)
+
+
+def _redact_sensitive(value: Any) -> Any:
+    """Return a JSON-safe copy with credential-like fields redacted."""
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            normalized = str(key).casefold().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_KEY_PARTS):
+                cleaned[key] = "[REDACTED]"
+            else:
+                cleaned[key] = _redact_sensitive(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_redact_sensitive(item) for item in value]
+    if isinstance(value, tuple):
+        return [_redact_sensitive(item) for item in value]
+    return value
+
+
 @dataclass(frozen=True)
 class Component:
     name: str
@@ -161,7 +185,7 @@ class KernelProduct:
                 )
                 for event in events:
                     try:
-                        event["payload"] = json.loads(event["payload"])
+                        event["payload"] = _redact_sensitive(json.loads(event["payload"]))
                     except (TypeError, ValueError):
                         event["payload"] = {"unreadable": True}
                 audit = rows(
@@ -173,7 +197,7 @@ class KernelProduct:
                 )
                 for entry in audit:
                     try:
-                        entry["payload"] = json.loads(entry["payload"])
+                        entry["payload"] = _redact_sensitive(json.loads(entry["payload"]))
                     except (TypeError, ValueError):
                         entry["payload"] = {"unreadable": True}
                 executions = rows(
