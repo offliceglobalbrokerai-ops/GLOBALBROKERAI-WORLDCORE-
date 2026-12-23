@@ -88,7 +88,7 @@ def test_revoke_all_sessions(store):
 
 def test_role_changes_require_live_owner_session_and_are_audited(store, monkeypatch):
     monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", "bootstrap-secret-" + "x" * 40)
-    owner = store.bootstrap_owner("owner@example.com", "owner password sufficiently long", "bootstrap-secret-" + "x" * 40)
+    store.bootstrap_owner("owner@example.com", "owner password sufficiently long", "bootstrap-secret-" + "x" * 40)
     user = store.register("role@example.com", "a sufficiently long password")
     owner_session = store.login("owner@example.com", "owner password sufficiently long")["access_token"]
     with pytest.raises(IdentityError):
@@ -109,3 +109,16 @@ def test_owner_bootstrap_requires_strong_configured_one_time_secret(store, monke
     monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", "strong-bootstrap-secret-" + "x" * 40)
     owner = store.bootstrap_owner("owner@example.com", "a sufficiently long password", "strong-bootstrap-secret-" + "x" * 40)
     assert owner["role"] == "owner"
+
+
+def test_sessions_expire_and_audit_rows_are_append_only(store, monkeypatch):
+    user = store.register("expiry@example.com", "a sufficiently long password")
+    session = store.login("expiry@example.com", "a sufficiently long password")
+    monkeypatch.setattr("worldcore.kernel_product.identity.time.time", lambda: 10**12)
+    with pytest.raises(IdentityError):
+        store.authenticate(session["access_token"])
+    with store._connect() as db:
+        with pytest.raises(Exception, match="append-only"):
+            db.execute("UPDATE identity_audit SET action='tampered' WHERE sequence=1")
+        with pytest.raises(Exception, match="append-only"):
+            db.execute("DELETE FROM identity_audit WHERE sequence=1")
