@@ -1,0 +1,120 @@
+"""Additive, checksummed SQLite schema migrations shared by WORLDCORE stores."""
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+from pathlib import Path
+from typing import Callable
+
+Migration = tuple[int, str, str, Callable[[sqlite3.Connection], bool]]
+
+
+def _table_exists(connection: sqlite3.Connection, table: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone()
+    return row is not None
+
+
+def _ensure_columns(
+    connection: sqlite3.Connection, table: str, columns: tuple[tuple[str, str], ...]
+) -> bool:
+    if not _table_exists(connection, table):
+        return False
+    existing = {
+        row[1] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
+    }
+    for name, declaration in columns:
+        if name not in existing:
+            connection.execute(
+                f"ALTER TABLE {table} ADD COLUMN {name} {declaration}"
+            )
+    return True
+
+
+def _task_owner_scope(connection: sqlite3.Connection) -> bool:
+    return _ensure_columns(
+        connection,
+        "tasks",
+        (
+            ("result", "TEXT"),
+            ("error", "TEXT"),
+            ("updated_at", "TEXT"),
+            ("tenant_id", "TEXT"),
+            ("owner_id", "TEXT"),
+        ),
+    )
+
+
+def _session_mfa_state(connection: sqlite3.Connection) -> bool:
+    return _ensure_columns(
+        connection, "auth_sessions", (("mfa_verified", "INTEGER NOT NULL DEFAULT 0"),)
+    )
+
+
+_MIGRATIONS: tuple[Migration, ...] = (
+    (
+        1,
+        "task_owner_and_tenant_scope",
+        "tasks:result,error,updated_at,tenant_id,owner_id",
+        _task_owner_scope,
+    ),
+    (
+        2,
+        "authenticated_session_mfa_state",
+        "auth_sessions:mfa_verified",
+        _session_mfa_state,
+    ),
+)
+
+
+def run_migrations(database_path: str | Path) -> list[int]:
+    """Apply pending additive migrations atomically; safe to call on every startup."""
+    path = str(database_path)
+    if path != ":memory:":
+        Path(path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    applied: list[int] = []
+    connection = sqlite3.connect(path, timeout=15, isolation_level=None)
+    try:
+        connection.execute("PRAGMA busy_timeout=15000")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS worldcore_schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                checksum TEXT NOT NULL,
+                applied_at TEXT NOT NULL DEFAULT
+                    (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            )
+        """)
+        for version, name, definition, operation in _MIGRATIONS:
+            checksum = hashlib.sha256(definition.encode("utf-8")).hexdigest()
+            connection.execute("BEGIN EXCLUSIVE")
+            existing = connection.execute(
+                "SELECT name,checksum FROM worldcore_schema_migrations WHERE version=?",
+                (version,),
+            ).fetchone()
+            if existing is not None:
+                if existing[0] != name or existing[1] != checksum:
+                    connection.rollback()
+                    raise RuntimeError(
+                        f"Applied schema migration {version} does not match this build"
+                    )
+                connection.commit()
+                continue
+            if not operation(connection):
+                connection.commit()
+                continue
+            connection.execute(
+                "INSERT INTO worldcore_schema_migrations(version,name,checksum) "
+                "VALUES(?,?,?)",
+                (version, name, checksum),
+            )
+            connection.commit()
+            applied.append(version)
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        connection.close()
+    return applied
