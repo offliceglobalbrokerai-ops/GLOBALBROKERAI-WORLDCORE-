@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 def fetch_worker_runtime(base_url: str, token: str, *, timeout: float = 1.5) -> dict:
@@ -33,8 +33,16 @@ def fetch_worker_runtime(base_url: str, token: str, *, timeout: float = 1.5) -> 
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             method="GET",
         )
-        with urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        class RejectRedirects(HTTPRedirectHandler):
+            def redirect_request(self, *_args, **_kwargs):
+                return None
+
+        opener = build_opener(RejectRedirects)
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(65537)
+        if len(raw) > 65536:
+            return {"connected": False, "reason": "response_too_large"}
+        payload = json.loads(raw.decode("utf-8"))
         if not isinstance(payload, dict):
             return {"connected": False, "reason": "invalid_response"}
         queue = payload.get("queue")
@@ -46,10 +54,10 @@ def fetch_worker_runtime(base_url: str, token: str, *, timeout: float = 1.5) -> 
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 safe_queue[key] = value
         return {
-            "connected": bool(payload.get("runtime_connected")),
-            "worker_pool_open": bool(payload.get("worker_pool_open")),
-            "sandbox_configured": bool(payload.get("sandbox_configured")),
-            "sandbox_verified": bool(payload.get("sandbox_verified")),
+            "connected": payload.get("runtime_connected") is True,
+            "worker_pool_open": payload.get("worker_pool_open") is True,
+            "sandbox_configured": payload.get("sandbox_configured") is True,
+            "sandbox_verified": payload.get("sandbox_verified") is True,
             "queue": safe_queue,
         }
     except (HTTPError, URLError, OSError, TimeoutError, ValueError, UnicodeError):
