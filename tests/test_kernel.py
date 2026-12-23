@@ -1,6 +1,7 @@
 """Kernel runtime, persistence, lifecycle and security regression tests."""
 
 from dataclasses import dataclass
+import sqlite3
 
 import pytest
 
@@ -382,3 +383,27 @@ def test_capability_check_is_serialized_with_concurrent_lifecycle_changes(tmp_pa
     assert not disable_thread.is_alive()
     assert disable_finished.is_set()
     assert kernel.registry.get("serialized").state is ModuleState.DISABLED
+
+
+
+def test_audit_corruption_fails_closed_for_kernel_mutations(tmp_path):
+    database = tmp_path / "audit-corruption.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("trusted", "1.0.0")
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE kernel_audit_log SET action='forged.action' WHERE event_id=("
+            "SELECT event_id FROM kernel_audit_log ORDER BY audit_seq LIMIT 1)"
+        )
+
+    assert kernel.audit_integrity()["ok"] is False
+    with pytest.raises(RuntimeError, match="audit integrity check failed"):
+        kernel.register_module("must.not.persist", "1.0.0")
+    assert kernel.registry.get("must.not.persist") is None
+    assert "must.not.persist" not in {
+        item["module_id"] for item in Kernel(database).list_modules()
+    }
+
+    with pytest.raises(RuntimeError, match="audit integrity check failed"):
+        kernel.record_event("kernel.test.after_corruption", {"attempted": True})
