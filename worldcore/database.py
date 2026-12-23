@@ -82,8 +82,9 @@ class TaskStore:
             or not isinstance(lease_seconds, (int, float))
             or not _is_finite_number(lease_seconds)
             or lease_seconds <= 0
+            or lease_seconds > 2_592_000
         ):
-            raise ValueError("lease_seconds must be a finite positive number")
+            raise ValueError("lease_seconds must be finite and between 0 and 30 days")
         lease_duration = max(1, math.ceil(lease_seconds))
         lease_token = str(uuid4())
         with self._lock, self._connect() as connection:
