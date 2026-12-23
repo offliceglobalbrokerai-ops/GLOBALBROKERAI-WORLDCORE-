@@ -51,7 +51,10 @@ class TaskWorker:
         def renew_lease() -> None:
             while not stop_heartbeat.wait(heartbeat_interval):
                 try:
-                    if not self.store.renew_task_lease(task_id, claim_token):
+                    if not self.store.renew_task_lease(
+                        task_id, claim_token,
+                        lease_timeout_seconds=self.lease_timeout_seconds,
+                    ):
                         lease_lost.set()
                         return
                 except Exception:
@@ -78,7 +81,7 @@ class TaskWorker:
             failure = exc
         finally:
             stop_heartbeat.set()
-            heartbeat.join(timeout=heartbeat_interval + 1)
+            heartbeat.join()
 
         if lease_lost.is_set():
             raise RuntimeError("task lease was lost before completion") from failure
