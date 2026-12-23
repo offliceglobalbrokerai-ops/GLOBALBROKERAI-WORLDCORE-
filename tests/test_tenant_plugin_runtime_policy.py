@@ -282,3 +282,53 @@ def test_runtime_rejects_authorization_invalidated_by_other_process():
             permission="reports.read", entrypoint="main.py", payload={},
         )
     supervisor.execute.assert_not_called()
+
+
+
+def test_runtime_persists_process_identity_only_for_process_lifetime(tmp_path):
+    import os
+    import sys
+
+    from worldcore.plugins.sandbox import (
+        PluginProcessSupervisor,
+        linux_process_identity,
+    )
+    from worldcore.plugins.tenant_store import TenantPluginStore
+
+    if linux_process_identity(os.getpid()) is None:
+        pytest.skip("requires Linux /proc and machine identity")
+
+    package_root = tmp_path / "package"
+    package_root.mkdir()
+    (package_root / "main.py").write_text("# entrypoint\n")
+    metadata = TenantPluginStore(tmp_path / "plugins.sqlite")
+    metadata.register(
+        "tenant-a", "reporter", "1.2.0", "Reporter", ["reports.read"], "owner-a"
+    )
+    metadata.grant("tenant-a", "reporter", "reports.read", "admin-a")
+
+    class LocalPackages:
+        def get_install_path(self, tenant_id, plugin_id, version):
+            return str(package_root)
+
+        def list_versions(self, tenant_id, plugin_id):
+            return [{"version": "1.2.0"}]
+
+        def health(self, tenant_id, plugin_id, version):
+            return {"healthy": True}
+
+    supervisor = PluginProcessSupervisor(
+        [
+            sys.executable, "-c",
+            "import json; print(json.dumps({'ok': True}))",
+        ],
+        enforcement_verifier=lambda argv: True,
+    )
+    gate = TenantPluginRuntimePolicy(metadata, LocalPackages(), supervisor)
+    result = gate.execute(
+        tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+        permission="reports.read", entrypoint="main.py", payload={},
+    )
+    assert result.output == {"ok": True}
+    current = linux_process_identity(os.getpid())
+    assert metadata.list_host_executions(str(current["machine_id"])) == []
