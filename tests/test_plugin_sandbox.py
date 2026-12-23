@@ -443,7 +443,9 @@ def test_orphan_recovery_kills_only_matching_process_identity(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [recorded], removed.append
     )
-    assert report == {"status": "complete", "terminated": 1, "stale": 0, "active": 0, "unresolved": 0}
+    assert report == {
+        "status": "complete", "terminated": 1, "stale": 0, "active": 0, "unresolved": 0
+    }
     assert signals == [(43210, signal.SIGKILL), (43210, 0)]
     assert removed == ["exec-1"]
 
