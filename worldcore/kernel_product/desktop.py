@@ -209,8 +209,19 @@ class KernelDashboard:
             ),
             wraplength=900,
         ).pack(anchor="w", pady=(0, 10))
+        toolbar = ttk.Frame(frame)
+        toolbar.pack(fill="x", pady=(0, 8))
+        ttk.Label(toolbar, text="Filter status:").pack(side="left")
+        self.worker_status_var = tk.StringVar(value="All")
+        worker_filter = ttk.Combobox(
+            toolbar, textvariable=self.worker_status_var,
+            values=("All", "Queued", "Running", "Succeeded", "Failed", "Interrupted", "Cancelled"),
+            state="readonly", width=14,
+        )
+        worker_filter.pack(side="left", padx=(8, 0))
+        worker_filter.bind("<<ComboboxSelected>>", lambda _event: self._populate_workers())
         columns = ("status", "module", "priority", "created", "heartbeat", "lease", "error")
-        self.worker_tree = ttk.Treeview(frame, columns=columns, show="headings", height=18)
+        self.worker_tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
         headings = {
             "status": "STATUS", "module": "MODULE", "priority": "PRIORITY",
             "created": "CREATED", "heartbeat": "LAST HEARTBEAT",
@@ -224,6 +235,11 @@ class KernelDashboard:
             self.worker_tree.heading(column, text=headings[column])
             self.worker_tree.column(column, width=widths[column], anchor="w")
         self.worker_tree.pack(fill="both", expand=True)
+        self.worker_tree.bind("<<TreeviewSelect>>", self._show_worker_detail)
+        ttk.Label(frame, text="Selected execution", style="Section.TLabel").pack(
+            anchor="w", pady=(10, 5)
+        )
+        self.worker_detail = self._text_panel(frame, height=6)
         self.worker_summary = ttk.Label(frame, text="No execution records loaded.", style="Muted.TLabel")
         self.worker_summary.pack(anchor="w", pady=(8, 0))
 
@@ -354,14 +370,22 @@ class KernelDashboard:
         for item in self.worker_tree.get_children():
             self.worker_tree.delete(item)
         executions = self.database_report.get("executions", [])
-        active = 0
-        failed = 0
-        for index, execution in enumerate(executions):
+        selected_status = self.worker_status_var.get().casefold()
+        active = sum(
+            str(item.get("status", "")).casefold() in {"queued", "running"}
+            for item in executions
+        )
+        failed = sum(
+            str(item.get("status", "")).casefold() in {"failed", "interrupted"}
+            for item in executions
+        )
+        visible = 0
+        for execution in executions:
             status = str(execution.get("status", "unknown"))
-            active += status in {"queued", "running"}
-            failed += status in {"failed", "interrupted"}
+            if selected_status != "all" and status.casefold() != selected_status:
+                continue
             self.worker_tree.insert(
-                "", "end", iid=str(index),
+                "", "end", iid=str(visible),
                 values=(
                     status.upper(), execution.get("module_id", ""),
                     execution.get("priority", 0), execution.get("created_at", ""),
@@ -370,13 +394,35 @@ class KernelDashboard:
                     execution.get("error_code") or "—",
                 ),
             )
+            visible += 1
+        self.worker_records = [
+            item for item in executions
+            if selected_status == "all"
+            or str(item.get("status", "")).casefold() == selected_status
+        ]
+        self._set_text(self.worker_detail, "Select an execution to inspect its safe metadata.")
         self.worker_summary.configure(
             text=(
-                f"Records shown: {len(executions)}  ·  Active: {active}  ·  "
+                f"Showing: {visible}/{len(executions)}  ·  Active: {active}  ·  "
                 f"Failed/interrupted: {failed}  ·  Database: "
                 f"{'READ ONLY' if self.database_report.get('available') else 'UNAVAILABLE'}"
             )
         )
+
+    def _show_worker_detail(self, _event: tk.Event | None = None) -> None:
+        selection = self.worker_tree.selection()
+        if not selection:
+            return
+        index = int(selection[0])
+        if index < 0 or index >= len(self.worker_records):
+            return
+        execution = self.worker_records[index]
+        safe_fields = (
+            "execution_id", "module_id", "status", "priority", "created_at",
+            "updated_at", "heartbeat_at", "lease_expires_at", "error_code",
+        )
+        details = {key: execution.get(key) for key in safe_fields if key in execution}
+        self._set_text(self.worker_detail, json.dumps(details, indent=2))
 
     def refresh(self) -> None:
         self.report = self.product.status()
