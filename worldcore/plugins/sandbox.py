@@ -1,9 +1,9 @@
-"""Opt-in supervisor contract for externally isolated plugin processes.
+"""Fail-closed supervisor contract for externally isolated plugin processes.
 
-This module does not claim to provide an OS sandbox. Operators must configure a
-trusted sandbox launcher (for example, a container/runtime policy) that enforces
-filesystem, network, syscall and resource isolation. Without that launcher,
-plugin execution is disabled.
+A configured launcher is not proof of isolation. Execution requires a trusted
+host verifier that confirms the launcher's filesystem, network, syscall and
+resource-enforcement contract. Environment configuration alone never enables
+plugin execution. This module does not itself implement an OS sandbox.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 class SandboxUnavailableError(RuntimeError):
-    """Raised when no trusted external sandbox launcher is configured."""
+    """Raised when trusted host verification of sandbox enforcement is unavailable."""
 
 
 class SandboxExecutionError(RuntimeError):
