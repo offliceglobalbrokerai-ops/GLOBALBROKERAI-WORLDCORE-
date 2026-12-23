@@ -220,7 +220,10 @@ class KernelDashboard:
         )
         worker_filter.pack(side="left", padx=(8, 0))
         worker_filter.bind("<<ComboboxSelected>>", lambda _event: self._populate_workers())
-        columns = ("status", "module", "priority", "created", "heartbeat", "lease", "lease_state", "error")
+        columns = (
+            "status", "module", "priority", "created", "heartbeat",
+            "lease", "lease_state", "error",
+        )
         self.worker_tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
         headings = {
             "status": "STATUS", "module": "MODULE", "priority": "PRIORITY",
@@ -240,7 +243,9 @@ class KernelDashboard:
             anchor="w", pady=(10, 5)
         )
         self.worker_detail = self._text_panel(frame, height=6)
-        self.worker_summary = ttk.Label(frame, text="No execution records loaded.", style="Muted.TLabel")
+        self.worker_summary = ttk.Label(
+            frame, text="No execution records loaded.", style="Muted.TLabel"
+        )
         self.worker_summary.pack(anchor="w", pady=(8, 0))
 
     def _build_security(self) -> None:
