@@ -179,3 +179,27 @@ def test_kernel_backup_does_not_replace_an_existing_file(tmp_path):
     with pytest.raises(FileExistsError, match="already exists"):
         kernel.backup_to(destination)
     assert destination.read_text(encoding="utf-8") == "keep this file"
+
+
+
+def test_closed_kernel_health_report_is_safe(tmp_path):
+    kernel = Kernel(tmp_path / "closed-health.sqlite3")
+    kernel.close()
+
+    report = kernel.health.report()
+
+    assert report["status"] == "degraded"
+    assert report["ok"] is False
+    assert report["checks"]["kernel"]["state"] == "closed"
+
+
+def test_kernel_journal_reads_reject_closed_kernel(tmp_path):
+    kernel = Kernel(tmp_path / "closed-journal.sqlite3")
+    kernel.close()
+
+    with pytest.raises(RuntimeError, match="kernel is closed"):
+        kernel.list_events()
+    with pytest.raises(RuntimeError, match="kernel is closed"):
+        kernel.list_audit()
+    with pytest.raises(RuntimeError, match="kernel is closed"):
+        kernel.audit_integrity()
