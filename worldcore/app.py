@@ -2057,6 +2057,22 @@ def create_app(
         if user is None:
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
+        if application.state.organization_store.has_privileged_membership(
+            str(user["user_id"])
+        ) and not (user.get("mfa_enabled") and user.get("mfa_verified")):
+            allowed_security_paths = {
+                "/auth/logout",
+                "/auth/mfa/status",
+                "/auth/mfa/enroll",
+                "/auth/mfa/confirm",
+                "/auth/mfa/recovery-codes/rotate",
+                "/auth/mfa/disable",
+            }
+            if request.url.path not in allowed_security_paths:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Organization owners and administrators must complete MFA",
+                )
         return user, token.strip()
 
 
