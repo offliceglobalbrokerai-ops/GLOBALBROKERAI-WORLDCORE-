@@ -33,6 +33,14 @@ The local plugin package manager is available as `worldcore-plugins`. See [docs/
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
+## Integrated component map
+
+The main repository pins 11 external component repositories as Git submodules.
+Their exact pinned revisions, verified contents, integration boundaries and
+known limitations are documented in
+[docs/COMPONENT_INTEGRATION_MAP.md](docs/COMPONENT_INTEGRATION_MAP.md).
+A submodule link is not proof of runtime integration or production readiness.
+
 ## OMEGA central control plane
 
 OMEGA is the supervisory control-plane entry point for WORLDCORE module lifecycle
