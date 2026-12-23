@@ -192,3 +192,51 @@ def test_supervisor_terminates_active_process_for_exact_tenant_plugin(tmp_path):
     assert isinstance(failures[0], SandboxExecutionError)
     with supervisor._active_lock:
         assert not supervisor._active.get(("tenant-a", "sample.plugin"))
+
+
+def test_termination_invalidates_process_still_in_launch_window(tmp_path, monkeypatch):
+    import worldcore.plugins.sandbox as sandbox_module
+
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    real_popen = sandbox_module.subprocess.Popen
+    launch_entered = threading.Event()
+    allow_launch = threading.Event()
+    failures = []
+
+    def delayed_popen(*args, **kwargs):
+        launch_entered.set()
+        assert allow_launch.wait(timeout=2)
+        return real_popen(*args, **kwargs)
+
+    monkeypatch.setattr(sandbox_module.subprocess, "Popen", delayed_popen)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout_seconds=5,
+        enforcement_verifier=lambda argv: True,
+    )
+
+    def run_plugin():
+        try:
+            supervisor.execute(
+                tenant_id="tenant-a",
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+            )
+        except Exception as exc:
+            failures.append(exc)
+
+    worker = threading.Thread(target=run_plugin)
+    worker.start()
+    assert launch_entered.wait(timeout=2)
+    assert supervisor.terminate_plugin("tenant-a", "sample.plugin") == 0
+    allow_launch.set()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive()
+    assert failures
+    assert isinstance(failures[0], SandboxExecutionError)
+    with supervisor._active_lock:
+        assert not supervisor._active.get(("tenant-a", "sample.plugin"))
