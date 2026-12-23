@@ -160,6 +160,8 @@ def test_module_access_grants_are_owner_controlled_and_hierarchical(store, monke
     store.bootstrap_owner("module-owner@example.com", "owner password sufficiently long", secret)
     member = store.register("module-member@example.com", "member password sufficiently long")
     owner_token = store.login("module-owner@example.com", "owner password sufficiently long")["access_token"]
+    workspace = store.create_tenant(owner_token, "Module Workspace")
+    store.assign_user_tenant(owner_token, member["user_id"], workspace["tenant_id"])
     member_token = store.login("module-member@example.com", "member password sufficiently long")["access_token"]
     with pytest.raises(IdentityError):
         store.grant_module_access(member_token, member["user_id"], "billing.core", "admin")
@@ -169,4 +171,8 @@ def test_module_access_grants_are_owner_controlled_and_hierarchical(store, monke
     assert store.can_access_module(member["user_id"], "billing.core", "operate")
     assert not store.can_access_module(member["user_id"], "billing.core", "admin")
     assert store.list_module_access(member["user_id"])[0]["permission"] == "operate"
+    other_workspace = store.create_tenant(owner_token, "Other Workspace")
+    store.assign_user_tenant(owner_token, member["user_id"], other_workspace["tenant_id"])
+    assert not store.can_access_module(member["user_id"], "billing.core", "read")
+    assert store.list_module_access(member["user_id"]) == []
     assert any(item["action"] == "authorization.module_access_granted" for item in store.audit_events()["entries"])
