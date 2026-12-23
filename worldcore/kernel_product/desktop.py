@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import tkinter as tk
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from worldcore.kernel_product.service import KernelProduct, execution_lease_state
 from worldcore.kernel_product.identity import IdentityError, IdentityStore
-from worldcore.kernel_product.worker_metrics import worker_dashboard_metrics
+from worldcore.kernel_product.worker_metrics import fetch_worker_runtime, worker_dashboard_metrics
 
 
 class KernelDashboard:
@@ -626,7 +627,15 @@ class KernelDashboard:
         for item in self.worker_tree.get_children():
             self.worker_tree.delete(item)
         executions = self.database_report.get("executions", [])
-        metrics = worker_dashboard_metrics(self.database_report)
+        runtime_status = (
+            fetch_worker_runtime(
+                os.environ.get("WORLDCORE_KERNEL_API_URL", "http://127.0.0.1:8765"),
+                self.identity_token,
+            )
+            if self.identity_token else None
+        )
+        self.worker_runtime_status = runtime_status or {"connected": False}
+        metrics = worker_dashboard_metrics(self.database_report, runtime_status)
         for key, value in metrics.items():
             variable = self.worker_metric_vars.get(key)
             if variable is not None:
