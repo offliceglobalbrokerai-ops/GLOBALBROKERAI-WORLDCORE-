@@ -36,9 +36,10 @@ class TaskWorker:
             return None
         return self._execute(task)
 
-    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
-        """Explicitly recover leases left behind by a crashed worker process."""
-        return self.store.recover_stale_tasks(stale_after_seconds)
+    def recover_stale_tasks(self, stale_after_seconds: int | None = None) -> int:
+        """Recover leases using the same timeout that governs worker heartbeats."""
+        age = self.lease_timeout_seconds if stale_after_seconds is None else stale_after_seconds
+        return self.store.recover_stale_tasks(age)
 
     def _execute(self, task: dict[str, Any]) -> dict[str, Any]:
         task_id = str(task["task_id"])
