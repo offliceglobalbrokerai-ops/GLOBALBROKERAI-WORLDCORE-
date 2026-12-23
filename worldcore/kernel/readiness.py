@@ -50,7 +50,7 @@ def evaluate_production_readiness(
         verified = False
         if status == "verified" and traceable and evidence_verifier is not None:
             try:
-                verified = evidence_verifier(name, raw)
+                verified = evidence_verifier(name, raw) is True
             except Exception:
                 verified = False
         if not verified:
