@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 
 from worldcore.plugins.versions import parse_version
@@ -52,12 +53,22 @@ class PackageManifest:
                 raise TypeError("dependency versions must be strings")
             if dep_version != "*":
                 parse_version(dep_version)
-        if entrypoint is not None and (
-            not isinstance(entrypoint, str)
-            or entrypoint.startswith("/")
-            or ".." in entrypoint.split("/")
-        ):
-            raise ValueError("entrypoint must be a safe relative path")
+        if entrypoint is not None:
+            if not isinstance(entrypoint, str) or not entrypoint:
+                raise ValueError("entrypoint must be a safe relative path")
+            entry_path = PurePosixPath(entrypoint)
+            windows_path = PureWindowsPath(entrypoint)
+            if (
+                "\\" in entrypoint
+                or ":" in entrypoint
+                or entry_path.is_absolute()
+                or windows_path.is_absolute()
+                or bool(windows_path.drive)
+                or not entry_path.parts
+                or entry_path.as_posix() != entrypoint
+                or any(part in {"", ".", ".."} for part in entry_path.parts)
+            ):
+                raise ValueError("entrypoint must be a canonical safe relative path")
         return cls(
             plugin_id,
             version,
