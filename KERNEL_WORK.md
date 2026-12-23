@@ -11,3 +11,5 @@ Add tests for duplicate public keys under different IDs/domains, replay, partial
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. OMEGA must not grant itself authority.
+## Initial baseline finding (2026-12-23)
+The current work branch does not contain the previously reviewed `ApprovalQuorum` source path or an authority/quorum module. The current `worldcore/omega.py` is not that implementation. The prior review's duplicate-public-key and partial-quorum nonce-consumption findings remain unresolved. This workstream is BLOCKED until the canonical authority/quorum source is located and approved for integration. Do not recreate quorum logic from memory or claim nonce safety without durable-state tests.
