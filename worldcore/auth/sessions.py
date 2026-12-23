@@ -9,10 +9,15 @@ class SessionManager:
     def __init__(self,store: AuthStore,*,lifetime_seconds: int=86400) -> None:
         if not 300<=lifetime_seconds<=2592000: raise ValueError("Session lifetime must be between 5 minutes and 30 days")
         self.store,self.lifetime_seconds=store,lifetime_seconds
-    def create(self,user_id: str,*,now: int|None=None) -> str:
+    def create(
+        self, user_id: str, *, now: int | None = None, mfa_verified: bool = False
+    ) -> str:
         issued=int(time.time()) if now is None else now
         token=new_secret()
-        self.store.create_session(user_id=user_id,token_hash=token_digest(token),expires_at=issued+self.lifetime_seconds)
+        self.store.create_session(
+            user_id=user_id, token_hash=token_digest(token),
+            expires_at=issued+self.lifetime_seconds, mfa_verified=mfa_verified,
+        )
         return token
     def resolve(self,token: str,*,now: int|None=None) -> dict[str,Any]|None:
         current=int(time.time()) if now is None else now
