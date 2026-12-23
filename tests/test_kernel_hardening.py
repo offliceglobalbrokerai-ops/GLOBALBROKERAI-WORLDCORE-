@@ -232,3 +232,26 @@ def test_backup_never_overwrites_path_created_during_backup(tmp_path, monkeypatc
     with pytest.raises(FileExistsError):
         kernel.backup_to(destination)
     assert destination.read_text(encoding="utf-8") == "created by another process"
+
+
+def test_audit_integrity_reports_non_finite_persisted_json(tmp_path):
+    kernel = Kernel(tmp_path / "audit-nan.sqlite3")
+    kernel.record_event("kernel.test.recorded", {"value": "original"})
+    event = kernel.list_events()[0]
+
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            "UPDATE kernel_events SET payload = ? WHERE event_id = ?",
+            ('{"value":NaN}', event["event_id"]),
+        )
+        connection.execute(
+            "UPDATE kernel_audit_log SET payload = ? WHERE event_id = ?",
+            ('{"value":NaN}', event["event_id"]),
+        )
+
+    result = kernel.audit_integrity()
+    assert result["ok"] is False
+    assert result["reason"] == "malformed_audit_payload"
+
+    with pytest.raises(RuntimeError, match="integrity check failed"):
+        kernel.record_event("kernel.test.next", {"value": "blocked"})
