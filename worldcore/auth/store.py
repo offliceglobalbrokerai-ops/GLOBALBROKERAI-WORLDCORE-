@@ -122,7 +122,7 @@ class AuthStore:
             cur = db.execute(
                 "UPDATE auth_sessions SET mfa_verified=1 "
                 "WHERE token_hash=? AND revoked_at IS NULL "
-                "AND expires_at>strftime('%s','now')",
+                "AND expires_at>CAST(strftime('%s','now') AS INTEGER)",
                 (token_hash,),
             )
         return cur.rowcount == 1
