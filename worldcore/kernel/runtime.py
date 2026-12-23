@@ -35,6 +35,7 @@ class Kernel:
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self._mutation_lock = RLock()
+        self._event_delivery_failures: list[dict[str, str]] = []
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
@@ -146,6 +147,7 @@ class Kernel:
         self._publish_committed(event, committed)
         return entry
 
+    @_serialized_mutation
     def require_capability(self, module_id: str, capability: str) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
         entry = self.registry.get(module_id)
@@ -186,15 +188,20 @@ class Kernel:
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
+    @_serialized_mutation
     def record_event(self, name: str, payload: dict[str, object], *,
                      actor_id: str = "system", event_id: str | None = None) -> None:
         """Append an attributed, optionally idempotent event to the kernel audit chain."""
-        event = Event(name, payload, **({"event_id": event_id} if event_id else {}))
+        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 128:
+            raise ValueError("actor_id must be a non-empty string of at most 128 characters")
+        event = Event(
+            name, payload, **({"event_id": event_id} if event_id is not None else {})
+        )
         inserted = self.store.append_event(
             event.event_id, event.name, event.payload, event.occurred_at.isoformat(), actor_id
         )
         if inserted:
-            self.events.publish(event)
+            self._dispatch_committed(event)
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
@@ -233,13 +240,41 @@ class Kernel:
 
     def _publish_committed(self, event: Event, committed: bool) -> None:
         if committed:
+            self._dispatch_committed(event)
+
+    def _dispatch_committed(self, event: Event) -> None:
+        """Never report a committed mutation as failed because an in-process handler failed."""
+        try:
             self.events.publish(event)
+        except Exception as exc:
+            self._event_delivery_failures.append({
+                "event_id": event.event_id,
+                "event_name": event.name,
+                "error": type(exc).__name__,
+            })
+            del self._event_delivery_failures[:-100]
+
+    def event_delivery_status(self) -> dict[str, object]:
+        with self._mutation_lock:
+            failures = [dict(item) for item in self._event_delivery_failures]
+        return {"ok": not failures, "recent_failures": failures}
 
     def _emit(self, event: Event) -> None:
-        self.store.append_event(
+        inserted = self.store.append_event(
             event.event_id, event.name, event.payload, event.occurred_at.isoformat()
         )
-        self.events.publish(event)
+        if inserted:
+            self._dispatch_committed(event)
+
+    def close(self) -> None:
+        """Close the kernel's persistent resources."""
+        self.store.close()
+
+    def __enter__(self) -> "Kernel":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
 
     def _persist(self, entry: RegisteredModule) -> None:
         self.store.save_module(
@@ -247,7 +282,13 @@ class Kernel:
         )
 
     def _restore(self) -> None:
-        """Restore persisted metadata in dependency order and fail closed on corruption."""
+        """Verify durable state, then restore metadata in dependency order."""
+        audit = self.store.audit_integrity()
+        if not audit["ok"]:
+            raise RuntimeError(
+                "Kernel startup refused: persisted event/audit history is invalid "
+                f"({audit.get('reason')})"
+            )
         saved = self.store.list_modules()
         pending = {item["module_id"]: item for item in saved}
         if len(pending) != len(saved):
@@ -313,3 +354,11 @@ class Kernel:
                     f"Persisted capability grant references unknown module: {module_id}"
                 )
             self.policy.grant(module_id, capability)
+
+        for manifest in self.store.list_plugin_manifests():
+            module = self.registry.get(manifest["plugin_id"])
+            if module is None or module.version != manifest["version"]:
+                raise RuntimeError(
+                    "Persisted plugin manifest does not match its kernel module: "
+                    + manifest["plugin_id"]
+                )
