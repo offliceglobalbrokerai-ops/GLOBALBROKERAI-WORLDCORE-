@@ -556,7 +556,7 @@ class KernelStore:
     ) -> bool:
         _validate_timestamp(updated_at, "updated_at")
         allowed_transitions = {
-            "queued": {"running", "interrupted"},
+            "queued": {"running", "interrupted", "cancelled"},
             "running": {"succeeded", "failed", "interrupted", "cancelled"},
         }
         if status not in {"queued", "running", "succeeded", "failed", "interrupted", "cancelled"}:
