@@ -39,8 +39,11 @@ class TaskWorker:
             or not isinstance(lease_seconds, (int, float))
             or not _is_finite_number(lease_seconds)
             or lease_seconds <= request_timeout
+            or lease_seconds > 2_592_000
         ):
-            raise ValueError("lease_seconds must be finite and greater than request_timeout")
+            raise ValueError(
+                "lease_seconds must exceed request_timeout and not exceed 30 days"
+            )
         self.store = store
         self.orchestrator = orchestrator
         self.request_timeout = float(request_timeout)
