@@ -339,3 +339,70 @@ def test_registry_bounds_identifiers_versions_and_dependency_count():
         registry.register(ExampleModule("too_many"), dependencies=tuple(
             f"dep{i}" for i in range(65)
         ))
+
+
+
+def test_capability_check_is_serialized_with_revocation(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "capability-race.sqlite3")
+    kernel.register_module("race_module", "1.0.0")
+    kernel.enable_module("race_module")
+    kernel.grant_capability("race_module", "storage.read")
+
+    entered = []
+    original = kernel.policy.is_allowed
+
+    def observed(module_id, capability):
+        entered.append(True)
+        return original(module_id, capability)
+
+    monkeypatch.setattr(kernel.policy, "is_allowed", observed)
+    assert kernel.require_capability("race_module", "storage.read") is None
+    assert entered == [True]
+    assert kernel.revoke_capability("race_module", "storage.read") is True
+    with pytest.raises(PermissionError, match="not granted"):
+        kernel.require_capability("race_module", "storage.read")
+
+
+def test_event_handler_failure_does_not_reverse_committed_kernel_mutation(tmp_path):
+    kernel = Kernel(tmp_path / "post-commit-handler.sqlite3")
+
+    def fail(_event):
+        raise RuntimeError("consumer unavailable")
+
+    kernel.events.subscribe("kernel.module.registered", fail)
+    module = kernel.register_module("durable_module", "1.0.0")
+
+    assert module.module_id == "durable_module"
+    assert kernel.store.list_modules()[0]["module_id"] == "durable_module"
+    status = kernel.event_delivery_status()
+    assert status["ok"] is False
+    assert status["recent_failures"][0]["event_name"] == "kernel.module.registered"
+
+
+def test_kernel_event_rejects_non_json_and_oversized_payloads(tmp_path):
+    kernel = Kernel(tmp_path / "event-validation.sqlite3")
+    with pytest.raises(ValueError, match="finite JSON"):
+        kernel.record_event("kernel.invalid", {"value": object()})
+    with pytest.raises(ValueError, match="64 KiB"):
+        kernel.record_event("kernel.large", {"value": "x" * (65 * 1024)})
+    assert kernel.list_events() == []
+
+
+def test_corrupt_audit_history_prevents_kernel_startup(tmp_path):
+    database = tmp_path / "corrupt-startup.sqlite3"
+    kernel = Kernel(database)
+    kernel.record_event("kernel.startup.check", {"safe": True})
+    event = kernel.list_events()[0]
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            "UPDATE kernel_events SET payload = ? WHERE event_id = ?",
+            ('{"safe":false}', event["event_id"]),
+        )
+    with pytest.raises(RuntimeError, match="startup refused"):
+        Kernel(database)
+
+
+def test_kernel_context_manager_closes_in_memory_store():
+    with Kernel(":memory:") as kernel:
+        kernel.register_module("context_module", "1.0.0")
+    assert kernel.store._memory_connection is None
