@@ -142,10 +142,27 @@ class TenantPluginStore:
         ):
             raise ValueError("tenant, actor and plugin identifiers are required")
         with self._connect() as db:
-            exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            exists = db.execute(
+                "SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
             if exists is None:
                 raise KeyError("Plugin not found")
-            db.execute("DELETE FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id))
+            package_table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tenant_plugin_packages'"
+            ).fetchone()
+            if package_table is not None:
+                packages = db.execute(
+                    "SELECT COUNT(*) FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=?",
+                    (tenant_id, plugin_id),
+                ).fetchone()[0]
+                if packages:
+                    raise ValueError("uninstall all tenant plugin packages before deleting the declaration")
+            db.execute(
+                "DELETE FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            )
             self._audit(db, tenant_id, plugin_id, "deleted", None, actor_id)
         return True
 
