@@ -127,6 +127,26 @@ def _task_priority_queue(connection: sqlite3.Connection) -> bool:
     return True
 
 
+def _task_fair_scheduler(connection: sqlite3.Connection) -> bool:
+    if not _table_exists(connection, "tasks"):
+        return False
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_scope_status "
+        "ON tasks(tenant_id, owner_id, status, lease_expires_at)"
+    )
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS task_scheduler_state (
+            singleton_id INTEGER PRIMARY KEY CHECK(singleton_id = 1),
+            last_scope_key TEXT
+        )
+    """)
+    connection.execute(
+        "INSERT OR IGNORE INTO task_scheduler_state(singleton_id, last_scope_key) "
+        "VALUES (1, NULL)"
+    )
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -163,6 +183,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "bounded_priority_task_queue",
         "tasks:priority;indexes:status-priority-created,expired-lease-attempts",
         _task_priority_queue,
+    ),
+    (
+        7,
+        "fair_scope_aware_task_scheduler",
+        "task_scheduler_state:singleton,last_scope_key;index:tenant-owner-status-lease",
+        _task_fair_scheduler,
     ),
 )
 
