@@ -48,6 +48,10 @@ class KernelStore:
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
+            # SQLite DDL is not automatically grouped into a transaction by the
+            # legacy sqlite3 transaction mode. Keep schema creation and migrations
+            # atomic so a failed copy cannot leave kernel_grants_new behind.
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
