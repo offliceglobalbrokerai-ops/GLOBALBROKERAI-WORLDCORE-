@@ -258,6 +258,11 @@ class AgentFleet:
             "handler_timeout_seconds": self.handler_timeout_seconds,
         }
 
+    def close(self) -> None:
+        """Close the durable task database connection during application shutdown."""
+        self.store.close()
+
+
 def list_agents() -> list[dict[str, str]]:
     """Return all agent role definitions without starting workers."""
     return [asdict(agent) for agent in AGENTS]
