@@ -98,6 +98,35 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
+            self._migrate_grants_foreign_key(connection)
+
+    @staticmethod
+    def _migrate_grants_foreign_key(connection: sqlite3.Connection) -> None:
+        """Upgrade legacy grants to enforce module ownership at the database layer."""
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(kernel_grants)"
+        ).fetchall()
+        if any(row["table"] == "kernel_modules" and row["from"] == "module_id"
+               and row["to"] == "module_id" for row in foreign_keys):
+            return
+
+        connection.execute(
+            """CREATE TABLE kernel_grants_new (
+                module_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                PRIMARY KEY(module_id, capability),
+                FOREIGN KEY(module_id) REFERENCES kernel_modules(module_id)
+                    ON DELETE CASCADE
+            )"""
+        )
+        # Copying intentionally fails on orphaned legacy grants. Silently dropping
+        # them would hide an integrity defect during an ostensibly safe migration.
+        connection.execute(
+            """INSERT INTO kernel_grants_new(module_id, capability)
+               SELECT module_id, capability FROM kernel_grants"""
+        )
+        connection.execute("DROP TABLE kernel_grants")
+        connection.execute("ALTER TABLE kernel_grants_new RENAME TO kernel_grants")
 
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
