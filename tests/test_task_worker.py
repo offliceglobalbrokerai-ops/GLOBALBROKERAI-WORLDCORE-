@@ -33,6 +33,9 @@ def test_worker_claims_and_executes_one_task(tmp_path):
     assert completed["task_id"] == task["task_id"]
     assert completed["status"] == "succeeded"
     assert completed["result"] == "done:hello"
+    assert completed["attempt_count"] == 1
+    assert completed["lease_token"] is None
+    assert completed["lease_expires_at"] is None
     assert worker.run_once() is None
 
 
@@ -70,4 +73,15 @@ def test_worker_rejects_invalid_request_timeout(tmp_path, timeout):
     orchestrator = AIOrchestrator()
     with pytest.raises(ValueError, match="finite positive"):
         TaskWorker(store, orchestrator, request_timeout=timeout)
+    orchestrator.shutdown()
+
+
+
+def test_worker_rejects_lease_not_longer_than_request_timeout(tmp_path):
+    store = TaskStore(tmp_path / "lease-config.db")
+    orchestrator = AIOrchestrator()
+    with pytest.raises(ValueError, match="greater than request_timeout"):
+        TaskWorker(
+            store, orchestrator, request_timeout=30, lease_seconds=30
+        )
     orchestrator.shutdown()
