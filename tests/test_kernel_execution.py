@@ -4,6 +4,9 @@ import sys
 import pytest
 
 from worldcore.kernel import Kernel
+from worldcore.kernel.permissions import ModulePermissionService, ModulePermissionStore
+from worldcore.kernel.policy import CentralPolicyDecisionService, PolicyStore
+from worldcore.kernel.security_audit import SecurityAuditStore
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxUnavailableError
 
@@ -246,3 +249,113 @@ def test_tenant_authorization_validates_module_and_capability_before_lookup(tmp_
             kernel.require_tenant_capability(
                 "tenant.alpha", module_id, capability
             )
+
+
+
+def test_gateway_records_allow_before_sandbox_execution(tmp_path):
+    kernel = _kernel(tmp_path)
+    audit = SecurityAuditStore(tmp_path / "security-audit.sqlite3")
+    launcher = [sys.executable, "-c", "print('{}')"]
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor(launcher), audit_store=audit
+    )
+    result = gateway.execute(
+        _request(tmp_path, principal_id="user.alice"), execution_id="exec.audit.allow"
+    )
+    assert result.output == {}
+    events = audit.list_events()
+    assert len(events) == 1
+    assert events[0]["outcome"] == "allow"
+    assert events[0]["actor_id"] == "user.alice"
+    assert audit.verify_chain()["valid"] is True
+
+
+def test_gateway_denial_is_audited(tmp_path):
+    kernel = Kernel(tmp_path / "kernel.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    audit = SecurityAuditStore(tmp_path / "security-audit.sqlite3")
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor([sys.executable, "-c", "print('{}')"]),
+        audit_store=audit,
+    )
+    with pytest.raises(PermissionError):
+        gateway.execute(_request(tmp_path, principal_id="user.alice"))
+    event = audit.list_events()[0]
+    assert event["outcome"] == "deny"
+    assert event["reason_code"] == "tenant_capability_denied"
+
+
+def test_gateway_fails_closed_when_allow_audit_is_unavailable(tmp_path, monkeypatch):
+    kernel = _kernel(tmp_path)
+    audit = SecurityAuditStore(tmp_path / "security-audit.sqlite3")
+
+    def fail_record(**kwargs):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(audit, "record", fail_record)
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor([sys.executable, "-c", "print('{}')"]),
+        audit_store=audit,
+    )
+    with pytest.raises(PermissionError, match="security audit is unavailable"):
+        gateway.execute(_request(tmp_path, principal_id="user.alice"))
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+
+
+def test_gateway_enforces_central_policy_when_rules_are_activated(tmp_path):
+    kernel = _kernel(tmp_path)
+    database = tmp_path / "policy.sqlite3"
+    permissions = ModulePermissionService(ModulePermissionStore(database))
+    policies = PolicyStore(database)
+    policies.add_rule(
+        name="allow tenant plugin execution", effect="allow", created_by="admin.root",
+        principal_id="user.alice", action="plugin.execute",
+        resource_type="plugin", resource_id="sample.plugin",
+        module_id="plugin.sample", tenant_id="tenant.example",
+    )
+    permissions.grant(
+        module_id="plugin.sample", principal_id="user.alice",
+        capability="plugin.execute", actor_id="admin.root",
+        tenant_id="tenant.example",
+    )
+    policy_service = CentralPolicyDecisionService(policies, permissions)
+    audit = SecurityAuditStore(tmp_path / "security-audit.sqlite3")
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor([sys.executable, "-c", "print('{}')"]),
+        audit_store=audit,
+        policy_service=policy_service,
+    )
+    result = gateway.execute(
+        _request(tmp_path, principal_id="user.alice"), execution_id="exec.policy.allow"
+    )
+    assert result.output == {}
+    assert policies.decisions("user.alice")[0]["effect"] == "allow"
+    assert audit.list_events()[0]["outcome"] == "allow"
+
+
+def test_gateway_denies_unmatched_central_policy_when_rules_are_active(tmp_path):
+    kernel = _kernel(tmp_path)
+    database = tmp_path / "policy.sqlite3"
+    permissions = ModulePermissionService(ModulePermissionStore(database))
+    policies = PolicyStore(database)
+    policies.add_rule(
+        name="allow another action", effect="allow", created_by="admin.root",
+        action="plugin.install", module_id="plugin.sample",
+        tenant_id="tenant.example",
+    )
+    policy_service = CentralPolicyDecisionService(policies, permissions)
+    audit = SecurityAuditStore(tmp_path / "security-audit.sqlite3")
+    gateway = KernelExecutionGateway(
+        kernel,
+        PluginProcessSupervisor([sys.executable, "-c", "print('{}')"]),
+        audit_store=audit,
+        policy_service=policy_service,
+    )
+    with pytest.raises(PermissionError, match="central policy"):
+        gateway.execute(_request(tmp_path, principal_id="user.alice"))
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+    assert audit.list_events()[0]["outcome"] == "deny"
