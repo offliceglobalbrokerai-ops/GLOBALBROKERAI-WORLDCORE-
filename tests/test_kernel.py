@@ -441,3 +441,26 @@ def test_tenant_grant_and_audit_roll_back_together_on_storage_failure(tmp_path, 
         item["action"] == "kernel.tenant_capability.granted"
         for item in kernel.list_audit()
     )
+
+
+@pytest.mark.parametrize(
+    ("module_id", "version", "dependencies"),
+    [
+        ("x" * 129, "1.0.0", ()),
+        ("valid", " 1.0.0", ()),
+        ("valid", "1.0.0 ", ()),
+        ("valid", "1.0.0\\n", ()),
+        ("valid", "x" * 101, ()),
+        ("valid", "1.0.0", "base"),
+        ("valid", "1.0.0", ("base", "base")),
+        ("valid", "1.0.0", ("bad/module",)),
+        ("valid", "1.0.0", ("x" * 129,)),
+    ],
+)
+def test_registry_rejects_noncanonical_module_metadata(module_id, version, dependencies):
+    registry = ModuleRegistry()
+    with pytest.raises(ValueError):
+        registry.register(
+            ExampleModule(module_id=module_id, version=version),
+            dependencies=dependencies,
+        )

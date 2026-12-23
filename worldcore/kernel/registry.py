@@ -37,16 +37,33 @@ class ModuleRegistry:
     ) -> RegisteredModule:
         module_id = getattr(module, "module_id", "")
         version = getattr(module, "version", "")
-        if not isinstance(module_id, str) or not _valid_identifier(module_id):
-            raise ValueError("module_id must be a lowercase identifier")
-        if not isinstance(version, str) or not version.strip():
-            raise ValueError("version must be a non-empty string")
+        if (
+            not isinstance(module_id, str)
+            or len(module_id) > 128
+            or not _valid_identifier(module_id)
+        ):
+            raise ValueError("module_id must be a lowercase identifier of at most 128 characters")
+        if (
+            not isinstance(version, str)
+            or not version
+            or version != version.strip()
+            or len(version) > 100
+            or not version.isascii()
+            or any(ord(character) < 33 or ord(character) > 126 for character in version)
+        ):
+            raise ValueError("version must be a canonical printable ASCII value of at most 100 characters")
+        if (
+            not isinstance(dependencies, tuple)
+            or len(dependencies) > 128
+            or any(not isinstance(item, str) for item in dependencies)
+        ):
+            raise ValueError("dependencies must be a tuple of at most 128 module identifiers")
         if len(set(dependencies)) != len(dependencies):
             raise ValueError("module dependencies must be unique")
         if module_id in dependencies:
             raise ValueError("a module cannot depend on itself")
-        if any(not _valid_identifier(item) for item in dependencies):
-            raise ValueError("dependencies must be lowercase module identifiers")
+        if any(not _valid_identifier(item) or len(item) > 128 for item in dependencies):
+            raise ValueError("dependencies must be lowercase module identifiers of at most 128 characters")
 
         with self._lock:
             if module_id in self._modules:

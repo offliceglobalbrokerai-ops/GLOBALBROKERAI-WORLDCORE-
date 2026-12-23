@@ -8,7 +8,7 @@
 
 The registry is the authoritative metadata catalogue for modules. It owns canonical module ID, version, lifecycle state, declared dependencies, manifest digest/reference and lifecycle timestamps. It does not import, evaluate or execute uploaded module code.
 
-Registration is declarative and inert. Package verification, artifact installation and execution are separate trust boundaries. A successful registration must never be presented as a security certification.
+Registration is declarative and inert. Package verification, artifact installation and execution are separate trust boundaries. The registry now bounds module/dependency identifiers, requires a tuple-shaped dependency declaration with unique canonical IDs, and rejects non-printable, non-ASCII, whitespace-padded or overlong version labels before mutating registry state. A successful registration must never be presented as a security certification.
 
 ## 2. Lifecycle state machine
 
