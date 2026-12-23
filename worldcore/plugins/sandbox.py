@@ -52,6 +52,7 @@ class PluginProcessSupervisor:
         max_input_bytes: int = 1_048_576,
         cgroup_manager: CgroupV2Manager | None = None,
         cgroup_limits: CgroupV2Limits | None = None,
+        reviewed: bool = True,
     ) -> None:
         if (
             isinstance(timeout_seconds, bool)
@@ -111,7 +112,10 @@ class PluginProcessSupervisor:
             or any(not isinstance(item, str) or not item for item in launcher)
         ):
             raise ValueError("sandbox launcher must be a non-empty JSON argv array")
-        return cls(launcher)
+        reviewed = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "").strip().lower() in {
+            "1", "true", "yes",
+        }
+        return cls(launcher, reviewed=reviewed)
 
     @property
     def enabled(self) -> bool:
