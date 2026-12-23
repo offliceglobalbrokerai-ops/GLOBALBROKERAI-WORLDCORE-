@@ -55,7 +55,8 @@ class Kernel:
 
     @_serialized_mutation
     def register_module(
-        self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
+        self, module_id: str, version: str, dependencies: tuple[str, ...] = (),
+        *, actor_id: str = "system",
     ) -> RegisteredModule:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
@@ -63,7 +64,8 @@ class Kernel:
         event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
         try:
             committed = self._commit_mutation(
-                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+                actor_id=actor_id,
             )
         except Exception:
             self.registry.unregister(entry.module_id)
@@ -72,13 +74,14 @@ class Kernel:
         return entry
 
     @_serialized_mutation
-    def enable_module(self, module_id: str) -> RegisteredModule:
+    def enable_module(self, module_id: str, *, actor_id: str = "system") -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
         event = Event("kernel.module.enabled", {"module_id": module_id})
         try:
             committed = self._commit_mutation(
-                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+                actor_id=actor_id,
             )
         except Exception:
             self.registry.restore(module_id, previous.state)
@@ -87,13 +90,14 @@ class Kernel:
         return entry
 
     @_serialized_mutation
-    def disable_module(self, module_id: str) -> RegisteredModule:
+    def disable_module(self, module_id: str, *, actor_id: str = "system") -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
         event = Event("kernel.module.disabled", {"module_id": module_id})
         try:
             committed = self._commit_mutation(
-                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies)
+                event, ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+                actor_id=actor_id,
             )
         except Exception:
             self.registry.restore(module_id, previous.state)
@@ -102,7 +106,9 @@ class Kernel:
         return entry
 
     @_serialized_mutation
-    def grant_capability(self, module_id: str, capability: str) -> bool:
+    def grant_capability(
+        self, module_id: str, capability: str, *, actor_id: str = "system"
+    ) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.grant(module_id, capability)
@@ -117,7 +123,9 @@ class Kernel:
         return changed
 
     @_serialized_mutation
-    def revoke_capability(self, module_id: str, capability: str) -> bool:
+    def revoke_capability(
+        self, module_id: str, capability: str, *, actor_id: str = "system"
+    ) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         changed = self.policy.revoke(module_id, capability)
@@ -132,7 +140,9 @@ class Kernel:
         return changed
 
     @_serialized_mutation
-    def unregister_module(self, module_id: str) -> RegisteredModule:
+    def unregister_module(
+        self, module_id: str, *, actor_id: str = "system"
+    ) -> RegisteredModule:
         if any(
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
         ):
@@ -157,7 +167,9 @@ class Kernel:
         return entry
 
     @_serialized_mutation
-    def require_capability(self, module_id: str, capability: str) -> None:
+    def require_capability(
+        self, module_id: str, capability: str, *, actor_id: str = "system"
+    ) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
         entry = self.registry.get(module_id)
         if entry is None:
@@ -165,7 +177,7 @@ class Kernel:
                 Event(
                     "kernel.capability.denied",
                     {"module_id": module_id, "capability": capability, "reason": "unknown_module"},
-                )
+                ), actor_id=actor_id
             )
             raise PermissionError(f"unknown module: {module_id}")
         if entry.state is not ModuleState.ENABLED:
@@ -173,7 +185,7 @@ class Kernel:
                 Event(
                     "kernel.capability.denied",
                     {"module_id": module_id, "capability": capability, "reason": "module_not_enabled"},
-                )
+                ), actor_id=actor_id
             )
             raise PermissionError(f"module is not enabled: {module_id}")
         if not self.policy.is_allowed(module_id, capability):
@@ -181,15 +193,15 @@ class Kernel:
                 Event(
                     "kernel.capability.denied",
                     {"module_id": module_id, "capability": capability, "reason": "grant_missing"},
-                )
+                ), actor_id=actor_id
             )
             raise PermissionError(f"capability not granted: {capability}")
         self._emit(
             Event(
                 "kernel.capability.authorized",
                 {"module_id": module_id, "capability": capability},
+            ), actor_id=actor_id
             )
-        )
 
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
@@ -239,16 +251,19 @@ class Kernel:
                 self.events.publish(event)
             return committed
 
-    def _commit_mutation(self, event: Event, operation: tuple) -> bool:
-        return self.commit_lifecycle_mutation(event, operation)
+    def _commit_mutation(
+        self, event: Event, operation: tuple, *, actor_id: str = "system"
+    ) -> bool:
+        return self.commit_lifecycle_mutation(event, operation, actor_id=actor_id)
 
     def _publish_committed(self, event: Event, committed: bool) -> None:
         if committed:
             self.events.publish(event)
 
-    def _emit(self, event: Event) -> None:
+    def _emit(self, event: Event, *, actor_id: str = "system") -> None:
         self.store.append_event(
-            event.event_id, event.name, event.payload, event.occurred_at.isoformat()
+            event.event_id, event.name, event.payload, event.occurred_at.isoformat(),
+            actor_id=actor_id,
         )
         self.events.publish(event)
 
