@@ -108,6 +108,23 @@ class KernelExecutionGateway:
             raise ValueError("execution payload must contain valid finite UTF-8 JSON values") from exc
         if len(encoded_payload) > self.max_payload_bytes:
             raise ValueError("execution payload exceeds the configured byte limit")
+        # Resolve and validate package paths before writing an allow audit record
+        # or reserving resources. The launcher repeats these checks at the OS boundary.
+        try:
+            package_root = Path(request.package_root).resolve(strict=True)
+            relative_entrypoint = Path(request.entrypoint)
+            if (
+                not package_root.is_dir()
+                or relative_entrypoint.is_absolute()
+                or not relative_entrypoint.parts
+                or any(part in {"", ".", ".."} for part in relative_entrypoint.parts)
+            ):
+                raise ValueError("invalid plugin package root or entrypoint")
+            entrypoint_path = (package_root / relative_entrypoint).resolve(strict=True)
+            if not entrypoint_path.is_file() or not entrypoint_path.is_relative_to(package_root):
+                raise ValueError("plugin entrypoint must resolve to a file inside package_root")
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("plugin package root or entrypoint is unavailable") from exc
         # Capability policy is deny-by-default and requires an enabled module.
         # Tenant-scoped grants are mandatory. Legacy module-wide grants never
         # authorize cross-tenant execution.
