@@ -200,6 +200,33 @@ class TenantPluginStore:
             yield
 
 
+    def is_execution_authorized(
+        self, tenant_id: str, plugin_id: str, permission: str,
+        expected_generation: int,
+    ) -> bool:
+        """Read the durable grant and epoch used by a running process monitor."""
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+            or not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission)
+            or isinstance(expected_generation, bool)
+            or not isinstance(expected_generation, int) or expected_generation < 0
+        ):
+            raise ValueError("invalid execution authorization identity or generation")
+        with self._connect() as db:
+            epoch = db.execute(
+                "SELECT generation FROM tenant_plugin_execution_epochs "
+                "WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
+            grant = db.execute(
+                "SELECT 1 FROM tenant_plugin_grants "
+                "WHERE tenant_id=? AND plugin_id=? AND permission=?",
+                (tenant_id, plugin_id, permission),
+            ).fetchone()
+        current_generation = int(epoch["generation"]) if epoch is not None else 0
+        return current_generation == expected_generation and grant is not None
+
     def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int:
         if (
             not isinstance(tenant_id, str) or not tenant_id.strip()
