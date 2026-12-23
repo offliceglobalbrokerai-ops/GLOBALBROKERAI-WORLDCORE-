@@ -97,9 +97,9 @@ def health() -> dict[str, str]:
 
 @app.get("/api/kernel/status")
 def kernel_status(
-    _principal: Principal = Depends(require_status_read),
+    principal: Principal = Depends(require_status_read),
 ) -> dict:
-    return _product.status()
+    return _product.status(tenant_id=principal.tenant_id, tenant_scope=True)
 
  
 
