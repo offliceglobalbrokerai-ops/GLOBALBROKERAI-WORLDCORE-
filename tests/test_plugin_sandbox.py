@@ -362,3 +362,48 @@ def test_termination_fails_closed_when_process_group_status_cannot_be_verified(
         supervisor._active[("tenant-a", "plugin-a")].add(process)
     with pytest.raises(SandboxExecutionError, match="unable to verify"):
         supervisor.terminate_plugin("tenant-a", "plugin-a")
+
+
+
+def test_supervisor_stops_running_process_when_durable_authorization_is_revoked(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    revoked = threading.Event()
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout_seconds=5,
+        enforcement_verifier=lambda argv: True,
+    )
+    failures = []
+
+    def run_plugin():
+        try:
+            supervisor.execute(
+                tenant_id="tenant-a",
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+                authorization_check=lambda: not revoked.is_set(),
+            )
+        except Exception as exc:
+            failures.append(exc)
+
+    worker = threading.Thread(target=run_plugin)
+    worker.start()
+    deadline = time.monotonic() + 2
+    active = False
+    while time.monotonic() < deadline:
+        with supervisor._active_lock:
+            active = bool(supervisor._active.get(("tenant-a", "sample.plugin")))
+        if active:
+            break
+        time.sleep(0.01)
+    assert active, "plugin process did not register as active"
+
+    revoked.set()
+    worker.join(timeout=3)
+    assert not worker.is_alive()
+    assert len(failures) == 1
+    assert isinstance(failures[0], SandboxExecutionError)
+    assert "revoked while running" in str(failures[0])
