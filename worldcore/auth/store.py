@@ -117,6 +117,16 @@ class AuthStore:
             )
         return sid
 
+    def mark_session_mfa_verified(self, token_hash: str) -> bool:
+        with self._lock, self._connect() as db:
+            cur = db.execute(
+                "UPDATE auth_sessions SET mfa_verified=1 "
+                "WHERE token_hash=? AND revoked_at IS NULL "
+                "AND expires_at>strftime('%s','now')",
+                (token_hash,),
+            )
+        return cur.rowcount == 1
+
     def get_session_user(self, token_hash: str, now: int) -> dict[str, Any] | None:
         with self._lock, self._connect() as db:
             row=db.execute("""SELECT u.user_id,u.email,u.display_name,u.email_verified,u.is_active,
