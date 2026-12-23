@@ -368,12 +368,25 @@ class TaskStore:
                     (task_id,),
                 )
             elif row["status"] == "running":
-                connection.execute(
-                    "UPDATE tasks SET cancel_requested_at=CAST(strftime('%s','now') AS INTEGER),"
-                    "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                    "WHERE task_id=? AND status='running'",
-                    (task_id,),
-                )
+                now_value = connection.execute(
+                    "SELECT CAST(strftime('%s','now') AS INTEGER)"
+                ).fetchone()[0]
+                if row["lease_expires_at"] is None or row["lease_expires_at"] <= now_value:
+                    connection.execute(
+                        "UPDATE tasks SET status='failed',error='TaskCancelled',"
+                        "lease_token=NULL,lease_expires_at=NULL,heartbeat_at=NULL,"
+                        "cancel_requested_at=NULL,next_attempt_at=NULL,"
+                        "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                        "WHERE task_id=? AND status='running'",
+                        (task_id,),
+                    )
+                else:
+                    connection.execute(
+                        "UPDATE tasks SET cancel_requested_at=CAST(strftime('%s','now') AS INTEGER),"
+                        "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                        "WHERE task_id=? AND status='running'",
+                        (task_id,),
+                    )
             result = connection.execute(
                 "SELECT * FROM tasks WHERE task_id=?", (task_id,)
             ).fetchone()
@@ -517,6 +530,8 @@ class TaskStore:
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
                    lease_token = NULL, lease_expires_at = NULL,
+                   heartbeat_at = NULL, next_attempt_at = NULL,
+                   cancel_requested_at = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND status = ? AND lease_token IS ?
                    AND (lease_expires_at IS NULL OR lease_expires_at >
