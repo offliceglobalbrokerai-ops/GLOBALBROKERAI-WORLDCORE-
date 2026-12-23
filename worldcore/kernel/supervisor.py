@@ -6,7 +6,7 @@ import json
 import math
 import secrets
 from datetime import UTC, datetime, timedelta
-from threading import Event, Thread
+from threading import Event, RLock, Thread
 from typing import Any
 
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
@@ -55,6 +55,13 @@ class ExecutionSupervisor:
         self.store = kernel.store
         self.lease_seconds = float(lease_seconds)
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
+        self._active_lock = RLock()
+        self._active_executions: dict[str, tuple[str, str]] = {}
+        self._unsubscribe_events = [
+            kernel.events.subscribe("kernel.capability.revoked", self._on_capability_revoked),
+            kernel.events.subscribe("kernel.module.disabled", self._on_module_disabled),
+            kernel.events.subscribe("kernel.module.unregistered", self._on_module_disabled),
+        ]
         self.recovered_on_startup = (
             self.store.recover_interrupted_executions(
                 self._now(), older_than=recovery_before
@@ -87,6 +94,38 @@ class ExecutionSupervisor:
 
     def get(self, execution_id: str) -> dict[str, object] | None:
         return self.store.get_execution(execution_id)
+
+    def _cancel_matching(self, module_id: object, capability: object = None) -> None:
+        if not isinstance(module_id, str):
+            return
+        with self._active_lock:
+            execution_ids = [
+                execution_id
+                for execution_id, (active_module, active_capability)
+                in self._active_executions.items()
+                if active_module == module_id
+                and (capability is None or active_capability == capability)
+            ]
+        for execution_id in execution_ids:
+            try:
+                self.gateway.cancel(execution_id)
+            except Exception:
+                # Revocation remains committed; process termination is best effort.
+                pass
+
+    def _on_capability_revoked(self, event: Any) -> None:
+        self._cancel_matching(
+            event.payload.get("module_id"), event.payload.get("capability")
+        )
+
+    def _on_module_disabled(self, event: Any) -> None:
+        self._cancel_matching(event.payload.get("module_id"))
+
+    def close(self) -> None:
+        """Unsubscribe lifecycle hooks when this supervisor is permanently retired."""
+        for unsubscribe in self._unsubscribe_events:
+            unsubscribe()
+        self._unsubscribe_events.clear()
 
     def cancel(self, execution_id: str) -> bool:
         """Cancel an active external process; queued futures are handled by the pool."""
@@ -147,6 +186,10 @@ class ExecutionSupervisor:
         stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
             execution_id, owner_token
         )
+        with self._active_lock:
+            self._active_executions[execution_id] = (
+                request.module_id, request.permission
+            )
         try:
             self.kernel.record_event(
                 "kernel.execution.started",
@@ -202,6 +245,8 @@ class ExecutionSupervisor:
                     pass
             raise
         finally:
+            with self._active_lock:
+                self._active_executions.pop(execution_id, None)
             stop_heartbeat.set()
             heartbeat_thread.join(timeout=max(1.0, self.heartbeat_interval_seconds + 1.0))
 
