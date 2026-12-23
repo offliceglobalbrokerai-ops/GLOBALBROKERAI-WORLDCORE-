@@ -252,6 +252,14 @@ class Kernel:
         if committed:
             self._dispatch_committed(event)
 
+    def publish_committed_event(self, event: Event, *, committed: bool = True) -> None:
+        """Notify in-process subscribers only after the caller's durable commit succeeds."""
+        with self._mutation_lock:
+            if self._closed:
+                raise RuntimeError("kernel is closed")
+            if committed:
+                self._dispatch_committed(event)
+
     def _dispatch_committed(self, event: Event) -> None:
         """Dispatch all subscribers and retain bounded diagnostics for failed handlers."""
         try:
