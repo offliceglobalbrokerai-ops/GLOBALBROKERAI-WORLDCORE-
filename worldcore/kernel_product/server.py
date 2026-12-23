@@ -414,6 +414,7 @@ def kernel_tenant_worker_runtime(
         "sandbox_configured": sandbox_configured,
         "sandbox_verified": False,
         "public_execution_submission": False,
+        "worker_admission_control": True,
         "administrative_worker_controls": False,
     }
 
