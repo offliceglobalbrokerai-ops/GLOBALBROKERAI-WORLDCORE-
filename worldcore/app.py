@@ -26,7 +26,7 @@ from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import LlamaCppProvider, OllamaProvider
 from worldcore.ai.worker import TaskWorker
-from worldcore.database import TaskStore
+from worldcore.database import TaskQueueFull, TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -1731,10 +1731,16 @@ def create_app(
     def create_task(payload: TaskCreate, request: Request) -> dict[str, object]:
         """Persist a task in the authenticated user's personal workspace."""
         user, _ = require_account(request)
-        return application.state.task_store.create_task(
-            prompt=payload.prompt, provider=payload.provider, model=payload.model,
-            owner_id=str(user["user_id"]),
-        )
+        try:
+            return application.state.task_store.create_task(
+                prompt=payload.prompt, provider=payload.provider, model=payload.model,
+                owner_id=str(user["user_id"]),
+            )
+        except TaskQueueFull as exc:
+            raise HTTPException(
+                status_code=429,
+                detail="Task queue limit reached for this account",
+            ) from exc
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
     def run_task(task_id: str, request: Request) -> dict[str, object]:
@@ -1791,11 +1797,17 @@ def create_app(
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        return application.state.task_store.create_task(
-            prompt=payload.prompt, provider=payload.provider, model=payload.model,
-            tenant_id=context.organization_id,
-            owner_id=str(user["user_id"]),
-        )
+        try:
+            return application.state.task_store.create_task(
+                prompt=payload.prompt, provider=payload.provider, model=payload.model,
+                tenant_id=context.organization_id,
+                owner_id=str(user["user_id"]),
+            )
+        except TaskQueueFull as exc:
+            raise HTTPException(
+                status_code=429,
+                detail="Task queue limit reached for this organization",
+            ) from exc
 
     @application.get("/organizations/{organization_id}/tasks", tags=["tenant-tasks"])
     def list_tenant_tasks(organization_id: str, request: Request, limit: int = Query(default=50, ge=1, le=200)):
