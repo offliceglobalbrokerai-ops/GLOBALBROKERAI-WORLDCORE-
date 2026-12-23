@@ -1,0 +1,54 @@
+[submodule "components/GLOBALBROKERAI-WORLDCORE"]
+	path = components/GLOBALBROKERAI-WORLDCORE
+	url = https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE.git
+	branch = main
+
+[submodule "components/Z-klad-.0"]
+	path = components/Z-klad-.0
+	url = https://github.com/offliceglobalbrokerai-ops/Z-klad-.0.git
+	branch = main
+
+[submodule "components/Pico"]
+	path = components/Pico
+	url = https://github.com/offliceglobalbrokerai-ops/Pico.git
+	branch = main
+
+[submodule "components/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER"]
+	path = components/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER
+	url = https://github.com/offliceglobalbrokerai-ops/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER.git
+	branch = main
+
+[submodule "components/zakony-ceske-republiky"]
+	path = components/zakony-ceske-republiky
+	url = https://github.com/offliceglobalbrokerai-ops/zakony-ceske-republiky.git
+	branch = main
+
+[submodule "components/cz"]
+	path = components/cz
+	url = https://github.com/offliceglobalbrokerai-ops/cz.git
+	branch = master
+
+[submodule "components/omega-metis-hyc"]
+	path = components/omega-metis-hyc
+	url = https://github.com/offliceglobalbrokerai-ops/omega-metis-hyc.git
+	branch = main
+
+[submodule "components/OMEGA-METIS-HYC-SUPRACORE"]
+	path = components/OMEGA-METIS-HYC-SUPRACORE
+	url = https://github.com/offliceglobalbrokerai-ops/OMEGA-METIS-HYC-SUPRACORE.git
+	branch = main
+
+[submodule "components/termux-chat-bridge"]
+	path = components/termux-chat-bridge
+	url = https://github.com/offliceglobalbrokerai-ops/termux-chat-bridge.git
+	branch = main
+
+[submodule "components/omega-world-lab"]
+	path = components/omega-world-lab
+	url = https://github.com/offliceglobalbrokerai-ops/omega-world-lab.git
+	branch = main
+
+[submodule "components/omega-repair-guardian"]
+	path = components/omega-repair-guardian
+	url = https://github.com/offliceglobalbrokerai-ops/omega-repair-guardian.git
+	branch = main
