@@ -104,6 +104,8 @@ class AIOrchestrator:
         ):
             raise ValueError("Timeout must be a finite positive number")
         with self._lock:
+            if self._closed:
+                raise OrchestratorClosed("Orchestrator is shut down")
             provider = self._providers.get(request.provider)
         if provider is None:
             raise NoProviderConfigured(
