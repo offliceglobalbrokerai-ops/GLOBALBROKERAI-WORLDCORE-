@@ -31,3 +31,15 @@ middleware. Every sensitive API, worker and plugin execution boundary must call
 `require(PolicyRequest(...))` before the side effect, then enforce returned
 obligations. Rule administration must be protected by the next governance and
 audit layer; this module deliberately exposes no unauthenticated HTTP endpoints.
+
+
+## Execution integration
+
+The kernel execution gateway now consults this decision point whenever at least
+one enabled central policy rule exists. It supplies the authenticated principal,
+tenant, module, requested capability, plugin resource type and exact plugin ID.
+Once activated, a missing matching allow rule, a missing durable capability
+grant, an explicit deny, or an audit persistence failure blocks the execution.
+When no central rules have yet been configured, the pre-existing tenant-scoped
+kernel capability and plugin membership gates remain mandatory; central policy
+has not been made an implicit replacement for those gates.
