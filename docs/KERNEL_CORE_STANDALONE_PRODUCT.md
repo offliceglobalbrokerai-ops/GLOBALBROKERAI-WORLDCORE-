@@ -23,7 +23,7 @@ The desktop application contains these panels:
 | Overview | Component totals, product state, execution and sandbox readiness flags |
 | Components | Search, select, and inspect discovered kernel source components |
 | Runtime | Read-only module, capability-grant, execution-record, and database inventory |
-| Workers | Read-only persisted execution inventory with status filters and a safe selected-record detail view; shows priority, heartbeat, lease expiry, and error code while excluding sensitive tenant/request/lease data |
+| Workers | Read-only persisted execution inventory with status filters and a safe selected-record detail view; shows priority, heartbeat, lease expiry, lease validity (valid/expired/unknown), and error code while excluding sensitive tenant/request/lease data |
 | Security | Explicit security readiness and locked high-risk controls |
 | Diagnostics | Python/platform information and component file checks |
 | Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
