@@ -59,6 +59,7 @@ class KernelWorkerPool:
         self._closed = False
         self._futures: dict[str, Future] = {}
         self._future_tenants: dict[str, str] = {}
+        self._future_modules: dict[str, str | None] = {}
         self._tenant_pending: dict[str, int] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
@@ -113,11 +114,16 @@ class KernelWorkerPool:
                 raise
             self._futures[execution_id] = future
             self._future_tenants[execution_id] = tenant_id
+            module_id = getattr(request, "module_id", None)
+            self._future_modules[execution_id] = (
+                module_id if isinstance(module_id, str) and module_id.strip() else None
+            )
             self._tenant_pending[tenant_id] = tenant_pending + 1
 
             def finished(done: Future) -> None:
                 with self._lock:
                     self._futures.pop(execution_id, None)
+                    self._future_modules.pop(execution_id, None)
                     completed_tenant = self._future_tenants.pop(execution_id, None)
                     if completed_tenant is not None:
                         remaining = self._tenant_pending.get(completed_tenant, 1) - 1
@@ -151,6 +157,65 @@ class KernelWorkerPool:
             if cancel is None:
                 return False
             return bool(cancel(execution_id))
+
+    def task_context(self, execution_id: str) -> dict[str, object] | None:
+        """Return the minimum live task context needed for tenant-scoped control."""
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            return None
+        with self._lock:
+            future = self._futures.get(execution_id)
+            tenant_id = self._future_tenants.get(execution_id)
+            module_id = self._future_modules.get(execution_id)
+            if future is None or tenant_id is None:
+                return None
+            return {
+                "execution_id": execution_id,
+                "tenant_id": tenant_id,
+                "module_id": module_id,
+                "state": "running" if future.running() else "queued",
+            }
+
+    def cancel_for_tenant(self, execution_id: str, *, tenant_id: str) -> bool:
+        """Cancel only a task whose live dispatch record belongs to this tenant."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            return False
+        with self._lock:
+            future = self._futures.get(execution_id)
+            if future is None or self._future_tenants.get(execution_id) != tenant_id:
+                return False
+        if future.cancel():
+            return True
+        # Recheck both object identity and tenant after the Future may have completed.
+        with self._lock:
+            if (
+                self._futures.get(execution_id) is not future
+                or self._future_tenants.get(execution_id) != tenant_id
+            ):
+                return False
+            cancel = getattr(self.supervisor, "cancel_internal", None)
+            if cancel is None:
+                return False
+            return bool(cancel(execution_id))
+
+    def tenant_snapshot(self, tenant_id: str) -> dict[str, object]:
+        """Return queue counters for one tenant without exposing other tenants."""
+        with self._lock:
+            entries = [
+                future for execution_id, future in self._futures.items()
+                if self._future_tenants.get(execution_id) == tenant_id
+            ]
+            closed = self._closed
+        return {
+            "pending": len(entries),
+            "queued": sum(1 for future in entries if not future.running() and not future.done()),
+            "running": sum(1 for future in entries if future.running()),
+            "max_workers": self.max_workers,
+            "max_pending": self.max_pending,
+            "max_pending_per_tenant": self.max_pending_per_tenant,
+            "closed": closed,
+            "bounded": True,
+            "counts_consistent": False,
+        }
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
