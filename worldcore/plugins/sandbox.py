@@ -310,7 +310,21 @@ class PluginProcessSupervisor:
                         self._starting_ids.discard(execution_id)
                         self._cancelled_ids.discard(execution_id)
                     if cgroup_group is not None:
-                        self._cgroup_manager.remove(cgroup_group)
+                        try:
+                            self._cgroup_manager.remove(cgroup_group)
+                        except Exception as remove_error:
+                            kill_group = getattr(self._cgroup_manager, "kill", None)
+                            if not callable(kill_group):
+                                raise SandboxExecutionError(
+                                    "execution cgroup could not be removed after startup cancellation"
+                                ) from remove_error
+                            try:
+                                kill_group(cgroup_group)
+                                self._cgroup_manager.remove(cgroup_group)
+                            except Exception as kill_error:
+                                raise SandboxExecutionError(
+                                    "execution cgroup could not be removed after forced startup cleanup"
+                                ) from kill_error
                         cgroup_group = None
                 if termination_error is not None:
                     raise SandboxExecutionError(
