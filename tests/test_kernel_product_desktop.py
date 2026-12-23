@@ -27,6 +27,7 @@ def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtim
         "recent_running": "1",
         "recent_failed": "2",
         "runtime_connection": "NOT CONNECTED",
+        "admission_state": "UNKNOWN",
         "worker_capacity": "NOT AVAILABLE",
         "sandbox_state": "UNVERIFIED",
     }
@@ -37,6 +38,7 @@ def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtim
             "connected": True,
             "sandbox_configured": True,
             "sandbox_verified": False,
+            "worker_pool_accepting": False,
             "queue": {"queued": 3, "running": 2, "max_workers": 4},
         },
     )
@@ -44,6 +46,7 @@ def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtim
     assert live["recent_queued"] == "3"
     assert live["recent_running"] == "2"
     assert live["worker_capacity"] == "4"
+    assert live["admission_state"] == "PAUSED"
     assert live["sandbox_state"] == "CONFIGURED / UNVERIFIED"
 
 
@@ -86,6 +89,7 @@ def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypa
             return json.dumps({
                 "runtime_connected": True,
                 "worker_pool_open": True,
+                "worker_pool_accepting": False,
                 "sandbox_configured": True,
                 "sandbox_verified": False,
                 "queue": {
@@ -123,6 +127,7 @@ def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypa
     assert result == {
         "connected": True,
         "worker_pool_open": True,
+        "worker_pool_accepting": False,
         "sandbox_configured": True,
         "sandbox_verified": False,
         "queue": {"pending": 5, "queued": 3, "running": 2, "max_workers": 4},
