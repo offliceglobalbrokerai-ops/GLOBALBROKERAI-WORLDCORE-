@@ -64,11 +64,13 @@ class ExecutionSupervisor:
             kernel.events.subscribe("kernel.module.disabled", self._on_module_disabled),
             kernel.events.subscribe("kernel.module.unregistered", self._on_module_disabled),
         ]
-        self.recovered_on_startup = (
-            self.store.recover_interrupted_executions(
-                self._now(), older_than=recovery_before
-            ) if recover_on_startup else 0
-        )
+        if recover_on_startup:
+            with self.store.exclusive_recovery_lock():
+                self.recovered_on_startup = self.store.recover_interrupted_executions(
+                    self._now(), older_than=recovery_before
+                )
+        else:
+            self.recovered_on_startup = 0
 
     @staticmethod
     def _now() -> str:
@@ -108,9 +110,20 @@ class ExecutionSupervisor:
         ):
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         request_hash = self._request_hash(request)
-        created = self.store.create_execution(
-            execution_id, request.tenant_id, request.module_id, request_hash, self._now()
+        created_at = self._now()
+        created_event = Event(
+            "kernel.execution.queued",
+            {"execution_id": execution_id, "tenant_id": request.tenant_id,
+             "module_id": request.module_id},
+            event_id=f"execution:{execution_id}:queued",
         )
+        created = self.store.create_execution(
+            execution_id, request.tenant_id, request.module_id, request_hash, created_at,
+            event_id=created_event.event_id, event_name=created_event.name,
+            event_payload=created_event.payload, actor_id="kernel-worker",
+        )
+        if created:
+            self.kernel.events.publish(created_event)
         record = self.get(execution_id)
         if record is None:
             raise RuntimeError("prepared execution record could not be loaded")
@@ -213,9 +226,20 @@ class ExecutionSupervisor:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         request_hash = self._request_hash(request)
-        created = self.store.create_execution(
-            execution_id, request.tenant_id, request.module_id, request_hash, self._now()
+        created_at = self._now()
+        created_event = Event(
+            "kernel.execution.queued",
+            {"execution_id": execution_id, "tenant_id": request.tenant_id,
+             "module_id": request.module_id},
+            event_id=f"execution:{execution_id}:queued",
         )
+        created = self.store.create_execution(
+            execution_id, request.tenant_id, request.module_id, request_hash, created_at,
+            event_id=created_event.event_id, event_name=created_event.name,
+            event_payload=created_event.payload, actor_id="kernel-worker",
+        )
+        if created:
+            self.kernel.events.publish(created_event)
         if not created:
             existing = self.get(execution_id)
             if existing is None:
@@ -237,8 +261,16 @@ class ExecutionSupervisor:
                 request.tenant_id, request.module_id, request.permission
             )
             try:
+                started_event = Event(
+                    "kernel.execution.started",
+                    {"execution_id": execution_id, "tenant_id": request.tenant_id,
+                     "module_id": request.module_id},
+                    event_id=f"execution:{execution_id}:started",
+                )
                 claimed = self.store.claim_execution(
-                    execution_id, owner_token, claimed_at, self._lease_expiry()
+                    execution_id, owner_token, claimed_at, self._lease_expiry(),
+                    event_id=started_event.event_id, event_name=started_event.name,
+                    event_payload=started_event.payload, actor_id="kernel-worker",
                 )
             except BaseException:
                 self._active_executions.pop(execution_id, None)
@@ -251,13 +283,7 @@ class ExecutionSupervisor:
             execution_id, owner_token
         )
         try:
-            self.kernel.record_event(
-                "kernel.execution.started",
-                {"execution_id": execution_id, "tenant_id": request.tenant_id,
-                 "module_id": request.module_id},
-                actor_id="kernel-worker",
-                event_id=f"execution:{execution_id}:started",
-            )
+            self.kernel.events.publish(started_event)
             result = self.gateway.execute(request, execution_id=execution_id)
             if lease_lost.is_set():
                 raise ExecutionLeaseLost("worker lease was lost while execution was running")

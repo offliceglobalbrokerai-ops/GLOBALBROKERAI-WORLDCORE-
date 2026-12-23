@@ -4,11 +4,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX fallback
+    msvcrt = None
 
 
 def _validate_timestamp(value: object, field: str) -> str:
@@ -34,9 +46,48 @@ class KernelStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
+        self._memory_recovery_lock = RLock()
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+
+    @contextmanager
+    def exclusive_recovery_lock(self) -> Iterator[None]:
+        """Acquire a non-blocking process-wide startup lock for crash recovery."""
+        if self.database_path == ":memory:":
+            with self._memory_recovery_lock:
+                yield
+            return
+        lock_path = Path(self.database_path).expanduser().with_name(
+            Path(self.database_path).name + ".recovery.lock"
+        )
+        descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        locked = False
+        try:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise RuntimeError("another process owns the execution recovery lock") from exc
+                locked = True
+            elif msvcrt is not None:  # pragma: no cover - Windows
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                try:
+                    msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+                except OSError as exc:
+                    raise RuntimeError("another process owns the execution recovery lock") from exc
+                locked = True
+            else:  # pragma: no cover - unsupported platform
+                raise RuntimeError("exclusive execution recovery locking is unsupported")
+            yield
+        finally:
+            if locked:
+                if fcntl is not None:
+                    fcntl.flock(descriptor, fcntl.LOCK_UN)
+                elif msvcrt is not None:  # pragma: no cover - Windows
+                    os.lseek(descriptor, 0, os.SEEK_SET)
+                    msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+            os.close(descriptor)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -514,12 +565,23 @@ class KernelStore:
                 ):
                     raise ValueError("execution_id already exists with different request content")
                 return False
+            if event_id is not None or event_name is not None or event_payload is not None:
+                if (not isinstance(event_id, str) or not event_id.strip()
+                        or not isinstance(event_name, str) or not event_name.strip()
+                        or not isinstance(event_payload, dict)
+                        or not isinstance(actor_id, str) or not actor_id.strip()):
+                    raise ValueError("execution creation event requires ID, name, payload and actor")
             connection.execute(
                 """INSERT INTO kernel_executions
                    (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
                    VALUES (?,?,?,'queued',?,?,?)""",
                 (execution_id, tenant_id, module_id, request_hash, created_at, created_at),
             )
+            if event_id is not None:
+                self._append_event_transaction(
+                    connection, event_id, str(event_name), event_payload or {},
+                    created_at, actor_id,
+                )
             return True
 
     def create_retry_execution(
@@ -807,6 +869,12 @@ class KernelStore:
             raise ValueError("lease_expires_at must be later than heartbeat_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if event_id is not None or event_name is not None or event_payload is not None:
+                if (not isinstance(event_id, str) or not event_id.strip()
+                        or not isinstance(event_name, str) or not event_name.strip()
+                        or not isinstance(event_payload, dict)
+                        or not isinstance(actor_id, str) or not actor_id.strip()):
+                    raise ValueError("execution claim event requires ID, name, payload and actor")
             cursor = connection.execute(
                 """UPDATE kernel_executions
                    SET status='running', owner_token=?, heartbeat_at=?,
@@ -814,7 +882,14 @@ class KernelStore:
                    WHERE execution_id=? AND status='queued' AND owner_token IS NULL""",
                 (owner_token, heartbeat_at, lease_expires_at, heartbeat_at, execution_id),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                return False
+            if event_id is not None:
+                self._append_event_transaction(
+                    connection, event_id, str(event_name), event_payload or {},
+                    heartbeat_at, actor_id,
+                )
+            return True
 
     def heartbeat_execution(
         self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
@@ -914,10 +989,14 @@ class KernelStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def recover_interrupted_executions(self, updated_at: str, *, older_than: str) -> int:
+    def recover_interrupted_executions(
+        self, updated_at: str, *, older_than: str | None = None
+    ) -> int:
         """Mark stale work interrupted with one durable audit event per execution."""
-        _validate_timestamp(older_than, "older_than")
         _validate_timestamp(updated_at, "updated_at")
+        if older_than is None:
+            older_than = updated_at
+        _validate_timestamp(older_than, "older_than")
         stale_predicate = """status IN ('queued','running')
             AND (
               (lease_expires_at IS NOT NULL

@@ -2,7 +2,7 @@
 
 **Purpose:** guarantee bounded dispatch, durable state transitions, idempotent admission and conservative crash recovery.
 **Existing implementation:** `worldcore/kernel/supervisor.py`, `worker_pool.py`, execution tables in `store.py`, `execution.py`; tests in `tests/test_kernel_supervisor.py`, `tests/test_kernel_worker_pool.py` and `tests/test_kernel_store_concurrency.py`.
-**Completion status:** SQLite single-database coordination and local worker pool foundations exist; distributed scheduling is explicitly out of scope for the Free Core baseline.
+**Completion status:** implementation is in progress; durable state, idempotency, leases, bounded dispatch, audited cancellation and conservative recovery are implemented, but completion remains gated on the full test matrix and process-restart verification. Distributed scheduling is explicitly out of scope for the Free Core baseline.
 
 ## 1. Execution state machine
 
@@ -51,25 +51,25 @@ The pool is a single-process dispatcher. It does not share admission counters be
 ## 5. Recovery protocol
 
 Recovery is opt-in and performed only by a process with exclusive startup ownership of the store:
-1. acquire deployment-level startup lock;
+1. acquire the database-adjacent exclusive recovery lock (non-blocking; refuse concurrent recovery);
 2. run SQLite integrity and schema checks;
 3. list recoverable records without mutation;
 4. evaluate lease expiry and explicit operator cutoff;
 5. preserve records with unexpired leases;
 6. mark stale queued/running records interrupted using compare-and-set;
 7. release only reservations proven to belong to the stale execution;
-8. append recovery audit records;
+8. append one recovery audit record per transitioned execution in the same SQLite transaction;
 9. expose results for operator review.
 
 Never automatically rerun interrupted work. An operator or workflow must inspect whether an external side effect occurred and issue a new execution ID only when retry is safe.
 
 ## 6. Cancellation protocol
 
-Cancellation first records/latches intent to close the race where cancellation arrives before the child process starts. Queued Futures can be cancelled before execution; running processes are signalled through the process supervisor. Persist `cancelled` only according to the platform's verified termination semantics. If process termination cannot be verified, keep an explicit uncertain/failed termination record and alert the operator rather than claim success.
+Cancellation latches intent in the process supervisor before/during spawn to close the race where cancellation arrives before the child process starts. Queued work transitions with an atomic audit event; running work is persisted as cancelled only after the external supervisor confirms cancellation. Queued Futures can be cancelled before execution; running processes are signalled through the process supervisor. Persist `cancelled` only according to the platform's verified termination semantics. If process termination cannot be verified, keep an explicit uncertain/failed termination record and alert the operator rather than claim success.
 
 ## 7. Concurrency and database transactions
 
-SQLite operations that create execution records, claim leases, transition state and recover stale work must use immediate transactions and conditional updates. Busy timeout and retry behavior must be bounded and observable. Never hold a database write lock while waiting for a plugin process or network request.
+SQLite operations that create execution records, claim leases, transition state and recover stale work use immediate transactions and conditional updates. Queue creation, worker claim, terminal completion, queued cancellation and stale recovery append audit records atomically with the state change. Busy timeout and retry behavior must be bounded and observable. Never hold a database write lock while waiting for a plugin process or network request.
 
 The current design supports coordination between store instances sharing the same SQLite database file. It does not support independent database files, distributed regions or arbitrary multi-host workers.
 

@@ -68,3 +68,14 @@ def test_recovery_serializes_with_execution_transitions(tmp_path):
     )
     assert second.recover_interrupted_executions("2026-01-01T00:00:02Z") == 1
     assert first.get_execution("exec-recovery")["status"] == "interrupted"
+
+
+def test_execution_recovery_requires_exclusive_process_lock(tmp_path):
+    store = KernelStore(tmp_path / "recovery-lock.sqlite3")
+    with store.exclusive_recovery_lock():
+        second_store = KernelStore(tmp_path / "recovery-lock.sqlite3")
+        import pytest
+        with pytest.raises(RuntimeError, match="recovery lock"):
+            with second_store.exclusive_recovery_lock():
+                pass
+
