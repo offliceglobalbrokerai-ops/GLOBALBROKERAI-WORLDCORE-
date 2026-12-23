@@ -56,7 +56,9 @@ def _parse_arguments(argv: list[str]) -> tuple[Path | None, Path, Path]:
     if not entrypoint.is_file() or not entrypoint.is_relative_to(root):
         raise LinuxSandboxUnavailable("plugin entrypoint escapes the package root")
     if entrypoint.suffix != ".py":
-        raise LinuxSandboxUnavailable("the built-in Linux launcher currently accepts Python entrypoints only")
+        raise LinuxSandboxUnavailable(
+            "the built-in Linux launcher currently accepts Python entrypoints only"
+        )
     return cgroup_path, root, relative
 
 
@@ -126,11 +128,15 @@ def main(argv: list[str] | None = None) -> int:
             Path(python).is_relative_to(Path(base))
             for base in ("/usr", "/bin", "/lib", "/lib64")
         ):
-            raise LinuxSandboxUnavailable("Python interpreter is outside the read-only runtime mounts")
+            raise LinuxSandboxUnavailable(
+                "Python interpreter is outside the read-only runtime mounts"
+            )
         if cgroup_path is not None:
             resolved_cgroup = cgroup_path.resolve(strict=True)
             if not resolved_cgroup.is_dir() or not (resolved_cgroup / "cgroup.procs").is_file():
-                raise LinuxSandboxUnavailable("provided cgroup path is not a delegated cgroup v2 group")
+                raise LinuxSandboxUnavailable(
+                    "provided cgroup path is not a delegated cgroup v2 group"
+                )
             # Attach the trusted launcher before it creates the untrusted child.
             (resolved_cgroup / "cgroup.procs").write_text(str(os.getpid()), encoding="ascii")
         command = build_bwrap_command(bwrap, root, relative, python)
