@@ -192,6 +192,18 @@ class PluginProcessSupervisor:
             ):
                 unresolved += 1
                 continue
+            recorded_start_ticks = record.get("start_ticks")
+            recorded_uid = record.get("uid")
+            if (
+                isinstance(recorded_start_ticks, bool)
+                or not isinstance(recorded_start_ticks, int)
+                or recorded_start_ticks <= 0
+                or isinstance(recorded_uid, bool)
+                or not isinstance(recorded_uid, int)
+                or recorded_uid < 0
+            ):
+                unresolved += 1
+                continue
             identity = linux_process_identity(pid)
             if identity is None:
                 # If the leader vanished but its process group remains, retain the
@@ -211,7 +223,7 @@ class PluginProcessSupervisor:
                     unresolved += 1
                 continue
             expected = (
-                record.get("start_ticks"), record.get("uid"),
+                recorded_start_ticks, recorded_uid,
                 record.get("machine_id"), record.get("boot_id"),
             )
             observed = (
@@ -234,9 +246,13 @@ class PluginProcessSupervisor:
             owner_pid = record.get("owner_pid")
             owner_start = record.get("owner_start_ticks")
             owner_uid = record.get("owner_uid")
-            if any(
-                isinstance(value, bool) or not isinstance(value, int) or value < 0
-                for value in (owner_pid, owner_start, owner_uid)
+            if (
+                isinstance(owner_pid, bool) or not isinstance(owner_pid, int)
+                or owner_pid <= 0
+                or isinstance(owner_start, bool) or not isinstance(owner_start, int)
+                or owner_start <= 0
+                or isinstance(owner_uid, bool) or not isinstance(owner_uid, int)
+                or owner_uid < 0
             ):
                 unresolved += 1
                 continue
