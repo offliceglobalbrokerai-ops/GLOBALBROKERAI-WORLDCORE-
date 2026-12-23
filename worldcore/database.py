@@ -150,6 +150,14 @@ class TaskStore:
             connection.execute("BEGIN IMMEDIATE")
             now = "CAST(strftime('%s','now') AS INTEGER)"
             connection.execute(
+                "UPDATE tasks SET status='failed',error='TaskCancelled',"
+                "lease_token=NULL,lease_expires_at=NULL,heartbeat_at=NULL,"
+                "cancel_requested_at=NULL,next_attempt_at=NULL,"
+                "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                "WHERE status='running' AND cancel_requested_at IS NOT NULL "
+                "AND (lease_expires_at IS NULL OR lease_expires_at <= " + now + ")"
+            )
+            connection.execute(
                 "UPDATE tasks SET status='failed', error='LeaseExpiredMaxAttempts', "
                 "lease_token=NULL, lease_expires_at=NULL, "
                 "heartbeat_at=NULL,next_attempt_at=NULL,cancel_requested_at=NULL,"
