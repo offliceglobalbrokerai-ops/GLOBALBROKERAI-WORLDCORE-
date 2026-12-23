@@ -160,3 +160,12 @@ def test_global_worker_cannot_claim_or_run_tenant_tasks(tmp_path):
 
     completed = worker.run_task(tenant_task["task_id"], tenant_id="org-secret")
     assert completed["status"] == "succeeded"
+
+
+def test_worker_rejects_boolean_lease_timeout(tmp_path):
+    import pytest
+
+    store = TaskStore(tmp_path / "boolean-lease.db")
+    orchestrator = AIOrchestrator()
+    with pytest.raises(ValueError, match="between 1 and 604800"):
+        TaskWorker(store, orchestrator, lease_timeout_seconds=True)
