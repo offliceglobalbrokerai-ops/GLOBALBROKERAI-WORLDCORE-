@@ -157,8 +157,8 @@ The control center is an expanded functional inspection GUI, not a finished comm
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
 2. Harden the initial local identity service with email verification, password-change and MFA recovery workflows, invitations/multiple workspace memberships, and independent authentication/security review.
 3. Extend tenant authorization to future event and resource endpoints; current worker reads are tenant-key filtered, while audit reads require a tenant key in the row or signed payload.
-4. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel reads persisted execution records but does not control worker lifecycle. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
-5. Implement transactional configuration and lifecycle operations with durable audit and recovery.
+4. Connect product startup to the real kernel runtime by injecting the existing sandbox-backed `KernelWorkerPool` with `configure_worker_pool`; until that composition step is performed, queue and cancellation API routes return 503. The desktop Workers panel remains read-only. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
+5. Extend transactional configuration and remaining lifecycle operations with durable audit and recovery. The current HTTP control surface is intentionally limited to cancellation requests; it does not start executions, stop the pool, or prove that an external process has exited.
 6. Prove sandbox isolation independently before enabling execution.
 7. Build, test, sign, and document platform-specific installers and upgrade/rollback.
 8. Complete accessibility, localization, threat modeling, and independent security review.
