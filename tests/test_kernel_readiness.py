@@ -100,6 +100,10 @@ def test_evidence_without_trusted_verifier_fails_closed():
 
     assert report["ready"] is False
     assert report["blockers"] == list(REQUIRED_PRODUCTION_GATES)
+    assert all(
+        item["reason"] == "trusted_verifier_unavailable"
+        for item in report["gates"].values()
+    )
 
 
 def test_trusted_verifier_exception_fails_closed():
@@ -123,3 +127,27 @@ def test_trusted_verifier_exception_fails_closed():
 
     assert report["ready"] is False
     assert report["blockers"] == list(REQUIRED_PRODUCTION_GATES)
+
+
+def test_truthy_non_boolean_verifier_result_is_rejected():
+    evidence = {
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "independent-reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
+        for name in REQUIRED_PRODUCTION_GATES
+    }
+
+    report = evaluate_production_readiness(
+        evidence,
+        evidence_verifier=lambda _gate, _record: "true",
+    )
+
+    assert report["ready"] is False
+    assert report["blockers"] == list(REQUIRED_PRODUCTION_GATES)
+    assert all(
+        item["reason"] == "trusted_verifier_rejected"
+        for item in report["gates"].values()
+    )
