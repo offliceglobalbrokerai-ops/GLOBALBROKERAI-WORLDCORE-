@@ -605,7 +605,12 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
-            return application.state.tenant_plugin_store.revoke(ctx.organization_id, plugin_id, payload.permission, str(user["user_id"]))
+            return application.state.tenant_plugin_runtime_policy.revoke_permission(
+                tenant_id=ctx.organization_id,
+                plugin_id=plugin_id,
+                permission=payload.permission,
+                actor_id=str(user["user_id"]),
+            )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
