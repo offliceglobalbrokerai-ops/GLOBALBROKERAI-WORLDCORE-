@@ -149,3 +149,17 @@ def test_omega_api_exposes_explicit_local_worker_controls(tmp_path):
         assert stopped.json()["status"] == "stopped"
     finally:
         orchestrator.shutdown()
+
+
+
+def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path):
+    orchestrator = AIOrchestrator()
+    application = create_app(tmp_path / "omega-shutdown.sqlite3", orchestrator)
+    with TestClient(application) as client:
+        assert client.post("/omega/workers/start").status_code == 200
+        assert application.state.omega_control_plane.snapshot()["status"] == "running"
+
+    state = application.state.omega_control_plane.snapshot()
+    assert state["status"] == "stopped"
+    assert state["workers"]["alive"] == 0
+    orchestrator.shutdown()
