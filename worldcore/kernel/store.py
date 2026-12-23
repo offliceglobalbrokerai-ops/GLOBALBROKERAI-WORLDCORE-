@@ -27,7 +27,14 @@ class KernelStore:
             )
         else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        self._initialize()
+        try:
+            self._initialize()
+        except Exception:
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
+            self._closed = True
+            raise
 
     @contextmanager
     def _connect(self):
@@ -411,7 +418,10 @@ class KernelStore:
                     target.commit()
                 finally:
                     target.close()
-                os.replace(temporary_path, target_path)
+                # Hard-link publication is atomic and never replaces a path created
+                # by another process after the initial existence check.
+                os.link(temporary_path, target_path)
+                temporary_path.unlink()
                 temporary_path = None
             return target_path
         finally:
