@@ -21,3 +21,25 @@ def test_archive_requires_manifest(tmp_path):
         archive.writestr("README.md", "not a plugin")
     with zipfile.ZipFile(archive_path) as archive, pytest.raises(UnsafeArchiveError):
         inspect_archive(archive)
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [("plugin.json", "{}"), ("folder//item.txt", "one")],
+        [("plugin.json", "{}"), ("folder/./item.txt", "one")],
+        [("plugin.json", "{}"), ("same.txt", "one"), ("same.txt/", "")],
+        [("plugin.json", "{}"), ("node", "file"), ("node/child.txt", "child")],
+        [("plugin.json", "{}"), ("node/child.txt", "child"), ("node", "file")],
+    ],
+)
+def test_archive_rejects_noncanonical_duplicate_and_file_directory_collisions(
+    tmp_path, entries
+):
+    archive_path = tmp_path / "ambiguous.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for name, value in entries:
+            archive.writestr(name, value)
+
+    with zipfile.ZipFile(archive_path) as archive, pytest.raises(UnsafeArchiveError):
+        inspect_archive(archive)
