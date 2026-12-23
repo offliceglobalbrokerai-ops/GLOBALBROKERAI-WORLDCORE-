@@ -19,8 +19,8 @@ AgentFleet's bounded dispatcher launches at most its configured worker count. Ag
 
 ## Handler boundary
 
-The host explicitly injects trusted asynchronous handlers by agent ID. The runtime does not automatically execute plugin manifests or agent instruction text. PICO and other services may submit and observe tasks only through authenticated application contracts; they do not receive direct access to claim tokens or raw store connections.
+The host explicitly injects trusted asynchronous handlers by agent ID. The runtime does not automatically execute plugin manifests or agent instruction text. If a handler needs tenant plugin functionality, it must call the existing `TenantPluginRuntimePolicy` and `PluginProcessSupervisor` boundary; the default configuration denies plugin execution until an operator supplies an external sandbox launcher. PICO and other services may submit and observe tasks only through authenticated application contracts; they do not receive direct access to claim tokens or raw store connections.
 
 ## Verification status
 
-This document describes the intended and implemented code contracts in this branch. It does not certify tests, load behavior, OS-level isolation, multi-host operation or production readiness. Those require execution evidence and, for untrusted code, a dedicated isolation adapter.
+This document describes the intended and implemented code contracts in this branch. It does not certify tests, load behavior, OS-level isolation, multi-host operation or production readiness. Those require execution evidence and, for untrusted code, a configured and independently audited external sandbox launcher with OS-enforced controls.
