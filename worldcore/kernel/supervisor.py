@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Event, RLock, Thread
 from typing import Any
 
+from worldcore.kernel.events import Event
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.plugins.sandbox import SandboxExecutionCancelled
 
@@ -254,18 +255,21 @@ class ExecutionSupervisor:
                 "return_code": result.return_code,
                 "output": result.output,
             }
-            if not self.store.transition_execution_owned(
-                execution_id, owner_token, "running", "succeeded", self._now(),
-                result=safe_result,
-            ):
-                raise ExecutionLeaseLost("worker could not commit success after lease validation")
-            self.kernel.record_event(
+            succeeded_at = self._now()
+            success_event = Event(
                 "kernel.execution.succeeded",
                 {"execution_id": execution_id, "tenant_id": request.tenant_id,
                  "module_id": request.module_id},
-                actor_id="kernel-worker",
                 event_id=f"execution:{execution_id}:succeeded",
             )
+            if not self.store.transition_execution_owned(
+                execution_id, owner_token, "running", "succeeded", succeeded_at,
+                result=safe_result, event_id=success_event.event_id,
+                event_name=success_event.name, event_payload=success_event.payload,
+                actor_id="kernel-worker",
+            ):
+                raise ExecutionLeaseLost("worker could not commit success after lease validation")
+            self.kernel.events.publish(success_event)
         except Exception as exc:
             terminal_status = "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
             if isinstance(exc, ExecutionLeaseLost):
@@ -273,24 +277,25 @@ class ExecutionSupervisor:
             transitioned = False
             if not lease_lost.is_set():
                 try:
-                    transitioned = self.store.transition_execution_owned(
-                        execution_id, owner_token, "running", terminal_status, self._now(),
-                        error_code=type(exc).__name__,
-                    )
-                except Exception:
-                    transitioned = False
-            if transitioned:
-                try:
-                    self.kernel.record_event(
+                    failed_at = self._now()
+                    failure_event = Event(
                         f"kernel.execution.{terminal_status}",
                         {"execution_id": execution_id, "tenant_id": request.tenant_id,
                          "module_id": request.module_id, "error_code": type(exc).__name__},
-                        actor_id="kernel-worker",
                         event_id=f"execution:{execution_id}:{terminal_status}",
                     )
+                    transitioned = self.store.transition_execution_owned(
+                        execution_id, owner_token, "running", terminal_status, failed_at,
+                        error_code=type(exc).__name__,
+                        event_id=failure_event.event_id, event_name=failure_event.name,
+                        event_payload=failure_event.payload, actor_id="kernel-worker",
+                    )
+                    if transitioned:
+                        self.kernel.events.publish(failure_event)
                 except Exception:
-                    # Durable execution state remains authoritative if audit storage is unavailable.
-                    pass
+                    # State and audit share one transaction; storage failure leaves
+                    # the running lease for conservative recovery.
+                    transitioned = False
             raise
         finally:
             with self._active_lock:

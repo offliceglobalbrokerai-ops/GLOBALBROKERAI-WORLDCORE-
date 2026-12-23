@@ -919,3 +919,38 @@ def test_tenant_capability_revocation_cancels_only_matching_tenant(tmp_path):
     assert isinstance(errors[0], SandboxExecutionCancelled)
     assert supervisor.get("tenant-b-exec")["status"] == "succeeded"
     supervisor.close()
+
+
+
+def test_terminal_execution_state_and_audit_event_are_atomic(tmp_path, monkeypatch):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    original = kernel.store._append_event_transaction
+
+    def fail_terminal_audit(connection, event_id, event_name, payload, occurred_at, actor_id="system"):
+        if event_name in {"kernel.execution.succeeded", "kernel.execution.failed"}:
+            raise OSError("audit database unavailable")
+        return original(connection, event_id, event_name, payload, occurred_at, actor_id)
+
+    monkeypatch.setattr(
+        kernel.store, "_append_event_transaction", fail_terminal_audit
+    )
+    with pytest.raises(OSError, match="audit database unavailable"):
+        supervisor.run("atomic-terminal", _request(tmp_path))
+    record = supervisor.get("atomic-terminal")
+    assert record["status"] == "running"
+    assert record["owner_token"] is not None
+    assert not any(
+        item["event_id"] == "execution:atomic-terminal:succeeded"
+        for item in kernel.list_audit()
+    )
+    assert not any(
+        item["event_id"] == "execution:atomic-terminal:failed"
+        for item in kernel.list_audit()
+    )
+
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", original)
+    assert kernel.store.recover_interrupted_executions(
+        "2099-01-01T00:00:00Z", older_than="2098-12-31T23:59:00Z"
+    ) == 1
+    assert supervisor.get("atomic-terminal")["status"] == "interrupted"

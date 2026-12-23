@@ -732,9 +732,11 @@ class KernelStore:
     def transition_execution_owned(
         self, execution_id: str, owner_token: str, expected_status: str, status: str,
         updated_at: str, *, result: dict[str, object] | None = None,
-        error_code: str | None = None,
+        error_code: str | None = None, event_id: str | None = None,
+        event_name: str | None = None, event_payload: dict[str, object] | None = None,
+        actor_id: str = "system",
     ) -> bool:
-        """Apply a state transition only while the caller owns an unexpired lease."""
+        """Apply an owned state transition and its audit event in one transaction."""
         if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
             raise ValueError("owner_token must be a non-empty string of at most 256 characters")
         _validate_timestamp(updated_at, "updated_at")
@@ -750,6 +752,11 @@ class KernelStore:
             raise ValueError("succeeded executions require a result and cannot have an error_code")
         if status != "succeeded" and (result is not None or error_code is None):
             raise ValueError("unsuccessful terminal executions require an error_code and no result")
+        if event_id is not None or event_name is not None or event_payload is not None:
+            if (not isinstance(event_id, str) or not event_id.strip()
+                    or not isinstance(event_name, str) or not event_name.strip()
+                    or not isinstance(event_payload, dict)):
+                raise ValueError("execution audit event requires an ID, name and object payload")
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -762,7 +769,14 @@ class KernelStore:
                      AND julianday(lease_expires_at) > julianday(?)""",
                 (status, encoded, error_code, updated_at, execution_id, owner_token, updated_at),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                return False
+            if event_id is not None:
+                self._append_event_transaction(
+                    connection, event_id, str(event_name), event_payload or {},
+                    updated_at, actor_id,
+                )
+            return True
 
     def claim_execution(
         self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
