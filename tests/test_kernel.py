@@ -339,3 +339,46 @@ def test_registry_bounds_identifiers_versions_and_dependency_count():
         registry.register(ExampleModule("too_many"), dependencies=tuple(
             f"dep{i}" for i in range(65)
         ))
+
+
+
+def test_capability_check_is_serialized_with_concurrent_lifecycle_changes(tmp_path, monkeypatch):
+    from threading import Event, Thread
+
+    kernel = Kernel(tmp_path / "capability-serialization.sqlite3")
+    kernel.register_module("serialized", "1.0.0")
+    kernel.enable_module("serialized")
+    kernel.grant_capability("serialized", "storage.read")
+
+    check_entered = Event()
+    allow_check = Event()
+    disable_finished = Event()
+    original_is_allowed = kernel.policy.is_allowed
+
+    def blocking_is_allowed(module_id, capability):
+        check_entered.set()
+        assert allow_check.wait(timeout=2)
+        return original_is_allowed(module_id, capability)
+
+    monkeypatch.setattr(kernel.policy, "is_allowed", blocking_is_allowed)
+    check_thread = Thread(
+        target=kernel.require_capability,
+        args=("serialized", "storage.read"),
+    )
+    disable_thread = Thread(
+        target=lambda: (kernel.disable_module("serialized"), disable_finished.set()),
+    )
+
+    check_thread.start()
+    assert check_entered.wait(timeout=2)
+    disable_thread.start()
+    assert not disable_finished.wait(timeout=0.05)
+
+    allow_check.set()
+    check_thread.join(timeout=2)
+    disable_thread.join(timeout=2)
+
+    assert not check_thread.is_alive()
+    assert not disable_thread.is_alive()
+    assert disable_finished.is_set()
+    assert kernel.registry.get("serialized").state is ModuleState.DISABLED
