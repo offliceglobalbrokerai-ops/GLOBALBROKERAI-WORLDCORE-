@@ -92,7 +92,7 @@ class TaskStore:
             clauses = [
                 "(status = 'queued' OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
-                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))"
+                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))"
             ]
             parameters: list[object] = []
             if task_id is not None:
