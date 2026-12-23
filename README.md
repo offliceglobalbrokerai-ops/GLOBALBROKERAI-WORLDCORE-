@@ -52,6 +52,18 @@ The control plane manages declarative module metadata only; it does not execute
 module code or claim production readiness. See
 [docs/OMEGA_CONTROL_PLANE.md](docs/OMEGA_CONTROL_PLANE.md).
 
+## 40-agent fleet
+
+The declarative 40-agent specialist registry is defined in `worldcore/agents.py`
+and is visible through `GET /omega/status`. OMEGA remains the authority boundary;
+Agent 01 coordinates and Agent 40 independently audits evidence. The bounded
+in-memory dispatcher requires an explicitly injected asynchronous handler for
+each agent. No AI provider, external API, autonomous shell execution, or
+repository write is enabled by merely registering an agent. Durable task
+persistence, authenticated task APIs, runtime model adapters and end-to-end
+verification remain integration requirements. See
+[docs/AGENT_FLEET_X.md](docs/AGENT_FLEET_X.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
