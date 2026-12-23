@@ -200,6 +200,7 @@ class KernelExecutionGateway:
                 entrypoint=request.entrypoint,
                 payload=scoped_payload,
                 execution_id=execution_id,
+                memory_limit_mb=request.memory_mb,
             )
         finally:
             # Release accounting even if the launcher fails or times out.
