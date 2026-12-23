@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -63,7 +64,7 @@ def _parse_arguments(argv: list[str]) -> tuple[Path | None, Path, Path]:
 
 
 def build_bwrap_command(
-    bwrap: str, root: Path, entrypoint: Path, python: str
+    bwrap: str, root: Path, entrypoint: Path, python: str, seccomp_fd: int
 ) -> list[str]:
     """Build the complete namespace/filesystem isolation command."""
     command = [
@@ -73,6 +74,8 @@ def build_bwrap_command(
         "--new-session",
         "--cap-drop",
         "ALL",
+        "--seccomp",
+        str(seccomp_fd),
         "--disable-userns",
         *_existing_runtime_mounts(),
         "--ro-bind",
@@ -151,16 +154,39 @@ def main(argv: list[str] | None = None) -> int:
                 raise LinuxSandboxUnavailable(
                     "cgroup v2 did not confirm trusted launcher membership"
                 )
-        command = build_bwrap_command(bwrap, root, relative, python)
-        completed = subprocess.run(
-            command,
+        seccomp_path = os.environ.get("WORLDCORE_PLUGIN_SECCOMP_BPF", "").strip()
+        if not seccomp_path:
+            raise LinuxSandboxUnavailable(
+                "WORLDCORE_PLUGIN_SECCOMP_BPF must point to a reviewed compiled seccomp-BPF policy"
+            )
+        seccomp_fd = os.open(
+            seccomp_path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        )
+        try:
+            seccomp_stat = os.fstat(seccomp_fd)
+            if (
+                not stat.S_ISREG(seccomp_stat.st_mode)
+                or seccomp_stat.st_size < 8
+                or seccomp_stat.st_size > 32_768
+                or seccomp_stat.st_size % 8 != 0
+                or seccomp_stat.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+            ):
+                raise LinuxSandboxUnavailable(
+                    "seccomp-BPF policy must be a protected regular file containing 1..4096 sock_filter instructions"
+                )
+            command = build_bwrap_command(bwrap, root, relative, python, seccomp_fd)
+            completed = subprocess.run(
+                command,
             stdin=sys.stdin.buffer,
             stdout=sys.stdout.buffer,
             stderr=sys.stderr.buffer,
             check=False,
-            shell=False,
-            close_fds=True,
-        )
+                shell=False,
+                close_fds=True,
+                pass_fds=(seccomp_fd,),
+            )
+        finally:
+            os.close(seccomp_fd)
         return int(completed.returncode)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"WORLDCORE sandbox unavailable: {exc}", file=sys.stderr)
