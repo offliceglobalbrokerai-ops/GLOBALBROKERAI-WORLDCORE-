@@ -156,7 +156,7 @@ def test_tenant_without_explicit_quota_is_denied_even_if_another_tenant_has_one(
 
 
 
-def test_gateway_rechecks_tenant_permission_at_execution_time_before_reserving_quota(tmp_path):
+def test_gateway_rechecks_tenant_permission_immediately_before_launch_and_releases_quota(tmp_path):
     kernel = _kernel(tmp_path)
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')"],
