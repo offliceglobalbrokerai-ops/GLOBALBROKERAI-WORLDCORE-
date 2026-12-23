@@ -10,6 +10,11 @@ provider, or lease logic.
 - Explicitly start and gracefully stop the configured bounded worker fleet.
 - Report worker lifecycle, processed/succeeded/failed counts and worker errors.
 - Report orchestrator capacity counters and explicitly registered provider names.
+- Apply durable round-robin scheduling between personal accounts and organizations.
+- Enforce a configurable maximum number of active claims per account or
+  organization while preserving priority ordering inside each scope.
+- Restrict control-plane status and lifecycle actions to configured platform
+  operators.
 - Expose operational state without task prompts, generated results, credentials,
   tokens, or provider error messages.
 - Keep provider selection and task execution inside the existing orchestrator
@@ -29,17 +34,25 @@ coordination boundary across multiple processes.
   The response includes `shutdown_complete`; a false value means a worker is
   still exiting and the caller should poll status or request stop again.
 
-The existing API-token middleware protects these routes when tokens are
-configured or the request is remote. A read-only token can inspect status but
-cannot start or stop workers. Local deployments without configured tokens
-retain their existing loopback trust boundary.
+All three routes require an authenticated WORLDCORE account whose user ID is
+listed in the comma-separated `WORLDCORE_OMEGA_ADMINS` environment variable.
+Organization membership alone does not grant platform-wide worker control.
+The `/omega/` routes use account-session authentication rather than the
+legacy global bearer-token path. The account must satisfy the existing MFA
+requirements when MFA is enabled or privileged organization membership
+requires it. An unlisted account receives HTTP 403; a missing or invalid
+account session receives HTTP 401. Keep the operator list restricted to
+trusted platform administrators.
 
 ## Lifecycle and defaults
 
 Application construction creates OMEGA in the `ready` state but does not start
 threads. The initial fleet has one worker, a two-second idle poll interval, a
-60-second provider request timeout, a 120-second task lease and a maximum of
-three claims for an expired task. Shutdown first stops OMEGA's worker fleet,
+60-second provider request timeout, a 120-second task lease, a maximum of
+three claims for an expired task and at most two simultaneous active claims
+per personal account or organization. The local CLI exposes the same policy
+through `--max-running-per-scope` (1-64). Global unowned tasks are not subject
+to an account quota. Shutdown first stops OMEGA's worker fleet,
 then shuts down an application-owned orchestrator.
 
 The worker fleet is single-start. After stop has been requested, it cannot be
@@ -51,3 +64,27 @@ Focused tests cover inert construction, explicit start, clean and timed-out
 shutdown, restart rejection, privacy-safe status, and the HTTP lifecycle
 endpoints. These tests are source-level additions; they are not a claim that
 pytest or Ruff has been run in the target Termux/Ubuntu environment.
+
+
+## Fair queue and capacity governance
+
+Schema migration 7 creates the durable `task_scheduler_state` cursor and a
+scope/status index. Each general worker claim selects the next eligible scope
+after the last served scope, wrapping to the first eligible scope when needed.
+Within a selected scope, tasks are ordered by descending priority and then
+FIFO creation order. The cursor update and task lease claim share the same
+`BEGIN IMMEDIATE` transaction, so concurrent local processes cannot advance
+the cursor or claim the same task outside the SQLite serialization boundary.
+
+A scope is an organization when `tenant_id` is present, otherwise a personal
+account when `owner_id` is present. Tasks without either identifier belong to
+the global unowned queue and are not constrained by per-account concurrency.
+Expired leases do not consume active capacity. Direct single-task execution
+uses the same per-scope concurrency check but does not move the global
+round-robin cursor.
+
+This is fair turn-taking between eligible scopes, not weighted scheduling,
+strict latency guarantees, cross-host distributed coordination, or a billing
+quota. Priority applies within a scope; it cannot permanently starve another
+eligible scope. The cursor is local SQLite state and is shared by processes
+that use the same database file.
