@@ -108,7 +108,8 @@ Schema migration 9 adds:
 - `tasks.cancel_requested_at` for cooperative cancellation;
 - `tasks.heartbeat_at` for lease renewal evidence;
 - an index for due retries and a cancellation lookup index;
-- `task_dead_letters` for terminal failure metadata.
+- `task_dead_letters` for terminal failure metadata, indexed by account or
+  organization scope and failure time.
 
 The migration is additive and uses the existing checksummed migration
 mechanism. The SQLite write transaction is the serialization boundary for
