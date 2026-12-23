@@ -135,6 +135,28 @@ class PluginProcessSupervisor:
             self._cancelled_ids.add(execution_id)
             return True
 
+    def cancel_pending(self, execution_id: str) -> bool:
+        """Latch cancellation for an execution that is registered upstream but not launched yet."""
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            raise ValueError("execution_id must be a non-empty string")
+        with self._active_lock:
+            process = self._active_processes.get(execution_id)
+            if process is not None:
+                try:
+                    self._terminate_process(process)
+                except OSError:
+                    return False
+                self._cancelled_ids.add(execution_id)
+                return True
+            self._cancelled_ids.add(execution_id)
+            return True
+
+    def clear_cancelled(self, execution_id: str) -> None:
+        """Clear an upstream cancellation latch after its execution lifecycle ends."""
+        with self._active_lock:
+            if execution_id not in self._active_processes and execution_id not in self._starting_ids:
+                self._cancelled_ids.discard(execution_id)
+
     @staticmethod
     def _terminate_process(process: subprocess.Popen) -> None:
         import signal
@@ -198,6 +220,11 @@ class PluginProcessSupervisor:
             with self._active_lock:
                 if execution_id in self._active_processes or execution_id in self._starting_ids:
                     raise SandboxExecutionError("execution_id already has an active process")
+                if execution_id in self._cancelled_ids:
+                    self._cancelled_ids.discard(execution_id)
+                    raise SandboxExecutionCancelled(
+                        "plugin execution was cancelled before process startup"
+                    )
                 self._starting_ids.add(execution_id)
         cgroup_group: Path | None = None
         try:
