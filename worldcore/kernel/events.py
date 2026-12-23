@@ -1,6 +1,7 @@
 """Synchronous in-process event bus with safe subscription management."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import RLock
@@ -53,8 +54,9 @@ class EventBus:
     def publish(self, event: Event) -> int:
         with self._lock:
             handlers = tuple(self._handlers.get(event.name, {}).values())
+        # A subscriber must not mutate the payload observed by another subscriber.
         for handler in handlers:
-            handler(event)
+            handler(deepcopy(event))
         return len(handlers)
 
     def subscriber_count(self, event_name: str | None = None) -> int:
