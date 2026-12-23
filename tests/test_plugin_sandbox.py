@@ -507,7 +507,9 @@ def test_orphan_recovery_ignores_records_from_other_hosts(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [record], removed.append
     )
-    assert report == {"status": "complete", "terminated": 0, "stale": 0, "active": 0, "unresolved": 0}
+    assert report == {
+        "status": "complete", "terminated": 0, "stale": 0, "active": 0, "unresolved": 0
+    }
     assert removed == []
 
 
