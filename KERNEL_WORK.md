@@ -19,3 +19,7 @@ No GitHub Actions. No deploy, force-push or merge. Never use client-supplied act
 After tenant substreams are accepted, reconcile actor-to-tenant identity, ownership, storage and API boundaries into one authorization matrix; add cross-tenant integration tests.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator progress update
+Tenant identity branch: PARTIAL — role validation hardened and negative tests added. Resource-boundary branch: PARTIAL — scoped SQL and existing cross-tenant tests reviewed; no confirmed bypass in inspected methods. No tests run; full route coverage still pending.
