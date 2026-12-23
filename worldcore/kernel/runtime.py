@@ -127,6 +127,70 @@ class Kernel:
         return changed
 
     @_lifecycle_synchronized
+    def grant_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
+        """Persist a capability grant scoped to exactly one tenant and module."""
+        self._validate_tenant_id(tenant_id)
+        if self.registry.get(module_id) is None:
+            raise KeyError(f"unknown module: {module_id}")
+        CapabilityPolicy._validate(module_id, capability)
+        if self.store.has_tenant_grant(tenant_id, module_id, capability):
+            return False
+        self.store.save_tenant_grant(tenant_id, module_id, capability)
+        self.record_event(
+            "kernel.tenant_capability.granted",
+            {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
+        )
+        return True
+
+    @_lifecycle_synchronized
+    def revoke_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
+        """Revoke only the selected tenant's grant; never affect other tenants."""
+        self._validate_tenant_id(tenant_id)
+        if self.registry.get(module_id) is None:
+            raise KeyError(f"unknown module: {module_id}")
+        CapabilityPolicy._validate(module_id, capability)
+        changed = self.store.delete_tenant_grant(tenant_id, module_id, capability)
+        if changed:
+            self.record_event(
+                "kernel.tenant_capability.revoked",
+                {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
+            )
+        return changed
+
+    def require_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> None:
+        """Authorize only when this tenant owns an explicit persisted grant."""
+        self._validate_tenant_id(tenant_id)
+        entry = self.registry.get(module_id)
+        reason = None
+        if entry is None:
+            reason = "unknown_module"
+        elif entry.state is not ModuleState.ENABLED:
+            reason = "module_not_enabled"
+        elif not self.store.has_tenant_grant(tenant_id, module_id, capability):
+            reason = "tenant_grant_missing"
+        if reason is not None:
+            self.record_event(
+                "kernel.tenant_capability.denied",
+                {"tenant_id": tenant_id, "module_id": module_id,
+                 "capability": capability, "reason": reason},
+            )
+            if reason == "unknown_module":
+                raise PermissionError(f"unknown module: {module_id}")
+            if reason == "module_not_enabled":
+                raise PermissionError(f"module is not enabled: {module_id}")
+            raise PermissionError(f"capability not granted for tenant: {capability}")
+        self.record_event(
+            "kernel.tenant_capability.authorized",
+            {"tenant_id": tenant_id, "module_id": module_id, "capability": capability},
+        )
+
+    @staticmethod
+    def _validate_tenant_id(tenant_id: str) -> None:
+        if (not isinstance(tenant_id, str) or not tenant_id
+                or tenant_id != tenant_id.strip() or len(tenant_id) > 128):
+            raise ValueError("tenant_id must be canonical, non-empty and at most 128 characters")
+
+    @_lifecycle_synchronized
     def unregister_module(self, module_id: str) -> RegisteredModule:
         if any(
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()

@@ -80,7 +80,14 @@ class KernelExecutionGateway:
             )
 
         # Capability policy is deny-by-default and requires an enabled module.
-        self.kernel.require_capability(request.module_id, request.permission)
+        # Tenant-scoped grants are mandatory. Legacy module-wide grants never
+        # authorize cross-tenant execution.
+        require_tenant_capability = getattr(self.kernel, "require_tenant_capability", None)
+        if not callable(require_tenant_capability):
+            raise PermissionError("tenant-scoped capability policy is unavailable")
+        require_tenant_capability(
+            request.tenant_id, request.module_id, request.permission
+        )
         # A module must have explicit quotas before it can request execution.
         reservation = self.kernel.resources.reserve(
             request.module_id,

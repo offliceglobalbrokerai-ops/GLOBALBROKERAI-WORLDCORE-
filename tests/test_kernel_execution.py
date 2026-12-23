@@ -30,7 +30,7 @@ def _kernel(tmp_path):
     kernel = Kernel(tmp_path / "kernel.sqlite3")
     kernel.register_module("plugin.sample", "1.0.0")
     kernel.enable_module("plugin.sample")
-    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.grant_tenant_capability("tenant.example", "plugin.sample", "plugin.execute")
     kernel.resources.set_module_limits(
         "plugin.sample", cpu_units=10, memory_mb=128
     )
@@ -66,7 +66,7 @@ def test_gateway_rejects_missing_capability(tmp_path):
     gateway = KernelExecutionGateway(
         kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
     )
-    with pytest.raises(PermissionError, match="capability not granted"):
+    with pytest.raises(PermissionError, match="capability not granted for tenant"):
         gateway.execute(_request(tmp_path))
 
 
@@ -125,3 +125,64 @@ def test_gateway_rejects_invalid_execution_id_before_authorization_or_quota(tmp_
         gateway.execute(request, execution_id=execution_id)
     assert kernel.resources.usage().cpu_units == 0
     assert kernel.resources.usage().memory_mb == 0
+
+
+
+def test_gateway_does_not_treat_legacy_global_grant_as_tenant_authorization(tmp_path):
+    kernel = Kernel(tmp_path / "legacy-global-grant.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.grant_capability("plugin.sample", "plugin.execute")
+    kernel.resources.set_module_limits("plugin.sample", cpu_units=10, memory_mb=128)
+    gateway = KernelExecutionGateway(
+        kernel, PluginProcessSupervisor([sys.executable, "-c", "print('{}')"])
+    )
+    with pytest.raises(PermissionError, match="capability not granted for tenant"):
+        gateway.execute(_request(tmp_path))
+    assert kernel.resources.usage("plugin.sample").cpu_units == 0
+
+
+def test_tenant_capability_grants_are_isolated_and_persistent(tmp_path):
+    database = tmp_path / "tenant-grants.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    assert kernel.grant_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    )
+    assert not kernel.grant_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    )
+    assert kernel.require_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    ) is None
+    with pytest.raises(PermissionError, match="capability not granted for tenant"):
+        kernel.require_tenant_capability(
+            "tenant.beta", "plugin.sample", "plugin.execute"
+        )
+    restored = Kernel(database)
+    assert restored.require_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    ) is None
+    with pytest.raises(PermissionError, match="capability not granted for tenant"):
+        restored.require_tenant_capability(
+            "tenant.beta", "plugin.sample", "plugin.execute"
+        )
+
+
+def test_revoking_tenant_grant_does_not_revoke_another_tenant(tmp_path):
+    kernel = Kernel(tmp_path / "tenant-revoke.sqlite3")
+    kernel.register_module("plugin.sample", "1.0.0")
+    kernel.enable_module("plugin.sample")
+    kernel.grant_tenant_capability("tenant.alpha", "plugin.sample", "plugin.execute")
+    kernel.grant_tenant_capability("tenant.beta", "plugin.sample", "plugin.execute")
+    assert kernel.revoke_tenant_capability(
+        "tenant.alpha", "plugin.sample", "plugin.execute"
+    )
+    with pytest.raises(PermissionError, match="capability not granted for tenant"):
+        kernel.require_tenant_capability(
+            "tenant.alpha", "plugin.sample", "plugin.execute"
+        )
+    assert kernel.require_tenant_capability(
+        "tenant.beta", "plugin.sample", "plugin.execute"
+    ) is None

@@ -64,6 +64,15 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_tenant_grants (
+                    tenant_id TEXT NOT NULL,
+                    module_id TEXT NOT NULL,
+                    capability TEXT NOT NULL,
+                    PRIMARY KEY(tenant_id, module_id, capability),
+                    FOREIGN KEY(module_id) REFERENCES kernel_modules(module_id) ON DELETE CASCADE
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_events (
                     event_id TEXT PRIMARY KEY,
                     event_name TEXT NOT NULL,
@@ -241,9 +250,51 @@ class KernelStore:
             ).fetchall()
         return [(row["module_id"], row["capability"]) for row in rows]
 
+    def save_tenant_grant(self, tenant_id: str, module_id: str, capability: str) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """INSERT OR IGNORE INTO kernel_tenant_grants
+                   (tenant_id, module_id, capability) VALUES (?, ?, ?)""",
+                (tenant_id, module_id, capability),
+            )
+
+    def delete_tenant_grant(self, tenant_id: str, module_id: str, capability: str) -> bool:
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """DELETE FROM kernel_tenant_grants
+                   WHERE tenant_id = ? AND module_id = ? AND capability = ?""",
+                (tenant_id, module_id, capability),
+            )
+        return cursor.rowcount == 1
+
+    def has_tenant_grant(self, tenant_id: str, module_id: str, capability: str) -> bool:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                """SELECT 1 FROM kernel_tenant_grants
+                   WHERE tenant_id = ? AND module_id = ? AND capability = ?""",
+                (tenant_id, module_id, capability),
+            ).fetchone()
+        return row is not None
+
+    def list_tenant_grants(self, tenant_id: str | None = None) -> list[tuple[str, str, str]]:
+        with self._lock, self._connect() as connection:
+            if tenant_id is None:
+                rows = connection.execute(
+                    """SELECT tenant_id, module_id, capability FROM kernel_tenant_grants
+                       ORDER BY tenant_id, module_id, capability"""
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT tenant_id, module_id, capability FROM kernel_tenant_grants
+                       WHERE tenant_id = ? ORDER BY module_id, capability""",
+                    (tenant_id,),
+                ).fetchall()
+        return [(row["tenant_id"], row["module_id"], row["capability"]) for row in rows]
+
     def delete_module(self, module_id: str) -> bool:
         with self._lock, self._connect() as connection:
             connection.execute("DELETE FROM kernel_grants WHERE module_id = ?", (module_id,))
+            connection.execute("DELETE FROM kernel_tenant_grants WHERE module_id = ?", (module_id,))
             cursor = connection.execute(
                 "DELETE FROM kernel_modules WHERE module_id = ?", (module_id,)
             )
