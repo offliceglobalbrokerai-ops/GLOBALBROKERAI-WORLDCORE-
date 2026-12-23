@@ -33,7 +33,7 @@ operating-system sandbox.
 - File-backed databases use WAL journaling, a 10-second busy timeout and FULL synchronous commits. Schema version 1 is tracked with SQLite `user_version`; unknown newer versions fail closed.
 - File-backed connections are managed and closed after each operation; the store serializes access with a re-entrant lock.
 - Lifecycle state, event journal entry, and hash-chain audit row are committed atomically.
-- `KernelStore` exposes read/query and verified backup operations only; unaudited public module, grant, and config mutation methods are not available. All kernel lifecycle/configuration writes go through the atomic mutation transaction that writes state, event, and audit together.
+- `KernelStore` exposes read/query, verified backup, and an atomic event-plus-audit append operation; unaudited public module, grant, plugin-manifest, and config mutation methods are not available. All kernel lifecycle/configuration writes go through the atomic mutation transaction that writes state, event, and audit together.
 - `KernelConfigManager` requires an audited mutation callback; it cannot silently fall back to direct unaudited store writes. The low-level SQLite connection helpers remain private implementation details for trusted kernel internals and tests.
 - The atomic commit boundary validates operation arity, identifier and state formats, event/action pairing, exact audit payload correspondence, dependency references, plugin permission declarations, and persisted module/removal preconditions before applying a lifecycle write.
 - Event IDs are idempotent; reuse with different content is rejected.
