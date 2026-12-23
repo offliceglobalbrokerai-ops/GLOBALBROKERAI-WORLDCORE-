@@ -838,3 +838,23 @@ def test_capability_revocation_during_claim_is_latched_before_sandbox_start(
     assert supervisor.get("revoke-during-claim")["status"] == "failed"
     assert "revoke-during-claim" not in process_supervisor._starting_ids
     assert "revoke-during-claim" not in process_supervisor._cancelled_ids
+
+
+def test_prepare_persists_queued_execution_before_worker_dispatch(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    request = _request(tmp_path)
+    prepared = supervisor.prepare("prepared-execution", request)
+    assert prepared["status"] == "queued"
+    assert supervisor.get("prepared-execution")["status"] == "queued"
+    completed = supervisor.run("prepared-execution", request)
+    assert completed["status"] == "succeeded"
+
+
+def test_cancel_queued_execution_is_durable(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    prepared = supervisor.prepare("queued-cancel", _request(tmp_path))
+    assert prepared["status"] == "queued"
+    assert supervisor.cancel_queued("queued-cancel") is True
+    assert supervisor.get("queued-cancel")["status"] == "cancelled"
