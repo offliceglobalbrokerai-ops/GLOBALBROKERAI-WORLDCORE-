@@ -663,6 +663,28 @@ class KernelDashboard:
         self.database_report = self.product.database_snapshot(
             tenant_id=tenant_id, tenant_scope=True
         )
+        is_owner = bool(self.identity_user and self.identity_user.get("role") == "owner")
+        modules = self.database_report.get("modules", [])
+        if not is_owner:
+            user_id = self.identity_user["user_id"] if self.identity_user else ""
+            modules = [
+                item for item in modules
+                if user_id and self.identity.can_access_module(user_id, item["module_id"], "read")
+            ]
+        visible_module_ids = {item["module_id"] for item in modules}
+        self.database_report["modules"] = modules
+        self.database_report["grants"] = [
+            item for item in self.database_report.get("grants", [])
+            if is_owner or item["module_id"] in visible_module_ids
+        ]
+        if not is_owner:
+            self.database_report["config_keys"] = []
+        counts = dict(self.database_report.get("counts", {}))
+        counts["modules"] = len(self.database_report["modules"])
+        counts["grants"] = len(self.database_report["grants"])
+        counts["config_entries"] = len(self.database_report.get("config_keys", []))
+        self.database_report["counts"] = counts
+        self.report["database"]["modules"] = len(self.database_report["modules"])
         components = self.report["components"]
         present = self.report["components_present"]
         expected = self.report["components_expected"]
@@ -713,29 +735,13 @@ class KernelDashboard:
                 f"{'OK' if path.is_file() else 'MISSING'}  {path.name}  ({detail})"
             )
         self._set_text(self.diagnostics_text, "\n".join(diagnostic_lines))
-        visible_modules = self.database_report.get("modules", [])
-        visible_grants = self.database_report.get("grants", [])
-        if self.identity_user and self.identity_user.get("role") != "owner":
-            visible_modules = [
-                item for item in visible_modules
-                if self.identity.can_access_module(
-                    self.identity_user["user_id"], item["module_id"], "read"
-                )
-            ]
-            visible_ids = {item["module_id"] for item in visible_modules}
-            visible_grants = [
-                item for item in visible_grants if item["module_id"] in visible_ids
-            ]
-        elif not self.identity_user:
-            visible_modules = []
-            visible_grants = []
         runtime_view = {
             "database_available": self.database_report.get("available", False),
             "database_path": self.database_report.get("path"),
             "sqlite_integrity": self.database_report.get("sqlite_integrity"),
             "counts": self.database_report.get("counts", {}),
-            "modules": visible_modules,
-            "capability_grants": visible_grants,
+            "modules": self.database_report.get("modules", []),
+            "capability_grants": self.database_report.get("grants", []),
             "recent_executions": self.database_report.get("executions", []),
         }
         self._set_text(self.runtime_text, json.dumps(runtime_view, indent=2))
