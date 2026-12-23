@@ -97,9 +97,13 @@ def test_submit_returns_future_and_tracks_success() -> None:
     orchestrator = AIOrchestrator(max_workers=1, max_queued=1)
     try:
         orchestrator.register_provider(FakeProvider())
-        result = orchestrator.submit(
+        callback_finished = Event()
+        future = orchestrator.submit(
             GenerationRequest("hello", "local-test", "tiny")
-        ).result(timeout=2)
+        )
+        future.add_done_callback(lambda _: callback_finished.set())
+        result = future.result(timeout=2)
+        assert callback_finished.wait(timeout=2)
         assert result.text == "tiny:hello"
         snapshot = orchestrator.capacity_snapshot()
         assert snapshot["submitted"] == 1
