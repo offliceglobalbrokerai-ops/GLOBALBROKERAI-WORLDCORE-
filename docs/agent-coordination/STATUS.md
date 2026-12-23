@@ -129,3 +129,12 @@ Two implementation chapters were added on `integration/worldcore-unification-202
 - SERVICE HEALTH & READINESS X: distinct `/live` and `/ready` endpoints; readiness checks SQLite integrity/foreign keys and required local service initialization, returning HTTP 503 when dependencies are unavailable. Existing `/health` behavior remains compatible.
 
 Focused tests were added but NOT RUN in this GitHub-only session. The migration runner is an explicit opt-in utility and is not yet wired to rewrite the schemas owned by existing stores; those stores retain their current initialization/migration paths until each schema is adopted deliberately. Readiness verifies the configured SQLite database and selected in-process components, not external provider reachability, filesystem durability, backup freshness or OS sandbox isolation. No GitHub Actions were added or invoked; `main` was not modified.
+
+
+## 2026-12-23 — service lifecycle and backup automation
+
+- Added `worldcore/lifecycle.py`: dependency-ordered startup, reverse shutdown, rollback on startup failure, cycle/missing dependency checks and sanitized snapshots.
+- Integrated AI CORE ONE and kernel worker pool into the FastAPI ASGI startup/shutdown lifecycle; exposed `GET /system/lifecycle`.
+- Added `worldcore/backup_automation.py`: verified timestamped SQLite backups, post-verification retention, preservation of unverifiable old backups and restore to a new destination only.
+- Added focused lifecycle and backup automation tests plus an ASGI integration test. Tests were NOT RUN in this GitHub-only session.
+- Backup automation remains explicitly invoked; no background schedule is started. Separate object storage and secrets are outside the SQLite backup scope. No GitHub Actions; `main` unchanged.

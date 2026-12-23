@@ -55,3 +55,19 @@ def test_ready_route_reports_database_unavailable(tmp_path):
     response = client.get("/ready")
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
+
+
+def test_application_lifecycle_is_started_and_stopped_by_asgi_events(tmp_path):
+    from fastapi.testclient import TestClient
+
+    app = create_app(database_path=tmp_path / "lifecycle.sqlite3")
+    with TestClient(app) as client:
+        response = client.get("/system/lifecycle")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["state"] == "running"
+        assert body["services"] == {
+            "ai_core_one": "running",
+            "kernel_worker_pool": "running",
+        }
+    assert app.state.lifecycle.snapshot()["state"] == "stopped"

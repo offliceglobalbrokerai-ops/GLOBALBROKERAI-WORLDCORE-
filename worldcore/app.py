@@ -24,6 +24,7 @@ from worldcore.auth.rate_limit import SQLiteAuthRateLimiter
 from worldcore.security.audit import SecurityAuditJournal
 from worldcore.api.governance import RequestGovernanceMiddleware
 from worldcore.readiness import readiness_report
+from worldcore.lifecycle import ServiceLifecycle
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.core_one import AICoreOne, detect_device_profile
@@ -682,13 +683,29 @@ def create_app(
         max_pending_per_tenant=4,
     )
 
-    @application.on_event("shutdown")
-    def shutdown_kernel_worker_pool() -> None:
-        application.state.kernel_worker_pool.shutdown(wait=False, cancel_pending=True)
+    lifecycle = ServiceLifecycle()
+    def start_ai_core_one() -> None:
+        if application.state.ai_core_one.snapshot().get("closed"):
+            raise RuntimeError("AI CORE ONE is already shut down")
+
+    def start_kernel_worker_pool() -> None:
+        if application.state.kernel_worker_pool.snapshot().get("closed"):
+            raise RuntimeError("kernel worker pool is already shut down")
+
+    lifecycle.register("ai_core_one", start=start_ai_core_one,
+        stop=lambda: application.state.ai_core_one.shutdown(wait=False, cancel_pending=True))
+    lifecycle.register("kernel_worker_pool", start=start_kernel_worker_pool,
+        stop=lambda: application.state.kernel_worker_pool.shutdown(wait=False, cancel_pending=True),
+        depends_on=("ai_core_one",))
+    application.state.lifecycle = lifecycle
+
+    @application.on_event("startup")
+    def start_application_services() -> None:
+        lifecycle.start()
 
     @application.on_event("shutdown")
-    def shutdown_ai_core_one() -> None:
-        application.state.ai_core_one.shutdown(wait=False, cancel_pending=True)
+    def stop_application_services() -> None:
+        lifecycle.shutdown()
 
     tenant_plugin_kernel_module_id = "tenant-plugin.runtime"
     tenant_plugin_kernel_capability = "plugin.execute"
@@ -999,6 +1016,11 @@ def create_app(
         if not report["ok"]:
             return JSONResponse(status_code=503, content=report)
         return report
+
+    @application.get("/system/lifecycle", tags=["system"])
+    def system_lifecycle() -> dict[str, object]:
+        """Expose sanitized lifecycle states for local operations monitoring."""
+        return application.state.lifecycle.snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
