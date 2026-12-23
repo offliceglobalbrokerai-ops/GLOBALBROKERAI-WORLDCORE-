@@ -183,3 +183,20 @@ request in the security audit before asking the worker pool to cancel. A success
 API response means the request was accepted; it is not proof that an already-running
 operating-system process has terminated. The UI refreshes the inventory and reports
 that distinction explicitly.
+
+
+### Worker admission control
+
+The bounded worker pool can pause or resume admission of new submissions without
+stopping, cancelling, or deleting already queued or running work. A closed pool
+cannot be resumed. The loopback API exposes this limited operation through
+`PUT /api/kernel/workers/admission`; only a live workspace-owner session is
+accepted, and the identity store rechecks the current owner role and tenant in
+the same transaction that appends the hash-linked audit event. If audit storage
+is unavailable, the pool state is not changed.
+
+The desktop Workers panel exposes Pause intake and Resume intake and displays
+the live admission state separately from runtime connectivity. These controls
+do not start or stop worker processes, resize capacity, or enable plugin
+execution. Public execution submission remains disabled and sandbox verification
+remains a release gate.
