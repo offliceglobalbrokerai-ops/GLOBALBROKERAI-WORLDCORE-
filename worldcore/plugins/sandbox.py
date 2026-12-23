@@ -8,6 +8,7 @@ plugin execution. This module does not itself implement an OS sandbox.
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import subprocess
@@ -76,13 +77,33 @@ class PluginProcessSupervisor:
         max_input_bytes: int = 1_048_576,
         enforcement_verifier: Callable[[tuple[str, ...]], bool] | None = None,
     ) -> None:
-        if timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be positive")
-        if max_output_bytes <= 0:
-            raise ValueError("max_output_bytes must be positive")
-        if max_input_bytes <= 0:
-            raise ValueError("max_input_bytes must be positive")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a finite positive number")
+        if (
+            isinstance(max_output_bytes, bool)
+            or not isinstance(max_output_bytes, int)
+            or max_output_bytes <= 0
+        ):
+            raise ValueError("max_output_bytes must be a positive integer")
+        if (
+            isinstance(max_input_bytes, bool)
+            or not isinstance(max_input_bytes, int)
+            or max_input_bytes <= 0
+        ):
+            raise ValueError("max_input_bytes must be a positive integer")
+        if isinstance(launcher, (str, bytes)):
+            raise ValueError("launcher must be a sequence of argument strings")
         self._launcher = tuple(launcher or ())
+        if any(
+            not isinstance(item, str) or not item or "\\x00" in item
+            for item in self._launcher
+        ):
+            raise ValueError("launcher arguments must be non-empty strings without NUL bytes")
         # A launcher path is configuration, not evidence that OS isolation is active.
         # Only trusted host integration may provide a verifier for its enforcement
         # contract; environment configuration deliberately cannot provide one.
