@@ -270,3 +270,58 @@ def test_runtime_details_are_returned_only_after_manifest_integrity_verification
     assert details["verified"] is True
     assert details["package_root"] == result["path"]
     assert details["entrypoint"] == "main.py"
+
+
+def test_tenant_plugin_execution_api_fails_closed_without_reviewed_sandbox(
+    tmp_path, monkeypatch
+):
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", raising=False)
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", raising=False)
+    database = tmp_path / "tenant-execution-api.sqlite3"
+    application = create_app(database)
+    client = TestClient(application)
+    client.post("/auth/register", json={
+        "email": "plugin-member@example.com", "display_name": "Plugin Member",
+        "password": "a-long-secure-password",
+    })
+    login = client.post("/auth/login", json={
+        "email": "plugin-member@example.com", "password": "a-long-secure-password",
+    })
+    user_id = login.json()["user"]["user_id"]
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    organization = application.state.organization_store.create_organization(
+        name="Plugin Tenant", created_by="external-owner"
+    )
+    tenant_id = organization["organization_id"]
+    application.state.organization_store.add_member(tenant_id, user_id, "member")
+    application.state.tenant_plugin_store.register(
+        tenant_id, "crm.connector", "1.0.0", "CRM connector", ["crm.read"], user_id
+    )
+    application.state.tenant_plugin_store.grant(
+        tenant_id, "crm.connector", "crm.read", user_id
+    )
+    package_bytes = package(
+        "crm.connector", "1.0.0", ["crm.read"], entrypoint="main.py"
+    )
+    application.state.tenant_plugin_packages.install(
+        tenant_id, "crm.connector", package_bytes,
+        hashlib.sha256(package_bytes).hexdigest(), user_id,
+    )
+
+    response = client.post(
+        f"/organizations/{tenant_id}/plugins/crm.connector/executions",
+        headers=headers,
+        json={
+            "version": "1.0.0", "permission": "crm.read",
+            "payload": {"customer_ref": "customer-1"},
+        },
+    )
+    assert response.status_code == 503
+    assert application.state.kernel.registry.get(
+        "tenant." + hashlib.sha256(
+            f"{tenant_id}\\0crm.connector".encode()
+        ).hexdigest()
+    ) is None
