@@ -82,6 +82,19 @@ def test_omega_routes_plugin_lifecycle_and_permissions_through_plugin_engine(tmp
     assert not kernel.policy.is_allowed("example.plugin", "storage.read")
     assert omega.disable_module("example.plugin").state is ModuleState.DISABLED
 
+    restored_kernel = Kernel(tmp_path / "omega-plugin.sqlite3")
+    restored_plugins = PluginEngine(restored_kernel.registry, restored_kernel.policy)
+    for saved in restored_kernel.store.list_plugin_manifests():
+        restored_plugins.restore_manifest(PluginManifest(
+            plugin_id=saved["plugin_id"],
+            version=saved["version"],
+            description=saved["description"],
+            permissions=tuple(saved["permissions"]),
+        ))
+    restored_omega = OmegaControlPlane(restored_kernel)
+    restored_omega.bind_services({"plugin_engine": restored_plugins})
+    assert restored_plugins.get("example.plugin")["state"] == "disabled"
+
 
 def test_omega_rejects_plugin_permissions_not_declared_in_manifest(tmp_path):
     from worldcore.plugins import PluginEngine, PluginManifest

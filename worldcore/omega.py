@@ -118,11 +118,12 @@ class OmegaControlPlane:
         self._reject_self_control(module_id)
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
-            manifest = plugin_engine.unregister(module_id)
+            entry = self.kernel.registry.get(module_id)
+            plugin_engine.unregister(module_id)
             self.kernel.store.delete_plugin_manifest(module_id)
             self.kernel.store.delete_module(module_id)
             self.kernel.record_event("kernel.plugin.unregistered", {"plugin_id": module_id})
-            return manifest
+            return entry
         return self.kernel.unregister_module(module_id)
 
     def enable_module(self, module_id: str):
