@@ -109,22 +109,47 @@ class AgentFleet:
         retry_max_seconds: float = 300.0,
         max_running_per_tenant: int = 2,
     ) -> None:
-        if not isinstance(max_concurrency, int) or max_concurrency < 1:
+        if (
+            not isinstance(max_concurrency, int)
+            or isinstance(max_concurrency, bool)
+            or max_concurrency < 1
+        ):
             raise ValueError("max_concurrency must be a positive integer")
-        if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
+        if (
+            not isinstance(lease_timeout_seconds, int)
+            or isinstance(lease_timeout_seconds, bool)
+            or not 1 <= lease_timeout_seconds <= 604800
+        ):
             raise ValueError("lease_timeout_seconds must be between 1 and 604800")
-        if not math.isfinite(handler_timeout_seconds) or handler_timeout_seconds <= 0:
+        if (
+            not isinstance(handler_timeout_seconds, (int, float))
+            or isinstance(handler_timeout_seconds, bool)
+            or not math.isfinite(handler_timeout_seconds)
+            or handler_timeout_seconds <= 0
+        ):
             raise ValueError("handler_timeout_seconds must be finite and positive")
-        if not isinstance(max_task_attempts, int) or not 1 <= max_task_attempts <= 10:
+        if (
+            not isinstance(max_task_attempts, int)
+            or isinstance(max_task_attempts, bool)
+            or not 1 <= max_task_attempts <= 10
+        ):
             raise ValueError("max_task_attempts must be between 1 and 10")
         if (
-            not math.isfinite(retry_base_seconds)
+            not isinstance(retry_base_seconds, (int, float))
+            or isinstance(retry_base_seconds, bool)
+            or not isinstance(retry_max_seconds, (int, float))
+            or isinstance(retry_max_seconds, bool)
+            or not math.isfinite(retry_base_seconds)
             or not math.isfinite(retry_max_seconds)
             or retry_base_seconds < 0
             or retry_max_seconds < retry_base_seconds
         ):
             raise ValueError("invalid retry backoff bounds")
-        if not isinstance(max_running_per_tenant, int) or max_running_per_tenant < 1:
+        if (
+            not isinstance(max_running_per_tenant, int)
+            or isinstance(max_running_per_tenant, bool)
+            or max_running_per_tenant < 1
+        ):
             raise ValueError("max_running_per_tenant must be a positive integer")
         self.max_concurrency = max_concurrency
         self.max_running_per_tenant = max_running_per_tenant
