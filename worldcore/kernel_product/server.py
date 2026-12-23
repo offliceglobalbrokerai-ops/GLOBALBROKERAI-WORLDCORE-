@@ -5,6 +5,7 @@ import argparse
 import hmac
 import os
 import sqlite3
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -21,6 +22,22 @@ app = FastAPI(title="GLOBALBROKERAI Kernel Core", version="0.1.0")
 _product = KernelProduct()
 _bearer = HTTPBearer(auto_error=False)
 _authorization = AuthorizationPolicy()
+_worker_pool: Any | None = None
+
+
+def configure_worker_pool(pool: Any | None) -> None:
+    """Attach the already-constructed, sandbox-backed kernel worker pool.
+
+    The API never constructs an execution gateway or enables a sandbox itself.
+    Startup code must inject the same pool used by the kernel runtime.
+    """
+    global _worker_pool
+    if pool is not None and not all(
+        callable(getattr(pool, name, None))
+        for name in ("task_context", "cancel_for_tenant", "tenant_snapshot")
+    ):
+        raise TypeError("worker pool does not implement the tenant-scoped control contract")
+    _worker_pool = pool
 
 
 def authenticated_local_principal(
@@ -319,6 +336,80 @@ def kernel_tenant_workers(
         raise HTTPException(status_code=400, detail='Invalid worker query.') from exc
     except (OSError, sqlite3.Error) as exc:
         raise HTTPException(status_code=503, detail='Tenant-scoped worker data is unavailable.') from exc
+
+@app.get('/api/kernel/workers/queue')
+def kernel_tenant_worker_queue(
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    try:
+        _authorization.require(
+            principal, 'kernel.workers.read', resource_tenant_id=principal.tenant_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Tenant-scoped worker access denied.') from exc
+    if _worker_pool is None:
+        raise HTTPException(status_code=503, detail='Kernel worker runtime is not configured.')
+    try:
+        return _worker_pool.tenant_snapshot(principal.tenant_id)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail='Worker queue state is unavailable.') from exc
+
+
+@app.post('/api/kernel/workers/{execution_id}/cancel')
+def kernel_tenant_worker_cancel(
+    execution_id: str,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    try:
+        _authorization.require(
+            principal, 'kernel.workers.control', resource_tenant_id=principal.tenant_id
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Worker control permission denied.') from exc
+    if credentials is None or credentials.scheme.casefold() != 'bearer':
+        raise HTTPException(status_code=401, detail='Live bearer session required.')
+    if _worker_pool is None:
+        raise HTTPException(status_code=503, detail='Kernel worker runtime is not configured.')
+    context = _worker_pool.task_context(execution_id)
+    if context is None or context.get('tenant_id') != principal.tenant_id:
+        # Do not reveal whether an execution ID exists in another workspace.
+        raise HTTPException(status_code=404, detail='Worker execution not found.')
+    module_id = context.get('module_id')
+    if not isinstance(module_id, str) or not _identity.can_access_module(
+        principal.actor_id, module_id, 'operate'
+    ):
+        raise HTTPException(status_code=403, detail='Module operation grant is required.')
+    try:
+        _identity.record_security_event(
+            credentials.credentials,
+            'kernel.worker.cancel_requested',
+            {
+                'execution_id': execution_id,
+                'tenant_id': principal.tenant_id,
+                'module_id': module_id,
+                'dispatch_state': context.get('state'),
+            },
+        )
+    except IdentityError as exc:
+        raise HTTPException(status_code=503, detail='Worker control audit is unavailable.') from exc
+    try:
+        cancelled = _worker_pool.cancel_for_tenant(
+            execution_id, tenant_id=principal.tenant_id
+        )
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=503, detail='Worker cancellation is unavailable.') from exc
+    if not cancelled:
+        raise HTTPException(status_code=409, detail='Worker is no longer cancellable.')
+    return {
+        'execution_id': execution_id,
+        'status': (
+            'cancelled_before_start'
+            if context.get('state') == 'queued'
+            else 'cancellation_requested'
+        ),
+    }
+
 
 @app.get('/api/kernel/audit')
 def kernel_tenant_audit(
