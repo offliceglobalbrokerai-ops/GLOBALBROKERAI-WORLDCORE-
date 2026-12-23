@@ -44,3 +44,39 @@ def test_worker_cannot_claim_task_twice(tmp_path):
     task = store.create_task(prompt="hello", provider="fake", model="x")
     assert store.claim_task(task["task_id"])["status"] == "running"
     assert worker.run_task(task["task_id"]) is None
+
+
+def test_stale_worker_lease_can_be_recovered_and_old_claim_is_fenced(tmp_path):
+    store, worker = make_worker(tmp_path / "tasks-recovery.db")
+    task = store.create_task(prompt="recover me", provider="fake", model="test-model")
+    first_claim = store.claim_task(task["task_id"])
+    old_token = first_claim["claim_token"]
+
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    assert worker.recover_stale_tasks(stale_after_seconds=60) == 1
+    second_claim = store.claim_task(task["task_id"])
+    assert second_claim["claim_token"] != old_token
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="late result", claim_token=old_token
+    ) is None
+
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="fresh result",
+        claim_token=second_claim["claim_token"],
+    )
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "fresh result"
+    assert completed["claim_token"] is None
+
+
+def test_stale_task_recovery_rejects_invalid_lease_age(tmp_path):
+    import pytest
+
+    store, _ = make_worker(tmp_path / "tasks-recovery-validation.db")
+    with pytest.raises(ValueError, match="between 1 and 604800"):
+        store.recover_stale_tasks(0)
