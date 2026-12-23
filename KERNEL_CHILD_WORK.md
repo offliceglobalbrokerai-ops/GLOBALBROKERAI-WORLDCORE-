@@ -33,3 +33,12 @@ Reviewed `worldcore/tenant_access.py`, `worldcore/organization_access.py`, `worl
 
 ## Coordinator follow-up — PARTIAL
 Follow-up input hardening: role validation now checks type before set membership, so malformed unhashable values (lists/dicts) are rejected as `PermissionError` rather than leaking a `TypeError`. Added parameterized negative cases for malformed requested roles and malformed roles returned by the membership service. Commits: `fbb029f9ccb15cb8d04fb495c22389456289360a`, `33e1794231a3d90bf32dbdddc13ae807a4fa46da`, `63e8f0ef09aab37837d8a2228dbee2183efae869`. Tests were NOT executed; run `python -m pytest -q tests/test_tenant_access.py` and tenant API isolation suites locally.
+
+
+## Tenant resource-boundary hardening — 2026-12-23
+
+- `TenantAccessService.assert_resource_tenant` now rejects non-dictionary resources, missing or mismatched tenant IDs, non-`TenantContext` objects, blank context identity, and unsupported context roles with `PermissionError`.
+- Added negative regression cases for malformed resources and forged/invalid context objects.
+- Commit: `5379f6bdf156af76e8000063fe83f41e7ce4697a` (implementation).
+- Commit: `7a19f1ab9642cefbb4141ce5f1656599d8642b1a` (tests).
+- Test execution: NOT RUN. GitHub contents API can write source but does not execute pytest.
