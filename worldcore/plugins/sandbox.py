@@ -198,7 +198,11 @@ class PluginProcessSupervisor:
         if not root.is_dir():
             raise ValueError("package_root must be a directory")
         relative = Path(entrypoint)
-        if relative.is_absolute() or not relative.parts or any(part in {"..", "."} for part in relative.parts):
+        if (
+            relative.is_absolute()
+            or not relative.parts
+            or any(part in {"..", "."} for part in relative.parts)
+        ):
             raise ValueError("entrypoint must be a safe relative path")
         target = (root / relative).resolve(strict=True)
         if not target.is_file() or not target.is_relative_to(root):
@@ -329,7 +333,9 @@ class PluginProcessSupervisor:
 
         stdout = bytes(stdout_buffer)
         if process.returncode != 0:
-            raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
+            raise SandboxExecutionError(
+                f"plugin process failed with exit code {process.returncode}"
+            )
         try:
             output = json.loads(stdout.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
