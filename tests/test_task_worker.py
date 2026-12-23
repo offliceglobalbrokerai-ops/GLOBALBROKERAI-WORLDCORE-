@@ -90,35 +90,6 @@ def test_lease_heartbeat_accepts_only_the_current_claim_token(tmp_path):
     assert store.renew_task_lease(task["task_id"], "stale-token") is False
 
 
-def test_worker_heartbeat_prevents_active_long_task_from_being_reclaimed(tmp_path):
-    import threading
-    import time
-
-    @dataclass
-    class SlowProvider:
-        name: str = "slow"
-
-        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
-            time.sleep(1.5)
-            return ProviderResponse(text="finished", provider=self.name, model=model)
-
-    store = TaskStore(tmp_path / "heartbeat.db")
-    orchestrator = AIOrchestrator()
-    orchestrator.register_provider(SlowProvider())
-    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=1)
-    task = store.create_task(prompt="long", provider="slow", model="test")
-    outcomes = []
-    thread = threading.Thread(target=lambda: outcomes.append(worker.run_task(task["task_id"])))
-    thread.start()
-    time.sleep(1.2)
-    assert store.recover_stale_tasks(stale_after_seconds=1) == 0
-    thread.join(timeout=3)
-    assert not thread.is_alive()
-    assert outcomes[0]["status"] == "succeeded"
-
-
-
-
 def test_active_worker_heartbeat_prevents_stale_recovery(tmp_path):
     import time
     from threading import Thread
