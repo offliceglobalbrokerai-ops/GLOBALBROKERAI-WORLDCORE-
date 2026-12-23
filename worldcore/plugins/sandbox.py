@@ -168,7 +168,7 @@ class PluginProcessSupervisor:
         current_host = linux_process_identity(os.getpid())
         if current_host is None:
             return {"status": "unsupported", "terminated": 0, "stale": 0, "unresolved": len(records)}
-        terminated = stale = unresolved = 0
+        terminated = stale = unresolved = active = 0
         for record in records:
             execution_id = record.get("execution_id")
             if not isinstance(execution_id, str) or not execution_id:
@@ -177,8 +177,9 @@ class PluginProcessSupervisor:
             if record.get("machine_id") != current_host["machine_id"]:
                 continue
             if record.get("boot_id") != current_host["boot_id"]:
-                remove_record(execution_id)
-                stale += 1
+                # A changed boot ID may mean a reboot or a cloned machine ID.
+                # Without stronger host attestation, retain rather than erase it.
+                unresolved += 1
                 continue
             pid = record.get("pid")
             pgid = record.get("process_group")
@@ -211,6 +212,31 @@ class PluginProcessSupervisor:
                 remove_record(execution_id)
                 stale += 1
                 continue
+            owner_pid = record.get("owner_pid")
+            owner_start = record.get("owner_start_ticks")
+            owner_uid = record.get("owner_uid")
+            if any(
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+                for value in (owner_pid, owner_start, owner_uid)
+            ):
+                unresolved += 1
+                continue
+            owner_identity = linux_process_identity(owner_pid)
+            if owner_identity is not None:
+                if (
+                    owner_identity.get("start_ticks") == owner_start
+                    and owner_identity.get("uid") == owner_uid
+                    and owner_identity.get("machine_id") == current_host["machine_id"]
+                    and owner_identity.get("boot_id") == current_host["boot_id"]
+                ):
+                    # Another live application worker still owns this process.
+                    active += 1
+                    continue
+                # Owner PID has been reused; the recorded worker is gone.
+            elif Path(f"/proc/{owner_pid}").exists():
+                unresolved += 1
+                continue
+            # The owner process is gone; only now may this exact child group be reaped.
             try:
                 os.killpg(pgid, signal.SIGKILL)
             except ProcessLookupError:
@@ -237,7 +263,8 @@ class PluginProcessSupervisor:
                 time.sleep(0.01)
         return {
             "status": "complete" if unresolved == 0 else "partial",
-            "terminated": terminated, "stale": stale, "unresolved": unresolved,
+            "terminated": terminated, "stale": stale,
+            "active": active, "unresolved": unresolved,
         }
 
     def execution_generation(self, tenant_id: str, plugin_id: str) -> int:
