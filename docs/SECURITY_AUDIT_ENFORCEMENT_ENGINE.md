@@ -28,3 +28,14 @@ The gateway is the enforcement point for the kernel-managed tenant plugin
 execution path. Other API handlers, background AI workers, commerce operations
 and plugin code paths still require their own explicit policy enforcement.
 This module does not claim universal application-wide mediation.
+
+
+## Current wired boundary
+
+The application constructs one shared audit store and injects it into
+`KernelExecutionGateway`. The authenticated account ID is carried in the
+execution request and included in its idempotency hash. Tenant capability
+denials, central policy denials, sandbox unavailability and successful
+pre-execution authorization are recorded. An allow event must be committed
+before resource reservation and sandbox launch; if that write fails, the
+gateway denies execution.
