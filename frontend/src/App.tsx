@@ -3,6 +3,7 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import AssistantWorkspace from "./AssistantWorkspace";
+import Homepage from "./Homepage";
 
 type Snapshot = {
   healthy: boolean;
@@ -23,6 +24,7 @@ function App() {
   const [prompt, setPrompt] = useState("");
   const [provider, setProvider] = useState("ollama");
   const [model, setModel] = useState("qwen2.5:latest");
+  const [showWorkspace, setShowWorkspace] = useState(false);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -85,7 +87,7 @@ function App() {
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark">W</span><div><strong>WORLDCORE</strong><small>LOCAL INTELLIGENCE PLATFORM</small></div></div>
-        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
+        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => setShowWorkspace(false)}>Hlavní stránka</button><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
       </header>
 
       <section className="intro">
