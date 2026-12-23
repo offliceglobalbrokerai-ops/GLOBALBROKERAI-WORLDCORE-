@@ -34,7 +34,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--max-attempts", type=int, default=3,
-        help="maximum claims before an expired task is failed (1-100)",
+        help="maximum claims across transient retries and lease recovery (1-100)",
     )
     parser.add_argument(
         "--max-running-per-scope", type=int, default=2,
