@@ -914,3 +914,43 @@ def test_public_execution_authorizes_actor_before_delegating(tmp_path):
     )
     assert record["status"] == "succeeded"
     assert record["tenant_id"] == "tenant.example"
+
+
+def test_recovery_audits_each_interrupted_execution_atomically(tmp_path):
+    kernel = _kernel(tmp_path)
+    kernel.store.create_execution(
+        "exec-audited-recovery", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-01-01T00:00:00Z",
+    )
+    assert kernel.store.claim_execution(
+        "exec-audited-recovery", "stale-worker",
+        "2026-01-01T00:00:01Z", "2026-01-01T00:01:00Z",
+    )
+
+    recovered = kernel.store.recover_interrupted_executions(
+        "2026-01-01T00:02:00Z", older_than="2026-01-01T00:00:00Z",
+    )
+
+    assert recovered == 1
+    record = kernel.store.get_execution("exec-audited-recovery")
+    assert record["status"] == "interrupted"
+    assert record["owner_token"] is None
+    assert record["lease_expires_at"] is None
+    audit = kernel.store.list_audit(limit=1)[0]
+    assert audit["action"] == "kernel.execution.recovered"
+    assert audit["actor_id"] == "system:recovery"
+    assert audit["payload"] == {
+        "execution_id": "exec-audited-recovery",
+        "tenant_id": "tenant.example",
+        "module_id": "plugin.sample",
+        "previous_status": "running",
+        "recovery_reason": "expired_lease",
+    }
+    assert kernel.audit_integrity()["ok"] is True
+    assert kernel.store.list_events(limit=1)[0]["name"] == "kernel.execution.recovered"
+
+    # Recovery is idempotent: terminal work is not re-audited.
+    assert kernel.store.recover_interrupted_executions(
+        "2026-01-01T00:03:00Z", older_than="2026-01-01T00:00:00Z",
+    ) == 0
+    assert kernel.store.list_audit(limit=10)[0]["event_id"] == audit["event_id"]
