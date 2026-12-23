@@ -178,3 +178,26 @@ def test_module_access_grants_are_owner_controlled_and_hierarchical(store, monke
     assert not store.can_access_module(member["user_id"], "billing.core", "read")
     assert store.list_module_access(member["user_id"]) == []
     assert any(item["action"] == "authorization.module_access_granted" for item in store.audit_events()["entries"])
+
+
+def test_owner_bootstrap_stays_consumed_after_last_owner_is_demoted(store, monkeypatch):
+    secret = "permanent-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    owner = store.bootstrap_owner(
+        "permanent-owner@example.com",
+        "owner password sufficiently long",
+        secret,
+    )
+    owner_token = store.login(
+        "permanent-owner@example.com",
+        "owner password sufficiently long",
+    )["access_token"]
+
+    # Demoting the only owner must not reopen the bootstrap endpoint.
+    store.set_role(owner_token, owner["user_id"], "viewer")
+    with pytest.raises(IdentityError, match="already closed"):
+        store.bootstrap_owner(
+            "replacement-owner@example.com",
+            "replacement password sufficiently long",
+            secret,
+        )
