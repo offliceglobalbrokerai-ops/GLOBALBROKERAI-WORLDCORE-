@@ -129,3 +129,26 @@ def test_agent_task_queue_cancellation_and_durable_result(tmp_path):
         }
 
     asyncio.run(scenario())
+
+
+def test_agent_fleet_enforces_concurrency_across_worker_instances(tmp_path):
+    database = tmp_path / "agent-global-concurrency.sqlite3"
+
+    async def scenario():
+        first = AgentFleet(max_concurrency=1, database_path=str(database))
+        second = AgentFleet(max_concurrency=1, database_path=str(database))
+        await first.submit("running-1", "agent-15", "Already leased")
+        await second.submit("queued-2", "agent-15", "Must wait")
+
+        # Simulate a live lease owned by another worker process.
+        import sqlite3
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "UPDATE omega_agent_tasks SET state='running', lease_token='active-lease' "
+                "WHERE task_id='running-1'"
+            )
+
+        assert await second.run_one() is None
+        assert second.get_task("queued-2").state is TaskState.QUEUED
+
+    asyncio.run(scenario())
