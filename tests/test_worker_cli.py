@@ -74,3 +74,14 @@ def test_worker_cli_rejects_poll_interval_above_limit(monkeypatch):
     with pytest.raises(SystemExit) as exc_info:
         main()
     assert exc_info.value.code == 2
+
+
+
+@pytest.mark.parametrize("attempts", ["0", "-1", "101"])
+def test_worker_cli_rejects_invalid_max_attempts(monkeypatch, attempts):
+    monkeypatch.setattr(
+        sys, "argv", ["worldcore-worker", "--max-attempts", attempts]
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 2
