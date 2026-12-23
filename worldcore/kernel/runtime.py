@@ -10,6 +10,7 @@ from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
+from worldcore.kernel.auto_repair import KernelAutoRepair
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class Kernel:
         self.config = KernelConfigManager(self.store)
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
+        self.auto_repair = KernelAutoRepair(self)
         self._restore()
 
     def register_module(
