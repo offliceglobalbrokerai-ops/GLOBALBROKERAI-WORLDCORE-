@@ -37,3 +37,16 @@ if logged_in:
 ```
 
 Only Python's standard library and SQLite are required. No paid identity provider is required.
+
+
+## Multi-factor authentication
+
+TOTP-based MFA is implemented in source. The secret is encrypted with AES-256-GCM using an out-of-band `WORLDCORE_MFA_ENCRYPTION_KEY`; recovery codes are single-use and stored as salted PBKDF2 hashes. MFA-enabled password logins receive only a short-lived challenge, and a bearer session is issued after second-factor verification. Organization owners and administrators are limited to MFA security endpoints until enrollment is complete.
+
+Set the encryption key before enrolling accounts:
+
+```bash
+python -c 'import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())'
+```
+
+Store the output in a protected environment secret. Do not put it in SQLite, source control, ordinary app configuration, or logs. If the key is lost, encrypted MFA secrets cannot be recovered; users must use a valid recovery/operational recovery process. Tests have been added but are not yet executed, and the feature is not production-certified.
