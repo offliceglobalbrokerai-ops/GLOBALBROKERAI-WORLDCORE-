@@ -10,3 +10,8 @@ Inspect actual source first. Implement code and regression tests, not only docum
 
 ## Done means
 Implementation exists, focused tests pass locally on a supported environment, and platform limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, combine the test matrix with security invariants, fault injection and platform compatibility; produce a traceable test-to-requirement report.
+
+Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
