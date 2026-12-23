@@ -272,9 +272,8 @@ def test_process_registration_is_atomic_with_launch_guard(tmp_path):
             machine_id="machine-a", boot_id="boot-a",
             permission="reports.read", generation=0, db=db,
         )
-        rows = store.list_host_executions("machine-a")
-        assert [row["execution_id"] for row in rows] == ["exec-1"]
-
+    rows = store.list_host_executions("machine-a")
+    assert [row["execution_id"] for row in rows] == ["exec-1"]
     assert store.remove_execution("exec-1")
     assert store.list_host_executions("machine-a") == []
 
