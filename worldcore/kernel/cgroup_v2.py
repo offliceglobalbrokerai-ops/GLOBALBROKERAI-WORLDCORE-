@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -141,6 +142,34 @@ class CgroupV2Manager:
                 )
         except OSError as exc:
             raise CgroupV2UnavailableError("failed to attach launcher to execution cgroup") from exc
+
+    def terminate_and_remove(self, group: Path, *, timeout_seconds: float = 2.0) -> None:
+        """Kill residual members and remove only after kernel confirms emptiness."""
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be a positive number")
+        self._validate_group(group)
+        kill_file = group / "cgroup.kill"
+        events_file = group / "cgroup.events"
+        try:
+            if not kill_file.is_file() or not events_file.is_file():
+                raise CgroupV2UnavailableError("cgroup.kill and cgroup.events are required for verified cleanup")
+            kill_file.write_text("1", encoding="ascii")
+            deadline = time.monotonic() + timeout_seconds
+            while True:
+                events = events_file.read_text(encoding="ascii").splitlines()
+                populated = next((line.split()[1] for line in events if line.startswith("populated ")), None)
+                if populated == "0":
+                    break
+                if populated != "1":
+                    raise CgroupV2UnavailableError("cgroup.events did not report a valid populated state")
+                if time.monotonic() >= deadline:
+                    raise CgroupV2UnavailableError("execution cgroup remained populated after termination")
+                time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+            group.rmdir()
+        except CgroupV2UnavailableError:
+            raise
+        except OSError as exc:
+            raise CgroupV2UnavailableError("execution cgroup could not be terminated and removed safely") from exc
 
     def remove(self, group: Path) -> None:
         """Remove an empty execution group; never recursively delete cgroup contents."""
