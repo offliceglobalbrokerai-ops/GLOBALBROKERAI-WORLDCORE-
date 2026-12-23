@@ -68,9 +68,9 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
         ).fetchall()
     assert {
         "result", "error", "updated_at", "tenant_id", "owner_id",
-        "lease_token", "lease_expires_at", "attempt_count",
+        "lease_token", "lease_expires_at", "attempt_count", "priority",
     } <= columns
-    assert applied == [(1,), (5,)]
+    assert applied == [(1,), (5,), (6,)]
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
@@ -164,3 +164,68 @@ def test_concurrent_workers_claim_each_task_only_once(tmp_path):
     ]
     assert len(claimed_ids) == 8
     assert len(set(claimed_ids)) == 8
+
+
+
+def test_expired_task_fails_after_maximum_claim_attempts(tmp_path):
+    store = TaskStore(tmp_path / "bounded-retries.db")
+    task = store.create_task(prompt="retry", provider="local", model="test")
+
+    first = store.claim_task(task["task_id"], lease_seconds=60, max_attempts=2)
+    assert first["attempt_count"] == 1
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+
+    second = store.claim_task(task["task_id"], lease_seconds=60, max_attempts=2)
+    assert second["attempt_count"] == 2
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+
+    assert store.claim_task(
+        task["task_id"], lease_seconds=60, max_attempts=2
+    ) is None
+    failed = store.get_task(task["task_id"])
+    assert failed["status"] == "failed"
+    assert failed["error"] == "LeaseExpiredMaxAttempts"
+    assert failed["lease_token"] is None
+    assert failed["lease_expires_at"] is None
+    assert failed["attempt_count"] == 2
+
+
+def test_task_claim_order_respects_priority_then_fifo(tmp_path):
+    store = TaskStore(tmp_path / "priority.db")
+    low = store.create_task(
+        prompt="low", provider="local", model="test", priority=-10
+    )
+    normal = store.create_task(
+        prompt="normal", provider="local", model="test", priority=0
+    )
+    high = store.create_task(
+        prompt="high", provider="local", model="test", priority=50
+    )
+
+    assert store.claim_task()["task_id"] == high["task_id"]
+    assert store.claim_task()["task_id"] == normal["task_id"]
+    assert store.claim_task()["task_id"] == low["task_id"]
+
+
+@pytest.mark.parametrize("priority", [-1001, 1001, True, 1.5, "high"])
+def test_create_task_rejects_invalid_priority(tmp_path, priority):
+    store = TaskStore(tmp_path / "invalid-priority.db")
+    with pytest.raises(ValueError, match="priority"):
+        store.create_task(
+            prompt="invalid", provider="local", model="test", priority=priority
+        )
+
+
+@pytest.mark.parametrize("attempts", [0, -1, 101, True, 1.5])
+def test_claim_rejects_invalid_max_attempts(tmp_path, attempts):
+    store = TaskStore(tmp_path / "invalid-max-attempts.db")
+    with pytest.raises(ValueError, match="max_attempts"):
+        store.claim_task(max_attempts=attempts)
