@@ -31,8 +31,13 @@ class Event:
             or not _EVENT_NAME.fullmatch(self.name)
         ):
             raise ValueError("event name must be a valid lowercase identifier (max 160 characters)")
-        if not isinstance(self.event_id, str) or not self.event_id or len(self.event_id) > 128:
-            raise ValueError("event_id must be a non-empty string of at most 128 characters")
+        if (
+            not isinstance(self.event_id, str)
+            or not self.event_id
+            or len(self.event_id) > 128
+            or not self.event_id.isprintable()
+        ):
+            raise ValueError("event_id must be printable text of 1 to 128 characters")
         if not isinstance(self.occurred_at, datetime) or self.occurred_at.tzinfo is None:
             raise ValueError("occurred_at must be a timezone-aware datetime")
         if not isinstance(self.payload, dict):
