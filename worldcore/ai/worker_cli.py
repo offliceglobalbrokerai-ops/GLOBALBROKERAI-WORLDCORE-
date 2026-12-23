@@ -27,7 +27,8 @@ def main() -> int:
 
     application = create_app(database_path=args.database)
     worker = TaskWorker(
-        application.state.task_store, application.state.ai_orchestrator
+        application.state.task_store, application.state.ai_orchestrator,
+        lease_timeout_seconds=args.lease_timeout_seconds,
     )
     recovered = worker.recover_stale_tasks(args.lease_timeout_seconds)
     if recovered:
