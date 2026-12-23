@@ -1205,10 +1205,20 @@ def create_app(
                 )
             raise HTTPException(status_code=429, detail="Kernel worker capacity is full") from exc
         except WorkerPoolClosed as exc:
+            record = application.state.execution_supervisor.get(
+                payload.execution_id or execution_id
+            )
+            if record and record["status"] == "queued":
+                kernel.store.transition_execution(
+                    str(record["execution_id"]), "queued", "interrupted",
+                    datetime.now(timezone.utc).isoformat(), error_code="worker_pool_closed",
+                )
             raise HTTPException(status_code=503, detail="Kernel worker pool is shutting down") from exc
         except ExecutionAlreadyInProgress as exc:
             raise HTTPException(status_code=409, detail="Execution is already in progress") from exc
         except ValueError as exc:
+            if "already submitted to this worker pool" in str(exc):
+                raise HTTPException(status_code=409, detail="Execution is already queued") from exc
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get(
@@ -2272,10 +2282,6 @@ def create_app(
             module_id, cpu_units=20, memory_mb=512
         )
         return module_id
-
-    @staticmethod
-    def _unused_static_marker() -> None:
-        return None
 
     def public_execution_record(record: dict[str, object]) -> dict[str, object]:
         allowed = (
