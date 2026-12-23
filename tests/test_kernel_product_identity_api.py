@@ -77,4 +77,32 @@ def test_identity_api_mfa_enrollment_and_confirmation(client):
     enrollment = client.post("/api/identity/mfa/enroll", headers=headers)
     assert enrollment.status_code == 200
     assert enrollment.json()["otpauth_uri"].startswith("otpauth://totp/")
-    assert client.post("/api/identity/mfa/confirm", headers=headers, json={"code": "000000"}).status_code in (200, 400, 422)
+    assert client.post("/api/identity/mfa/confirm", headers=headers, json={"code": "abcdef"}).status_code == 400
+
+
+def test_api_bootstraps_owner_once_and_enforces_session_role_changes(client, monkeypatch):
+    secret = "local-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    user = client.post("/api/identity/register", json={
+        "email": "member@example.com", "password": "a sufficiently long password"
+    }).json()
+    bootstrap = client.post("/api/identity/bootstrap-owner", json={
+        "email": "owner@example.com",
+        "password": "owner password sufficiently long",
+        "bootstrap_token": secret,
+    })
+    assert bootstrap.status_code == 201
+    owner_token = client.post("/api/identity/login", json={
+        "email": "owner@example.com", "password": "owner password sufficiently long"
+    }).json()["access_token"]
+    changed = client.put(
+        f"/api/identity/users/{user['user_id']}/role",
+        headers={"Authorization": "Bearer " + owner_token},
+        json={"role": "operator"},
+    )
+    assert changed.status_code == 204
+    assert client.post("/api/identity/bootstrap-owner", json={
+        "email": "second-owner@example.com",
+        "password": "another sufficiently long password",
+        "bootstrap_token": secret,
+    }).status_code == 403
