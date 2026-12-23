@@ -96,3 +96,17 @@ def test_delete_rejects_malformed_identity(tmp_path):
     store = TenantPluginStore(tmp_path / "plugins.sqlite")
     with pytest.raises(ValueError):
         store.delete("org", [], "user")
+
+
+def test_revoke_removes_grant_and_records_authenticated_actor(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+
+    result = store.revoke("org-a", "report.export", "reports.read", "admin-b")
+
+    assert result["granted_permissions"] == []
+    event = store.list_audit("org-a")[0]
+    assert event["action"] == "permission_revoked"
+    assert event["permission"] == "reports.read"
+    assert event["actor_id"] == "admin-b"
