@@ -497,7 +497,7 @@ def create_app(
         module_id: str, payload: KernelCapabilityRequest
     ) -> dict[str, object]:
         try:
-            changed = kernel.grant_capability(module_id, payload.capability)
+            changed = omega.grant_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -509,7 +509,7 @@ def create_app(
         module_id: str, payload: KernelCapabilityRequest
     ) -> dict[str, object]:
         try:
-            changed = kernel.revoke_capability(module_id, payload.capability)
+            changed = omega.revoke_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:

@@ -62,6 +62,44 @@ def test_omega_controls_module_lifecycle(tmp_path):
     assert omega.disable_module("worldcore.identity").state is ModuleState.DISABLED
 
 
+def test_omega_routes_plugin_lifecycle_and_permissions_through_plugin_engine(tmp_path):
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    plugins.register(PluginManifest(
+        plugin_id="example.plugin",
+        version="1.0.0",
+        permissions=("storage.read",),
+    ))
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+
+    assert omega.enable_module("example.plugin").state is ModuleState.ENABLED
+    assert omega.grant_capability("example.plugin", "storage.read") is True
+    assert kernel.policy.is_allowed("example.plugin", "storage.read")
+    assert omega.revoke_capability("example.plugin", "storage.read") is True
+    assert not kernel.policy.is_allowed("example.plugin", "storage.read")
+    assert omega.disable_module("example.plugin").state is ModuleState.DISABLED
+
+
+def test_omega_rejects_plugin_permissions_not_declared_in_manifest(tmp_path):
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin-permissions.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    plugins.register(PluginManifest(
+        plugin_id="example.plugin",
+        version="1.0.0",
+        permissions=("storage.read",),
+    ))
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+
+    with pytest.raises(ValueError, match="not declared"):
+        omega.grant_capability("example.plugin", "network.http")
+
+
 def test_omega_cannot_disable_its_own_authority(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "omega-self.sqlite3"))
     with pytest.raises(ValueError, match="cannot disable"):

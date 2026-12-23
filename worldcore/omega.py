@@ -92,13 +92,36 @@ class OmegaControlPlane:
         """Enable a registered module under OMEGA's supervisory authority."""
         self._require_authority()
         self._reject_self_control(module_id)
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            return plugin_engine.enable(module_id)
         return self.kernel.enable_module(module_id)
 
     def disable_module(self, module_id: str):
         """Disable a registered module under OMEGA's supervisory authority."""
         self._require_authority()
         self._reject_self_control(module_id)
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            return plugin_engine.disable(module_id)
         return self.kernel.disable_module(module_id)
+
+    def grant_capability(self, module_id: str, capability: str) -> bool:
+        """Grant a module capability through the central policy authority."""
+        self._require_authority()
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            plugin_engine.grant_permission(module_id, capability)
+            return True
+        return self.kernel.grant_capability(module_id, capability)
+
+    def revoke_capability(self, module_id: str, capability: str) -> bool:
+        """Revoke a module capability through the central policy authority."""
+        self._require_authority()
+        plugin_engine = self._services.get("plugin_engine")
+        if plugin_engine is not None and plugin_engine.get(module_id) is not None:
+            return plugin_engine.revoke_permission(module_id, capability)
+        return self.kernel.revoke_capability(module_id, capability)
 
     def _require_authority(self) -> None:
         authority = self.kernel.registry.get(self.module_id)
