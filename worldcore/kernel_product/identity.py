@@ -101,15 +101,6 @@ class IdentityStore:
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS identity_module_grants (
-                    user_id TEXT NOT NULL REFERENCES identity_users(user_id) ON DELETE CASCADE,
-                    module_id TEXT NOT NULL,
-                    tenant_id TEXT,
-                    permission TEXT NOT NULL CHECK(permission IN ('read','operate','admin')),
-                    granted_by TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    PRIMARY KEY(user_id,module_id)
-                );
                 CREATE TABLE IF NOT EXISTS identity_users (
                     user_id TEXT PRIMARY KEY,
                     email TEXT NOT NULL UNIQUE,
@@ -123,6 +114,15 @@ class IdentityStore:
                     locked_until REAL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS identity_module_grants (
+                    user_id TEXT NOT NULL REFERENCES identity_users(user_id) ON DELETE CASCADE,
+                    module_id TEXT NOT NULL,
+                    tenant_id TEXT,
+                    permission TEXT NOT NULL CHECK(permission IN ('read','operate','admin')),
+                    granted_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(user_id,module_id)
                 );
                 CREATE TABLE IF NOT EXISTS identity_sessions (
                     session_id TEXT PRIMARY KEY,
