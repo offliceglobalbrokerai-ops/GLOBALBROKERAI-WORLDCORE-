@@ -1,11 +1,9 @@
 """Regression tests for forced cleanup of populated execution cgroups."""
-import os
 import sys
-from pathlib import Path
 
 import pytest
 
-from worldcore.kernel.cgroup_v2 import CgroupV2Manager
+from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 
 
@@ -45,9 +43,7 @@ def test_sandbox_kills_remaining_cgroup_processes_before_retrying_remove(tmp_pat
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
         cgroup_manager=manager,
-        cgroup_limits=__import__(
-            "worldcore.kernel.cgroup_v2", fromlist=["CgroupV2Limits"]
-        ).CgroupV2Limits(),
+        cgroup_limits=CgroupV2Limits(),
     )
 
     result = supervisor.execute(
