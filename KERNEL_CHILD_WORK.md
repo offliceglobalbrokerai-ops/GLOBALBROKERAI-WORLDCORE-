@@ -233,3 +233,15 @@ Follow-up input hardening: role validation now checks type before set membership
 - Scope: cross-process on a shared SQLite database and a shared host filesystem/process namespace. This is not a multi-host solution, does not work across independent databases, and depends on the worker remaining alive to poll. A crashed worker's orphaned process tree still needs host-level recovery/reconciliation.
 - Polling adds SQLite reads while a plugin runs; interval is currently fixed at 100 ms. Production load/performance is not benchmarked.
 - Tests: NOT RUN. No GitHub Actions, merge, or deployment.
+
+
+
+## Archive extraction integrity hardening — 2026-12-23
+
+- `worldcore/plugins/archive.py` now extracts ZIP entries in bounded 64 KiB chunks instead of reading each entry into memory in one call.
+- Enforces actual streamed aggregate expansion <= `MAX_UNCOMPRESSED_BYTES`, not only ZIP central-directory declarations.
+- Rejects entries whose actual expanded byte count differs from the declared file size, and rejects directory entries carrying file data.
+- Added `tests/test_archive.py` with adversarial streams larger and shorter than declared metadata.
+- Added the new focused regression file to `run_kernel_tests.sh`.
+- Commits: streamed extractor `b6c34508f02cab568d5ebced19b9554407d10ec6`; tests `cde976329486b53e63d6d1deb4535fd492c22b35`; runner `43fddc20b94c7660aa865d7d1afa415153b8c664`.
+- Tests NOT RUN. No GitHub Actions, merge, or deployment.
