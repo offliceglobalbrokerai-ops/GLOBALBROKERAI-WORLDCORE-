@@ -19,3 +19,7 @@ The current work branch does not contain the previously reviewed `worldcore/omeg
 After authority substreams are accepted, consolidate the canonical key lifecycle, issuer verification, key independence, credential storage and revocation findings. If canonical source remains absent, produce a BLOCKED integration report; do not invent a trust root.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator progress update
+Authority key lifecycle child: BLOCKED — canonical authority source files are absent; `worldcore/omega.py` has no authority-key lifecycle or ApprovalQuorum implementation. Do not fabricate a replacement. No tests run.
