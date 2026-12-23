@@ -24,3 +24,7 @@ This stage is prepared only. It requires coordinator review and explicit authori
 
 ## Coordinator implementation update — PARTIAL
 Coordinator has implemented the same lease-expiry predicate and worker timeout propagation on both child branches `work/01-worker-lease-heartbeat-20261223` and `work/01-worker-cancel-recovery-20261223` to avoid incompatible interfaces. The heartbeat branch also uses bounded join and marks a still-running heartbeat thread as lease loss. These branches are still separate and have not been merged or tested locally. Reconcile their shared `worldcore/ai/worker.py`, `worldcore/database.py`, and `tests/test_task_worker.py` changes before integration. No cancellation API was invented.
+
+
+## Coordinator follow-up — PARTIAL
+Follow-up reconciliation: both child branches now carry the same bounded heartbeat shutdown contract (`join(timeout=min(heartbeat_interval + 1, 5.0))`) and deterministic stuck-heartbeat test for the maximum lease. This avoids an earlier interface/behavior mismatch between the sibling branches. Commits: heartbeat branch `788afb5abae82daeb4efa9f94d5aca200679a573`, `8022053020e4d00c8ea68514c520078a9ab070b3`; recovery branch `5d7627ac8fdf70a82da8b72da8656a12f33bee5e`, `5973b0843b3f33272ec2e36986833b09a10d8ab4`. The branches remain divergent and unmerged. Tests were not run.
