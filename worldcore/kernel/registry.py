@@ -44,15 +44,15 @@ class ModuleRegistry:
         if not isinstance(dependencies, (tuple, list)) or len(dependencies) > 64:
             raise ValueError("dependencies must be a sequence of at most 64 module identifiers")
         dependencies = tuple(dependencies)
-        if len(set(dependencies)) != len(dependencies):
-            raise ValueError("module dependencies must be unique")
-        if module_id in dependencies:
-            raise ValueError("a module cannot depend on itself")
         if any(
             not isinstance(item, str) or not _valid_identifier(item) or len(item) > 128
             for item in dependencies
         ):
             raise ValueError("dependencies must be lowercase module identifiers (max 128 characters)")
+        if len(set(dependencies)) != len(dependencies):
+            raise ValueError("module dependencies must be unique")
+        if module_id in dependencies:
+            raise ValueError("a module cannot depend on itself")
 
         with self._lock:
             if module_id in self._modules:
