@@ -74,3 +74,45 @@ def test_duplicate_package_install_does_not_leave_orphaned_directory(tmp_path):
         manager.install("org-a", "crm.connector", data, digest, "user-a")
     assert len(manager.list_versions("org-a", "crm.connector")) == 1
     assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+
+
+@pytest.mark.parametrize(
+    "tenant,plugin,data,digest,actor",
+    [
+        (None, "crm.connector", b"zip", "0" * 64, "user"),
+        ("org", [], b"zip", "0" * 64, "user"),
+        ("org", "crm.connector", "not-bytes", "0" * 64, "user"),
+        ("org", "crm.connector", b"", "0" * 64, "user"),
+        ("org", "crm.connector", b"zip", None, "user"),
+        ("org", "crm.connector", b"zip", "0" * 64, {}),
+    ],
+)
+def test_install_rejects_malformed_scope_and_payload(
+    tmp_path, tenant, plugin, data, digest, actor
+):
+    metadata, manager = setup_manager(tmp_path)
+    with pytest.raises(ValueError):
+        manager.install(tenant, plugin, data, digest, actor)
+
+
+@pytest.mark.parametrize(
+    "tenant,plugin,version,actor",
+    [
+        (None, "crm.connector", "1.0.0", "user"),
+        ("org", [], "1.0.0", "user"),
+        ("org", "crm.connector", [], "user"),
+        ("org", "crm.connector", "1.0.0", None),
+    ],
+)
+def test_uninstall_rejects_malformed_scope_and_actor(
+    tmp_path, tenant, plugin, version, actor
+):
+    metadata, manager = setup_manager(tmp_path)
+    with pytest.raises(ValueError):
+        manager.uninstall(tenant, plugin, version, actor)
+
+
+def test_list_versions_rejects_malformed_scope(tmp_path):
+    _, manager = setup_manager(tmp_path)
+    with pytest.raises(ValueError):
+        manager.list_versions("org", [])
