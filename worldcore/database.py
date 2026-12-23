@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from pathlib import Path
 from threading import RLock
@@ -59,13 +60,30 @@ class TaskStore:
         return dict(row)
 
     def claim_task(
-        self, task_id: str | None = None, *,
-        owner_id: str | None = None, tenant_id: str | None = None,
+        self,
+        task_id: str | None = None,
+        *,
+        owner_id: str | None = None,
+        tenant_id: str | None = None,
+        lease_seconds: float = 120.0,
     ) -> dict[str, Any] | None:
-        """Atomically claim one queued task, optionally by ID."""
+        """Atomically claim queued work or reclaim a task whose lease expired."""
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, (int, float))
+            or not math.isfinite(lease_seconds)
+            or lease_seconds <= 0
+        ):
+            raise ValueError("lease_seconds must be a finite positive number")
+        lease_duration = max(1, math.ceil(lease_seconds))
+        lease_token = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            clauses = ["status = 'queued'"]
+            clauses = [
+                "(status = 'queued' OR "
+                "(status = 'running' AND lease_expires_at IS NOT NULL "
+                "AND lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))"
+            ]
             parameters: list[object] = []
             if task_id is not None:
                 clauses.append("task_id = ?")
@@ -85,9 +103,16 @@ class TaskStore:
                 return None
             claimed = connection.execute(
                 """UPDATE tasks SET status = 'running',
+                   lease_token = ?,
+                   lease_expires_at = CAST(strftime('%s','now') AS INTEGER) + ?,
+                   attempt_count = COALESCE(attempt_count, 0) + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = 'queued'""",
-                (row["task_id"],),
+                   WHERE task_id = ? AND (
+                       status = 'queued' OR
+                       (status = 'running' AND lease_expires_at IS NOT NULL
+                        AND lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))
+                   )""",
+                (lease_token, lease_duration, row["task_id"]),
             )
             if claimed.rowcount != 1:
                 return None
@@ -97,8 +122,15 @@ class TaskStore:
         return dict(task)
 
     def set_task_state(
-        self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
+        self,
+        task_id: str,
+        status: str,
+        *,
+        result: str | None = None,
+        error: str | None = None,
+        lease_token: str | None = None,
     ) -> dict[str, Any] | None:
+        """Finish a task only when the caller still owns its active lease."""
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
             raise ValueError("Only succeeded or failed are valid completion states")
@@ -106,23 +138,26 @@ class TaskStore:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
-                "SELECT status FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT status, lease_token FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
             if current is None:
                 return None
             if current["status"] == "queued":
                 raise ValueError("A queued task must be claimed before completion")
-            if current["status"] != expected:
+            if current["status"] != expected or current["lease_token"] != lease_token:
                 return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
+                   lease_token = NULL, lease_expires_at = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ?""",
-                (status, result, error, task_id, expected),
+                   WHERE task_id = ? AND status = ? AND lease_token IS ?""",
+                (status, result, error, task_id, expected, lease_token),
             )
             if cursor.rowcount != 1:
                 return None
-            row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
         return dict(row)
 
     def list_tasks(
