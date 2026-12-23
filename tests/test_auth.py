@@ -180,7 +180,7 @@ def test_auth_store_applies_session_mfa_migration_once(tmp_path):
             "SELECT version FROM worldcore_schema_migrations ORDER BY version"
         ).fetchall()
     assert "mfa_verified" in columns
-    assert applied == [(2,)]
+    assert applied == [(2,), (3,)]
 
 
 def test_disabling_mfa_invalidates_existing_login_challenges(tmp_path, monkeypatch):
