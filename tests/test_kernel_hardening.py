@@ -214,3 +214,21 @@ def test_kernel_config_reads_reject_closed_kernel(tmp_path):
         kernel.config.get("ui.theme")
     with pytest.raises(RuntimeError, match="store is closed"):
         kernel.config.list()
+
+
+
+def test_backup_never_overwrites_path_created_during_backup(tmp_path, monkeypatch):
+    import os
+
+    kernel = Kernel(tmp_path / "source-race.sqlite3")
+    destination = tmp_path / "raced-backup.sqlite3"
+    original_link = os.link
+
+    def create_destination_then_link(source, target):
+        destination.write_text("created by another process", encoding="utf-8")
+        return original_link(source, target)
+
+    monkeypatch.setattr("worldcore.kernel.store.os.link", create_destination_then_link)
+    with pytest.raises(FileExistsError):
+        kernel.backup_to(destination)
+    assert destination.read_text(encoding="utf-8") == "created by another process"
