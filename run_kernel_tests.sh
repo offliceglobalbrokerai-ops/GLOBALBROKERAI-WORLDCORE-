@@ -38,7 +38,8 @@ echo "[2/3] Run focused Kernel, OMEGA, sandbox and worker regressions"
   tests/test_omega.py \
   tests/test_plugin_sandbox.py \
   tests/test_plugin_sandbox_fail_closed.py \
-  tests/test_task_worker.py
+  tests/test_task_worker.py \
+  tests/test_tenant_access.py
 
 echo "[3/3] Run the complete repository test suite"
 "$PYTHON_BIN" -m pytest -q
