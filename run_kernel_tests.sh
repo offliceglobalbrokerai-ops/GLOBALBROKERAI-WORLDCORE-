@@ -43,6 +43,7 @@ echo "[2/3] Run focused Kernel, OMEGA, sandbox and worker regressions"
   tests/test_tenant_plugin_runtime_policy.py \
   tests/test_tenant_plugin_packages.py \
   tests/test_organization_access.py \
+  tests/test_organization_api.py \
   tests/test_task_worker.py
 
 echo "[3/3] Run the complete repository test suite"
