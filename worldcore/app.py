@@ -662,6 +662,7 @@ def create_app(
     application.state.kernel_execution_gateway = KernelExecutionGateway(
         kernel, application.state.plugin_process_supervisor,
         audit_store=application.state.security_audit_store,
+        policy_service=application.state.policy_decision_service,
     )
     application.state.execution_supervisor = ExecutionSupervisor(
         kernel,
