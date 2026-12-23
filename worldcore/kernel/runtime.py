@@ -19,6 +19,8 @@ def _serialized_mutation(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
         with self._mutation_lock:
+            if self._closed:
+                raise RuntimeError("kernel is closed")
             return method(self, *args, **kwargs)
     return wrapped
 
@@ -35,6 +37,7 @@ class Kernel:
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self._mutation_lock = RLock()
+        self._closed = False
         self._event_delivery_failures: list[dict[str, str]] = []
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
@@ -278,11 +281,16 @@ class Kernel:
     def backup_to(self, destination: str | Path) -> Path:
         """Create and verify a consistent SQLite backup of the kernel state."""
         with self._mutation_lock:
+            if self._closed:
+                raise RuntimeError("kernel is closed")
             return self.store.backup_to(destination)
 
     def close(self) -> None:
         """Close the kernel's persistent resources after in-flight operations finish."""
         with self._mutation_lock:
+            if self._closed:
+                return
+            self._closed = True
             self.store.close()
 
     def __enter__(self) -> "Kernel":
