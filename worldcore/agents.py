@@ -7,6 +7,11 @@ Runtime handlers must be explicitly injected by the host application.
 from __future__ import annotations
 
 import asyncio
+import json
+import sqlite3
+from datetime import UTC, datetime
+from threading import RLock
+from uuid import uuid4
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any, Awaitable, Callable
@@ -17,6 +22,8 @@ class TaskState(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
 
 
 @dataclass(frozen=True)
@@ -87,16 +94,52 @@ TaskHandler = Callable[[AgentTask, AgentSpec], Awaitable[Any]]
 
 
 class AgentFleet:
-    """In-memory bounded dispatcher; persistence and model adapters are host concerns."""
+    """SQLite-backed bounded dispatcher. Handler code is injected by the host."""
 
-    def __init__(self, max_concurrency: int = 4) -> None:
-        if not isinstance(max_concurrency, int) or max_concurrency < 1:
+    def __init__(self, max_concurrency: int = 4, database_path: str = ":memory:") -> None:
+        if not isinstance(max_concurrency, int) or isinstance(max_concurrency, bool) or max_concurrency < 1:
             raise ValueError("max_concurrency must be a positive integer")
         self.max_concurrency = max_concurrency
         self._agents = {agent.agent_id: agent for agent in AGENTS}
         self._handlers: dict[str, TaskHandler] = {}
-        self._tasks: dict[str, AgentTask] = {}
-        self._queue: asyncio.Queue[str] = asyncio.Queue()
+        self._lock = RLock()
+        self.database_path = str(database_path)
+        self._initialize()
+
+    def _connect(self):
+        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _initialize(self) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS omega_agent_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    agent_id TEXT NOT NULL,
+                    objective TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    tenant_id TEXT,
+                    state TEXT NOT NULL CHECK(state IN
+                        ('queued','running','succeeded','failed','cancelled','interrupted')),
+                    result_json TEXT,
+                    error TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    lease_token TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            # A process restart cannot safely replay an interrupted handler: it may
+            # have performed an external side effect before the process died.
+            connection.execute("""
+                UPDATE omega_agent_tasks
+                   SET state='interrupted',
+                       error='Worker process stopped while task was running; outcome requires reconciliation',
+                       lease_token=NULL,
+                       updated_at=?
+                 WHERE state='running'
+            """, (datetime.now(UTC).isoformat(),))
 
     def register_handler(self, agent_id: str, handler: TaskHandler) -> None:
         if agent_id not in self._agents:
@@ -105,60 +148,145 @@ class AgentFleet:
             raise TypeError("handler must be callable")
         self._handlers[agent_id] = handler
 
-    async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
-        if not task_id or task_id in self._tasks:
+    async def submit(
+        self, task_id: str, agent_id: str, objective: str, *,
+        actor_id: str = "system", tenant_id: str | None = None,
+    ) -> AgentTask:
+        if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("task_id must be non-empty and unique")
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
-        if not objective or not objective.strip():
+        if not isinstance(objective, str) or not objective.strip():
             raise ValueError("objective must be non-empty")
-        task = AgentTask(task_id=task_id, agent_id=agent_id, objective=objective.strip())
-        self._tasks[task_id] = task
-        await self._queue.put(task_id)
-        return task
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            raise ValueError("actor_id must be non-empty")
+        now = datetime.now(UTC).isoformat()
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    """INSERT INTO omega_agent_tasks
+                       (task_id,agent_id,objective,actor_id,tenant_id,state,created_at,updated_at)
+                       VALUES (?,?,?,?,?,'queued',?,?)""",
+                    (task_id, agent_id, objective.strip(), actor_id, tenant_id, now, now),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("task_id must be non-empty and unique") from exc
+        return self.get_task(task_id)
+
+    def get_task(self, task_id: str) -> AgentTask:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"unknown task: {task_id}")
+        result = json.loads(row["result_json"]) if row["result_json"] is not None else None
+        return AgentTask(
+            task_id=row["task_id"], agent_id=row["agent_id"], objective=row["objective"],
+            state=TaskState(row["state"]), result=result, error=row["error"],
+        )
+
+    def cancel(self, task_id: str) -> bool:
+        """Cancel only queued work; running work requires cooperative handler cancellation."""
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE omega_agent_tasks SET state='cancelled', updated_at=?
+                   WHERE task_id=? AND state='queued'""",
+                (datetime.now(UTC).isoformat(), task_id),
+            )
+        return cursor.rowcount == 1
 
     async def run_one(self) -> AgentTask | None:
-        if self._queue.empty():
-            return None
-        task_id = await self._queue.get()
-        task = self._tasks[task_id]
-        handler = self._handlers.get(task.agent_id)
+        lease = str(uuid4())
+        now = datetime.now(UTC).isoformat()
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE state='queued' ORDER BY created_at, task_id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                return None
+            cursor = connection.execute(
+                """UPDATE omega_agent_tasks
+                   SET state='running', lease_token=?, attempts=attempts+1, updated_at=?
+                   WHERE task_id=? AND state='queued'""",
+                (lease, now, row["task_id"]),
+            )
+            if cursor.rowcount != 1:
+                return None
+            task_id, agent_id, objective = row["task_id"], row["agent_id"], row["objective"]
+
+        task = self.get_task(task_id)
+        handler = self._handlers.get(agent_id)
         if handler is None:
-            task.state = TaskState.FAILED
-            task.error = "No runtime handler is configured for this agent"
-            self._queue.task_done()
-            return task
-        task.state = TaskState.RUNNING
-        try:
-            task.result = await handler(task, self._agents[task.agent_id])
-            task.state = TaskState.SUCCEEDED
-        except Exception as exc:  # handler boundary: capture task failure, keep fleet alive
-            task.state = TaskState.FAILED
-            task.error = f"{type(exc).__name__}: {exc}"
-        finally:
-            self._queue.task_done()
-        return task
+            state, result, error = "failed", None, "No runtime handler is configured for this agent"
+        else:
+            try:
+                result = await handler(task, self._agents[agent_id])
+                # Persist only JSON-compatible results; do not silently stringify
+                # arbitrary objects into misleading durable output.
+                result_json = json.dumps(result, sort_keys=True, allow_nan=False)
+                state, error = "succeeded", None
+            except Exception as exc:
+                result_json = None
+                state, error = "failed", f"{type(exc).__name__}: {exc}"
+            else:
+                pass
+        if handler is None:
+            result_json = None
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE omega_agent_tasks
+                   SET state=?, result_json=?, error=?, lease_token=NULL, updated_at=?
+                   WHERE task_id=? AND state='running' AND lease_token=?""",
+                (state, result_json, error, datetime.now(UTC).isoformat(), task_id, lease),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeError("agent task lease was lost before completion could be committed")
+        return self.get_task(task_id)
 
     async def run_pending(self) -> list[AgentTask]:
         semaphore = asyncio.Semaphore(self.max_concurrency)
 
-        async def run_bounded() -> AgentTask | None:
+        async def run_bounded():
             async with semaphore:
                 return await self.run_one()
 
-        count = self._queue.qsize()
+        with self._lock, self._connect() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM omega_agent_tasks WHERE state='queued'"
+            ).fetchone()[0]
         results = await asyncio.gather(*(run_bounded() for _ in range(count)))
         return [item for item in results if item is not None]
 
     def status(self) -> dict[str, Any]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM omega_agent_tasks ORDER BY created_at, task_id"
+            ).fetchall()
+            counts = {row["state"]: row["count"] for row in connection.execute(
+                "SELECT state, COUNT(*) AS count FROM omega_agent_tasks GROUP BY state"
+            ).fetchall()}
+        tasks = []
+        for row in rows:
+            tasks.append({
+                "task_id": row["task_id"], "agent_id": row["agent_id"],
+                "objective": row["objective"], "actor_id": row["actor_id"],
+                "tenant_id": row["tenant_id"], "state": row["state"],
+                "result": json.loads(row["result_json"]) if row["result_json"] else None,
+                "error": row["error"], "attempts": row["attempts"],
+                "created_at": row["created_at"], "updated_at": row["updated_at"],
+            })
         return {
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
-            "queued_count": self._queue.qsize(),
-            "tasks": [asdict(task) | {"state": task.state.value} for task in self._tasks.values()],
+            "queued_count": counts.get("queued", 0),
+            "running_count": counts.get("running", 0),
+            "task_counts": counts,
+            "tasks": tasks,
             "agents": [asdict(agent) for agent in AGENTS],
-            "execution_mode": "explicit_handler_adapter_required",
+            "execution_mode": "sqlite_durable_explicit_handler_adapter_required",
         }
 
 
