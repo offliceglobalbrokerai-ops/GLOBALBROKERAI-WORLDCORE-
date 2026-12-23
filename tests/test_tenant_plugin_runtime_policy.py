@@ -114,3 +114,59 @@ def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_pa
     app = create_app(tmp_path / "runtime-gate-api.sqlite3")
     assert isinstance(app.state.tenant_plugin_runtime_policy, TenantPluginRuntimePolicy)
     assert app.state.tenant_plugin_runtime_policy.supervisor is app.state.plugin_process_supervisor
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        [],
+        {"permissions": None, "granted_permissions": []},
+        {"permissions": ["reports.read"], "granted_permissions": None},
+        {"permissions": [["reports.read"]], "granted_permissions": []},
+        {"permissions": ["reports.read"], "granted_permissions": [{}]},
+    ],
+)
+def test_runtime_denies_malformed_plugin_permission_metadata(malformed):
+    supervisor = Mock()
+    supervisor.enabled = True
+    metadata = Mock()
+    metadata.get.return_value = malformed
+    gate = TenantPluginRuntimePolicy(metadata, Packages(), supervisor)
+    with pytest.raises(PermissionError, match="malformed"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+    supervisor.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("installed", [None, {}, ["1.2.0"], [None], [{"version": []}]])
+def test_runtime_denies_malformed_installed_package_metadata(installed):
+    supervisor = Mock()
+    supervisor.enabled = True
+    packages = Mock()
+    packages.list_versions.return_value = installed
+    metadata = Mock()
+    metadata.get.return_value = declaration()
+    gate = TenantPluginRuntimePolicy(metadata, packages, supervisor)
+    with pytest.raises(PermissionError, match="malformed"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
+
+
+def test_runtime_denies_non_object_package_health():
+    supervisor = Mock()
+    supervisor.enabled = True
+    packages = Mock()
+    packages.list_versions.return_value = [{"version": "1.2.0"}]
+    packages.health.return_value = ["healthy"]
+    metadata = Mock()
+    metadata.get.return_value = declaration()
+    gate = TenantPluginRuntimePolicy(metadata, packages, supervisor)
+    with pytest.raises(PermissionError, match="health"):
+        gate.authorize(
+            tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
+            permission="reports.read",
+        )
