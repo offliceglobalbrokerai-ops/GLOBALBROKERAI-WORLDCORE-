@@ -61,6 +61,56 @@ def test_password_reset_revokes_sessions_and_is_single_use(tmp_path):
     assert not auth.reset_password(reset,"other-new-password")
     assert auth.login(email="user@example.com",password="new-long-password") is not None
 
+def test_session_inventory_and_user_scoped_revocation(tmp_path):
+    auth = AuthService(str(tmp_path / "session-inventory.sqlite3"))
+    first = auth.register(
+        email="first@example.com", display_name="First",
+        password="a-long-secure-password",
+    )
+    second = auth.register(
+        email="second@example.com", display_name="Second",
+        password="another-long-secure-password",
+    )
+    first_login = auth.login(
+        email="first@example.com", password="a-long-secure-password"
+    )
+    second_login = auth.login(
+        email="second@example.com", password="another-long-secure-password"
+    )
+    assert first_login and second_login
+    first_token = first_login[1]
+    sessions = auth.list_sessions(first["user_id"])
+    assert len(sessions) == 1
+    session_id = sessions[0]["session_id"]
+    assert "token_hash" not in sessions[0]
+    assert "access_token" not in sessions[0]
+
+    # A user cannot revoke another account's session by guessing its ID.
+    other_session_id = auth.list_sessions(second["user_id"])[0]["session_id"]
+    assert auth.revoke_session(first["user_id"], other_session_id) is False
+    assert auth.authenticate(second_login[1]) is not None
+
+    assert auth.revoke_session(first["user_id"], session_id) is True
+    assert auth.revoke_session(first["user_id"], session_id) is False
+    assert auth.authenticate(first_token) is None
+    assert auth.authenticate(second_login[1]) is not None
+
+
+def test_revoke_all_sessions_invalidates_every_user_session(tmp_path):
+    auth = AuthService(str(tmp_path / "revoke-all.sqlite3"))
+    user = auth.register(
+        email="all@example.com", display_name="All",
+        password="a-long-secure-password",
+    )
+    one = auth.login(email="all@example.com", password="a-long-secure-password")
+    two = auth.login(email="all@example.com", password="a-long-secure-password")
+    assert one and two
+    assert auth.revoke_all_sessions(user["user_id"]) == 2
+    assert auth.authenticate(one[1]) is None
+    assert auth.authenticate(two[1]) is None
+    assert all(row["revoked_at"] for row in auth.list_sessions(user["user_id"]))
+
+
 def test_validation_rejects_short_password_bad_email_and_empty_name(tmp_path):
     auth=AuthService(str(tmp_path/"auth.sqlite3"))
     with pytest.raises(ValueError): auth.register(email="user@example.com",display_name="User",password="short")
