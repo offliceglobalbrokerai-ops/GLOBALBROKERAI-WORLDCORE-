@@ -1,0 +1,81 @@
+import time
+
+import pytest
+
+from worldcore.ai.omega import OMEGAControlPlane
+from worldcore.ai.orchestrator import AIOrchestrator
+
+
+class IdleWorker:
+    def run_once(self):
+        return None
+
+
+def test_omega_is_authority_for_explicit_worker_lifecycle():
+    orchestrator = AIOrchestrator()
+    try:
+        omega = OMEGAControlPlane(
+            IdleWorker(), orchestrator, workers=2, poll_interval=0.01
+        )
+        initial = omega.snapshot()
+        assert initial["authority"] == "OMEGA"
+        assert initial["status"] == "ready"
+        assert initial["execution_mode"] == "local"
+        assert initial["workers"]["alive"] == 0
+
+        running = omega.start()
+        assert running["status"] == "running"
+        deadline = time.monotonic() + 2
+        while omega.snapshot()["workers"]["idle_polls"] < 2 and time.monotonic() < deadline:
+            time.sleep(0.005)
+
+        stopped = omega.stop(timeout=2)
+        assert stopped["status"] == "stopped"
+        assert stopped["shutdown_complete"] is True
+        assert stopped["workers"]["alive"] == 0
+        with pytest.raises(RuntimeError, match="current state"):
+            omega.start()
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_status_does_not_expose_task_content_or_secrets():
+    orchestrator = AIOrchestrator()
+    try:
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        status = str(omega.snapshot())
+        assert "prompt" not in status
+        assert "result" not in status
+        assert "api_key" not in status
+        assert "password" not in status
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_stop_timeout_is_reported():
+    from threading import Event
+
+    started = Event()
+    release = Event()
+
+    class BlockingWorker:
+        def run_once(self):
+            started.set()
+            release.wait(timeout=2)
+            return None
+
+    orchestrator = AIOrchestrator()
+    omega = OMEGAControlPlane(
+        BlockingWorker(), orchestrator, workers=1, poll_interval=0.01
+    )
+    try:
+        omega.start()
+        assert started.wait(timeout=2)
+        stopped = omega.stop(timeout=0)
+        assert stopped["shutdown_complete"] is False
+        assert stopped["status"] == "stopping"
+        release.set()
+        assert omega.stop(timeout=2)["shutdown_complete"] is True
+    finally:
+        release.set()
+        orchestrator.shutdown()
