@@ -282,7 +282,6 @@ def test_kernel_capability_mutation_rolls_back_policy_when_persistence_fails(
     def fail_write(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    target = "save_grant" if operation == "grant" else "delete_grant"
     monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_write)
     with pytest.raises(OSError, match="database unavailable"):
         getattr(kernel, f"{operation}_capability")(
