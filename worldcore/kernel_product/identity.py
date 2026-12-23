@@ -794,7 +794,7 @@ class IdentityStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             actor = db.execute(
-                "SELECT u.user_id FROM identity_sessions s "
+                "SELECT u.user_id,u.role,u.tenant_id FROM identity_sessions s "
                 "JOIN identity_users u ON u.user_id=s.user_id "
                 "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
                 (hash_api_token(actor_session_token), time.time()),
@@ -802,6 +802,27 @@ class IdentityStore:
             if actor is None:
                 db.rollback()
                 raise IdentityError("security event requires a live session")
+            if action == "kernel.worker.cancel_requested":
+                tenant_id = detail.get("tenant_id")
+                module_id = detail.get("module_id")
+                if (
+                    not isinstance(tenant_id, str) or not tenant_id.strip()
+                    or not isinstance(module_id, str) or not module_id.strip()
+                    or actor["tenant_id"] != tenant_id
+                    or actor["role"] not in {"operator", "owner"}
+                ):
+                    db.rollback()
+                    raise IdentityError("worker cancellation authorization denied")
+                if actor["role"] != "owner":
+                    grant = db.execute(
+                        "SELECT permission FROM identity_module_grants "
+                        "WHERE user_id=? AND module_id=? AND tenant_id=?",
+                        (actor["user_id"], module_id, tenant_id),
+                    ).fetchone()
+                    levels = {"read": 1, "operate": 2, "admin": 3}
+                    if grant is None or levels.get(grant["permission"], 0) < levels["operate"]:
+                        db.rollback()
+                        raise IdentityError("worker cancellation requires module operate access")
             self._audit(db, actor["user_id"], action, detail)
             db.commit()
 
