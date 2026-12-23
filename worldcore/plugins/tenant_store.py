@@ -197,8 +197,8 @@ class TenantPluginStore:
     def execution_launch_guard(
         self, tenant_id: str, plugin_id: str, permission: str,
         expected_generation: int,
-    ) -> Iterator[None]:
-        """Serialize the OS process creation point against permission revocation.
+    ) -> Iterator[sqlite3.Connection]:
+        """Serialize process creation and durable registration against revocation.
 
         The SQLite write reservation is held only across the process-launch
         callback. Revocation therefore linearizes either before launch (DENY)
@@ -278,7 +278,7 @@ class TenantPluginStore:
                        pid, process_group, start_ticks, uid,
                        owner_pid, owner_start_ticks, owner_uid, generation
                    ))
-            or pid == 0 or process_group != pid
+            or pid == 0 or owner_pid == 0 or process_group != pid
         ):
             raise ValueError("invalid operating-system process identity")
 
