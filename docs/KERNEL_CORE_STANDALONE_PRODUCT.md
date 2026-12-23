@@ -23,14 +23,14 @@ The desktop application contains these panels:
 | Overview | Component totals, product state, execution and sandbox readiness flags |
 | Components | Search, select, and inspect discovered kernel source components |
 | Runtime | Read-only module, capability-grant, execution-record, and database inventory |
-| Workers | Read-only persisted execution inventory with status filters and a safe selected-record detail view; shows priority, heartbeat, lease expiry, lease validity (valid/expired/unknown), and error code while excluding sensitive tenant/request/lease data |
+| Workers | Read-only persisted execution inventory with status filters, safe selected-record detail, persisted total and recent queued/running/failed counters, plus explicit live-runtime, capacity, and sandbox indicators; shows priority, heartbeat, lease expiry, lease validity (valid/expired/unknown), and error code while excluding sensitive tenant/request/lease data |
 | Security | Explicit security readiness and locked high-risk controls |
 | Diagnostics | Python/platform information and component file checks |
 | Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
 | Configuration | Read-only view of current product boundaries |
 | Identity & Tenants | Local sign-in, session status, workspace listing, owner-only workspace/member/role/module-grant administration |
 
-The toolbar supports manual refresh, configurable automatic refresh (off / 5 / 15 / 30 seconds), copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The refresh timer is cancelled when the window closes. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory.
+The toolbar supports manual refresh, configurable automatic refresh (off / 5 / 15 / 30 seconds), copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The refresh timer is cancelled when the window closes. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory. The Workers panel labels persisted execution counts separately from live runtime state: it does not infer a running worker pool or worker capacity from SQLite records. Live runtime connectivity is shown as not connected until the desktop has a separately authenticated runtime client; sandbox readiness remains unverified.
 
 ## Identity and role authorization
 
