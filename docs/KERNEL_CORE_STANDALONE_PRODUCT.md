@@ -5,7 +5,7 @@
 This package provides a standalone local product shell around the existing `worldcore/kernel` implementation:
 
 - Multi-panel Tkinter desktop control center.
-- Local HTTP status API.
+- Authenticated local HTTP status API.
 - JSON command-line inspection.
 - Linux and Windows PyInstaller build scripts.
 - Shared read-only status facade.
@@ -46,13 +46,16 @@ Disabled controls are intentional. They must not be enabled by UI changes alone.
 ## Local API and CLI
 
     python -m worldcore.kernel_product.cli status
+    export WORLDCORE_KERNEL_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
     python -m worldcore.kernel_product.server --host 127.0.0.1 --port 8765
 
-The HTTP interface requires FastAPI and Uvicorn. Open `http://127.0.0.1:8765/api/kernel/status` for the JSON report.
+The HTTP interface requires FastAPI and Uvicorn. The status endpoint requires the bearer token configured through `WORLDCORE_KERNEL_API_TOKEN`; tokens shorter than 32 UTF-8 bytes are rejected. Send it in the `Authorization: Bearer <token>` header. The token is read from the process environment and is never accepted in a URL or query parameter. If no sufficiently strong token is configured, the status endpoint returns HTTP 503 rather than exposing kernel inventory without authentication.
+
+The minimal `/health` liveness endpoint remains public and does not return kernel inventory. Open `http://127.0.0.1:8765/api/kernel/status` with the authorization header for the JSON report.
 
 ## Network safety
 
-The status server is loopback-only. Remote binding is rejected because this release does not implement authentication middleware. Do not expose it to a network.
+The status server is loopback-only. Remote binding is rejected. Bearer authentication does not make this initial server suitable for remote exposure; do not expose it to a network.
 
 ## Packaging
 
@@ -71,8 +74,8 @@ The scripts are build recipes; they are not evidence that executable installers 
 The control center is an expanded functional inspection GUI, not a finished commercial administration product. Remaining release gates include:
 
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
-2. Add authenticated local user/session management and role-based authorization.
-3. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel already reads persisted execution records but does not control worker lifecycle. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
+2. Add authenticated local user/session management and role-based authorization; the local status API now has a static bearer-token gate but not user identities or roles.
+3. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel reads persisted execution records but does not control worker lifecycle. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
 4. Implement transactional configuration and lifecycle operations with durable audit and recovery.
 5. Prove sandbox isolation independently before enabling execution.
 6. Build, test, sign, and document platform-specific installers and upgrade/rollback.
