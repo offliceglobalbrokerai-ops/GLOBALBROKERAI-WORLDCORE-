@@ -71,7 +71,10 @@ class TenantPluginRuntimePolicy:
         self.metadata_store = metadata_store
         self.package_store = package_store
         self.supervisor = supervisor
-        self.recovery_report: dict[str, int | str] = {"status": "not_configured"}
+        self.recovery_report: dict[str, int | str] = {
+            "status": "unsupported", "terminated": 0, "stale": 0,
+            "active": 0, "unresolved": 0,
+        }
         current = linux_process_identity(os.getpid())
         if current is not None and all(
             hasattr(metadata_store, name)
