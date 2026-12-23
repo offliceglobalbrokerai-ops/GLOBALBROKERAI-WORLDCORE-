@@ -50,9 +50,12 @@ Application construction creates OMEGA in the `ready` state but does not start
 threads. The initial fleet has one worker, a two-second idle poll interval, a
 60-second provider request timeout, a 120-second task lease, a maximum of
 three claims for an expired task and at most two simultaneous active claims
-per personal account or organization. The local CLI exposes the same policy
-through `--max-running-per-scope` (1-64). Global unowned tasks are not subject
-to an account quota. Shutdown first stops OMEGA's worker fleet,
+per personal account or organization. Configure the application fleet with
+`WORLDCORE_OMEGA_WORKERS` (1-64) and the scope limit with
+`WORLDCORE_OMEGA_MAX_RUNNING_PER_SCOPE` (1-64). Invalid values fail
+application construction instead of silently falling back. The local CLI
+exposes the same scope policy through `--max-running-per-scope` (1-64).
+Global unowned tasks are not subject to an account quota. Shutdown first stops OMEGA's worker fleet,
 then shuts down an application-owned orchestrator.
 
 The worker fleet is single-start. After stop has been requested, it cannot be
