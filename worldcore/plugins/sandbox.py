@@ -394,6 +394,14 @@ class PluginProcessSupervisor:
             or expected_generation < 0
         ):
             raise ValueError("expected_generation must be a non-negative integer")
+        if not isinstance(plugin_id, str) or not plugin_id.strip():
+            raise ValueError("plugin_id is required")
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError("version is required")
+        if not isinstance(tenant_id, str):
+            raise ValueError("tenant_id must be a string")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be a JSON object")
         self._require_verified_enforcement()
         root = Path(package_root).resolve(strict=True)
         if not root.is_dir():
@@ -426,7 +434,14 @@ class PluginProcessSupervisor:
             "entrypoint": str(relative),
             "payload": payload,
         }
-        request_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
+        try:
+            request_bytes = json.dumps(
+                request, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise SandboxExecutionError(
+                "plugin request must contain only strict JSON values"
+            ) from exc
         if len(request_bytes) > self.max_input_bytes:
             raise SandboxExecutionError("plugin request exceeded configured input limit")
 
