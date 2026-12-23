@@ -226,11 +226,25 @@ class Kernel:
 
     def _restore(self) -> None:
         saved = self.store.list_modules()
-        for item in saved:
-            self.registry.register(
-                ModuleDescriptor(item["module_id"], item["version"], item["dependencies"]),
-                dependencies=item["dependencies"],
-            )
+        pending_registration = {item["module_id"]: item for item in saved}
+        while pending_registration:
+            progressed = False
+            for module_id, item in tuple(pending_registration.items()):
+                if any(self.registry.get(dependency) is None
+                       for dependency in item["dependencies"]):
+                    continue
+                self.registry.register(
+                    ModuleDescriptor(
+                        module_id, item["version"], item["dependencies"]
+                    ),
+                    dependencies=item["dependencies"],
+                )
+                pending_registration.pop(module_id)
+                progressed = True
+            if not progressed:
+                raise RuntimeError(
+                    "Persisted kernel modules contain missing or cyclic dependencies"
+                )
         pending = {item["module_id"]: item for item in saved}
         while pending:
             progressed = False
