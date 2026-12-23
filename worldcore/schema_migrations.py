@@ -195,6 +195,10 @@ def _task_reliability_state(connection: sqlite3.Connection) -> bool:
         "CREATE INDEX IF NOT EXISTS idx_tasks_cancel_requests "
         "ON tasks(status,cancel_requested_at)"
     )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_task_dead_letters_scope_failed "
+        "ON task_dead_letters(scope_key,failed_at DESC,task_id)"
+    )
     return True
 
 
@@ -250,7 +254,7 @@ _MIGRATIONS: tuple[Migration, ...] = (
     (
         9,
         "task_retry_cancellation_and_dead_letters",
-        "tasks:retry_due,cancel_request,heartbeat;dead-letter-metadata;retry-and-cancel-indexes",
+        "tasks:retry_due,cancel_request,heartbeat;dead-letter-metadata;scope-failure-retry-cancel-indexes",
         _task_reliability_state,
     ),
 )
