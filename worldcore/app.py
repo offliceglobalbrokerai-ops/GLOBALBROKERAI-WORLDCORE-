@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import secrets
 import sqlite3
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.kernel.execution import KernelExecutionGateway
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionSupervisor
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -35,7 +36,10 @@ from worldcore.plugins.sandbox import (
     SandboxExecutionError,
     SandboxUnavailableError,
 )
-from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
+from worldcore.plugins.tenant_runtime_policy import (
+    TenantPluginKernelGateway,
+    TenantPluginRuntimePolicy,
+)
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
 from worldcore.business_finance import BusinessFinanceStore
@@ -696,6 +700,24 @@ def create_app(
         kernel.grant_capability(runtime_module_id, runtime_capability)
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
+    tenant_plugin_runtime_module_id = "worldcore.tenant-plugin-runtime"
+    tenant_plugin_runtime_capability = "plugin.execute"
+    if kernel.registry.get(tenant_plugin_runtime_module_id) is None:
+        kernel.register_module(tenant_plugin_runtime_module_id, "1.0.0")
+    tenant_plugin_runtime_entry = kernel.registry.get(tenant_plugin_runtime_module_id)
+    if (
+        tenant_plugin_runtime_entry is not None
+        and tenant_plugin_runtime_entry.state is not ModuleState.ENABLED
+    ):
+        kernel.enable_module(tenant_plugin_runtime_module_id)
+    if tenant_plugin_runtime_capability not in kernel.list_capabilities(
+        tenant_plugin_runtime_module_id
+    ).get(tenant_plugin_runtime_module_id, []):
+        kernel.grant_capability(
+            tenant_plugin_runtime_module_id, tenant_plugin_runtime_capability
+        )
+    application.state.tenant_plugin_runtime_module_id = tenant_plugin_runtime_module_id
+    application.state.tenant_plugin_runtime_capability = tenant_plugin_runtime_capability
     application.state.kernel = kernel
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
@@ -728,15 +750,19 @@ def create_app(
     )
     application.state.plugin_signature_required = signature_required
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
-    application.state.kernel_execution_supervisor = ExecutionSupervisor(
-        kernel,
-        KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
-        tenant_access=application.state.tenant_access,
-    )
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
         application.state.tenant_plugin_store,
         application.state.tenant_plugin_packages,
         application.state.plugin_process_supervisor,
+    )
+    tenant_plugin_gateway = TenantPluginKernelGateway(
+        application.state.tenant_plugin_runtime_policy,
+        KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
+    )
+    application.state.kernel_execution_supervisor = ExecutionSupervisor(
+        kernel,
+        tenant_plugin_gateway,
+        tenant_access=application.state.tenant_access,
     )
 
 
@@ -1297,19 +1323,32 @@ def create_app(
             descriptor = application.state.tenant_plugin_packages.runtime_descriptor(
                 ctx.organization_id, plugin_id, payload.version
             )
-            result = application.state.tenant_plugin_runtime_policy.execute(
+            execution_id = secrets.token_urlsafe(24)
+            execution_request = ExecutionRequest(
                 tenant_id=ctx.organization_id,
+                module_id=application.state.tenant_plugin_runtime_module_id,
                 plugin_id=plugin_id,
                 version=payload.version,
-                permission=payload.permission,
-                package_root=descriptor["package_root"],
-                entrypoint=descriptor["entrypoint"],
-                payload=payload.payload,
+                permission=application.state.tenant_plugin_runtime_capability,
+                package_root=str(descriptor["package_root"]),
+                entrypoint=str(descriptor["entrypoint"]),
+                payload={
+                    "tenant_plugin_permission": payload.permission,
+                    "input": payload.payload,
+                },
             )
+            record = application.state.kernel_execution_supervisor.run_for_actor(
+                execution_id,
+                execution_request,
+                actor_id=str(user["user_id"]),
+            )
+            result = record.get("result") or {}
             return {
-                "plugin_id": result.plugin_id,
-                "return_code": result.return_code,
-                "output": result.output,
+                "execution_id": execution_id,
+                "status": record["status"],
+                "plugin_id": result.get("plugin_id", plugin_id),
+                "return_code": result.get("return_code"),
+                "output": result.get("output", ""),
             }
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
