@@ -51,6 +51,20 @@ def configure_worker_pool(pool: Any | None) -> None:
     _worker_pool = pool
 
 
+@app.on_event("shutdown")
+def shutdown_worker_runtime() -> None:
+    """Close only the runtime owned by this server process."""
+    global _worker_runtime
+    runtime = _worker_runtime
+    if runtime is None:
+        return
+    try:
+        runtime.shutdown(wait=True, cancel_pending=True)
+    finally:
+        _worker_runtime = None
+        configure_worker_pool(None)
+
+
 def authenticated_local_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> Principal:
