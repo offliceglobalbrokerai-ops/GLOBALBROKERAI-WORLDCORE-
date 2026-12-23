@@ -413,7 +413,7 @@ class KernelProduct:
                 "count": len(records),
                 "records": records,
                 "isolation": (
-                    "enforced_by_signed_audit_payload"
+                    "enforced_by_hash_linked_audit_payload"
                     if resource == "audit" and use_payload_tenant
                     else "enforced_by_tenant_id_column"
                 ),
