@@ -505,3 +505,43 @@ def test_kernel_store_refuses_migration_with_orphaned_legacy_grants(tmp_path):
 
     with pytest.raises(sqlite3.IntegrityError):
         KernelStore(database)
+
+
+
+def test_kernel_store_rebuilds_foreign_key_without_cascade(tmp_path):
+    from worldcore.kernel.store import KernelStore
+
+    database = tmp_path / "non-cascading-grants.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_modules (
+                module_id TEXT PRIMARY KEY,
+                version TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('registered', 'enabled', 'disabled')),
+                dependencies TEXT NOT NULL DEFAULT '[]'
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE kernel_grants (
+                module_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                PRIMARY KEY(module_id, capability),
+                FOREIGN KEY(module_id) REFERENCES kernel_modules(module_id)
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_modules VALUES (?, ?, ?, ?)",
+            ("legacy.module", "1.0.0", "registered", "[]"),
+        )
+        connection.execute(
+            "INSERT INTO kernel_grants VALUES (?, ?)",
+            ("legacy.module", "storage.read"),
+        )
+
+    KernelStore(database)
+    with sqlite3.connect(database) as connection:
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(kernel_grants)"
+        ).fetchall()
+        assert any(row[2] == "kernel_modules" and row[6].upper() == "CASCADE"
+                   for row in foreign_keys)
