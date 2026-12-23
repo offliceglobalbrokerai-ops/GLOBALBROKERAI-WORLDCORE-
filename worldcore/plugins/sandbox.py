@@ -13,7 +13,7 @@ import os
 import subprocess
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -217,6 +217,7 @@ class PluginProcessSupervisor:
         entrypoint: str,
         payload: dict[str, object],
         execution_id: str | None = None,
+        memory_limit_mb: int | None = None,
     ) -> SandboxResult:
         if not self.enabled:
             raise SandboxUnavailableError("plugin execution is disabled: no sandbox launcher configured")
@@ -230,6 +231,12 @@ class PluginProcessSupervisor:
         if not target.is_file() or not target.is_relative_to(root):
             raise ValueError("entrypoint must resolve to a file inside package_root")
 
+        if memory_limit_mb is not None and (
+            isinstance(memory_limit_mb, bool)
+            or not isinstance(memory_limit_mb, int)
+            or memory_limit_mb <= 0
+        ):
+            raise ValueError("memory_limit_mb must be a positive integer")
         if not isinstance(plugin_id, str) or not plugin_id.strip():
             raise ValueError("plugin_id is required")
         if not isinstance(version, str) or not version.strip():
@@ -269,7 +276,14 @@ class PluginProcessSupervisor:
         cgroup_group: Path | None = None
         try:
             if self._cgroup_manager is not None:
-                cgroup_group = self._cgroup_manager.create(execution_id, self._cgroup_limits)
+                effective_limits = self._cgroup_limits
+                if memory_limit_mb is not None:
+                    requested_bytes = memory_limit_mb * 1024 * 1024
+                    effective_limits = replace(
+                        effective_limits,
+                        memory_max_bytes=min(effective_limits.memory_max_bytes, requested_bytes),
+                    )
+                cgroup_group = self._cgroup_manager.create(execution_id, effective_limits)
             launch_argv = [
                 item.replace("{cgroup_path}", str(cgroup_group)) if cgroup_group is not None else item
                 for item in self._launcher
