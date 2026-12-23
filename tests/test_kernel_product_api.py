@@ -300,3 +300,59 @@ def test_server_shutdown_closes_only_its_owned_worker_runtime(monkeypatch):
         assert server._worker_runtime is None
     finally:
         server.configure_worker_pool(None)
+
+
+def test_worker_runtime_api_reports_only_current_tenant_operational_state(monkeypatch):
+    class FakePool:
+        def task_context(self, execution_id):
+            return None
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            return False
+
+        def tenant_snapshot(self, tenant_id):
+            return {
+                "pending": 1,
+                "queued": 1,
+                "running": 0,
+                "max_workers": 4,
+                "max_pending": 16,
+                "max_pending_per_tenant": 8,
+                "closed": False,
+                "bounded": True,
+                "counts_consistent": False,
+            }
+
+    class FakeSupervisor:
+        enabled = True
+
+    class FakeGateway:
+        supervisor = FakeSupervisor()
+
+    class FakeRuntime:
+        pool = FakePool()
+        gateway = FakeGateway()
+
+    server.configure_worker_runtime(FakeRuntime())
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="viewer-a", role="viewer", tenant_id="tenant-a"
+    )
+    try:
+        response = client.get(
+            "/api/kernel/workers/runtime",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["runtime_connected"] is True
+        assert payload["worker_pool_open"] is True
+        assert payload["sandbox_configured"] is True
+        assert payload["sandbox_verified"] is False
+        assert payload["public_execution_submission"] is False
+        assert payload["administrative_worker_controls"] is False
+        assert payload["queue"]["pending"] == 1
+        assert "tenant_pending" not in payload["queue"]
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
+        server.configure_worker_pool(None)
+        server._worker_runtime = None
