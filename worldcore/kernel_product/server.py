@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hmac
 import os
+import sqlite3
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -257,7 +258,7 @@ def kernel_tenant_workers(
         raise HTTPException(status_code=403, detail='Tenant-scoped worker access denied.') from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail='Invalid worker query.') from exc
-    except (OSError, __import__('sqlite3').Error) as exc:
+    except (OSError, sqlite3.Error) as exc:
         raise HTTPException(status_code=503, detail='Tenant-scoped worker data is unavailable.') from exc
 
 @app.get('/api/kernel/audit')
