@@ -27,6 +27,21 @@ be finite, strictly greater than the request timeout and no longer than 30
 days. Legacy `running` rows without lease metadata are treated as abandoned
 and are eligible for recovery after the lease migration.
 
+For continuous local processing, `worldcore-worker` uses an explicit
+`TaskWorkerSupervisor`. Configure a bounded thread count with `--workers`
+(1-64); the default is one. Threads share the SQLite atomic claim boundary,
+so a task is claimed by only one current lease owner. Construction does not
+start threads: the supervisor requires an explicit `start()` call and
+`stop()` requests shutdown and joins its threads. Its snapshot reports
+processed, succeeded, failed, idle-poll and worker-error counts without
+exposing prompts or generated content. Worker exceptions are counted by class
+only; a claimed task whose execution cannot be durably finalized is left for
+lease recovery.
+
+The supervisor is process-local. Multiple processes may safely compete for
+SQLite claims, but they must each be configured with appropriate local
+resource limits. There is no distributed scheduler or remote control plane.
+
 The worker can be embedded by a local supervisor:
 
 ```python
@@ -37,7 +52,9 @@ worker = TaskWorker(app.state.task_store, app.state.ai_orchestrator)
 result = worker.run_once()  # None when the queue is empty
 ```
 
-The worker remains synchronous and local-first. Expired claims are recovered
+The worker remains synchronous and local-first. The CLI starts a bounded
+supervisor for continuous processing; `--once` still processes at most one
+task and does not start worker threads. Expired claims are recovered
 automatically on the next claim attempt; there is no background reaper, lease
 heartbeat, distributed scheduler, or cancellation API. Keep the API bound to
 localhost until authentication and authorization are implemented.
