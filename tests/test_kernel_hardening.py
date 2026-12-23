@@ -309,3 +309,37 @@ def test_publish_committed_event_requires_validated_event(tmp_path):
             Event("kernel.valid"),
             committed=1,
         )
+
+
+
+@pytest.mark.parametrize("metadata_field", ["event_name", "occurred_at"])
+def test_audit_integrity_rejects_malformed_persisted_event_metadata(
+    tmp_path, metadata_field
+):
+    kernel = Kernel(tmp_path / f"audit-metadata-{metadata_field}.sqlite3")
+    kernel.record_event("kernel.test.recorded", {})
+    event = kernel.list_events()[0]
+
+    with kernel.store._lock, kernel.store._connect() as connection:
+        if metadata_field == "event_name":
+            connection.execute(
+                "UPDATE kernel_events SET event_name = ? WHERE event_id = ?",
+                ("INVALID EVENT NAME", event["event_id"]),
+            )
+            connection.execute(
+                "UPDATE kernel_audit_log SET action = ? WHERE event_id = ?",
+                ("INVALID EVENT NAME", event["event_id"]),
+            )
+        else:
+            connection.execute(
+                "UPDATE kernel_events SET occurred_at = ? WHERE event_id = ?",
+                ("not-a-timezone-aware-timestamp", event["event_id"]),
+            )
+            connection.execute(
+                "UPDATE kernel_audit_log SET occurred_at = ? WHERE event_id = ?",
+                ("not-a-timezone-aware-timestamp", event["event_id"]),
+            )
+
+    result = kernel.audit_integrity()
+    assert result["ok"] is False
+    assert result["reason"] == "malformed_audit_metadata"
