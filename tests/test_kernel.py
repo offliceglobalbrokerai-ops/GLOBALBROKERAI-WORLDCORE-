@@ -412,3 +412,19 @@ def test_audit_corruption_fails_closed_for_kernel_mutations(tmp_path):
         kernel.record_event("kernel.test.after_corruption", {"attempted": True})
     with pytest.raises(RuntimeError, match="refusing startup"):
         Kernel(database)
+
+
+
+def test_kernel_startup_fails_closed_when_sqlite_integrity_check_fails(
+    tmp_path, monkeypatch
+):
+    from worldcore.kernel.store import KernelStore
+
+    monkeypatch.setattr(
+        KernelStore,
+        "integrity_check",
+        lambda self: {"ok": False, "integrity": "database disk image is malformed"},
+    )
+
+    with pytest.raises(RuntimeError, match="SQLite integrity check failed"):
+        Kernel(tmp_path / "sqlite-integrity-failure.sqlite3")
