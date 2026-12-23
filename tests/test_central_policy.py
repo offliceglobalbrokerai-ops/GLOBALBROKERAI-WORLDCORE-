@@ -41,8 +41,6 @@ def test_explicit_deny_overrides_allow_even_with_capability(tmp_path):
     store, permissions, policy = make_policy(tmp_path / "policy.sqlite3")
     store.add_rule(name="allow", effect="allow", created_by="admin.root",
                    action="files.read", module_id="module.files", tenant_id="tenant.acme")
-    store.add_rule(name="deny", effect="deny", created_by="admin.root",
-                   action="files.read", resource_id="unused", module_id="module.files") if False else None
     store.add_rule(name="deny tenant", effect="deny", created_by="admin.root",
                    action="files.read", module_id="module.files", tenant_id="tenant.acme",
                    conditions={"classification": "restricted"})
@@ -83,7 +81,10 @@ def test_audit_failure_fails_closed(tmp_path, monkeypatch):
                    action="files.read", module_id="module.files", tenant_id="tenant.acme")
     permissions.grant(module_id="module.files", principal_id="user.alice",
                       capability="files.read", actor_id="admin.root", tenant_id="tenant.acme")
-    monkeypatch.setattr(store, "record_decision", lambda *args: (_ for _ in ()).throw(RuntimeError()))
+    def fail_audit(*args):
+        raise RuntimeError("audit backend unavailable")
+
+    monkeypatch.setattr(store, "record_decision", fail_audit)
     result = policy.evaluate(request())
     assert result.allowed is False
     assert result.reason == "decision_audit_unavailable"
