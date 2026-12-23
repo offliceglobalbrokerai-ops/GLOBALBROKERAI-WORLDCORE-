@@ -99,7 +99,7 @@ PLANS: dict[PlanTier, PlanDefinition] = {
     ),
     PlanTier.BUSINESS: PlanDefinition(
         tier=PlanTier.BUSINESS,
-        price_minor=0,  # Not a commercial price; pricing is not configured.
+        price_minor=None,  # Commercial price is not configured; never imply free.
         currency="EUR",
         permanent=False,
         features=frozenset({
