@@ -99,12 +99,18 @@ class PluginProcessSupervisor:
         payload: dict[str, object],
     ) -> SandboxResult:
         if not self.enabled:
-            raise SandboxUnavailableError("plugin execution is disabled: no sandbox launcher configured")
+            raise SandboxUnavailableError(
+                "plugin execution is disabled: no sandbox launcher configured"
+            )
         root = Path(package_root).resolve(strict=True)
         if not root.is_dir():
             raise ValueError("package_root must be a directory")
         relative = Path(entrypoint)
-        if relative.is_absolute() or not relative.parts or any(part in {"..", "."} for part in relative.parts):
+        if (
+            relative.is_absolute()
+            or not relative.parts
+            or any(part in {"..", "."} for part in relative.parts)
+        ):
             raise ValueError("entrypoint must be a safe relative path")
         target = (root / relative).resolve(strict=True)
         if not target.is_file() or not target.is_relative_to(root):
@@ -219,7 +225,9 @@ class PluginProcessSupervisor:
 
         stdout = bytes(stdout_buffer)
         if process.returncode != 0:
-            raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
+            raise SandboxExecutionError(
+                f"plugin process failed with exit code {process.returncode}"
+            )
 
         def reject_non_finite(value: str):
             raise ValueError(f"non-finite JSON number: {value}")
