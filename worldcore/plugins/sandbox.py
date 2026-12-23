@@ -73,7 +73,7 @@ class PluginProcessSupervisor:
                 process.kill()
         except ProcessLookupError:
             pass
-        except OSError as signal_error:
+        except OSError:
             try:
                 process.kill()
             except ProcessLookupError:
