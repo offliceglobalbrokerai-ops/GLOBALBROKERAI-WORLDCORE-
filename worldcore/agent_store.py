@@ -15,6 +15,7 @@ from uuid import uuid4
 
 
 _MAX_QUEUED_TASKS = 10_000
+_MAX_QUEUED_TASKS_PER_TENANT = 1_000
 _MAX_RESULT_BYTES = 1_048_576
 
 
@@ -219,7 +220,11 @@ class AgentTaskStore:
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 128:
             raise ValueError("owner_id must be a non-empty string of at most 128 characters")
-        if not isinstance(max_attempts, int) or not 1 <= max_attempts <= 10:
+        if (
+            not isinstance(max_attempts, int)
+            or isinstance(max_attempts, bool)
+            or not 1 <= max_attempts <= 10
+        ):
             raise ValueError("max_attempts must be between 1 and 10")
         if not isinstance(objective, str) or not objective.strip() or len(objective) > 20_000:
             raise ValueError("objective must contain 1 to 20000 characters")
@@ -230,6 +235,13 @@ class AgentTaskStore:
             ).fetchone()[0]
             if int(queued) >= _MAX_QUEUED_TASKS:
                 raise ValueError("agent task queue is full")
+            tenant_queued = self._connection.execute(
+                """SELECT COUNT(*) FROM omega_agent_tasks
+                   WHERE tenant_id=? AND state='queued'""",
+                (tenant_id.strip(),),
+            ).fetchone()[0]
+            if int(tenant_queued) >= _MAX_QUEUED_TASKS_PER_TENANT:
+                raise ValueError("tenant agent task queue is full")
             self._connection.execute(
                 """INSERT INTO omega_agent_tasks(
                        task_id, agent_id, tenant_id, owner_id, objective, state, max_attempts
