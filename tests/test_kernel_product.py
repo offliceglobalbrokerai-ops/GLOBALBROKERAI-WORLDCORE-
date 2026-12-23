@@ -112,7 +112,7 @@ def test_database_snapshot_supports_legacy_execution_schema(tmp_path):
     assert worker["lease_expires_at"] is None
     assert worker["error_code"] is None
 
-def test_worker_lease_state_uses_explicit_timezone_and_never_guesses(tmp_path):
+def test_worker_lease_state_uses_explicit_timezone_and_never_guesses():
     now = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
     assert _execution_lease_state(
         {"status": "running", "lease_expires_at": "2026-12-23T12:01:00+00:00"},
