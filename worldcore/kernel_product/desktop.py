@@ -5,6 +5,25 @@ import json
 import platform
 import tkinter as tk
 from datetime import datetime, timezone
+
+
+def _execution_lease_state(execution: dict, *, now: datetime | None = None) -> str:
+    """Describe persisted lease expiry without claiming a worker process is alive."""
+    if execution.get("status") != "running":
+        return "—"
+    expiry = execution.get("lease_expires_at")
+    if not isinstance(expiry, str) or not expiry.strip():
+        return "UNKNOWN"
+    try:
+        parsed = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+    except ValueError:
+        return "UNKNOWN"
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return "UNKNOWN"
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    return "EXPIRED" if parsed <= current else "VALID"
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -220,16 +239,16 @@ class KernelDashboard:
         )
         worker_filter.pack(side="left", padx=(8, 0))
         worker_filter.bind("<<ComboboxSelected>>", lambda _event: self._populate_workers())
-        columns = ("status", "module", "priority", "created", "heartbeat", "lease", "error")
+        columns = ("status", "module", "priority", "created", "heartbeat", "lease", "lease_state", "error")
         self.worker_tree = ttk.Treeview(frame, columns=columns, show="headings", height=12)
         headings = {
             "status": "STATUS", "module": "MODULE", "priority": "PRIORITY",
             "created": "CREATED", "heartbeat": "LAST HEARTBEAT",
-            "lease": "LEASE EXPIRES", "error": "ERROR CODE",
+            "lease": "LEASE EXPIRES", "lease_state": "LEASE STATE", "error": "ERROR CODE",
         }
         widths = {
             "status": 105, "module": 160, "priority": 75, "created": 155,
-            "heartbeat": 155, "lease": 155, "error": 145,
+            "heartbeat": 155, "lease": 155, "lease_state": 105, "error": 145,
         }
         for column in columns:
             self.worker_tree.heading(column, text=headings[column])
@@ -391,6 +410,7 @@ class KernelDashboard:
                     execution.get("priority", 0), execution.get("created_at", ""),
                     execution.get("heartbeat_at") or "—",
                     execution.get("lease_expires_at") or "—",
+                    _execution_lease_state(execution),
                     execution.get("error_code") or "—",
                 ),
             )
