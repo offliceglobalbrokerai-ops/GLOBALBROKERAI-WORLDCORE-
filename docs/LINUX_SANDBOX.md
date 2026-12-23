@@ -32,9 +32,25 @@ the launcher argv as JSON (replace the interpreter path with that environment's
 actual `python` executable):
 
 ```bash
-export WORLDCORE_PLUGIN_SANDBOX_LAUNCHER='["/path/to/worldcore-python","-m","worldcore.plugins.linux_sandbox_launcher"]'
+export WORLDCORE_PLUGIN_SANDBOX_LAUNCHER='["/path/to/worldcore-python","-m","worldcore.plugins.linux_sandbox_launcher","{cgroup_path}"]'
 export WORLDCORE_PLUGIN_SANDBOX_REVIEWED=true
+
+# Optional, but recommended on a delegated cgroup v2 host:
+export WORLDCORE_PLUGIN_CGROUP_V2_ROOT=/sys/fs/cgroup/worldcore-delegated
+export WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US=100000
+export WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US=100000
+export WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES=268435456
+export WORLDCORE_PLUGIN_CGROUP_PIDS_MAX=64
 ```
+
+When `WORLDCORE_PLUGIN_CGROUP_V2_ROOT` is set, the supervisor creates a
+unique cgroup for each execution, applies and reads back the CPU, memory and
+PID limits, and substitutes `{cgroup_path}` in the launcher argv. The trusted
+launcher attaches itself before starting bubblewrap and verifies membership.
+The supervisor kills any residual cgroup members and removes the group after
+execution. Cgroup configuration without a delegated root, a matching launcher
+placeholder, or usable controllers fails closed. Each limit can be omitted to
+use the corresponding `CgroupV2Limits` default.
 
 The review flag is an explicit operator attestation, not an automatic security
 certification. Keep the launcher opt-in. If bubblewrap, namespace support,
