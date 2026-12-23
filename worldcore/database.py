@@ -59,7 +59,11 @@ class TaskStore:
         tenant_id: str | None = None, owner_id: str | None = None,
         priority: int = 0,
     ) -> dict[str, Any]:
-        if isinstance(priority, bool) or not isinstance(priority, int) or not -1000 <= priority <= 1000:
+        if (
+            isinstance(priority, bool)
+            or not isinstance(priority, int)
+            or not -1000 <= priority <= 1000
+        ):
             raise ValueError("priority must be an integer between -1000 and 1000")
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
@@ -113,7 +117,7 @@ class TaskStore:
                 "(status = 'queued' OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
                 "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))",
-                "AND COALESCE(attempt_count,0) < ?" 
+                "COALESCE(attempt_count,0) < ?"
             ]
             parameters: list[object] = [max_attempts]
             if task_id is not None:
