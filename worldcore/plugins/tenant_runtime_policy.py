@@ -176,8 +176,8 @@ class TenantPluginRuntimePolicy:
             authorization_check=lambda: self.metadata_store.is_execution_authorized(
                 tenant_id, plugin_id, permission, generation
             ),
-            process_started=lambda process: self._register_process(
-                process, tenant_id, plugin_id, permission, generation
+            process_started=lambda process, db: self._register_process(
+                process, tenant_id, plugin_id, permission, generation, db
             ),
             entrypoint=entrypoint,
             payload=scoped_payload,
