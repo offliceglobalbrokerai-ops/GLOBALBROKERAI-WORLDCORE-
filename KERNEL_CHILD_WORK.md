@@ -259,3 +259,6 @@ Follow-up input hardening: role validation now checks type before set membership
 - Tests added for atomic registration, stale-grant denial, PID reuse, active-worker preservation, other-host isolation, and ambiguous boot identity. A runtime lifecycle test exercises registration and normal cleanup.
 - Limits: this is same-host process recovery with a shared SQLite DB, not distributed multi-host supervision. It cannot provide host attestation against cloned machine images, and unresolved records need operator review. Production OS sandbox enforcement remains independently unverified.
 - Tests NOT RUN. No GitHub Actions, merge, or deployment.
+
+
+- Additional recovery boundary: process-group signaling cannot guarantee termination of descendants that deliberately escape the process group. A production sandbox must additionally enforce cgroup/process-tree containment; that OS enforcement remains unverified. There is also an unavoidable small crash window between OS process creation and durable row insertion, which requires a host-level supervisor/cgroup for stronger guarantees.
