@@ -11,6 +11,7 @@ import json
 import os
 import signal
 import subprocess
+import uuid
 import time
 from collections import defaultdict
 from collections.abc import Callable, ContextManager, Sequence
@@ -33,6 +34,34 @@ class SandboxResult:
     plugin_id: str
     return_code: int
     output: dict[str, object]
+
+
+def _linux_process_identity(pid: int) -> dict[str, int | str] | None:
+    """Return a verifiable Linux process identity; never infer identity from PID alone."""
+    if os.name != "posix" or not Path("/proc").is_dir():
+        return None
+    try:
+        stat_text = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        tail = stat_text[stat_text.rfind(")") + 2 :].split()
+        if len(tail) <= 19:
+            return None
+        process_group = int(tail[2])
+        start_ticks = int(tail[19])
+        status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+        uid_line = next(line for line in status.splitlines() if line.startswith("Uid:"))
+        uid = int(uid_line.split()[1])
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        machine_id_path = Path("/etc/machine-id")
+        machine_id = machine_id_path.read_text().strip() if machine_id_path.is_file() else ""
+        if not boot_id or not machine_id:
+            return None
+        return {
+            "pid": pid, "process_group": process_group,
+            "start_ticks": start_ticks, "uid": uid,
+            "boot_id": boot_id, "machine_id": machine_id,
+        }
+    except (OSError, ValueError, StopIteration, IndexError):
+        return None
 
 
 class PluginProcessSupervisor:
@@ -187,6 +216,7 @@ class PluginProcessSupervisor:
         expected_generation: int | None = None,
         launch_guard: Callable[[], ContextManager[object]] | None = None,
         authorization_check: Callable[[], bool] | None = None,
+        process_started: Callable[[subprocess.Popen], Callable[[], None]] | None = None,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -237,6 +267,7 @@ class PluginProcessSupervisor:
                 raise SandboxExecutionError("plugin execution was cancelled before launch")
 
         guard = launch_guard() if launch_guard is not None else nullcontext()
+        unregister_process: Callable[[], None] | None = None
         try:
             # A durable metadata-store guard can hold SQLite's write reservation
             # across Popen and local active-registry insertion. Revocation then
@@ -261,6 +292,15 @@ class PluginProcessSupervisor:
                             "plugin execution was cancelled during process launch"
                         )
                     self._active[scope].add(process)
+                if process_started is not None:
+                    try:
+                        unregister_process = process_started(process)
+                    except Exception:
+                        self._terminate_process_tree(process)
+                        process.wait()
+                        with self._active_lock:
+                            self._active[scope].discard(process)
+                        raise
         except OSError as exc:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
 
@@ -356,6 +396,13 @@ class PluginProcessSupervisor:
                     active.discard(process)
                     if not active:
                         self._active.pop(scope, None)
+            if unregister_process is not None:
+                try:
+                    unregister_process()
+                except Exception as exc:
+                    raise SandboxExecutionError(
+                        "unable to clear durable plugin process registration"
+                    ) from exc
 
         if authorization_revoked:
             raise SandboxExecutionError("plugin execution was revoked while running")
