@@ -46,7 +46,10 @@ class AgentTaskStore:
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                     claimed_at TEXT,
-                    claim_token TEXT
+                    claim_token TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    next_run_at TEXT
                 )"""
             )
             schema_row = self._connection.execute(
@@ -65,7 +68,10 @@ class AgentTaskStore:
                         result TEXT, error TEXT,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                        claimed_at TEXT, claim_token TEXT
+                        claimed_at TEXT, claim_token TEXT,
+                        attempt_count INTEGER NOT NULL DEFAULT 0,
+                        max_attempts INTEGER NOT NULL DEFAULT 3,
+                        next_run_at TEXT
                     )"""
                 )
                 legacy_columns = {
@@ -98,6 +104,18 @@ class AgentTaskStore:
                 self._connection.execute(
                     "ALTER TABLE omega_agent_tasks ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'system'"
                 )
+            if "attempt_count" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "max_attempts" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3"
+                )
+            if "next_run_at" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN next_run_at TEXT"
+                )
             self._connection.execute(
                 """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_owner
                    ON omega_agent_tasks(tenant_id, owner_id, created_at, task_id)"""
@@ -117,6 +135,7 @@ class AgentTaskStore:
     def create_task(
         self, task_id: str, agent_id: str, objective: str, *,
         tenant_id: str = "default", owner_id: str = "system",
+        max_attempts: int = 3,
     ) -> dict[str, Any]:
         if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
             raise ValueError("task_id must be a non-empty string of at most 128 characters")
@@ -126,6 +145,8 @@ class AgentTaskStore:
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 128:
             raise ValueError("owner_id must be a non-empty string of at most 128 characters")
+        if not isinstance(max_attempts, int) or not 1 <= max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10")
         if not isinstance(objective, str) or not objective.strip() or len(objective) > 20_000:
             raise ValueError("objective must contain 1 to 20000 characters")
         with self._lock, self._connection:
@@ -137,9 +158,9 @@ class AgentTaskStore:
                 raise ValueError("agent task queue is full")
             self._connection.execute(
                 """INSERT INTO omega_agent_tasks(
-                       task_id, agent_id, tenant_id, owner_id, objective, state
-                   ) VALUES (?, ?, ?, ?, ?, 'queued')""",
-                (task_id, agent_id, tenant_id.strip(), owner_id.strip(), objective.strip()),
+                       task_id, agent_id, tenant_id, owner_id, objective, state, max_attempts
+                   ) VALUES (?, ?, ?, ?, ?, 'queued', ?)""",
+                (task_id, agent_id, tenant_id.strip(), owner_id.strip(), objective.strip(), max_attempts),
             )
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
@@ -151,13 +172,14 @@ class AgentTaskStore:
             self._connection.execute("BEGIN IMMEDIATE")
             row = self._connection.execute(
                 """SELECT task_id FROM omega_agent_tasks WHERE state='queued'
+                   AND (next_run_at IS NULL OR next_run_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                    ORDER BY created_at, task_id LIMIT 1"""
             ).fetchone()
             if row is None:
                 return None
             token = str(uuid4())
             cursor = self._connection.execute(
-                """UPDATE omega_agent_tasks SET state='running',
+                """UPDATE omega_agent_tasks SET state='running', attempt_count=attempt_count+1,
                    claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                    claim_token=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id=? AND state='queued'""",
@@ -241,6 +263,49 @@ class AgentTaskStore:
             ).fetchone()
         return self._decode(row)
 
+    def fail_task(
+        self, task_id: str, claim_token: str, error: str, *,
+        retry_base_seconds: float = 2.0, retry_max_seconds: float = 300.0,
+    ) -> dict[str, Any] | None:
+        """Record a failed attempt and schedule bounded exponential retry."""
+        if not task_id or not claim_token:
+            raise ValueError("task_id and claim_token are required")
+        if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
+            raise ValueError("invalid retry backoff bounds")
+        with self._lock, self._connection:
+            row = self._connection.execute(
+                """SELECT attempt_count,max_attempts FROM omega_agent_tasks
+                   WHERE task_id=? AND state='running' AND claim_token=?""",
+                (task_id, claim_token),
+            ).fetchone()
+            if row is None:
+                return None
+            attempts, maximum = int(row["attempt_count"]), int(row["max_attempts"])
+            if attempts < maximum:
+                delay = min(retry_max_seconds, retry_base_seconds * (2 ** max(0, attempts - 1)))
+                cursor = self._connection.execute(
+                    """UPDATE omega_agent_tasks SET state='queued', error=?,
+                       claimed_at=NULL, claim_token=NULL,
+                       next_run_at=strftime('%Y-%m-%dT%H:%M:%fZ','now', ?),
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE task_id=? AND state='running' AND claim_token=?""",
+                    (error[:500], f"+{delay} seconds", task_id, claim_token),
+                )
+            else:
+                cursor = self._connection.execute(
+                    """UPDATE omega_agent_tasks SET state='failed', error=?,
+                       claimed_at=NULL, claim_token=NULL, next_run_at=NULL,
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE task_id=? AND state='running' AND claim_token=?""",
+                    (error[:500], task_id, claim_token),
+                )
+            if cursor.rowcount != 1:
+                return None
+            updated = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return self._decode(updated)
+
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
         if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
             raise ValueError("stale_after_seconds must be between 1 and 604800")
@@ -248,8 +313,12 @@ class AgentTaskStore:
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
             cursor = self._connection.execute(
-                """UPDATE omega_agent_tasks SET state='queued', claimed_at=NULL,
-                   claim_token=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                """UPDATE omega_agent_tasks SET state=CASE WHEN attempt_count < max_attempts THEN 'queued' ELSE 'failed' END,
+                   claimed_at=NULL, claim_token=NULL,
+                   next_run_at=CASE WHEN attempt_count < max_attempts
+                       THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
+                   error=CASE WHEN attempt_count < max_attempts THEN error ELSE 'Lease expired; retry limit reached' END,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE state='running' AND
                    (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
                 (cutoff,),
