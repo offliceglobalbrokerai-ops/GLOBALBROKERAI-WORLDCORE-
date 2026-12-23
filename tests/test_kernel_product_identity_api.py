@@ -132,3 +132,21 @@ def test_global_identity_audit_is_owner_only_and_verifies_chain(client, monkeypa
     assert client.get("/api/identity/audit", headers={
         "Authorization": "Bearer " + viewer_token
     }).status_code == 403
+
+
+def test_api_lists_sessions_and_revokes_other_sessions(client):
+    client.post("/api/identity/register", json={
+        "email": "sessions-api@example.com", "password": "a sufficiently long password"
+    })
+    first = client.post("/api/identity/login", json={
+        "email": "sessions-api@example.com", "password": "a sufficiently long password"
+    }).json()["access_token"]
+    client.post("/api/identity/login", json={
+        "email": "sessions-api@example.com", "password": "a sufficiently long password"
+    })
+    headers = {"Authorization": "Bearer " + first}
+    assert len(client.get("/api/identity/sessions", headers=headers).json()["sessions"]) == 2
+    revoked = client.post("/api/identity/sessions/revoke-others", headers=headers)
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] == 1
+    assert client.get("/api/identity/me", headers=headers).status_code == 200
