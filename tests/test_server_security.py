@@ -64,3 +64,25 @@ def test_read_only_token_can_read_but_cannot_mutate(tmp_path, monkeypatch) -> No
         headers=headers,
     )
     assert denied.status_code == 403
+
+
+
+def test_read_only_token_cannot_read_task_prompts_or_results(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "administrator-token-with-more-than-32-characters")
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-only-secret")
+    client = TestClient(create_app(tmp_path / "read-only-tasks.sqlite3"))
+    admin = {"Authorization": "Bearer administrator-token-with-more-than-32-characters"}
+    reader = {"Authorization": "Bearer read-only-secret"}
+
+    created = client.post(
+        "/tasks",
+        json={"prompt": "private tenant task content", "provider": "ollama", "model": "qwen"},
+        headers=admin,
+    )
+    assert created.status_code == 201
+    task_id = created.json()["task_id"]
+
+    assert client.get("/tasks", headers=reader).status_code == 403
+    assert client.get(f"/tasks/{task_id}", headers=reader).status_code == 403
+    assert client.get("/tasks", headers=admin).status_code == 200
+    assert client.get(f"/tasks/{task_id}", headers=admin).status_code == 200
