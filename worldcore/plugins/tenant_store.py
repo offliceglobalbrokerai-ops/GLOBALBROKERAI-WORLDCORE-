@@ -127,9 +127,14 @@ class TenantPluginStore:
         ):
             raise ValueError("tenant, actor, plugin and permission identifiers are required")
         with self._connect() as db:
-            exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
-            if exists is None:
+            declaration = db.execute(
+                "SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
+            if declaration is None:
                 raise KeyError("Plugin not found")
+            if permission not in declaration["permissions"].split(","):
+                raise ValueError("permission is not declared in plugin manifest")
             db.execute("DELETE FROM tenant_plugin_grants WHERE tenant_id=? AND plugin_id=? AND permission=?", (tenant_id, plugin_id, permission))
             self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
