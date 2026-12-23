@@ -308,3 +308,45 @@ def test_package_execution_path_rejects_database_path_substitution(tmp_path):
 
     with pytest.raises(PermissionError, match="does not match"):
         manager.get_install_path("org-a", "crm.connector", "1.0.0")
+
+
+def test_concurrent_tenant_package_installs_are_serialized(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    digest = hashlib.sha256(data).hexdigest()
+    managers = [
+        manager,
+        TenantPluginPackageManager(manager.database_path, metadata),
+    ]
+
+    def install(candidate):
+        try:
+            return candidate.install("org-a", "crm.connector", data, digest, "user-a")
+        except Exception as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(install, managers))
+
+    assert sum(isinstance(result, dict) for result in results) == 1
+    assert len(manager.list_versions("org-a", "crm.connector")) == 1
+    assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+
+
+def test_tenant_storage_rejects_directory_symlink_to_another_tenant(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    tenant_a = manager._tenant_root("org-a")
+    tenant_b_digest = hashlib.sha256(b"org-b").hexdigest()
+    tenant_b = manager.root / tenant_b_digest
+    try:
+        tenant_b.symlink_to(tenant_a, target_is_directory=True)
+    except (NotImplementedError, OSError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    with pytest.raises(PermissionError, match="must not be a symlink"):
+        manager._tenant_root("org-b")
+
+    assert tenant_a.is_dir()
