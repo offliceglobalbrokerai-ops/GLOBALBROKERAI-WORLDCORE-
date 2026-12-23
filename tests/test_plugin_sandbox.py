@@ -43,7 +43,10 @@ def test_supervisor_uses_explicit_argv_and_json_protocol(tmp_path):
 
 
 def test_supervisor_rejects_path_traversal(tmp_path):
-    supervisor = PluginProcessSupervisor([sys.executable, "-c", "print('{}')"], enforcement_verifier=lambda argv: True)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+        enforcement_verifier=lambda argv: True,
+    )
     with pytest.raises(ValueError, match="safe relative"):
         supervisor.execute(
             plugin_id="sample.plugin",
@@ -99,7 +102,9 @@ def test_supervisor_terminates_descendants_that_inherit_output_pipes(tmp_path):
             "print(json.dumps({'ok':True}))"
         ),
     ]
-    supervisor = PluginProcessSupervisor(launcher, timeout_seconds=2, enforcement_verifier=lambda argv: True)
+    supervisor = PluginProcessSupervisor(
+        launcher, timeout_seconds=2, enforcement_verifier=lambda argv: True
+    )
     result = supervisor.execute(
         plugin_id="sample.plugin",
         version="1.0.0",
