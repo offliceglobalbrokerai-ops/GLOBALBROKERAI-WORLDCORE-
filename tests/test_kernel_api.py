@@ -47,7 +47,10 @@ def test_kernel_module_listing_reports_registered_modules() -> None:
 def test_kernel_management_api_persists_modules_and_capabilities(tmp_path) -> None:
     from worldcore.app import create_app
 
-    local_client = TestClient(create_app(tmp_path / "kernel-api.sqlite3"), headers={"Authorization": "Bearer test-kernel-admin-token"})
+    local_client = TestClient(
+        create_app(tmp_path / "kernel-api.sqlite3"),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     registered = local_client.post(
         "/kernel/modules",
         json={"module_id": "api-core", "version": "1.0.0", "dependencies": []},
@@ -73,7 +76,10 @@ def test_kernel_management_api_persists_modules_and_capabilities(tmp_path) -> No
 def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> None:
     from worldcore.app import create_app
 
-    local_client = TestClient(create_app(tmp_path / "kernel-deps.sqlite3"), headers={"Authorization": "Bearer test-kernel-admin-token"})
+    local_client = TestClient(
+        create_app(tmp_path / "kernel-deps.sqlite3"),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"})
     local_client.post(
         "/kernel/modules",
@@ -91,7 +97,10 @@ def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
     from worldcore.app import create_app
 
     database = tmp_path / "plugin-restart.sqlite3"
-    first = TestClient(create_app(database), headers={"Authorization": "Bearer test-kernel-admin-token"})
+    first = TestClient(
+        create_app(database),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     created = first.post(
         "/plugins",
         json={
@@ -108,7 +117,10 @@ def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
         json={"permission": "storage.read"},
     ).status_code == 200
 
-    second = TestClient(create_app(database), headers={"Authorization": "Bearer test-kernel-admin-token"})
+    second = TestClient(
+        create_app(database),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     restored = second.get("/plugins")
     assert restored.status_code == 200
     assert restored.json()["plugins"] == [
@@ -127,7 +139,10 @@ def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None
     from worldcore.app import create_app
 
     database = tmp_path / "plugin-remove.sqlite3"
-    client = TestClient(create_app(database), headers={"Authorization": "Bearer test-kernel-admin-token"})
+    client = TestClient(
+        create_app(database),
+        headers={"Authorization": "Bearer test-kernel-admin-token"},
+    )
     created = client.post(
         "/plugins",
         json={
