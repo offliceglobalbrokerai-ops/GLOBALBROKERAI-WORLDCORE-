@@ -86,6 +86,7 @@ class PluginProcessSupervisor:
         self._cgroup_manager = cgroup_manager
         self._cgroup_limits = cgroup_limits
         self._launcher = tuple(launcher or ())
+        self.reviewed = bool(reviewed)
         self._active_lock = threading.RLock()
         self._active_processes: dict[str, subprocess.Popen] = {}
         # Execution IDs are reserved before Popen to make startup cancellable.
@@ -99,7 +100,7 @@ class PluginProcessSupervisor:
     def from_environment(cls) -> PluginProcessSupervisor:
         raw = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()
         if not raw:
-            return cls()
+            return cls(reviewed=False)
         try:
             launcher = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -114,7 +115,8 @@ class PluginProcessSupervisor:
 
     @property
     def enabled(self) -> bool:
-        return bool(self._launcher)
+        """Only enable process execution when the operator explicitly attests review."""
+        return bool(self._launcher) and self.reviewed
 
     def cancel(self, execution_id: str) -> bool:
         """Terminate an active external process."""
