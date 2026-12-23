@@ -112,3 +112,36 @@ def test_claim_rejects_invalid_lease_duration(tmp_path):
     for value in (0, -1, float("inf"), float("nan"), True, 10**10000):
         with pytest.raises(ValueError, match="lease_seconds"):
             store.claim_task(task["task_id"], lease_seconds=value)
+
+
+
+def test_expired_lease_cannot_complete_even_before_reclaim(tmp_path):
+    store = TaskStore(tmp_path / "expired-fence.db")
+    task = store.create_task(prompt="x", provider="local", model="test")
+    claim = store.claim_task(task["task_id"], lease_seconds=60)
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = 0 WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="late",
+        lease_token=claim["lease_token"],
+    ) is None
+
+
+def test_legacy_running_task_without_lease_is_recovered(tmp_path):
+    store = TaskStore(tmp_path / "legacy-running.db")
+    task = store.create_task(prompt="x", provider="local", model="test")
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET status = 'running' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    recovered = store.claim_task(task["task_id"], lease_seconds=60)
+    assert recovered is not None
+    assert recovered["status"] == "running"
+    assert recovered["attempt_count"] == 1
+    assert recovered["lease_token"]
