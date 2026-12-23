@@ -246,7 +246,10 @@ class AgentTaskStore:
                 """INSERT INTO omega_agent_tasks(
                        task_id, agent_id, tenant_id, owner_id, objective, state, max_attempts
                    ) VALUES (?, ?, ?, ?, ?, 'queued', ?)""",
-                (task_id, agent_id, tenant_id.strip(), owner_id.strip(), objective.strip(), max_attempts),
+                (
+                    task_id, agent_id, tenant_id.strip(), owner_id.strip(),
+                    objective.strip(), max_attempts,
+                ),
             )
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
