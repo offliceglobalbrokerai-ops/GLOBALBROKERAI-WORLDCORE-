@@ -158,7 +158,9 @@ class TenantPluginRuntimePolicy:
         # store; callers cannot substitute an arbitrary filesystem directory.
         package_root = self.package_store.get_install_path(tenant_id, plugin_id, version)
         if self.metadata_store.get_execution_generation(tenant_id, plugin_id) != generation:
-            raise PermissionError("plugin execution authorization was invalidated by a concurrent revoke")
+            raise PermissionError(
+                "plugin execution authorization was invalidated by a concurrent revoke"
+            )
         # Tenant context is explicit in the process protocol; the external
         # sandbox remains responsible for enforcing filesystem/network limits.
         scoped_payload: dict[str, object] = {
