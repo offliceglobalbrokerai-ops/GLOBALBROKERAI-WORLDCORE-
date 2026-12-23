@@ -208,6 +208,9 @@ class TenantCreateRequest(BaseModel):
 class TenantMembershipRequest(BaseModel):
     tenant_id: str | None = Field(default=None, max_length=128)
 
+class ModuleGrantRequest(BaseModel):
+    permission: str = Field(min_length=1, max_length=16)
+
 @app.post('/api/identity/bootstrap-owner', status_code=201)
 def identity_bootstrap_owner(payload: BootstrapOwnerRequest) -> dict:
     try:
@@ -222,6 +225,59 @@ def identity_set_role(target_user_id: str, payload: RoleChangeRequest, credentia
         _identity.set_role(credentials.credentials, target_user_id, payload.role)
     except IdentityError as exc:
         raise HTTPException(status_code=403, detail='Role change denied.') from exc
+
+
+
+@app.get('/api/identity/module-access')
+def identity_module_access(principal: Principal = Depends(identity_principal)) -> dict:
+    return {'grants': _identity.list_module_access(principal.actor_id)}
+
+@app.put('/api/identity/users/{target_user_id}/modules/{module_id}', status_code=204)
+def identity_grant_module_access(
+    target_user_id: str,
+    module_id: str,
+    payload: ModuleGrantRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    principal: Principal = Depends(identity_principal),
+) -> None:
+    assert credentials is not None
+    try:
+        _identity.grant_module_access(
+            credentials.credentials, target_user_id, module_id, payload.permission
+        )
+    except IdentityError as exc:
+        raise HTTPException(status_code=403, detail='Module access change denied.') from exc
+
+@app.get('/api/kernel/modules')
+def kernel_accessible_modules(principal: Principal = Depends(identity_principal)) -> dict:
+    try:
+        _authorization.require(principal, 'kernel.modules.read')
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Module inventory access denied.') from exc
+    snapshot = _product.database_snapshot(tenant_id=principal.tenant_id, tenant_scope=True)
+    modules = [
+        item for item in snapshot.get('modules', [])
+        if _identity.can_access_module(principal.actor_id, item['module_id'], 'read')
+    ]
+    return {'modules': modules, 'grants': _identity.list_module_access(principal.actor_id)}
+
+@app.get('/api/kernel/modules/{module_id}')
+def kernel_accessible_module(
+    module_id: str, principal: Principal = Depends(identity_principal)
+) -> dict:
+    try:
+        _authorization.require(principal, 'kernel.modules.read')
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Module inventory access denied.') from exc
+    if not _identity.can_access_module(principal.actor_id, module_id, 'read'):
+        raise HTTPException(status_code=403, detail='Module access has not been granted.')
+    snapshot = _product.database_snapshot(tenant_id=principal.tenant_id, tenant_scope=True)
+    module = next(
+        (item for item in snapshot.get('modules', []) if item['module_id'] == module_id), None
+    )
+    if module is None:
+        raise HTTPException(status_code=404, detail='Module not found.')
+    return module
 
 
 @app.get('/api/tenants')
