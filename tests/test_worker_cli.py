@@ -85,3 +85,15 @@ def test_worker_cli_rejects_invalid_max_attempts(monkeypatch, attempts):
     with pytest.raises(SystemExit) as exc_info:
         main()
     assert exc_info.value.code == 2
+
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "65"])
+def test_worker_cli_rejects_invalid_per_scope_concurrency(monkeypatch, limit):
+    monkeypatch.setattr(
+        sys, "argv",
+        ["worldcore-worker", "--max-running-per-scope", limit],
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 2
