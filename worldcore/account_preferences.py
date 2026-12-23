@@ -13,6 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from worldcore.jurisdiction_catalog import DEFAULT_CATALOG
+from worldcore.schema_migrations import run_migrations
 
 _LANGUAGE = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -28,6 +29,7 @@ class AccountPreferences:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
         self._countries = self._load_countries()
+        run_migrations(self.database_path)
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
 
@@ -90,11 +92,11 @@ class AccountPreferences:
                 raise ValueError("time_zone must be a valid IANA timezone")
             try:
                 ZoneInfo(value)
-            except ZoneInfoNotFoundError as exc:
+            except (ZoneInfoNotFoundError, ValueError) as exc:
                 raise ValueError("time_zone must be a valid IANA timezone") from exc
         if "customer_type" in clean:
             value = clean["customer_type"]
-            if value not in _CUSTOMER_TYPES:
+            if not isinstance(value, str) or value not in _CUSTOMER_TYPES:
                 raise ValueError("unsupported customer_type")
         return clean
 
