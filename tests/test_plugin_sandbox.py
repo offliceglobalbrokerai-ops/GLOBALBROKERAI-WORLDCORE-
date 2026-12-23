@@ -458,7 +458,7 @@ def test_cgroup_enforcement_creates_and_removes_execution_group(tmp_path, monkey
     def remove(path):
         calls.append(("remove", path))
     monkeypatch.setattr(manager, "create", create)
-    monkeypatch.setattr(manager, "remove", remove)
+    monkeypatch.setattr(manager, "terminate_and_remove", remove)
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
         cgroup_manager=manager,
