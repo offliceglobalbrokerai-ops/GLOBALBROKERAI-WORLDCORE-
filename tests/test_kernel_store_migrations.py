@@ -1,5 +1,7 @@
 """SQLite schema migration tests for durable kernel executions."""
 import sqlite3
+
+import pytest
 from concurrent.futures import ThreadPoolExecutor
 
 from worldcore.kernel.store import KernelStore

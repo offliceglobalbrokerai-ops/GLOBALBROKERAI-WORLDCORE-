@@ -490,17 +490,17 @@ class KernelStore:
             for row in rows
         ]
 
-    def audit_integrity(self) -> dict[str, object]:
-        with self._lock, self._connect() as connection:
-            rows = connection.execute(
-                """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
-                          previous_hash, entry_hash
-                   FROM kernel_audit_log ORDER BY audit_seq ASC"""
-            ).fetchall()
-            events = connection.execute(
-                """SELECT event_id, event_name, payload, occurred_at
-                   FROM kernel_events"""
-            ).fetchall()
+    @staticmethod
+    def _audit_integrity_connection(connection: sqlite3.Connection) -> dict[str, object]:
+        rows = connection.execute(
+            """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
+                      previous_hash, entry_hash
+               FROM kernel_audit_log ORDER BY audit_seq ASC"""
+        ).fetchall()
+        events = connection.execute(
+            """SELECT event_id, event_name, payload, occurred_at
+               FROM kernel_events"""
+        ).fetchall()
         expected_previous = "0" * 64
         audited_ids: set[str] = set()
         for row in rows:
@@ -515,7 +515,6 @@ class KernelStore:
                 return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
             audited_ids.add(row["event_id"])
             expected_previous = row["entry_hash"]
-
         event_by_id = {row["event_id"]: row for row in events}
         for row in rows:
             event = event_by_id.get(row["event_id"])
@@ -528,6 +527,14 @@ class KernelStore:
         if any(event_id not in audited_ids for event_id in event_by_id):
             return {"ok": False, "entries": len(rows), "invalid_sequence": -1}
         return {"ok": True, "entries": len(rows), "invalid_sequence": None}
+
+    def audit_integrity(self) -> dict[str, object]:
+        with self._lock:
+            connection = self._connect()
+            try:
+                return self._audit_integrity_connection(connection)
+            finally:
+                connection.close()
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
@@ -1137,6 +1144,54 @@ class KernelStore:
         with self._lock, self._connect() as connection:
             cursor = connection.execute("DELETE FROM kernel_config WHERE config_key = ?", (key,))
         return cursor.rowcount == 1
+
+    def backup_to(self, destination: str | Path) -> dict[str, object]:
+        """Create a new consistent SQLite backup and verify its integrity and audit chain."""
+        target = Path(destination).expanduser().absolute()
+        if self.database_path != ":memory:":
+            source_path = Path(self.database_path).expanduser().absolute()
+            if target == source_path:
+                raise ValueError("backup destination must differ from the live database")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        os.close(descriptor)
+        source = None
+        backup = None
+        try:
+            with self._lock:
+                source = self._connect()
+                backup = sqlite3.connect(str(target), timeout=10)
+                backup.row_factory = sqlite3.Row
+                backup.execute("PRAGMA busy_timeout = 10000")
+                source.backup(backup)
+                integrity = str(backup.execute("PRAGMA integrity_check").fetchone()[0])
+                foreign_key_errors = backup.execute("PRAGMA foreign_key_check").fetchall()
+                audit = self._audit_integrity_connection(backup)
+                counts = {
+                    "modules": int(backup.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
+                    "grants": int(backup.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
+                    "events": int(backup.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
+                    "audit_entries": int(backup.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
+                    "executions": int(backup.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
+                }
+                backup.commit()
+            if integrity != "ok" or foreign_key_errors or not audit["ok"]:
+                raise RuntimeError("SQLite backup verification failed")
+            with target.open("rb") as stream:
+                os.fsync(stream.fileno())
+            return {
+                "ok": True, "path": str(target), "integrity": integrity,
+                "foreign_key_errors": len(foreign_key_errors), "audit": audit,
+                "counts": counts,
+            }
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        finally:
+            if backup is not None:
+                backup.close()
+            if source is not None:
+                source.close()
 
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
