@@ -73,11 +73,15 @@ class PluginProcessSupervisor:
                 process.kill()
         except ProcessLookupError:
             pass
-        except OSError:
+        except OSError as signal_error:
             try:
                 process.kill()
-            except OSError:
+            except ProcessLookupError:
                 pass
+            except OSError as kill_error:
+                raise SandboxExecutionError(
+                    "unable to signal plugin process or its process group"
+                ) from kill_error
 
     def terminate_plugin(self, tenant_id: str, plugin_id: str) -> int:
         """Cancel and wait for processes scoped to one tenant plugin.
@@ -110,6 +114,10 @@ class PluginProcessSupervisor:
                         os.killpg(process.pid, 0)
                     except ProcessLookupError:
                         break
+                    except OSError as exc:
+                        raise SandboxExecutionError(
+                            "unable to verify plugin process group termination"
+                        ) from exc
                     if time.monotonic() >= deadline:
                         raise SandboxExecutionError(
                             "plugin process group did not terminate after cancellation"
