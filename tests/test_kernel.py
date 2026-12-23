@@ -545,3 +545,29 @@ def test_kernel_store_rebuilds_foreign_key_without_cascade(tmp_path):
         ).fetchall()
         assert any(row[2] == "kernel_modules" and row[6].upper() == "CASCADE"
                    for row in foreign_keys)
+
+
+
+def test_kernel_event_idempotency_rejects_timestamp_mismatch(tmp_path):
+    kernel = Kernel(tmp_path / "event-timestamp-idempotency.sqlite3")
+    event_id = "timestamp-bound-event"
+    payload = {"operation": "approve"}
+    occurred_at = "2026-12-23T00:00:00+00:00"
+
+    assert kernel.store.append_event(
+        event_id, "governance.approved", payload, occurred_at, actor_id="reviewer"
+    ) is True
+    assert kernel.store.append_event(
+        event_id, "governance.approved", payload, occurred_at, actor_id="reviewer"
+    ) is False
+
+    with pytest.raises(ValueError, match="different audit content"):
+        kernel.store.append_event(
+            event_id,
+            "governance.approved",
+            payload,
+            "2026-12-23T00:00:01+00:00",
+            actor_id="reviewer",
+        )
+
+    assert kernel.audit_integrity()["ok"] is True
