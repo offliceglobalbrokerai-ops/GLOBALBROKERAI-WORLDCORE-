@@ -97,3 +97,22 @@ def test_worker_cli_rejects_invalid_per_scope_concurrency(monkeypatch, limit):
     with pytest.raises(SystemExit) as exc_info:
         main()
     assert exc_info.value.code == 2
+
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--retry-base-seconds", "-1"),
+        ("--retry-base-seconds", "nan"),
+        ("--retry-max-seconds", "1"),
+        ("--retry-max-seconds", "inf"),
+    ],
+)
+def test_worker_cli_rejects_invalid_retry_backoff(monkeypatch, option, value):
+    monkeypatch.setattr(
+        sys, "argv", ["worldcore-worker", option, value]
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+    assert exc_info.value.code == 2
