@@ -83,7 +83,7 @@ def test_agent_tasks_persist_across_fleet_restarts(tmp_path):
     asyncio.run(scenario())
 
 
-def test_running_agent_task_is_not_replayed_after_process_restart(tmp_path):
+def test_running_agent_task_is_not_replayed_or_invalidated_by_second_process(tmp_path):
     import sqlite3
 
     database = tmp_path / "agent-interrupted.sqlite3"
@@ -97,11 +97,13 @@ def test_running_agent_task_is_not_replayed_after_process_restart(tmp_path):
                 "WHERE task_id='interrupted-1'"
             )
 
+        # A second process cannot safely conclude that the first process died.
+        # Keep the lease visible and do not put the task back in the queue.
         restored = AgentFleet(database_path=str(database))
         task = restored.get_task("interrupted-1")
-        assert task.state is TaskState.INTERRUPTED
-        assert "outcome requires reconciliation" in task.error
+        assert task.state is TaskState.RUNNING
         assert restored.status()["queued_count"] == 0
+        assert restored.status()["running_count"] == 1
 
     asyncio.run(scenario())
 
