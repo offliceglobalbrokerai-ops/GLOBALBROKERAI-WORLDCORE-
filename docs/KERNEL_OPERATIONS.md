@@ -52,7 +52,8 @@ The event bus is synchronous and in-process. Each subscriber receives an isolate
 
 Use `Kernel.health.report()` for a read-only diagnostic snapshot and `Kernel.audit_integrity()`
 for event/audit consistency. Create verified, consistent backups with `Kernel.backup_to(path)`;
-this uses SQLite's online backup API rather than copying a live database file. Close long-lived kernels with `Kernel.close()` or a `with Kernel(...)` context manager.
+this uses SQLite's online backup API rather than copying a live database file. The API
+refuses to overwrite an existing destination; choose a new backup filename for each backup. Close long-lived kernels with `Kernel.close()` or a `with Kernel(...)` context manager.
 Do not copy a live database file directly; use the online backup API.
 
 ## Explicit non-goals
