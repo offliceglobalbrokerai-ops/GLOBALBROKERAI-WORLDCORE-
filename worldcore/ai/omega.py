@@ -50,7 +50,7 @@ class OMEGAControlPlane:
         orchestration = self._orchestrator.capacity_snapshot()
         providers = self._orchestrator.available_providers()
         if (
-            workers["worker_errors"]
+            workers["consecutive_errors"]
             or orchestration["closed"]
             or (
                 workers["started"]
