@@ -127,7 +127,7 @@ Follow-up input hardening: role validation now checks type before set membership
 
 - Uninstall now stages the package directory under the tenant-owned .removing directory, verifies the same package record under BEGIN IMMEDIATE, deletes metadata and writes audit in one SQLite transaction, then removes the staged directory. If the database/audit transaction raises, the directory is restored to its original path.
 - Added a rollback test that simulates audit-write failure and verifies the package directory, database record, and health check remain intact. Commits: uninstall staging af68cc3f97bff94bdc6ae95a3d9f285ee339c022; rollback test f2c0288f11bcd8863df272ee21f1b46ab231f785; test cleanup 07dd4883af8eb02e0d6ecac4917050ff15a292c2.
-- Limitation: this handles caught transaction failures; crash recovery for a process terminated between filesystem staging and database commit is not yet implemented or claimed.
+- Historical limitation above is superseded by the durable filesystem journal and startup recovery section below. Recovery paths are now implemented in source and covered by unexecuted regression tests; runtime verification remains outstanding.
 - Focused local test runner now includes tenant access, tenant plugin store/runtime/package tests, and organization access tests before the full suite. Commit: 823544f24a97984aa563498cdd05a558db5e6d1d. Runner has not been executed; GitHub Actions remain unused.
 
 ## Durable package uninstall recovery and startup reconciliation — 2026-12-23
@@ -138,3 +138,4 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added tests for both uninstall crash windows, orphan package cleanup, tampered journal rejection, and symlink-safe cleanup.
 - Commits: journal 50d99d32c045a8ccadf152ec135707d244bacb29; journal lifetime correction 2e54205052bde86aa357aeead53f8a08aa157b76; recovery tests d484009b4ab23c79a080c5bf4070ab542ca2ea3a; record-path binding bc4e243281f43c5b2be464365807b865dc9858be; tampered-journal test 9351bb66538653a2716a131a4e83f137fd200fb6; symlink-safe cleanup 861533244af6b7135a05693c4edc8ef38ebb03f1; symlink test dee66986535ff4d48b28301480ce78fab27dcc25.
 - Test execution: NOT RUN. Changes and diffs were retrieved from GitHub; no runtime proof or deployment is claimed.
+- Rollback hardening: if a failed uninstall cannot prove that the package directory was restored, it retains the recovery journal and raises a recovery error rather than deleting the journal. Commit: b129192f777f7d829d060458ba1033ead1904cc3.
