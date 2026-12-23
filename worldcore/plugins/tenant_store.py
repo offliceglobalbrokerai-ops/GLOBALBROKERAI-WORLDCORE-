@@ -22,8 +22,15 @@ class TenantPluginStore:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+    def _connect(self, *, timeout_seconds: float = 10.0) -> sqlite3.Connection:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds < 0
+            or timeout_seconds > 60
+        ):
+            raise ValueError("database timeout must be between 0 and 60 seconds")
+        db = sqlite3.connect(self.database_path, timeout=float(timeout_seconds))
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         return db
@@ -213,7 +220,10 @@ class TenantPluginStore:
             or not isinstance(expected_generation, int) or expected_generation < 0
         ):
             raise ValueError("invalid execution authorization identity or generation")
-        with self._connect() as db:
+        # A running process must not block for the store's general 10-second
+        # writer timeout when checking revocation. Lock contention is treated as
+        # an authorization outage by the supervisor and therefore fails closed.
+        with self._connect(timeout_seconds=0.2) as db:
             epoch = db.execute(
                 "SELECT generation FROM tenant_plugin_execution_epochs "
                 "WHERE tenant_id=? AND plugin_id=?",
