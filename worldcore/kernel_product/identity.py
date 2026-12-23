@@ -95,6 +95,12 @@ class IdentityStore:
     def initialize(self) -> None:
         with self._connect() as db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS identity_tenants (
+                    tenant_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS identity_users (
                     user_id TEXT PRIMARY KEY,
                     email TEXT NOT NULL UNIQUE,
@@ -496,6 +502,88 @@ class IdentityStore:
             self._audit(db, user_id, "account.owner_bootstrapped", {"email": normalized})
             db.commit()
         return {"user_id": user_id, "email": normalized, "role": "owner"}
+
+    def create_tenant(self, actor_session_token: str, name: str) -> dict:
+        """Create a workspace only from a live owner session."""
+        normalized = name.strip() if isinstance(name, str) else ""
+        if not normalized or len(normalized) > 120:
+            raise IdentityError("tenant name must contain 1 to 120 characters")
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            actor = db.execute(
+                "SELECT u.user_id,u.role FROM identity_sessions s "
+                "JOIN identity_users u ON u.user_id=s.user_id "
+                "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
+                (hash_api_token(actor_session_token), time.time()),
+            ).fetchone()
+            if actor is None or actor["role"] != "owner":
+                db.rollback()
+                raise IdentityError("tenant creation is not authorized")
+            tenant_id = "ten_" + secrets.token_urlsafe(16)
+            created_at = _utc_now()
+            db.execute(
+                "INSERT INTO identity_tenants(tenant_id,name,created_by,created_at) VALUES(?,?,?,?)",
+                (tenant_id, normalized, actor["user_id"], created_at),
+            )
+            self._audit(db, actor["user_id"], "tenant.created", {"tenant_id": tenant_id, "name": normalized})
+            db.commit()
+            return {"tenant_id": tenant_id, "name": normalized, "created_at": created_at}
+
+    def list_tenants(self, user_id: str, *, is_owner: bool = False) -> list[dict]:
+        """Owners see all workspaces; other users see only their assigned workspace."""
+        self.initialize()
+        with self._connect() as db:
+            if is_owner:
+                rows = db.execute(
+                    "SELECT tenant_id,name,created_by,created_at FROM identity_tenants ORDER BY name"
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT t.tenant_id,t.name,t.created_by,t.created_at "
+                    "FROM identity_tenants t JOIN identity_users u ON u.tenant_id=t.tenant_id "
+                    "WHERE u.user_id=? ORDER BY t.name",
+                    (user_id,),
+                ).fetchall()
+            return [dict(row) for row in rows]
+
+    def assign_user_tenant(
+        self, actor_session_token: str, target_user_id: str, tenant_id: str | None
+    ) -> None:
+        """Assign or remove a user's single workspace membership with owner authorization."""
+        self.initialize()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            actor = db.execute(
+                "SELECT u.user_id,u.role FROM identity_sessions s "
+                "JOIN identity_users u ON u.user_id=s.user_id "
+                "WHERE s.token_digest=? AND s.revoked_at IS NULL AND s.expires_at>?",
+                (hash_api_token(actor_session_token), time.time()),
+            ).fetchone()
+            if actor is None or actor["role"] != "owner":
+                db.rollback()
+                raise IdentityError("tenant membership change is not authorized")
+            if tenant_id is not None and not db.execute(
+                "SELECT 1 FROM identity_tenants WHERE tenant_id=?", (tenant_id,)
+            ).fetchone():
+                db.rollback()
+                raise IdentityError("workspace not found")
+            target = db.execute(
+                "SELECT user_id,tenant_id FROM identity_users WHERE user_id=?", (target_user_id,)
+            ).fetchone()
+            if target is None:
+                db.rollback()
+                raise IdentityError("account not found")
+            previous = target["tenant_id"]
+            db.execute(
+                "UPDATE identity_users SET tenant_id=?,updated_at=? WHERE user_id=?",
+                (tenant_id, _utc_now(), target_user_id),
+            )
+            self._audit(
+                db, actor["user_id"], "tenant.membership_changed",
+                {"target_user_id": target_user_id, "previous_tenant_id": previous, "tenant_id": tenant_id},
+            )
+            db.commit()
 
     def set_role(self, actor_session_token: str, target_user_id: str, new_role: str) -> None:
         """Change a role only when the supplied live session belongs to an owner."""
