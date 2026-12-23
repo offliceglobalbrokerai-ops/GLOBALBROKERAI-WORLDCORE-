@@ -246,15 +246,27 @@ class AgentFleet:
         return self._from_record(row) if row is not None else None
 
     async def run_pending(self) -> list[AgentTask]:
-        semaphore = asyncio.Semaphore(self.max_concurrency)
+        """Drain currently eligible work with a fixed number of worker loops.
 
-        async def run_bounded() -> AgentTask | None:
-            async with semaphore:
-                return await self.run_one()
+        Each loop claims one task at a time and continues after completion. This
+        matters when per-tenant quotas temporarily make some queued tasks
+        ineligible: a completed worker can claim the next task without requiring
+        another external dispatch call.
+        """
+        worker_count = min(self.max_concurrency, self.store.count_queued())
+        if worker_count == 0:
+            return []
+        results: list[AgentTask] = []
 
-        count = self.store.count_queued()
-        results = await asyncio.gather(*(run_bounded() for _ in range(count)))
-        return [item for item in results if item is not None]
+        async def worker_loop() -> None:
+            while True:
+                item = await self.run_one()
+                if item is None:
+                    return
+                results.append(item)
+
+        await asyncio.gather(*(worker_loop() for _ in range(worker_count)))
+        return results
 
     def _from_record(self, row: dict[str, Any]) -> AgentTask:
         return AgentTask(
