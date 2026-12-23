@@ -20,3 +20,8 @@ Tenant resource boundaries: audit every tenant-owned read/write and worker claim
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, validate all resource lookups against the identity-binding workstream and deliver a cross-tenant access matrix.
+
+Do not start this next stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
