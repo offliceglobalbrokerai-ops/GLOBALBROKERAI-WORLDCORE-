@@ -7,29 +7,6 @@ import tkinter as tk
 from datetime import datetime, timezone
 
 
-def _execution_lease_state(execution: dict, *, now: datetime | None = None) -> str:
-    """Describe persisted lease expiry without claiming a worker process is alive."""
-    if execution.get("status") != "running":
-        return "—"
-    expiry = execution.get("lease_expires_at")
-    if not isinstance(expiry, str) or not expiry.strip():
-        return "UNKNOWN"
-    try:
-        parsed = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
-    except ValueError:
-        return "UNKNOWN"
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        return "UNKNOWN"
-    current = now or datetime.now(timezone.utc)
-    if current.tzinfo is None or current.utcoffset() is None:
-        raise ValueError("now must be timezone-aware")
-    return "EXPIRED" if parsed <= current else "VALID"
-from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
-
-from worldcore.kernel_product.service import KernelProduct
-
-
 class KernelDashboard:
     """Desktop control center; all kernel-facing operations are read-only."""
 
@@ -410,7 +387,7 @@ class KernelDashboard:
                     execution.get("priority", 0), execution.get("created_at", ""),
                     execution.get("heartbeat_at") or "—",
                     execution.get("lease_expires_at") or "—",
-                    _execution_lease_state(execution),
+                    execution_lease_state(execution),
                     execution.get("error_code") or "—",
                 ),
             )
