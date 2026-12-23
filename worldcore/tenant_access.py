@@ -22,10 +22,11 @@ class TenantAccessService:
             or not user_id.strip()
         ):
             raise PermissionError("An authenticated user and organization are required")
-        if minimum_role not in {"viewer", "member", "admin", "owner"}:
+        valid_roles = {"viewer", "member", "admin", "owner"}
+        if not isinstance(minimum_role, str) or minimum_role not in valid_roles:
             raise PermissionError("A valid organization role is required")
         role = self.organizations.require(organization_id, user_id, minimum_role)
-        if role not in {"viewer", "member", "admin", "owner"}:
+        if not isinstance(role, str) or role not in valid_roles:
             raise PermissionError("Organization membership returned an invalid role")
         return TenantContext(organization_id=organization_id, user_id=user_id, role=role)
 
