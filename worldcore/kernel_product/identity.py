@@ -831,6 +831,17 @@ class IdentityStore:
             if actor is None:
                 db.rollback()
                 raise IdentityError("security event requires a live session")
+            if action == "kernel.worker.admission_changed":
+                tenant_id = detail.get("tenant_id")
+                accepting = detail.get("accepting")
+                if (
+                    not isinstance(tenant_id, str) or not tenant_id.strip()
+                    or not isinstance(accepting, bool)
+                    or actor["tenant_id"] != tenant_id
+                    or actor["role"] != "owner"
+                ):
+                    db.rollback()
+                    raise IdentityError("worker admission changes require workspace owner")
             if action == "kernel.worker.cancel_requested":
                 tenant_id = detail.get("tenant_id")
                 module_id = detail.get("module_id")
