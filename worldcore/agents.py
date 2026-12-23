@@ -155,7 +155,12 @@ class AgentFleet:
                 try:
                     await asyncio.wait_for(stop_heartbeat.wait(), timeout=interval)
                 except asyncio.TimeoutError:
-                    if not self.store.renew_lease(task_id, claim_token):
+                    try:
+                        renewed = self.store.renew_lease(task_id, claim_token)
+                    except Exception:
+                        lease_lost.set()
+                        return
+                    if not renewed:
                         lease_lost.set()
                         return
 
