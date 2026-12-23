@@ -1,7 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from worldcore.kernel_product.server import app
+from worldcore.kernel_product import server
+from worldcore.kernel_product.authorization import Principal
+
+app = server.app
 
 client = TestClient(app)
 TOKEN = "local-development-token-" + "x" * 32
@@ -102,3 +105,129 @@ def test_kernel_status_accepts_individual_identity_session(monkeypatch, tmp_path
         '/api/kernel/status', headers={'Authorization': 'Bearer ' + token}
     )
     assert response.status_code == 200
+
+
+def test_worker_cancel_api_requires_tenant_module_grant_and_audit(monkeypatch):
+    class FakePool:
+        def __init__(self):
+            self.cancelled = []
+
+        def task_context(self, execution_id):
+            return {
+                "execution_id": execution_id,
+                "tenant_id": "tenant-a",
+                "module_id": "module.alpha",
+                "state": "running",
+            }
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            self.cancelled.append((execution_id, tenant_id))
+            return True
+
+        def tenant_snapshot(self, tenant_id):
+            return {"pending": 1 if tenant_id == "tenant-a" else 0}
+
+    pool = FakePool()
+    events = []
+    monkeypatch.setattr(server, "_worker_pool", pool)
+    monkeypatch.setattr(server._identity, "can_access_module", lambda *args: True)
+    monkeypatch.setattr(
+        server._identity,
+        "record_security_event",
+        lambda token, action, detail: events.append((token, action, detail)),
+    )
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="operator-a", role="operator", tenant_id="tenant-a"
+    )
+    try:
+        response = client.post(
+            "/api/kernel/workers/execution-a/cancel",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "cancellation_requested"
+        assert pool.cancelled == [("execution-a", "tenant-a")]
+        assert events[0][1] == "kernel.worker.cancel_requested"
+        assert events[0][2]["module_id"] == "module.alpha"
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
+
+
+def test_worker_cancel_api_hides_other_tenant_and_denies_missing_module_grant(monkeypatch):
+    class FakePool:
+        def __init__(self, tenant_id):
+            self.tenant_id = tenant_id
+            self.cancel_calls = 0
+
+        def task_context(self, execution_id):
+            return {
+                "execution_id": execution_id,
+                "tenant_id": self.tenant_id,
+                "module_id": "module.alpha",
+                "state": "queued",
+            }
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            self.cancel_calls += 1
+            return True
+
+        def tenant_snapshot(self, tenant_id):
+            return {"pending": 0}
+
+    events = []
+    monkeypatch.setattr(server._identity, "record_security_event",
+                        lambda *args: events.append(args))
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="operator-a", role="operator", tenant_id="tenant-a"
+    )
+    try:
+        other_tenant_pool = FakePool("tenant-b")
+        monkeypatch.setattr(server, "_worker_pool", other_tenant_pool)
+        response = client.post(
+            "/api/kernel/workers/secret-execution/cancel",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 404
+        assert other_tenant_pool.cancel_calls == 0
+        assert events == []
+
+        own_tenant_pool = FakePool("tenant-a")
+        monkeypatch.setattr(server, "_worker_pool", own_tenant_pool)
+        monkeypatch.setattr(server._identity, "can_access_module", lambda *args: False)
+        response = client.post(
+            "/api/kernel/workers/own-execution/cancel",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 403
+        assert own_tenant_pool.cancel_calls == 0
+        assert events == []
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
+
+
+def test_worker_queue_api_returns_only_current_tenant_snapshot(monkeypatch):
+    class FakePool:
+        def tenant_snapshot(self, tenant_id):
+            return {"pending": 2, "queued": 1, "running": 1, "tenant": tenant_id}
+
+        def task_context(self, execution_id):
+            return None
+
+        def cancel_for_tenant(self, execution_id, *, tenant_id):
+            return False
+
+    monkeypatch.setattr(server, "_worker_pool", FakePool())
+    app.dependency_overrides[server.identity_principal] = lambda: Principal(
+        actor_id="viewer-a", role="viewer", tenant_id="tenant-a"
+    )
+    try:
+        response = client.get(
+            "/api/kernel/workers/queue",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {
+            "pending": 2, "queued": 1, "running": 1, "tenant": "tenant-a"
+        }
+    finally:
+        app.dependency_overrides.pop(server.identity_principal, None)
