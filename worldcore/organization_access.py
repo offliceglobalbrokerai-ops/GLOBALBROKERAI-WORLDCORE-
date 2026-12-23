@@ -71,15 +71,52 @@ class OrganizationAccessService:
             raise ValueError("Valid authenticated user required")
         if not isinstance(email, str) or not email.strip():
             raise ValueError("Valid account email required")
+        now = int(time.time())
         with self.db() as c:
-            row=c.execute("SELECT * FROM organization_invitations WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
-                          (self.digest(token.strip()),int(time.time()))).fetchone()
-            if row is None: raise ValueError("Invitation invalid, expired or already used")
-            if row["email"]!=email.strip().casefold(): raise PermissionError("Invitation belongs to another account")
-            membership=self.store.add_member(row["organization_id"],user,row["role"])
-            c.execute("UPDATE organization_invitations SET accepted_at=? WHERE invitation_id=?",(int(time.time()),row["invitation_id"]))
-            org=row["organization_id"]
-        self.audit(org,user,"member.invitation_accepted",subject=user); return membership
+            # Serialize competing acceptors and make invitation consumption,
+            # membership creation, and its audit event one SQLite transaction.
+            c.execute("BEGIN IMMEDIATE")
+            row=c.execute(
+                "SELECT * FROM organization_invitations "
+                "WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
+                (self.digest(token.strip()), now),
+            ).fetchone()
+            if row is None:
+                raise ValueError("Invitation invalid, expired or already used")
+            if row["email"]!=email.strip().casefold():
+                raise PermissionError("Invitation belongs to another account")
+            try:
+                c.execute(
+                    "INSERT INTO organization_members(organization_id,user_id,role) "
+                    "VALUES(?,?,?)",
+                    (row["organization_id"], user.strip(), row["role"]),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError(
+                    "Organization does not exist or user is already a member"
+                ) from exc
+            claimed=c.execute(
+                "UPDATE organization_invitations SET accepted_at=? "
+                "WHERE invitation_id=? AND accepted_at IS NULL AND expires_at>?",
+                (now, row["invitation_id"], now),
+            )
+            if claimed.rowcount != 1:
+                raise ValueError("Invitation invalid, expired or already used")
+            c.execute(
+                "INSERT INTO organization_audit"
+                "(organization_id,actor_user_id,event_type,subject_user_id,details) "
+                "VALUES(?,?,?,?,?)",
+                (
+                    row["organization_id"], user.strip(),
+                    "member.invitation_accepted", user.strip(), "{}",
+                ),
+            )
+            membership=c.execute(
+                "SELECT organization_id,user_id,role,created_at "
+                "FROM organization_members WHERE organization_id=? AND user_id=?",
+                (row["organization_id"], user.strip()),
+            ).fetchone()
+        return dict(membership)
     def change_role(self,org,actor,target,role):
         actor_role=self.require(org,actor,"admin")
         if not isinstance(target, str) or not target.strip():
