@@ -136,6 +136,12 @@ class IdentityStore:
                     previous_hash TEXT NOT NULL,
                     entry_hash TEXT NOT NULL UNIQUE
                 );
+                CREATE TRIGGER IF NOT EXISTS identity_audit_no_update
+                    BEFORE UPDATE ON identity_audit
+                    BEGIN SELECT RAISE(ABORT, 'identity audit is append-only'); END;
+                CREATE TRIGGER IF NOT EXISTS identity_audit_no_delete
+                    BEFORE DELETE ON identity_audit
+                    BEGIN SELECT RAISE(ABORT, 'identity audit is append-only'); END;
             """)
         try:
             os.chmod(self.database_path, 0o600)
