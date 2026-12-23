@@ -20,6 +20,10 @@ class WorkerPoolClosed(RuntimeError):
     """Raised when submitting to a shut down worker pool."""
 
 
+class WorkerPoolPaused(RuntimeError):
+    """Raised when new submissions are administratively paused."""
+
+
 class KernelWorkerPool:
     """Bounded parallel dispatcher around the durable execution supervisor.
 
@@ -57,8 +61,10 @@ class KernelWorkerPool:
         )
         self._lock = Lock()
         self._closed = False
+        self._paused_tenants: set[str] = set()
         self._futures: dict[str, Future] = {}
         self._future_tenants: dict[str, str] = {}
+        self._future_modules: dict[str, str | None] = {}
         self._tenant_pending: dict[str, int] = {}
 
     def submit(self, execution_id: str, request: ExecutionRequest) -> Future:
@@ -101,6 +107,8 @@ class KernelWorkerPool:
                 raise ValueError(
                     "request tenant_id must be a non-empty string of at most 128 characters"
                 )
+            if tenant_id in self._paused_tenants:
+                raise WorkerPoolPaused("tenant worker admission is paused")
             tenant_pending = self._tenant_pending.get(tenant_id, 0)
             if tenant_pending >= self.max_pending_per_tenant:
                 raise WorkerPoolFull("tenant worker-pool capacity reached")
@@ -113,11 +121,16 @@ class KernelWorkerPool:
                 raise
             self._futures[execution_id] = future
             self._future_tenants[execution_id] = tenant_id
+            module_id = getattr(request, "module_id", None)
+            self._future_modules[execution_id] = (
+                module_id if isinstance(module_id, str) and module_id.strip() else None
+            )
             self._tenant_pending[tenant_id] = tenant_pending + 1
 
             def finished(done: Future) -> None:
                 with self._lock:
                     self._futures.pop(execution_id, None)
+                    self._future_modules.pop(execution_id, None)
                     completed_tenant = self._future_tenants.pop(execution_id, None)
                     if completed_tenant is not None:
                         remaining = self._tenant_pending.get(completed_tenant, 1) - 1
@@ -152,6 +165,97 @@ class KernelWorkerPool:
                 return False
             return bool(cancel(execution_id))
 
+    def task_context(self, execution_id: str) -> dict[str, object] | None:
+        """Return the minimum live task context needed for tenant-scoped control."""
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or execution_id != execution_id.strip() or len(execution_id) > 128
+        ):
+            return None
+        with self._lock:
+            future = self._futures.get(execution_id)
+            tenant_id = self._future_tenants.get(execution_id)
+            module_id = self._future_modules.get(execution_id)
+            if future is None or tenant_id is None:
+                return None
+            state = "completed" if future.done() else ("running" if future.running() else "queued")
+            return {
+                "execution_id": execution_id,
+                "tenant_id": tenant_id,
+                "module_id": module_id,
+                "state": state,
+            }
+
+    def cancel_for_tenant(self, execution_id: str, *, tenant_id: str) -> bool:
+        """Cancel only a task whose live dispatch record belongs to this tenant."""
+        if (
+            not isinstance(execution_id, str) or not execution_id.strip()
+            or execution_id != execution_id.strip() or len(execution_id) > 128
+            or not isinstance(tenant_id, str) or not tenant_id.strip()
+            or tenant_id != tenant_id.strip() or len(tenant_id) > 128
+        ):
+            return False
+        with self._lock:
+            future = self._futures.get(execution_id)
+            if (
+                future is None or future.done()
+                or self._future_tenants.get(execution_id) != tenant_id
+            ):
+                return False
+        if future.cancel():
+            return True
+        # Recheck both object identity and tenant after the Future may have completed.
+        with self._lock:
+            if (
+                self._futures.get(execution_id) is not future
+                or future.done()
+                or self._future_tenants.get(execution_id) != tenant_id
+            ):
+                return False
+            cancel = getattr(self.supervisor, "cancel_internal", None)
+            if cancel is None:
+                return False
+            return bool(cancel(execution_id))
+
+    def tenant_snapshot(self, tenant_id: str) -> dict[str, object]:
+        """Return queue counters for one tenant without exposing other tenants."""
+        with self._lock:
+            entries = [
+                future for execution_id, future in self._futures.items()
+                if self._future_tenants.get(execution_id) == tenant_id
+            ]
+            closed = self._closed
+            accepting = not self._closed and tenant_id not in self._paused_tenants
+        return {
+            "pending": len(entries),
+            "queued": sum(1 for future in entries if not future.running() and not future.done()),
+            "running": sum(1 for future in entries if future.running()),
+            "max_workers": self.max_workers,
+            "max_pending": self.max_pending,
+            "max_pending_per_tenant": self.max_pending_per_tenant,
+            "closed": closed,
+            "accepting": accepting,
+            "bounded": True,
+            "counts_consistent": False,
+        }
+
+    def set_accepting(self, accepting: bool, *, tenant_id: str) -> None:
+        """Pause or resume one tenant without affecting other tenants or existing work."""
+        if not isinstance(accepting, bool):
+            raise ValueError("accepting must be a boolean")
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or tenant_id != tenant_id.strip() or len(tenant_id) > 128
+        ):
+            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
+        with self._lock:
+            if self._closed and accepting:
+                raise WorkerPoolClosed("a shut down worker pool cannot be resumed")
+            if accepting:
+                self._paused_tenants.discard(tenant_id)
+            else:
+                self._paused_tenants.add(tenant_id)
+
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and optionally cancel tasks not yet started."""
         with self._lock:
@@ -164,6 +268,7 @@ class KernelWorkerPool:
             futures = tuple(self._futures.values())
             tenant_pending = dict(self._tenant_pending)
             closed = self._closed
+            accepting = not self._closed and not self._paused_tenants
         # Future state is sampled without holding the submission lock; counts
         # are intentionally documented as an approximate point-in-time view.
         queued = sum(1 for future in futures if not future.running() and not future.done())
@@ -177,6 +282,7 @@ class KernelWorkerPool:
             "queued": queued,
             "running": running,
             "closed": closed,
+            "accepting": accepting,
             "bounded": True,
             "counts_consistent": False,
             "cancellation_scope": "queued_or_active_external_process",

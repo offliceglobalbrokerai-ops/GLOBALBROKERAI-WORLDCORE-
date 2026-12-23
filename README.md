@@ -61,6 +61,10 @@ WORLDCORE defines 1,024 logical scheduling lanes (32 groups × 32 lanes) over a 
 
 Tasks can be processed explicitly with `worldcore-worker --once` or by starting the local polling worker with `worldcore-worker`. The worker uses only the provider named on each task and never falls back to a paid service. See [docs/WORKER_OPERATIONS.md](docs/WORKER_OPERATIONS.md).
 
+## Standalone Kernel Core product
+
+The repository also contains a standalone Kernel Core product shell with a read-only kernel inspection surface, individual local accounts, owner-managed tenant workspaces, per-user module grants, and tenant-scoped worker/audit inspection. The loopback server composes the existing Kernel, durable ExecutionSupervisor, identity membership adapter, and bounded KernelWorkerPool at startup, then gracefully closes its owned worker runtime on server shutdown. It exposes tenant-isolated queue counters, a live runtime-readiness endpoint, and audited cancellation requests for queued or active work. Plugin execution remains fail-closed unless an operator explicitly configures the external sandbox launcher; the API does not expose arbitrary plugin execution, administrative worker-pool controls, or kernel configuration mutation, and it does not claim independently verified sandbox isolation. Use `worldcore-kernel` for JSON status, `worldcore-kernel-desktop` for the desktop dashboard (including the Identity & Tenants panel and authenticated loopback worker-runtime indicators), or `worldcore-kernel-server` for the loopback-only API. The desktop runtime view never treats persisted execution records as proof of live worker capacity or verified sandbox isolation. See [the standalone product guide](docs/KERNEL_CORE_STANDALONE_PRODUCT.md) and [desktop build instructions](scripts/kernel_product/README.md). Native Windows and Linux desktop builds must be produced on their respective operating systems.
+
 ## WORLDCORE IDE frontend
 
 The React + TypeScript dashboard lives in `frontend/`. Start the API separately, then run:
@@ -221,3 +225,11 @@ These are architecture and delivery-control documents. Proposed entities and end
 - [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
 - [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
 - [Implementační balík a aktuální omezení](docs/ETAPA_04_WORLD_BUSINESS_OS_IMPLEMENTATION.md)
+
+
+The desktop Workers panel can submit audited cancellation requests for queued or
+running executions through the authenticated loopback API; server-side tenant,
+role, module-grant and audit checks remain authoritative.
+
+
+The desktop Workers panel now shows tenant-scoped new-work admission state and provides owner-only, audited Pause intake / Resume intake controls. Pausing blocks new submissions only for that workspace and leaves its already queued and running work untouched; other tenants are unaffected. It does not enable plugin execution.
