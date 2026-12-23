@@ -494,3 +494,14 @@ def test_kernel_committed_event_dispatch_can_be_suppressed():
     kernel.publish_committed_event(event, committed=False)
     assert received == []
     kernel.close()
+
+
+def test_kernel_rejects_non_printable_actor_identifiers(tmp_path):
+    kernel = Kernel(tmp_path / "actor-validation.sqlite3")
+    with pytest.raises(ValueError, match="printable text"):
+        kernel.record_event("kernel.actor.test", {}, actor_id="bad\nactor")
+    with pytest.raises(ValueError, match="printable text"):
+        kernel.commit_lifecycle_mutation(
+            Event("kernel.actor.test", {}), ("unknown_operation",), actor_id="bad\nactor"
+        )
+    assert kernel.list_events() == []
