@@ -98,3 +98,16 @@ Follow-up input hardening: role validation now checks type before set membership
 - Implementation commits: `92b597fc3fdbbb57fa7fe60d5f24f9a736c752aa`, `617bf8a46708e7069ec29685f8e48aaf7db656a6`.
 - Test commit: `c0f90d136eb4ce1a4ebbc5dc69df636998974abe`.
 - Test execution: NOT RUN.
+
+
+## Tenant plugin metadata and runtime fail-closed validation — 2026-12-23
+
+- `TenantPluginStore.register` now validates tenant/actor identity, plugin identifier, version, description, permissions container, permission element types, identifier syntax, and uniqueness before database writes.
+- `grant`, `revoke`, and `delete` reject malformed tenant/plugin/actor/permission values before SQL or regex operations.
+- `TenantPluginRuntimePolicy.authorize` rejects malformed declaration dictionaries, permission lists, installed-package metadata, and health responses with `PermissionError` rather than leaking type errors or proceeding.
+- Added malformed-input tests in `tests/test_tenant_plugin_store.py` and fail-closed metadata tests in `tests/test_tenant_plugin_runtime_policy.py`.
+- Store implementation commit: `047bf3498fe768f1ee2f4caeef38fbd148eaaa6f`.
+- Store tests commit: `d222f8f1f9ae13d16968b292e8a009816908c70f`.
+- Runtime gate commit: `b7131f31c6efb02c009fde0ba46ae0b349029c48`.
+- Runtime gate tests commit: `3d4db61851ad6dcc32b5c81019465401d981e860`.
+- Test execution: NOT RUN. Source and diffs were retrieved for review only; no local test environment was invoked.
