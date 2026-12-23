@@ -126,3 +126,26 @@ def test_personal_tasks_are_isolated_between_accounts(tmp_path):
         f"/tasks/{first['task_id']}/run", headers=second_headers
     ).status_code == 404
     assert client.get("/tasks", headers=second_headers).json()["tasks"] == []
+
+
+
+def test_omega_api_exposes_explicit_local_worker_controls(tmp_path):
+    orchestrator = AIOrchestrator()
+    client = TestClient(create_app(tmp_path / "omega-api.sqlite3", orchestrator))
+    try:
+        initial = client.get("/omega/status")
+        assert initial.status_code == 200
+        assert initial.json()["authority"] == "OMEGA"
+        assert initial.json()["status"] == "ready"
+
+        started = client.post("/omega/workers/start")
+        assert started.status_code == 200
+        assert started.json()["status"] == "running"
+        assert client.post("/omega/workers/start").status_code == 409
+
+        stopped = client.post("/omega/workers/stop")
+        assert stopped.status_code == 200
+        assert stopped.json()["shutdown_complete"] is True
+        assert stopped.json()["status"] == "stopped"
+    finally:
+        orchestrator.shutdown()
