@@ -16,3 +16,7 @@ No GitHub Actions. No deploy, force-push or merge. Avoid claiming process isolat
 After revocation substreams are accepted, reconcile capability/session/plugin revocation and process-tree cleanup into one end-to-end revocation test plan; report unsupported cancellation honestly.
 
 This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
+
+
+## Coordinator progress update
+Process-tree child: PARTIAL — failure to verify process-group termination is surfaced; regression test added, not run. Runtime-revocation child: BLOCKED — no revocable execution permit or active-process termination handle exists; a coordinated Kernel/OMEGA/host contract is required. No tests run.
