@@ -540,7 +540,7 @@ def test_running_cancellation_survives_worker_crash_and_lease_expiry(tmp_path):
         prompt="cancel after crash", provider="local", model="test",
         owner_id="crashed-owner",
     )
-    claimed = store.claim_task(task["task_id"], lease_seconds=10)
+    store.claim_task(task["task_id"], lease_seconds=10)
     requested = store.request_task_cancel(
         task["task_id"], owner_id="crashed-owner"
     )
