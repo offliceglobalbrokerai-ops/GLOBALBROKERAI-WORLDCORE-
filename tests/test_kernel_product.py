@@ -46,3 +46,40 @@ def test_database_snapshot_redacts_nested_credentials_and_preserves_audit_check(
     assert payload["nested"]["label"] == "visible"
     assert snapshot["audit_integrity"]["ok"] is True
 
+def test_database_snapshot_exposes_worker_heartbeat_without_sensitive_fields(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "workers.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_executions (
+                execution_id TEXT, module_id TEXT, status TEXT, priority INTEGER,
+                created_at TEXT, updated_at TEXT, heartbeat_at TEXT,
+                lease_expires_at TEXT, error_code TEXT, tenant_id TEXT,
+                owner_token TEXT, request_hash TEXT, result TEXT
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO kernel_executions VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )""",
+            (
+                "exec-1", "module-a", "running", 4, "2026-12-23T10:00:00Z",
+                "2026-12-23T10:01:00Z", "2026-12-23T10:01:00Z",
+                "2026-12-23T10:02:00Z", None, "tenant-private",
+                "lease-secret", "request-private", '{"private":"result"}',
+            ),
+        )
+
+    snapshot = KernelProduct(tmp_path, database).database_snapshot()
+    worker = snapshot["executions"][0]
+    assert worker["execution_id"] == "exec-1"
+    assert worker["status"] == "running"
+    assert worker["priority"] == 4
+    assert worker["heartbeat_at"] == "2026-12-23T10:01:00Z"
+    assert worker["lease_expires_at"] == "2026-12-23T10:02:00Z"
+    assert "tenant_id" not in worker
+    assert "owner_token" not in worker
+    assert "request_hash" not in worker
+    assert "result" not in worker
+
