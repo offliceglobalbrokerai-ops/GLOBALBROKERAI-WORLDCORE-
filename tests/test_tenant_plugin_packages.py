@@ -279,3 +279,32 @@ def test_startup_orphan_cleanup_does_not_follow_package_symlinks(tmp_path):
     TenantPluginPackageManager(manager.database_path, metadata)
     assert marker.read_text(encoding="utf-8") == "must remain"
     assert link.is_symlink()
+
+
+def test_package_execution_path_is_derived_from_tenant_scoped_record(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+
+    expected = manager._tenant_root("org-a") / "installed" / "crm.connector" / "1.0.0"
+    assert Path(manager.get_install_path("org-a", "crm.connector", "1.0.0")) == expected.resolve()
+
+
+def test_package_execution_path_rejects_database_path_substitution(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    with sqlite3.connect(manager.database_path) as db:
+        db.execute(
+            "UPDATE tenant_plugin_packages SET install_path=? "
+            "WHERE tenant_id=? AND plugin_id=? AND version=?",
+            (str(outside), "org-a", "crm.connector", "1.0.0"),
+        )
+
+    with pytest.raises(PermissionError, match="does not match"):
+        manager.get_install_path("org-a", "crm.connector", "1.0.0")
