@@ -15,6 +15,9 @@ class Metadata:
 
 
 class Packages:
+    def get_install_path(self, tenant_id, plugin_id, version):
+        return "/trusted/tenant-package/reporter/1.2.0"
+
     def list_versions(self, tenant_id, plugin_id):
         if tenant_id == "tenant-a" and plugin_id == "reporter":
             return [{"version": "1.2.0"}]
@@ -88,7 +91,7 @@ def test_tenant_runtime_fails_closed_without_external_sandbox():
     with pytest.raises(SandboxUnavailableError):
         gate.execute(
             tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
-            permission="reports.read", package_root="/tmp/plugin",
+            permission="reports.read",
             entrypoint="main.py", payload={},
         )
     supervisor.execute.assert_not_called()
@@ -98,13 +101,16 @@ def test_tenant_runtime_passes_tenant_context_to_sandbox():
     gate, supervisor = policy()
     result = gate.execute(
         tenant_id="tenant-a", plugin_id="reporter", version="1.2.0",
-        permission="reports.read", package_root="/tmp/plugin",
+        permission="reports.read",
         entrypoint="main.py", payload={"period": "month"},
     )
     assert result.output == {"ok": True}
     assert supervisor.execute.call_args.kwargs["payload"] == {
         "tenant_id": "tenant-a", "input": {"period": "month"}
     }
+    assert supervisor.execute.call_args.kwargs["package_root"] == (
+        "/trusted/tenant-package/reporter/1.2.0"
+    )
 
 
 def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_path):
