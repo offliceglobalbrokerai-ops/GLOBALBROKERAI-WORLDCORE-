@@ -60,6 +60,12 @@ def test_mfa_enrollment_and_login_requires_second_factor(tmp_path, monkeypatch):
         "email": "mfa@example.com", "password": "a-long-secure-password"
     })
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    old_login = client.post("/auth/login", json={
+        "email": "mfa@example.com", "password": "a-long-secure-password"
+    })
+    old_headers = {
+        "Authorization": f"Bearer {old_login.json()['access_token']}"
+    }
     enrolled = client.post("/auth/mfa/enroll", headers=headers)
     assert enrolled.status_code == 200
     secret = base64.b32decode(enrolled.json()["secret"] + "=" * (-len(enrolled.json()["secret"]) % 8))
@@ -68,6 +74,7 @@ def test_mfa_enrollment_and_login_requires_second_factor(tmp_path, monkeypatch):
     assert confirmed.status_code == 200
     assert len(confirmed.json()["recovery_codes"]) == 10
     assert client.get("/auth/mfa/status", headers=headers).json()["enabled"] is True
+    assert client.get("/auth/me", headers=old_headers).status_code == 403
 
     client.post("/auth/logout", headers=headers)
     second_login = client.post("/auth/login", json={
