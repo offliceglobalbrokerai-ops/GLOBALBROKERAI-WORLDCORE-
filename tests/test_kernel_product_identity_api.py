@@ -171,3 +171,67 @@ def test_api_lists_sessions_and_revokes_other_sessions(client):
     assert revoked.status_code == 200
     assert revoked.json()["revoked"] == 1
     assert client.get("/api/identity/me", headers=headers).status_code == 200
+
+
+def test_tenant_api_and_kernel_workers_are_scoped_to_membership(client, monkeypatch, tmp_path):
+    import sqlite3
+    from worldcore.kernel_product.service import KernelProduct
+
+    secret = "tenant-api-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    client.post("/api/identity/bootstrap-owner", json={
+        "email": "tenant-api-owner@example.com",
+        "password": "owner password sufficiently long",
+        "bootstrap_token": secret,
+    })
+    owner_token = client.post("/api/identity/login", json={
+        "email": "tenant-api-owner@example.com",
+        "password": "owner password sufficiently long",
+    }).json()["access_token"]
+    owner_headers = {"Authorization": "Bearer " + owner_token}
+    member = client.post("/api/identity/register", json={
+        "email": "tenant-api-member@example.com",
+        "password": "member password sufficiently long",
+    }).json()
+    workspace = client.post(
+        "/api/tenants", headers=owner_headers, json={"name": "Operations"}
+    ).json()
+    assert workspace["tenant_id"].startswith("ten_")
+    assigned = client.put(
+        f"/api/tenants/members/{member['user_id']}",
+        headers=owner_headers,
+        json={"tenant_id": workspace["tenant_id"]},
+    )
+    assert assigned.status_code == 204
+    member_token = client.post("/api/identity/login", json={
+        "email": "tenant-api-member@example.com",
+        "password": "member password sufficiently long",
+    }).json()["access_token"]
+    member_headers = {"Authorization": "Bearer " + member_token}
+    assert client.get("/api/tenants", headers=member_headers).json()["tenants"][0]["tenant_id"] == workspace["tenant_id"]
+
+    kernel_db = tmp_path / "kernel-tenant.db"
+    with sqlite3.connect(kernel_db) as connection:
+        connection.execute(
+            "CREATE TABLE kernel_executions (execution_id TEXT, tenant_id TEXT NOT NULL, "
+            "module_id TEXT, status TEXT, created_at TEXT, priority INTEGER)"
+        )
+        connection.executemany("INSERT INTO kernel_executions VALUES (?,?,?,?,?,?)", [
+            ("mine", workspace["tenant_id"], "module.mine", "queued", "2026-01-01", 1),
+            ("other", "tenant-other", "module.other", "running", "2026-01-02", 2),
+        ])
+        connection.execute(
+            "CREATE TABLE kernel_audit_log (audit_seq INTEGER, tenant_id TEXT NOT NULL, "
+            "actor_id TEXT, action TEXT, payload TEXT, occurred_at TEXT)"
+        )
+        connection.execute(
+            "INSERT INTO kernel_audit_log VALUES (1,?,?,?, '{}', '2026-01-01')",
+            (workspace["tenant_id"], "member", "tenant.action"),
+        )
+    monkeypatch.setattr(server, "_product", KernelProduct(database_path=kernel_db))
+    workers = client.get("/api/kernel/workers", headers=member_headers)
+    assert workers.status_code == 200
+    assert [row["execution_id"] for row in workers.json()["records"]] == ["mine"]
+    audit = client.get("/api/kernel/audit", headers=member_headers)
+    assert audit.status_code == 200
+    assert audit.json()["records"][0]["tenant_id"] == workspace["tenant_id"]
