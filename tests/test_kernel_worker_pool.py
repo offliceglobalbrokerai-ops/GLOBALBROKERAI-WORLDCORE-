@@ -280,3 +280,59 @@ def test_worker_pool_actor_submission_fails_closed_without_secure_runner():
             "actor-execution-missing", _request(), actor_id="user.authenticated"
         )
     pool.shutdown()
+
+
+class TenantControlRequest:
+    def __init__(self, tenant_id, module_id="module.alpha"):
+        self.tenant_id = tenant_id
+        self.module_id = module_id
+
+
+class TenantControlSupervisor:
+    def __init__(self):
+        self.started = Event()
+        self.cancelled = Event()
+
+    def run(self, execution_id, request):
+        self.started.set()
+        self.cancelled.wait(timeout=3)
+        return {"execution_id": execution_id, "status": "cancelled"}
+
+    def cancel_internal(self, execution_id):
+        self.cancelled.set()
+        return True
+
+
+def test_worker_pool_exposes_only_tenant_scoped_control_context():
+    supervisor = TenantControlSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    future = pool.submit(
+        "tenant-control-exec", TenantControlRequest("tenant-a", "module.alpha")
+    )
+    assert supervisor.started.wait(timeout=2)
+
+    context = pool.task_context("tenant-control-exec")
+    assert context == {
+        "execution_id": "tenant-control-exec",
+        "tenant_id": "tenant-a",
+        "module_id": "module.alpha",
+        "state": "running",
+    }
+    assert pool.task_context("missing") is None
+    assert pool.tenant_snapshot("tenant-a")["running"] == 1
+    assert pool.tenant_snapshot("tenant-b")["pending"] == 0
+    assert pool.cancel_for_tenant("tenant-control-exec", tenant_id="tenant-b") is False
+    assert pool.cancel_for_tenant("tenant-control-exec", tenant_id="tenant-a") is True
+    assert future.result(timeout=2)["status"] == "cancelled"
+    pool.shutdown()
+
+
+def test_worker_pool_control_context_does_not_expose_unscoped_module_data():
+    pool = KernelWorkerPool(BlockingSupervisor(), max_workers=1, max_pending=1)
+    future = pool.submit("legacy-request", _request("tenant-a"))
+    context = pool.task_context("legacy-request")
+    assert context is not None
+    assert context["tenant_id"] == "tenant-a"
+    assert context["module_id"] is None
+    future.cancel()
+    pool.shutdown(wait=True, cancel_pending=True)
