@@ -245,3 +245,17 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added the new focused regression file to `run_kernel_tests.sh`.
 - Commits: streamed extractor `b6c34508f02cab568d5ebced19b9554407d10ec6`; tests `cde976329486b53e63d6d1deb4535fd492c22b35`; runner `43fddc20b94c7660aa865d7d1afa415153b8c664`.
 - Tests NOT RUN. No GitHub Actions, merge, or deployment.
+
+
+
+## Durable plugin process registry and crash recovery — 2026-12-23
+
+- Added `tenant_plugin_executions` to the tenant metadata database. It records execution ID, tenant/plugin, child PID/process-group ID, Linux process start ticks, UID, owning worker PID/start ticks/UID, machine ID, boot ID, authorization generation and start time.
+- The process row is inserted using the same SQLite `BEGIN IMMEDIATE` connection held by `execution_launch_guard`. This avoids a separate-connection deadlock and makes process creation + durable registration atomic with respect to grant revocation.
+- The supervisor removes the durable row after normal completion. If launch-transaction commit fails after Popen, it kills the just-created process and fails closed.
+- Runtime initialization scans records for the current machine. It skips records whose owning worker is still alive with the same PID start ticks and UID. For a dead/reused worker PID, it verifies the child PID start ticks, UID, boot ID, machine ID and process-group identity before sending SIGKILL to that process group.
+- PID reuse does not cause a signal: mismatched child identity is treated as stale metadata. Records from other machine IDs are ignored. A changed boot ID is retained as unresolved rather than deleted because cloned machine IDs cannot be distinguished safely.
+- Recovery is Linux-/proc-specific. If process identity cannot be verified, the record remains unresolved and no signal is sent. The report is exposed as `TenantPluginRuntimePolicy.recovery_report`.
+- Tests added for atomic registration, stale-grant denial, PID reuse, active-worker preservation, other-host isolation, and ambiguous boot identity. A runtime lifecycle test exercises registration and normal cleanup.
+- Limits: this is same-host process recovery with a shared SQLite DB, not distributed multi-host supervision. It cannot provide host attestation against cloned machine images, and unresolved records need operator review. Production OS sandbox enforcement remains independently unverified.
+- Tests NOT RUN. No GitHub Actions, merge, or deployment.
