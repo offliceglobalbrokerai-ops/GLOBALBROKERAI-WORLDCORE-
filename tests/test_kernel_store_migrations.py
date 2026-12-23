@@ -216,3 +216,45 @@ def test_integrity_check_detects_legacy_foreign_key_violations(tmp_path):
     assert report["integrity"] == "ok"
     assert report["foreign_key_errors"] == 1
     assert report["ok"] is False
+
+
+def test_online_backup_is_consistent_and_preserves_audit_chain(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    destination = tmp_path / "backups" / "kernel-backup.sqlite3"
+    kernel = KernelStore(source)
+    kernel.save_module_with_event(
+        "backup-module", "1.0.0", "registered", (),
+        event_id="backup-module-registered",
+        event_name="kernel.module.registered",
+        payload={"module_id": "backup-module", "version": "1.0.0"},
+        occurred_at="2026-01-01T00:00:00+00:00",
+    )
+    report = kernel.backup_to(destination)
+    assert report["ok"] is True
+    assert report["integrity"] == "ok"
+    assert report["audit"]["ok"] is True
+    assert report["counts"]["modules"] == 1
+    assert KernelStore(destination).audit_integrity()["ok"] is True
+
+
+def test_backup_never_overwrites_existing_destination(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    destination = tmp_path / "existing-backup.sqlite3"
+    destination.write_bytes(b"keep this file")
+    kernel = KernelStore(source)
+    with pytest.raises(FileExistsError):
+        kernel.backup_to(destination)
+    assert destination.read_bytes() == b"keep this file"
+
+
+def test_failed_backup_verification_removes_only_new_destination(tmp_path, monkeypatch):
+    source = tmp_path / "source.sqlite3"
+    destination = tmp_path / "bad-backup.sqlite3"
+    kernel = KernelStore(source)
+    monkeypatch.setattr(
+        kernel, "_audit_integrity_connection",
+        lambda _connection: {"ok": False, "entries": 0, "invalid_sequence": 1},
+    )
+    with pytest.raises(RuntimeError, match="backup verification failed"):
+        kernel.backup_to(destination)
+    assert not destination.exists()
