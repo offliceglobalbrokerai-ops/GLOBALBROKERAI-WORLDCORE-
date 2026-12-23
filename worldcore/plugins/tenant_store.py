@@ -56,11 +56,25 @@ class TenantPluginStore:
                    (str(uuid4()), tenant_id, plugin_id, action, permission, actor_id, TenantPluginStore._now()))
 
     def register(self, tenant_id: str, plugin_id: str, version: str, description: str, permissions: list[str], actor_id: str) -> dict[str, Any]:
-        if not tenant_id or not actor_id or not _IDENTIFIER.fullmatch(plugin_id):
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or len(tenant_id) > 200
+            or not isinstance(actor_id, str) or not actor_id.strip()
+            or len(actor_id) > 200
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+        ):
             raise ValueError("tenant, actor and valid lowercase plugin_id are required")
-        if not version.strip() or len(description) > 500:
+        if (
+            not isinstance(version, str) or not version.strip() or len(version) > 100
+            or not isinstance(description, str) or len(description) > 500
+        ):
             raise ValueError("invalid version or description")
-        if len(permissions) > 50 or len(set(permissions)) != len(permissions) or any(not isinstance(p, str) or not _IDENTIFIER.fullmatch(p) for p in permissions):
+        if (
+            not isinstance(permissions, list)
+            or len(permissions) > 50
+            or any(not isinstance(p, str) or not _IDENTIFIER.fullmatch(p) for p in permissions)
+            or len(set(permissions)) != len(permissions)
+        ):
             raise ValueError("permissions must be unique lowercase capability identifiers")
         with self._connect() as db:
             try:
@@ -86,7 +100,12 @@ class TenantPluginStore:
         return [self.get(tenant_id, row["plugin_id"]) for row in ids]  # type: ignore[list-item]
 
     def grant(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
-        if not _IDENTIFIER.fullmatch(permission):
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(actor_id, str) or not actor_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+            or not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission)
+        ):
             raise ValueError("invalid permission identifier")
         with self._connect() as db:
             row = db.execute("SELECT permissions FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
@@ -100,6 +119,13 @@ class TenantPluginStore:
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def revoke(self, tenant_id: str, plugin_id: str, permission: str, actor_id: str) -> dict[str, Any]:
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(actor_id, str) or not actor_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+            or not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission)
+        ):
+            raise ValueError("tenant, actor, plugin and permission identifiers are required")
         with self._connect() as db:
             exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
             if exists is None:
@@ -109,6 +135,12 @@ class TenantPluginStore:
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
 
     def delete(self, tenant_id: str, plugin_id: str, actor_id: str) -> bool:
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(actor_id, str) or not actor_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+        ):
+            raise ValueError("tenant, actor and plugin identifiers are required")
         with self._connect() as db:
             exists = db.execute("SELECT 1 FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)).fetchone()
             if exists is None:
