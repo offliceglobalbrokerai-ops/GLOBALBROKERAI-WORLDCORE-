@@ -9,7 +9,13 @@ description = "Local-first modular intelligence platform"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
-dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.27,<1", "cryptography>=42,<47", "jsonschema>=4.21,<5"]
+dependencies = [
+    "fastapi>=0.110,<1",
+    "uvicorn>=0.27,<1",
+    "cryptography>=42,<47",
+    "jsonschema>=4.21,<5",
+    "tzdata>=2024.1,<2027",
+]
 
 [project.scripts]
 worldcore-plugins = "worldcore.plugins.cli:main"
