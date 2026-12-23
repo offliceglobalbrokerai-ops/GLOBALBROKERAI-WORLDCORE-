@@ -669,6 +669,20 @@ def create_app(
         signature_required=signature_required,
     )
     application.state.plugin_signature_required = signature_required
+    recovery_setting = os.environ.get("WORLDCORE_EXECUTION_RECOVERY_ENABLED", "false").strip().lower()
+    if recovery_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        raise ValueError("WORLDCORE_EXECUTION_RECOVERY_ENABLED must be a boolean value")
+    recovery_enabled = recovery_setting in {"true", "1", "yes", "on"}
+    single_owner_setting = os.environ.get(
+        "WORLDCORE_EXECUTION_RECOVERY_SINGLE_OWNER", "false"
+    ).strip().lower()
+    if single_owner_setting not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        raise ValueError("WORLDCORE_EXECUTION_RECOVERY_SINGLE_OWNER must be a boolean value")
+    if recovery_enabled and single_owner_setting not in {"true", "1", "yes", "on"}:
+        raise ValueError(
+            "execution recovery requires explicit single-owner deployment attestation"
+        )
+    application.state.execution_recovery_enabled = recovery_enabled
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
     application.state.kernel_execution_gateway = KernelExecutionGateway(
         kernel, application.state.plugin_process_supervisor,
@@ -678,8 +692,8 @@ def create_app(
     application.state.execution_supervisor = ExecutionSupervisor(
         kernel,
         application.state.kernel_execution_gateway,
-        recover_on_startup=True,
-        recovery_before=datetime.now(timezone.utc).isoformat(),
+        recover_on_startup=recovery_enabled,
+        recovery_before=(datetime.now(timezone.utc).isoformat() if recovery_enabled else None),
     )
     application.state.kernel_worker_pool = KernelWorkerPool(
         application.state.execution_supervisor
