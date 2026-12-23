@@ -23,18 +23,19 @@ The desktop application contains these panels:
 | Overview | Component totals, product state, execution and sandbox readiness flags |
 | Components | Search, select, and inspect discovered kernel source components |
 | Runtime | Read-only module, capability-grant, execution-record, and database inventory |
+| Workers | Read-only persisted execution inventory with status, priority, heartbeat, lease expiry, and error code; sensitive tenant/request/lease data is excluded |
 | Security | Explicit security readiness and locked high-risk controls |
 | Diagnostics | Python/platform information and component file checks |
 | Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
 | Configuration | Read-only view of current product boundaries |
 
-The toolbar supports refresh, copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory.
+The toolbar supports manual refresh, configurable automatic refresh (off / 5 / 15 / 30 seconds), copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The refresh timer is cancelled when the desktop window closes. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory.
 
 ## Safety boundary
 
 This desktop application is an inspection and reporting interface, not yet a privileged kernel administrator. The following capabilities remain unavailable:
 
-- Starting or stopping kernel execution and workers.
+- Starting or stopping kernel execution and workers; the Workers panel is strictly observational.
 - Installing, enabling, disabling, or mutating modules.
 - Changing security policy, permissions, credentials, or runtime configuration.
 - Remote administration or network exposure.
@@ -71,7 +72,7 @@ The control center is an expanded functional inspection GUI, not a finished comm
 
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
 2. Add authenticated local user/session management and role-based authorization.
-3. Integrate the kernel's real health, worker, event, and audit interfaces through narrow adapters.
+3. Integrate the kernel's real health, event, and audit interfaces through narrow adapters; the current Workers panel already reads persisted execution records but does not control worker lifecycle.
 4. Implement transactional configuration and lifecycle operations with durable audit and recovery.
 5. Prove sandbox isolation independently before enabling execution.
 6. Build, test, sign, and document platform-specific installers and upgrade/rollback.
