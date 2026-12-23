@@ -398,3 +398,28 @@ operator has reviewed the exact launcher and policy on the target host and
 completed independent security acceptance. The probe is intentionally
 fail-closed when Bubblewrap, libseccomp, namespace support or cgroup controls
 are unavailable.
+
+
+## Verified cgroup process-tree cleanup
+
+The cgroup v2 adapter now exposes `terminate_and_remove()`. After the
+supervisor has stopped its launcher boundary, cleanup writes to the kernel's
+`cgroup.kill` interface, polls `cgroup.events` until the kernel reports
+`populated 0`, and only then removes the execution group. It has a bounded
+timeout and fails closed if either kernel interface is missing, the populated
+state is invalid, members remain, or the group cannot be removed. It never
+recursively deletes cgroup contents.
+
+When this method is available, the plugin supervisor uses it for normal
+completion, timeout/cancellation cleanup, and launch-failure cleanup. This
+provides a second, cgroup-scoped cleanup boundary for descendants that escaped
+the launcher's immediate process group but remained in the execution cgroup.
+It does not contain a process that deliberately migrated itself out of the
+cgroup; the delegated hierarchy and permissions must prevent untrusted code
+from writing to parent cgroup control files. Host acceptance must verify that
+the deployed kernel exposes `cgroup.kill` and that the plugin identity cannot
+move processes outside its assigned group.
+
+Unit tests model the cgroup control files and cleanup state. They are not a
+substitute for a real delegated cgroup v2 integration run. Linux sandbox
+readiness remains false until the host canaries and independent review pass.
