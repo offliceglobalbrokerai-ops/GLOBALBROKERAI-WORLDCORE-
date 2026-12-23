@@ -549,9 +549,11 @@ class KernelStore:
 
     def create_execution(
         self, execution_id: str, tenant_id: str, module_id: str,
-        request_hash: str, created_at: str,
+        request_hash: str, created_at: str, *,
+        event_id: str | None = None, event_name: str | None = None,
+        event_payload: dict[str, object] | None = None, actor_id: str = "system",
     ) -> bool:
-        """Create an idempotent execution record; reject ID reuse with different input."""
+        """Create an idempotent execution record and optional audit event atomically."""
         _validate_timestamp(created_at, "created_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -857,8 +859,10 @@ class KernelStore:
 
     def claim_execution(
         self, execution_id: str, owner_token: str, heartbeat_at: str, lease_expires_at: str,
+        *, event_id: str | None = None, event_name: str | None = None,
+        event_payload: dict[str, object] | None = None, actor_id: str = "system",
     ) -> bool:
-        """Atomically claim queued work for one owner with a bounded lease."""
+        """Atomically claim queued work and append its optional audit event."""
         if not isinstance(owner_token, str) or not owner_token.strip() or len(owner_token) > 256:
             raise ValueError("owner_token must be a non-empty string of at most 256 characters")
         _validate_timestamp(heartbeat_at, "heartbeat_at")
