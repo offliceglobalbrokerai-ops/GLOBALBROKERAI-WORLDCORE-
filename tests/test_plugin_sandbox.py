@@ -545,7 +545,7 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
         cgroup_limits=CgroupV2Limits(),
     )
     (tmp_path / "main.py").write_text("# placeholder")
-    with pytest.raises(SandboxExecutionError, match="could not be removed"):
+    with pytest.raises(SandboxExecutionError, match="could not be killed and removed"):
         supervisor.execute(
             plugin_id="sample.plugin", version="1.0.0",
             package_root=tmp_path, entrypoint="main.py", payload={},
@@ -564,8 +564,54 @@ def test_cgroup_manager_uses_kernel_group_kill_and_verifies_empty_state(tmp_path
     group = tmp_path / "worldcore-test-kill"
     group.mkdir()
     (group / "cgroup.kill").write_text("0")
-    (group / "cgroup.events").write_text("populated 0\\nfrozen 0\\n")
+    (group / "cgroup.events").write_text("populated 0\nfrozen 0\n")
 
     manager.kill(group)
 
     assert (group / "cgroup.kill").read_text() == "1"
+
+
+
+def test_cgroup_manager_fails_if_tasks_remain_after_group_kill(tmp_path):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Manager, CgroupV2UnavailableError
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("cgroup v2 is Linux-only")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    manager = CgroupV2Manager(tmp_path)
+    group = tmp_path / "worldcore-stuck"
+    group.mkdir()
+    (group / "cgroup.kill").write_text("0")
+    (group / "cgroup.events").write_text("populated 1\\nfrozen 0\\n")
+
+    with pytest.raises(CgroupV2UnavailableError, match="still contains tasks"):
+        manager.kill(group, timeout_seconds=0.02)
+
+
+def test_supervisor_from_environment_rejects_cgroup_without_launcher(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", raising=False)
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+
+    with pytest.raises(ValueError, match="requires a configured sandbox launcher"):
+        PluginProcessSupervisor.from_environment()
+
+
+def test_supervisor_from_environment_loads_cgroup_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        '["trusted-launcher", "--cgroup", "{cgroup_path}"]',
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US", "50000")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US", "100000")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES", "134217728")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "32")
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+
+    supervisor = PluginProcessSupervisor.from_environment()
+
+    assert supervisor.enabled is True
+    assert supervisor._cgroup_limits.cpu_quota_us == 50_000
+    assert supervisor._cgroup_limits.memory_max_bytes == 134_217_728
+    assert supervisor._cgroup_limits.pids_max == 32

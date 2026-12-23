@@ -7,6 +7,7 @@ network sandbox and must not be used as a substitute for those controls.
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import sys
 import time
@@ -73,6 +74,10 @@ class CgroupV2Manager:
         group = self.root / self._group_name(execution_id)
         try:
             group.mkdir(mode=0o700)
+            if not (group / "cgroup.kill").exists() or not (group / "cgroup.events").exists():
+                raise CgroupV2UnavailableError(
+                    "kernel cgroup v2 group-kill and event verification interfaces are required"
+                )
             values = {
                 "cpu.max": f"{limits.cpu_quota_us} {limits.cpu_period_us}",
                 "memory.max": str(limits.memory_max_bytes),
@@ -112,6 +117,7 @@ class CgroupV2Manager:
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
             or timeout_seconds <= 0
         ):
             raise ValueError("timeout_seconds must be positive")

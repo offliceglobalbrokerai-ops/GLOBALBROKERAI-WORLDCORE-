@@ -48,8 +48,9 @@ Configure using:
 - `WORLDCORE_PLUGIN_CGROUP_PIDS_MAX` (default `64`).
 
 Setting a cgroup root without a launcher is rejected. The delegated hierarchy
-must expose the cpu, memory and pids controllers and permit the service to
-create/configure per-execution groups.
+must expose the cpu, memory and pids controllers, the kernel `cgroup.kill`
+interface and `cgroup.events`, and permit the service to create/configure
+per-execution groups.
 
 ## Accounting versus enforcement
 
