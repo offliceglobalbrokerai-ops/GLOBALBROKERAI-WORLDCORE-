@@ -381,6 +381,29 @@ class KernelStore:
             for row in rows
         ]
 
+    def mutate_module_grant_with_event(
+        self, module_id: str, capability: str, *, grant: bool,
+        event_id: str, event_name: str, payload: dict[str, object],
+        occurred_at: str, actor_id: str = "system",
+    ) -> tuple[bool, bool]:
+        """Atomically mutate a module grant and append its durable audit event."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if grant:
+                cursor = connection.execute(
+                    "INSERT OR IGNORE INTO kernel_grants(module_id,capability) VALUES (?,?)",
+                    (module_id, capability),
+                )
+            else:
+                cursor = connection.execute(
+                    "DELETE FROM kernel_grants WHERE module_id=? AND capability=?",
+                    (module_id, capability),
+                )
+            inserted = self._append_event_transaction(
+                connection, event_id, event_name, payload, occurred_at, actor_id
+            )
+            return cursor.rowcount == 1, inserted
+
     def save_grant(self, module_id: str, capability: str) -> None:
         with self._lock, self._connect() as connection:
             connection.execute(

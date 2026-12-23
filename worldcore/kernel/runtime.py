@@ -120,38 +120,40 @@ class Kernel:
     def grant_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
-        changed = self.policy.grant(module_id, capability)
+        CapabilityPolicy._validate(module_id, capability)
+        event = Event(
+            "kernel.capability.granted",
+            {"module_id": module_id, "capability": capability},
+        )
+        changed, inserted = self.store.mutate_module_grant_with_event(
+            module_id, capability, grant=True,
+            event_id=event.event_id, event_name=event.name, payload=event.payload,
+            occurred_at=event.occurred_at.isoformat(),
+        )
         if changed:
-            try:
-                self.store.save_grant(module_id, capability)
-            except Exception:
-                self.policy.revoke(module_id, capability)
-                raise
-            self._emit(
-                Event(
-                    "kernel.capability.granted",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
+            self.policy.grant(module_id, capability)
+        if inserted:
+            self.events.publish(event)
         return changed
 
     @_lifecycle_synchronized
     def revoke_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
-        changed = self.policy.revoke(module_id, capability)
+        CapabilityPolicy._validate(module_id, capability)
+        event = Event(
+            "kernel.capability.revoked",
+            {"module_id": module_id, "capability": capability},
+        )
+        changed, inserted = self.store.mutate_module_grant_with_event(
+            module_id, capability, grant=False,
+            event_id=event.event_id, event_name=event.name, payload=event.payload,
+            occurred_at=event.occurred_at.isoformat(),
+        )
         if changed:
-            try:
-                self.store.delete_grant(module_id, capability)
-            except Exception:
-                self.policy.grant(module_id, capability)
-                raise
-            self._emit(
-                Event(
-                    "kernel.capability.revoked",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
+            self.policy.revoke(module_id, capability)
+        if inserted:
+            self.events.publish(event)
         return changed
 
     @_lifecycle_synchronized

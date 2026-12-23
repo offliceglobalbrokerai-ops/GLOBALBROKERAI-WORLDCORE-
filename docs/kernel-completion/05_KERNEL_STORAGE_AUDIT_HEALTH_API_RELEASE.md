@@ -51,7 +51,7 @@ Required controls:
 - export/checkpoint to an independently controlled destination for higher assurance;
 - alert on a broken chain, missing sequence or unexpected truncation.
 
-Audit writes for state-changing operations should be transactionally coupled to the state change or delivered through a durable outbox. Failed audit persistence must not be silently ignored for privileged actions.
+Audit writes for state-changing operations should be transactionally coupled to the state change or delivered through a durable outbox. Module capability grant/revoke operations now use the same SQLite transaction for the grant mutation and its hash-linked event, matching tenant grants and module lifecycle operations. Failed audit persistence must not be silently ignored for privileged actions.
 
 ## 5. Health and readiness model
 

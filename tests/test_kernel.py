@@ -533,3 +533,17 @@ def test_dependency_version_constraints_survive_kernel_restart(tmp_path):
     assert module is not None
     assert dict(module.dependency_constraints) == {"base": "^1.2.0"}
     assert module.state is ModuleState.ENABLED
+
+
+def test_module_capability_and_audit_event_commit_atomically(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "module-grant-audit-atomic.sqlite3")
+    kernel.register_module("atomic-grant", "1.0.0")
+
+    def fail_audit(*_args, **_kwargs):
+        raise OSError("audit storage unavailable")
+
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", fail_audit)
+    with pytest.raises(OSError, match="audit storage unavailable"):
+        kernel.grant_capability("atomic-grant", "storage.read")
+    assert not kernel.policy.is_allowed("atomic-grant", "storage.read")
+    assert ("atomic-grant", "storage.read") not in kernel.store.list_grants()
