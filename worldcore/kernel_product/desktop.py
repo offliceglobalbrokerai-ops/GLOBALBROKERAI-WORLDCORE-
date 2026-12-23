@@ -20,6 +20,9 @@ class KernelDashboard:
         self.report: dict = {}
         self.database_report: dict = {}
         self.filter_var = tk.StringVar()
+        self.refresh_interval_var = tk.StringVar(value="15 seconds")
+        self.refresh_job: str | None = None
+        root.protocol("WM_DELETE_WINDOW", self.close)
         root.title("GLOBALBROKERAI — Kernel Control Center")
         root.geometry("1180x780")
         root.minsize(900, 620)
@@ -63,6 +66,14 @@ class KernelDashboard:
             side="right", padx=(8, 0)
         )
         ttk.Button(header, text="Refresh", command=self.refresh).pack(side="right")
+        ttk.Label(header, text="Auto refresh:").pack(side="right", padx=(10, 4))
+        refresh_choice = ttk.Combobox(
+            header, textvariable=self.refresh_interval_var,
+            values=("Off", "5 seconds", "15 seconds", "30 seconds"),
+            state="readonly", width=11,
+        )
+        refresh_choice.pack(side="right")
+        refresh_choice.bind("<<ComboboxSelected>>", lambda _event: self._schedule_refresh())
 
         self.status_banner = ttk.Label(
             shell, text="Loading kernel status…", style="Section.TLabel"
@@ -452,6 +463,33 @@ class KernelDashboard:
         self.last_refresh.configure(
             text="Last refresh: " + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         )
+        self._schedule_refresh()
+
+    def _schedule_refresh(self) -> None:
+        if self.refresh_job is not None:
+            try:
+                self.root.after_cancel(self.refresh_job)
+            except tk.TclError:
+                pass
+            self.refresh_job = None
+        interval = self.refresh_interval_var.get()
+        delays = {"5 seconds": 5000, "15 seconds": 15000, "30 seconds": 30000}
+        delay = delays.get(interval)
+        if delay is not None:
+            self.refresh_job = self.root.after(delay, self._auto_refresh)
+
+    def _auto_refresh(self) -> None:
+        self.refresh_job = None
+        self.refresh()
+
+    def close(self) -> None:
+        if self.refresh_job is not None:
+            try:
+                self.root.after_cancel(self.refresh_job)
+            except tk.TclError:
+                pass
+            self.refresh_job = None
+        self.root.destroy()
 
     def select_database(self) -> None:
         """Select an existing SQLite database for read-only inspection."""
