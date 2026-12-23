@@ -41,7 +41,9 @@ def test_tenant_resource_must_match_resolved_organization():
         )
 
 
-@pytest.mark.parametrize("minimum_role", ["", "superuser", "GLOBAL_ADMIN", None])
+@pytest.mark.parametrize(
+    "minimum_role", ["", "superuser", "GLOBAL_ADMIN", None, [], {}, 1]
+)
 def test_tenant_resolution_rejects_unknown_minimum_role(minimum_role):
     service = TenantAccessService(FakeOrganizations())
 
