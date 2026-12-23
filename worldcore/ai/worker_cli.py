@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 
 from worldcore.ai.worker import TaskWorker
@@ -16,8 +17,8 @@ def main() -> int:
     parser.add_argument("--once", action="store_true", help="process at most one queued task")
     parser.add_argument("--interval", type=float, default=2.0, help="idle polling interval in seconds")
     args = parser.parse_args()
-    if args.interval <= 0:
-        parser.error("--interval must be greater than zero")
+    if not math.isfinite(args.interval) or args.interval <= 0:
+        parser.error("--interval must be a finite number greater than zero")
 
     application = create_app(database_path=args.database)
     worker = TaskWorker(
