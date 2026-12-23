@@ -629,3 +629,57 @@ def test_orphan_recovery_retains_process_group_when_leader_is_gone(monkeypatch):
         "status": "partial", "terminated": 0, "stale": 0, "active": 0, "unresolved": 1
     }
     assert removed == []
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("start_ticks", True),
+        ("uid", True),
+        ("owner_pid", 0),
+        ("owner_pid", True),
+        ("owner_start_ticks", 0),
+        ("owner_start_ticks", True),
+        ("owner_uid", True),
+    ],
+)
+def test_orphan_recovery_retains_malformed_process_identity_records(
+    monkeypatch, field, value
+):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    process = {
+        "pid": 43220, "process_group": 43220,
+        "start_ticks": 77, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    record = {
+        "execution_id": "exec-malformed", "pid": 43220, "process_group": 43220,
+        "start_ticks": 77, "uid": 1000,
+        "owner_pid": 49990, "owner_start_ticks": 66, "owner_uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    record[field] = value
+    monkeypatch.setattr(
+        sandbox_module, "linux_process_identity",
+        lambda pid: host if pid == os.getpid() else process,
+    )
+    monkeypatch.setattr(
+        sandbox_module.os, "killpg",
+        lambda *args: pytest.fail("malformed identity must never authorize process signaling"),
+    )
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [record], removed.append
+    )
+    assert report == {
+        "status": "partial", "terminated": 0, "stale": 0,
+        "active": 0, "unresolved": 1,
+    }
+    assert removed == []
+
