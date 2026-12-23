@@ -18,6 +18,11 @@ def test_free_is_permanent_and_costs_zero():
     assert plan.currency == "EUR"
 
 
+def test_paid_plan_prices_remain_unconfigured_until_approved():
+    assert get_plan(PlanTier.PRO).price_minor is None
+    assert get_plan(PlanTier.BUSINESS).price_minor is None
+
+
 def test_free_has_no_numeric_local_action_or_navigation_quota():
     plan = get_plan("free")
     assert plan.unlimited_local_actions is True
