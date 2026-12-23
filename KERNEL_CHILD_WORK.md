@@ -20,3 +20,8 @@ Capability issuer binding: locate canonical signed-capability code first. Requir
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, reconcile issuer capability findings with key lifecycle and cryptographic verification. If canonical authority source is absent, hand off BLOCKED evidence instead of implementing a replacement.
+
+Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
