@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from unittest.mock import Mock
 
 import pytest
@@ -14,6 +15,14 @@ class Metadata:
 
     def get_execution_generation(self, tenant_id, plugin_id):
         return self.execution_generation
+
+    @contextmanager
+    def execution_launch_guard(self, tenant_id, plugin_id, permission, expected_generation):
+        if self.execution_generation != expected_generation:
+            raise PermissionError("plugin launch authorization was revoked or superseded")
+        if permission not in self.declaration["granted_permissions"]:
+            raise PermissionError("plugin launch authorization was revoked or superseded")
+        yield
 
     def get(self, tenant_id, plugin_id):
         return self.declaration if tenant_id == "tenant-a" and plugin_id == "reporter" else None
