@@ -4,7 +4,7 @@ import sqlite3
 
 import pytest
 
-from worldcore.kernel import Kernel
+from worldcore.kernel import Kernel, KernelConfigManager
 
 
 def test_kernel_configuration_writes_are_audited_and_survive_restart(tmp_path):
@@ -53,3 +53,22 @@ def test_kernel_configuration_and_audit_roll_back_together(tmp_path):
     assert kernel.config.get("runtime.mode") is None
     assert not any(item["name"] == "kernel.config.updated" for item in kernel.list_events())
     assert kernel.audit_integrity()["ok"] is True
+
+
+
+def test_kernel_store_has_no_unaudited_public_mutation_api(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-store-boundary.sqlite3")
+    for method in (
+        "save_module",
+        "save_grant",
+        "delete_grant",
+        "delete_module",
+        "save_config",
+        "delete_config",
+        "save_plugin_manifest",
+        "delete_plugin_manifest",
+    ):
+        assert not hasattr(kernel.store, method)
+
+    with pytest.raises(TypeError, match="audited mutation callback"):
+        KernelConfigManager(kernel.store, None)
