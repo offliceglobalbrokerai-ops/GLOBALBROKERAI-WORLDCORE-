@@ -274,6 +274,11 @@ class Kernel:
         if inserted:
             self._dispatch_committed(event)
 
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create and verify a consistent SQLite backup of the kernel state."""
+        with self._mutation_lock:
+            return self.store.backup_to(destination)
+
     def close(self) -> None:
         """Close the kernel's persistent resources after in-flight operations finish."""
         with self._mutation_lock:
