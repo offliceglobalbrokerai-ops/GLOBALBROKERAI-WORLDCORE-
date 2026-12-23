@@ -109,7 +109,9 @@ class SecurityAuditStore:
             previous_hash = row["event_hash"]
         return {"valid": True, "checked": len(rows), "events": len(rows)}
 
-    def list_events(self, *, tenant_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_events(
+        self, *, tenant_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
         with self.db() as connection:
