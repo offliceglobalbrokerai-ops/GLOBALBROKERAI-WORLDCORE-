@@ -1,6 +1,5 @@
 """Hardening regressions for kernel persistence and recovery."""
 
-import sqlite3
 
 import pytest
 
