@@ -69,6 +69,14 @@ class OMEGAControlPlane:
             "authority": "OMEGA",
             "status": status,
             "execution_mode": "local",
+            "capacity_policy": {
+                "max_workers": self._supervisor.workers,
+                "max_running_per_scope": (
+                    self._supervisor.worker.max_running_per_scope
+                ),
+                "scheduler": "durable_round_robin",
+                "priority_range": [-1000, 1000],
+            },
             "providers": list(providers),
             "workers": workers,
             "orchestration": orchestration,
