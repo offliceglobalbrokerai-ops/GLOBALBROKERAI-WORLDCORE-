@@ -399,6 +399,22 @@ def create_app(
             raise HTTPException(status_code=404, detail="Active task not found")
         return {"task_id": task.task_id, "state": task.state.value}
 
+    @application.get(
+        "/omega/agent-tasks/{task_id}/events", tags=["omega-agents"]
+    )
+    def list_personal_agent_task_events(
+        task_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        task = omega.get_agent_task(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"events": omega.list_agent_task_events(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"]), limit=limit
+        )}
+
     @application.post(
         "/organizations/{organization_id}/omega/agent-tasks",
         status_code=201, tags=["tenant-omega-agents"],
@@ -424,6 +440,31 @@ def create_app(
             "tenant_id": task.tenant_id, "owner_id": task.owner_id,
             "state": task.state.value,
         }
+
+    @application.get(
+        "/organizations/{organization_id}/omega/agent-tasks/{task_id}/events",
+        tags=["tenant-omega-agents"],
+    )
+    def list_tenant_agent_task_events(
+        organization_id: str, task_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = omega.get_agent_task(
+            task_id, tenant_id=context.organization_id, owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"events": omega.list_agent_task_events(
+            task_id, tenant_id=context.organization_id,
+            owner_id=str(user["user_id"]), limit=limit
+        )}
 
     @application.delete(
         "/organizations/{organization_id}/omega/agent-tasks/{task_id}",
