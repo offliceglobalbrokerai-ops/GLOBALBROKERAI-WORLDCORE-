@@ -423,6 +423,7 @@ def test_orphan_recovery_kills_only_matching_process_identity(monkeypatch):
     recorded = {
         "execution_id": "exec-1", "pid": 43210, "process_group": 43210,
         "start_ticks": 77, "uid": 1000,
+        "owner_pid": 49999, "owner_start_ticks": 66, "owner_uid": 1000,
         "machine_id": "machine-a", "boot_id": "boot-a",
     }
     process = {**recorded, "pid": 43210}
@@ -442,7 +443,7 @@ def test_orphan_recovery_kills_only_matching_process_identity(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [recorded], removed.append
     )
-    assert report == {"status": "complete", "terminated": 1, "stale": 0, "unresolved": 0}
+    assert report == {"status": "complete", "terminated": 1, "stale": 0, "active": 0, "unresolved": 0}
     assert signals == [(43210, signal.SIGKILL), (43210, 0)]
     assert removed == ["exec-1"]
 
@@ -474,7 +475,7 @@ def test_orphan_recovery_does_not_kill_reused_pid(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [recorded], removed.append
     )
-    assert report == {"status": "complete", "terminated": 0, "stale": 1, "unresolved": 0}
+    assert report == {"status": "complete", "terminated": 0, "stale": 1, "active": 0, "unresolved": 0}
     assert removed == ["exec-reused"]
 
 
@@ -501,5 +502,5 @@ def test_orphan_recovery_ignores_records_from_other_hosts(monkeypatch):
     report = PluginProcessSupervisor().recover_orphaned_processes(
         [record], removed.append
     )
-    assert report == {"status": "complete", "terminated": 0, "stale": 0, "unresolved": 0}
+    assert report == {"status": "complete", "terminated": 0, "stale": 0, "active": 0, "unresolved": 0}
     assert removed == []
