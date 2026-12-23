@@ -27,8 +27,13 @@ class TaskWorker:
             return None
         return self._execute(task)
 
+    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
+        """Explicitly recover leases left behind by a crashed worker process."""
+        return self.store.recover_stale_tasks(stale_after_seconds)
+
     def _execute(self, task: dict[str, Any]) -> dict[str, Any]:
         task_id = str(task["task_id"])
+        claim_token = str(task["claim_token"])
         try:
             result = self.orchestrator.generate(
                 GenerationRequest(
@@ -39,13 +44,13 @@ class TaskWorker:
             )
         except Exception as exc:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(exc).__name__
+                task_id, "failed", error=type(exc).__name__, claim_token=claim_token
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from exc
             return failed
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text
+            task_id, "succeeded", result=result.text, claim_token=claim_token
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
