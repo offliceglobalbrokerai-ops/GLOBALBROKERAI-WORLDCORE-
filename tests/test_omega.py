@@ -71,13 +71,13 @@ def test_omega_routes_plugin_lifecycle_and_permissions_through_plugin_engine(tmp
 
     kernel = Kernel(tmp_path / "omega-plugin.sqlite3")
     plugins = PluginEngine(kernel.registry, kernel.policy)
-    plugins.register(PluginManifest(
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    omega.register_plugin(PluginManifest(
         plugin_id="example.plugin",
         version="1.0.0",
         permissions=("storage.read",),
     ))
-    omega = OmegaControlPlane(kernel)
-    omega.bind_services({"plugin_engine": plugins})
 
     assert omega.enable_module("example.plugin").state is ModuleState.ENABLED
     assert omega.grant_capability("example.plugin", "storage.read") is True
@@ -111,13 +111,13 @@ def test_omega_rejects_plugin_permissions_not_declared_in_manifest(tmp_path):
 
     kernel = Kernel(tmp_path / "omega-plugin-permissions.sqlite3")
     plugins = PluginEngine(kernel.registry, kernel.policy)
-    plugins.register(PluginManifest(
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    omega.register_plugin(PluginManifest(
         plugin_id="example.plugin",
         version="1.0.0",
         permissions=("storage.read",),
     ))
-    omega = OmegaControlPlane(kernel)
-    omega.bind_services({"plugin_engine": plugins})
 
     with pytest.raises(ValueError, match="not declared"):
         omega.grant_capability("example.plugin", "network.http")
@@ -201,3 +201,55 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
         json={"permission": "storage.read"},
     ).status_code == 200
     assert client.delete("/plugins/worldcore.api-plugin").status_code == 200
+
+
+def test_omega_plugin_registration_rolls_back_if_audit_commit_fails(tmp_path):
+    import sqlite3
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin-atomic-register.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_plugin_audit BEFORE INSERT ON kernel_audit_log
+               WHEN NEW.action = 'kernel.plugin.registered'
+               BEGIN SELECT RAISE(ABORT, 'injected plugin audit failure'); END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected plugin audit failure"):
+        omega.register_plugin(PluginManifest("atomic.plugin", "1.0.0"))
+
+    assert plugins.get("atomic.plugin") is None
+    assert kernel.registry.get("atomic.plugin") is None
+    assert kernel.store.list_plugin_manifests() == []
+    assert kernel.store.list_modules() == [
+        {"module_id": "worldcore.omega", "version": "1.0.0",
+         "state": "enabled", "dependencies": ()}
+    ]
+
+
+def test_omega_plugin_permission_rolls_back_if_audit_commit_fails(tmp_path):
+    import sqlite3
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-plugin-atomic-grant.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+    omega.register_plugin(PluginManifest(
+        "atomic.plugin", "1.0.0", permissions=("storage.read",)
+    ))
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_plugin_grant_audit BEFORE INSERT ON kernel_audit_log
+               WHEN NEW.action = 'kernel.capability.granted'
+               BEGIN SELECT RAISE(ABORT, 'injected plugin grant audit failure'); END"""
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected plugin grant audit failure"):
+        omega.grant_capability("atomic.plugin", "storage.read")
+
+    assert not kernel.policy.is_allowed("atomic.plugin", "storage.read")
+    assert kernel.store.list_grants() == []
