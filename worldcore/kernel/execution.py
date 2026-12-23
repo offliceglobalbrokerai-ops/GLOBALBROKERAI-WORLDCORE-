@@ -29,14 +29,36 @@ class ExecutionRequest:
     payload: dict[str, object]
     cpu_units: int = 1
     memory_mb: int = 64
+    principal_id: str | None = None
 
 
 class KernelExecutionGateway:
     """Authorize, account and delegate a single isolated module invocation."""
 
-    def __init__(self, kernel: Any, supervisor: PluginProcessSupervisor) -> None:
+    def __init__(
+        self, kernel: Any, supervisor: PluginProcessSupervisor,
+        audit_store: Any | None = None,
+    ) -> None:
         self.kernel = kernel
         self.supervisor = supervisor
+        self.audit_store = audit_store
+
+    def _audit(
+        self, request: ExecutionRequest, execution_id: str | None,
+        outcome: str, reason_code: str,
+    ) -> None:
+        if self.audit_store is None:
+            return
+        self.audit_store.record(
+            actor_id=request.principal_id or "system.unattributed",
+            tenant_id=request.tenant_id,
+            module_id=request.module_id,
+            plugin_id=request.plugin_id,
+            action=request.permission,
+            outcome=outcome,
+            reason_code=reason_code,
+            execution_id=execution_id,
+        )
 
     def cancel(self, execution_id: str) -> bool:
         """Latch cancellation even when the external process has not started yet."""
@@ -85,9 +107,23 @@ class KernelExecutionGateway:
         require_tenant_capability = getattr(self.kernel, "require_tenant_capability", None)
         if not callable(require_tenant_capability):
             raise PermissionError("tenant-scoped capability policy is unavailable")
-        require_tenant_capability(
-            request.tenant_id, request.module_id, request.permission
-        )
+        try:
+            require_tenant_capability(
+                request.tenant_id, request.module_id, request.permission
+            )
+        except Exception:
+            try:
+                self._audit(request, execution_id, "deny", "tenant_capability_denied")
+            except Exception:
+                # The original authorization failure already denies execution.
+                pass
+            raise
+        # The allow record must be durable before any resource reservation or
+        # sandbox side effect. Audit unavailability therefore fails closed.
+        try:
+            self._audit(request, execution_id, "allow", "tenant_capability_granted")
+        except Exception as exc:
+            raise PermissionError("execution denied: security audit is unavailable") from exc
         # A module must have explicit quotas before it can request execution.
         reservation = self.kernel.resources.reserve(
             request.module_id,
