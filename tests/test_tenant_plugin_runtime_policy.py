@@ -189,3 +189,11 @@ def test_runtime_denies_untrusted_package_path_before_supervisor_execution():
             permission="reports.read", entrypoint="main.py", payload={},
         )
     supervisor.execute.assert_not_called()
+
+
+def test_runtime_policy_forwards_tenant_plugin_termination():
+    gate, supervisor = policy()
+    supervisor.terminate_plugin.return_value = 2
+
+    assert gate.terminate_plugin(tenant_id="tenant-a", plugin_id="reporter") == 2
+    supervisor.terminate_plugin.assert_called_once_with("tenant-a", "reporter")
