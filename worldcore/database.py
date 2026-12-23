@@ -6,12 +6,13 @@ default; no hosted database, network service, or paid provider is required.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import math
 import sqlite3
 import time
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import Any, Iterator
 from uuid import uuid4
 
 
@@ -79,8 +80,21 @@ class TaskStore:
             raise ValueError(f"{field} must be a non-empty string of at most {maximum} chars")
         return value
 
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        """Commit successful units of work and always close the connection."""
+        connection = self._connect()
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS tasks (
                     task_id TEXT PRIMARY KEY,
@@ -155,7 +169,7 @@ class TaskStore:
         if not -1000 <= priority <= 1000:
             raise ValueError("priority must be between -1000 and 1000")
         task_id = str(uuid4())
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.execute(
                 """INSERT INTO tasks
                    (task_id,prompt,provider,model,status,tenant_id,priority)
@@ -186,7 +200,7 @@ class TaskStore:
         scope_sql, scope_params = self._scope(tenant_id)
         now = time.time()
         token = str(uuid4())
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.execute("BEGIN IMMEDIATE")
             # Expired claims consume an attempt. Exhausted tasks become terminal.
             connection.execute(
@@ -245,7 +259,7 @@ class TaskStore:
             raise ValueError("lease_token is required")
         scope_sql, scope_params = self._scope(tenant_id)
         now = time.time()
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             cursor = connection.execute(
                 f"""UPDATE tasks SET lease_expires_at=?,
                     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -268,7 +282,7 @@ class TaskStore:
             raise ValueError("error must be text or None")
         scope_sql, scope_params = self._scope(tenant_id)
         now = time.time()
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 f"SELECT status,lease_token,lease_expires_at FROM tasks "
@@ -313,7 +327,7 @@ class TaskStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be an integer between 1 and 500")
         scope_sql, scope_params = self._scope(tenant_id)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             rows = connection.execute(
                 f"""SELECT * FROM tasks WHERE {scope_sql}
                     ORDER BY created_at DESC, task_id DESC LIMIT ?""",
@@ -325,7 +339,7 @@ class TaskStore:
         self, task_id: str, *, tenant_id: str | None = None,
     ) -> dict[str, Any] | None:
         scope_sql, scope_params = self._scope(tenant_id)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             row = connection.execute(
                 f"SELECT * FROM tasks WHERE task_id=? AND {scope_sql}",
                 (task_id, *scope_params),
@@ -338,7 +352,7 @@ class TaskStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be an integer between 1 and 500")
         scope_sql, scope_params = self._scope(tenant_id)
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             visible = connection.execute(
                 f"SELECT 1 FROM tasks WHERE task_id=? AND {scope_sql}",
                 (task_id, *scope_params),
