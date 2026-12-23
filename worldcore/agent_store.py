@@ -124,6 +124,21 @@ class AgentTaskStore:
                 """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue
                    ON omega_agent_tasks(state, created_at, task_id)"""
             )
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS omega_agent_task_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    details TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                )"""
+            )
+            self._connection.execute(
+                """CREATE INDEX IF NOT EXISTS idx_omega_agent_task_events_owner
+                   ON omega_agent_task_events(task_id, tenant_id, owner_id, event_id)"""
+            )
 
     @staticmethod
     def _decode(row: sqlite3.Row) -> dict[str, Any]:
@@ -131,6 +146,39 @@ class AgentTaskStore:
         item["result"] = json.loads(item["result"]) if item["result"] is not None else None
         item.pop("claim_token", None)
         return item
+
+    def _record_event(
+        self, task_id: str, tenant_id: str, owner_id: str,
+        event_type: str, details: dict[str, Any] | None = None,
+    ) -> None:
+        """Append a minimal owner-scoped lifecycle audit event in the current transaction."""
+        encoded = json.dumps(details or {}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        self._connection.execute(
+            """INSERT INTO omega_agent_task_events(
+                   task_id, tenant_id, owner_id, event_type, details
+               ) VALUES (?, ?, ?, ?, ?)""",
+            (task_id, tenant_id, owner_id, event_type, encoded),
+        )
+
+    def list_task_events(
+        self, task_id: str, *, tenant_id: str, owner_id: str, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        if not task_id or not tenant_id or not owner_id:
+            raise ValueError("task_id, tenant_id and owner_id are required")
+        if not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT event_id, task_id, event_type, details, created_at
+                   FROM omega_agent_task_events
+                   WHERE task_id=? AND tenant_id=? AND owner_id=?
+                   ORDER BY event_id DESC LIMIT ?""",
+                (task_id, tenant_id, owner_id, limit),
+            ).fetchall()
+        return [
+            {**dict(row), "details": json.loads(row["details"])}
+            for row in rows
+        ]
 
     def create_task(
         self, task_id: str, agent_id: str, objective: str, *,
@@ -165,6 +213,8 @@ class AgentTaskStore:
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
             ).fetchone()
+            self._record_event(task_id, tenant_id.strip(), owner_id.strip(), "created",
+                               {"agent_id": agent_id, "max_attempts": max_attempts})
         return self._decode(row)
 
     def claim_next(
@@ -222,6 +272,10 @@ class AgentTaskStore:
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (row["task_id"],)
             ).fetchone()
             result = dict(claimed)
+            self._record_event(
+                str(result["task_id"]), str(result["tenant_id"]), str(result["owner_id"]),
+                "claimed", {"attempt_count": int(result["attempt_count"])},
+            )
         result["result"] = json.loads(result["result"]) if result["result"] is not None else None
         return result
 
@@ -265,6 +319,9 @@ class AgentTaskStore:
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
             ).fetchone()
+            self._record_event(
+                task_id, str(row["tenant_id"]), str(row["owner_id"]), state,
+            )
         return self._decode(row)
 
     def cancel_task(
@@ -292,6 +349,9 @@ class AgentTaskStore:
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
             ).fetchone()
+            self._record_event(
+                task_id, tenant_id, owner_id, "cancelled",
+            )
         return self._decode(row)
 
     def fail_task(
@@ -335,27 +395,50 @@ class AgentTaskStore:
             updated = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
             ).fetchone()
+            self._record_event(
+                task_id, str(updated["tenant_id"]), str(updated["owner_id"]),
+                "retry_scheduled" if attempts < maximum else "failed",
+                {"attempt_count": attempts, "max_attempts": maximum},
+            )
         return self._decode(updated)
 
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
         if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
             raise ValueError("stale_after_seconds must be between 1 and 604800")
         cutoff = f"-{stale_after_seconds} seconds"
+        recovered = 0
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
-            cursor = self._connection.execute(
-                """UPDATE omega_agent_tasks SET state=CASE WHEN attempt_count < max_attempts THEN 'queued' ELSE 'failed' END,
-                   claimed_at=NULL, claim_token=NULL,
-                   next_run_at=CASE WHEN attempt_count < max_attempts
-                       THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
-                   error=CASE WHEN attempt_count < max_attempts THEN error ELSE 'Lease expired; retry limit reached' END,
-                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            rows = self._connection.execute(
+                """SELECT task_id, tenant_id, owner_id, attempt_count, max_attempts
+                   FROM omega_agent_tasks
                    WHERE state='running' AND
-                   (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
+                     (claimed_at IS NULL OR claimed_at <
+                      strftime('%Y-%m-%dT%H:%M:%fZ','now', ?))""",
                 (cutoff,),
-            )
-        return cursor.rowcount
-
+            ).fetchall()
+            for row in rows:
+                retry = int(row["attempt_count"]) < int(row["max_attempts"])
+                state = "queued" if retry else "failed"
+                error = None if retry else "Lease expired; retry limit reached"
+                cursor = self._connection.execute(
+                    """UPDATE omega_agent_tasks SET state=?, claimed_at=NULL,
+                       claim_token=NULL, next_run_at=CASE WHEN ? THEN
+                       strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
+                       error=COALESCE(?, error),
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE task_id=? AND state='running'""",
+                    (state, 1 if retry else 0, error, row["task_id"]),
+                )
+                if cursor.rowcount == 1:
+                    self._record_event(
+                        str(row["task_id"]), str(row["tenant_id"]), str(row["owner_id"]),
+                        "lease_recovered" if retry else "failed",
+                        {"attempt_count": int(row["attempt_count"]),
+                         "max_attempts": int(row["max_attempts"])},
+                    )
+                    recovered += 1
+        return recovered
 
     def count_queued(self) -> int:
         with self._lock:
