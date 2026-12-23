@@ -40,7 +40,7 @@ class AgentTaskStore:
                     tenant_id TEXT NOT NULL DEFAULT 'default',
                     owner_id TEXT NOT NULL DEFAULT 'system',
                     objective TEXT NOT NULL,
-                    state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
+                    state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
                     result TEXT,
                     error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -49,6 +49,43 @@ class AgentTaskStore:
                     claim_token TEXT
                 )"""
             )
+            schema_row = self._connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='omega_agent_tasks'"
+            ).fetchone()
+            schema_sql = str(schema_row["sql"] or "") if schema_row else ""
+            if "'cancelled'" not in schema_sql:
+                self._connection.execute("ALTER TABLE omega_agent_tasks RENAME TO omega_agent_tasks_legacy")
+                self._connection.execute(
+                    """CREATE TABLE omega_agent_tasks (
+                        task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL,
+                        tenant_id TEXT NOT NULL DEFAULT 'default',
+                        owner_id TEXT NOT NULL DEFAULT 'system',
+                        objective TEXT NOT NULL,
+                        state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                        result TEXT, error TEXT,
+                        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        claimed_at TEXT, claim_token TEXT
+                    )"""
+                )
+                legacy_columns = {
+                    str(row["name"]) for row in self._connection.execute(
+                        "PRAGMA table_info(omega_agent_tasks_legacy)"
+                    ).fetchall()
+                }
+                tenant_expr = "tenant_id" if "tenant_id" in legacy_columns else "'default'"
+                owner_expr = "owner_id" if "owner_id" in legacy_columns else "'system'"
+                fields = ["task_id","agent_id",tenant_expr,"owner_expr","objective","state",
+                          "result","error","created_at","updated_at","claimed_at","claim_token"]
+                self._connection.execute(
+                    f"""INSERT INTO omega_agent_tasks(
+                        task_id,agent_id,tenant_id,owner_id,objective,state,result,error,
+                        created_at,updated_at,claimed_at,claim_token
+                    ) SELECT task_id,agent_id,{tenant_expr},{owner_expr},objective,state,
+                        result,error,created_at,updated_at,claimed_at,claim_token
+                    FROM omega_agent_tasks_legacy"""
+                )
+                self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
             columns = {
                 str(row["name"])
                 for row in self._connection.execute(
@@ -173,6 +210,33 @@ class AgentTaskStore:
                 (state, encoded, error, task_id, claim_token),
             )
             if cursor.rowcount != 1:
+                return None
+            row = self._connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+        return self._decode(row)
+
+    def cancel_task(
+        self, task_id: str, *, tenant_id: str, owner_id: str
+    ) -> dict[str, Any] | None:
+        """Atomically cancel a queued/running task within its owner scope.
+
+        Clearing the claim token fences off late worker completion. A running
+        worker observes the invalidated lease on its next heartbeat and stops.
+        """
+        if not task_id or not tenant_id or not owner_id:
+            raise ValueError("task_id, tenant_id and owner_id are required")
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks
+                   SET state='cancelled', error='Cancelled by owner',
+                       claimed_at=NULL, claim_token=NULL,
+                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE task_id=? AND tenant_id=? AND owner_id=?
+                     AND state IN ('queued','running')""",
+                (task_id, tenant_id, owner_id),
+            )
+            if cursor.rowcount == 0:
                 return None
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
