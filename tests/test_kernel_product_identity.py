@@ -201,3 +201,31 @@ def test_owner_bootstrap_stays_consumed_after_last_owner_is_demoted(store, monke
             "replacement password sufficiently long",
             secret,
         )
+
+
+def test_existing_owner_database_migration_marks_bootstrap_consumed(store, monkeypatch):
+    secret = "legacy-owner-bootstrap-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner(
+        "legacy-owner@example.com",
+        "owner password sufficiently long",
+        secret,
+    )
+    # Simulate an identity database created before the permanent marker existed.
+    with store._connect() as db:
+        db.execute("DROP TABLE identity_settings")
+
+    store.initialize()
+    with store._connect() as db:
+        marker = db.execute(
+            "SELECT setting_value FROM identity_settings "
+            "WHERE setting_key='owner_bootstrap_consumed'"
+        ).fetchone()
+    assert marker is not None
+    assert marker["setting_value"] == "1"
+    with pytest.raises(IdentityError, match="already closed"):
+        store.bootstrap_owner(
+            "second-legacy-owner@example.com",
+            "another password sufficiently long",
+            secret,
+        )
