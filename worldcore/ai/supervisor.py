@@ -55,6 +55,7 @@ class TaskWorkerSupervisor:
         self._failed = 0
         self._idle_polls = 0
         self._worker_errors = 0
+        self._consecutive_errors = 0
         self._last_error: str | None = None
 
     def start(self) -> None:
@@ -95,9 +96,11 @@ class TaskWorkerSupervisor:
                             self._succeeded += 1
                         elif result.get("status") == "failed":
                             self._failed += 1
+                        self._consecutive_errors = 0
             except Exception as exc:
                 with self._lock:
                     self._worker_errors += 1
+                    self._consecutive_errors += 1
                     self._last_error = type(exc).__name__
             self._stop.wait(self.poll_interval)
 
@@ -135,5 +138,6 @@ class TaskWorkerSupervisor:
                 "failed": self._failed,
                 "idle_polls": self._idle_polls,
                 "worker_errors": self._worker_errors,
+                "consecutive_errors": self._consecutive_errors,
                 "last_error": self._last_error,
             }
