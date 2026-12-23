@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import pytest
 
-from worldcore.database import TaskStore
+from worldcore.database import TaskQueueFull, TaskStore
 
 
 def test_task_store_persists_and_reads_tasks(tmp_path) -> None:
@@ -229,3 +229,66 @@ def test_claim_rejects_invalid_max_attempts(tmp_path, attempts):
     store = TaskStore(tmp_path / "invalid-max-attempts.db")
     with pytest.raises(ValueError, match="max_attempts"):
         store.claim_task(max_attempts=attempts)
+
+
+
+def test_task_queue_quota_isolated_by_account_and_organization(tmp_path):
+    store = TaskStore(tmp_path / "queue-quota.db")
+    store.create_task(
+        prompt="one", provider="local", model="test",
+        owner_id="user-a", max_pending_per_scope=2,
+    )
+    store.create_task(
+        prompt="two", provider="local", model="test",
+        owner_id="user-a", max_pending_per_scope=2,
+    )
+    with pytest.raises(TaskQueueFull):
+        store.create_task(
+            prompt="overflow", provider="local", model="test",
+            owner_id="user-a", max_pending_per_scope=2,
+        )
+
+    other_account = store.create_task(
+        prompt="other", provider="local", model="test",
+        owner_id="user-b", max_pending_per_scope=2,
+    )
+    tenant_task = store.create_task(
+        prompt="tenant", provider="local", model="test",
+        tenant_id="org-a", owner_id="user-a", max_pending_per_scope=1,
+    )
+    assert other_account["owner_id"] == "user-b"
+    assert tenant_task["tenant_id"] == "org-a"
+    with pytest.raises(TaskQueueFull):
+        store.create_task(
+            prompt="tenant-overflow", provider="local", model="test",
+            tenant_id="org-a", owner_id="user-b", max_pending_per_scope=1,
+        )
+
+
+def test_terminal_tasks_do_not_consume_pending_queue_quota(tmp_path):
+    store = TaskStore(tmp_path / "queue-quota-terminal.db")
+    task = store.create_task(
+        prompt="done", provider="local", model="test",
+        owner_id="user-a", max_pending_per_scope=1,
+    )
+    claim = store.claim_task(task["task_id"])
+    store.set_task_state(
+        task["task_id"], "succeeded", result="ok",
+        lease_token=claim["lease_token"],
+    )
+
+    next_task = store.create_task(
+        prompt="next", provider="local", model="test",
+        owner_id="user-a", max_pending_per_scope=1,
+    )
+    assert next_task["status"] == "queued"
+
+
+@pytest.mark.parametrize("limit", [0, -1, 10001, True, 1.5])
+def test_task_creation_rejects_invalid_queue_quota(tmp_path, limit):
+    store = TaskStore(tmp_path / "invalid-queue-quota.db")
+    with pytest.raises(ValueError, match="max_pending_per_scope"):
+        store.create_task(
+            prompt="x", provider="local", model="test",
+            max_pending_per_scope=limit,
+        )
