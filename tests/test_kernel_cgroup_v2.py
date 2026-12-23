@@ -123,3 +123,32 @@ def test_attach_fails_closed_when_membership_is_not_confirmed(tmp_path, monkeypa
     monkeypatch.setattr(Path, "read_text", hide_membership)
     with pytest.raises(CgroupV2UnavailableError, match="membership"):
         manager.attach(group, 4321)
+
+
+
+def test_terminate_and_remove_uses_kernel_cgroup_kill_and_waits_for_empty(tmp_path, monkeypatch):
+    manager = _configured_fake_manager(tmp_path, monkeypatch)
+    group = manager.create("execution-kill-cleanup", CgroupV2Limits())
+    (group / "cgroup.kill").write_text("")
+    (group / "cgroup.events").write_text("populated 0\\nfrozen 0\\n")
+    manager.terminate_and_remove(group)
+    assert not group.exists()
+
+
+def test_terminate_and_remove_fails_closed_without_kernel_kill_interface(tmp_path, monkeypatch):
+    manager = _configured_fake_manager(tmp_path, monkeypatch)
+    group = manager.create("execution-no-kill-interface", CgroupV2Limits())
+    (group / "cgroup.events").write_text("populated 0\\n")
+    with pytest.raises(CgroupV2UnavailableError, match="cgroup.kill"):
+        manager.terminate_and_remove(group)
+    assert group.exists()
+
+
+def test_terminate_and_remove_rejects_populated_group_timeout(tmp_path, monkeypatch):
+    manager = _configured_fake_manager(tmp_path, monkeypatch)
+    group = manager.create("execution-stuck-cleanup", CgroupV2Limits())
+    (group / "cgroup.kill").write_text("")
+    (group / "cgroup.events").write_text("populated 1\\n")
+    with pytest.raises(CgroupV2UnavailableError, match="remained populated"):
+        manager.terminate_and_remove(group, timeout_seconds=0.02)
+    assert group.exists()
