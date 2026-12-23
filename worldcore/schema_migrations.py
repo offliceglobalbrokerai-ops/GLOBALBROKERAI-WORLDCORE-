@@ -101,6 +101,18 @@ def _personal_integration_consent(connection: sqlite3.Connection) -> bool:
     return True
 
 
+def _task_worker_leases(connection: sqlite3.Connection) -> bool:
+    return _ensure_columns(
+        connection,
+        "tasks",
+        (
+            ("lease_token", "TEXT"),
+            ("lease_expires_at", "INTEGER"),
+            ("attempt_count", "INTEGER NOT NULL DEFAULT 0"),
+        ),
+    )
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -125,6 +137,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "personal_integration_consent_and_action_confirmations",
         "personal_integration_grants+personal_action_confirmations",
         _personal_integration_consent,
+    ),
+    (
+        5,
+        "durable_task_worker_leases",
+        "tasks:lease_token,lease_expires_at,attempt_count",
+        _task_worker_leases,
     ),
 )
 
