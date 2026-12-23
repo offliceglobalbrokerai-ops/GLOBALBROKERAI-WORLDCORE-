@@ -28,3 +28,7 @@ Coordinator has implemented the same lease-expiry predicate and worker timeout p
 
 ## Coordinator follow-up — PARTIAL
 Follow-up reconciliation: both child branches now carry the same bounded heartbeat shutdown contract (`join(timeout=min(heartbeat_interval + 1, 5.0))`) and deterministic stuck-heartbeat test for the maximum lease. This avoids an earlier interface/behavior mismatch between the sibling branches. Commits: heartbeat branch `788afb5abae82daeb4efa9f94d5aca200679a573`, `8022053020e4d00c8ea68514c520078a9ab070b3`; recovery branch `5d7627ac8fdf70a82da8b72da8656a12f33bee5e`, `5973b0843b3f33272ec2e36986833b09a10d8ab4`. The branches remain divergent and unmerged. Tests were not run.
+
+## Lease-expiry completion gate — 2026-12-23
+
+Both child worker branches now enforce expiry at the terminal-state commit boundary: `TaskStore.set_task_state` performs a conditional update requiring the same claim token and a still-live lease; `TaskWorker` supplies its configured lease duration. Regression coverage was added for stale completion before recovery. The sibling branches remain separate and unmerged. Tests remain unexecuted.
