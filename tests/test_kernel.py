@@ -236,3 +236,89 @@ def test_kernel_records_attributed_idempotent_audit_events(tmp_path):
         kernel.record_event("jurisdiction_rule.review_decided",
                             {**payload, "decision": "reject"},
                             actor_id="reviewer-123", event_id=event_id)
+
+
+
+def test_kernel_rolls_back_module_registration_when_persistence_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "rollback-register.sqlite3")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "save_module", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.register_module("rollback", "1.0.0")
+    assert kernel.registry.get("rollback") is None
+
+
+def test_kernel_rolls_back_module_state_when_persistence_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "rollback-state.sqlite3")
+    kernel.register_module("rollback", "1.0.0")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "save_module", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.enable_module("rollback")
+    assert kernel.registry.get("rollback").state is ModuleState.REGISTERED
+
+
+def test_kernel_rolls_back_capability_grant_when_persistence_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "rollback-grant.sqlite3")
+    kernel.register_module("rollback", "1.0.0")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "save_grant", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.grant_capability("rollback", "storage.read")
+    assert not kernel.policy.is_allowed("rollback", "storage.read")
+
+
+def test_kernel_restores_capability_when_revoke_persistence_fails(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "rollback-revoke.sqlite3")
+    kernel.register_module("rollback", "1.0.0")
+    kernel.grant_capability("rollback", "storage.read")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "delete_grant", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.revoke_capability("rollback", "storage.read")
+    assert kernel.policy.is_allowed("rollback", "storage.read")
+
+
+def test_kernel_restores_module_and_grants_when_unregister_persistence_fails(
+    tmp_path, monkeypatch,
+):
+    kernel = Kernel(tmp_path / "rollback-unregister.sqlite3")
+    kernel.register_module("rollback", "1.0.0")
+    kernel.grant_capability("rollback", "storage.read")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "delete_module", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.unregister_module("rollback")
+    assert kernel.registry.get("rollback") is not None
+    assert kernel.policy.is_allowed("rollback", "storage.read")
+
+
+def test_event_bus_dispatches_remaining_handlers_before_reraising_error():
+    bus = EventBus()
+    received = []
+
+    def fail(_event):
+        raise RuntimeError("first handler failed")
+
+    bus.subscribe("dispatch", fail)
+    bus.subscribe("dispatch", received.append)
+    event = Event(name="dispatch")
+
+    with pytest.raises(RuntimeError, match="first handler failed"):
+        bus.publish(event)
+    assert received == [event]
