@@ -161,10 +161,13 @@ def test_omega_reports_all_pinned_external_components_without_claiming_runtime_i
 
 
 def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, monkeypatch):
-    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "test-omega-admin-token")
     monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
     application = create_app(tmp_path / "omega-api.sqlite3")
-    client = TestClient(application)
+    client = TestClient(
+        application,
+        headers={"Authorization": "Bearer test-omega-admin-token"},
+    )
 
     status = client.get("/omega/status")
     assert status.status_code == 200
