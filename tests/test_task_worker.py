@@ -196,3 +196,24 @@ def test_worker_refuses_completion_after_heartbeat_reports_lost_lease(tmp_path):
     persisted = store.get_task(task["task_id"])
     assert persisted["status"] == "running"
     assert persisted["result"] is None
+
+
+def test_worker_refuses_completion_if_heartbeat_thread_does_not_stop(tmp_path):
+    import time
+    import pytest
+
+    class BlockingHeartbeatStore(TaskStore):
+        def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+            time.sleep(2)
+            return True
+
+    store = BlockingHeartbeatStore(tmp_path / "blocked-heartbeat.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=1)
+    task = store.create_task(prompt="heartbeat blocked", provider="fake", model="x")
+
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        worker.run_task(task["task_id"])
+
+    assert store.get_task(task["task_id"])["status"] == "running"
