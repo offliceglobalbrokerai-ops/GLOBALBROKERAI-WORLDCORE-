@@ -40,7 +40,11 @@ class KernelExecutionGateway:
         self, kernel: Any, supervisor: PluginProcessSupervisor,
         audit_store: Any | None = None,
         policy_service: CentralPolicyDecisionService | None = None,
+        max_payload_bytes: int = 1_048_576,
     ) -> None:
+        if isinstance(max_payload_bytes, bool) or not isinstance(max_payload_bytes, int) or max_payload_bytes <= 0:
+            raise ValueError("max_payload_bytes must be a positive integer")
+        self.max_payload_bytes = max_payload_bytes
         self.kernel = kernel
         self.supervisor = supervisor
         self.audit_store = audit_store
@@ -95,10 +99,15 @@ class KernelExecutionGateway:
         if not isinstance(request.payload, dict):
             raise ValueError("execution payload must be a JSON object")
         try:
-            # Reject NaN/Infinity and non-JSON values before crossing process boundary.
-            json.dumps(request.payload, allow_nan=False)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("execution payload must contain finite JSON values only") from exc
+            # Serialize once, with the same UTF-8 representation used by the process
+            # protocol, and reject oversized input before policy/audit/quota side effects.
+            encoded_payload = json.dumps(
+                request.payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise ValueError("execution payload must contain valid finite UTF-8 JSON values") from exc
+        if len(encoded_payload) > self.max_payload_bytes:
+            raise ValueError("execution payload exceeds the configured byte limit")
         # Capability policy is deny-by-default and requires an enabled module.
         # Tenant-scoped grants are mandatory. Legacy module-wide grants never
         # authorize cross-tenant execution.
