@@ -311,3 +311,27 @@ def test_omega_plugin_enable_rolls_back_if_audit_commit_fails(tmp_path):
 
     assert plugins.get("atomic.plugin")["state"] == "registered"
     assert kernel.store.list_modules()[-1]["state"] == "registered"
+
+
+def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
+    async def scenario():
+        kernel = Kernel(tmp_path / "omega-agent-tasks.sqlite3")
+        omega = OmegaControlPlane(kernel)
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "agent_id": agent.agent_id}
+
+        omega.agent_fleet.register_handler("agent-15", handler)
+        queued = await omega.submit_agent_task(
+            "omega-task-1", "agent-15", "Run quality verification"
+        )
+        assert queued.state is ModuleState.REGISTERED or queued.state.value == "queued"
+        completed = await omega.run_agent_tasks()
+        assert len(completed) == 1
+        assert completed[0].state.value == "succeeded"
+        assert omega.list_agent_tasks()[0]["result"] == {
+            "task_id": "omega-task-1", "agent_id": "agent-15"
+        }
+
+    import asyncio
+    asyncio.run(scenario())
