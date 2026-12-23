@@ -226,12 +226,16 @@ class AgentFleet:
 
     def status(self) -> dict[str, Any]:
         tasks = self.store.list_tasks(500)
+        counts = self.store.counts_by_state()
         return {
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
-            "queued_count": self.store.count_queued(),
-            "task_count": len(tasks),
+            "queued_count": counts.get("queued", 0),
+            "running_count": counts.get("running", 0),
+            "succeeded_count": counts.get("succeeded", 0),
+            "failed_count": counts.get("failed", 0),
+            "task_count": sum(counts.values()),
             "tasks": [
                 {
                     "task_id": str(task["task_id"]),
