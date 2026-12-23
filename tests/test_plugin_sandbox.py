@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import time
@@ -428,10 +429,16 @@ def test_from_environment_configures_cgroup_limits(tmp_path, monkeypatch):
         def __init__(self, root):
             self.root = root
 
+        def create(self, execution_id, limits):
+            raise AssertionError("test manager must not launch processes")
+
+        def remove(self, group):
+            raise AssertionError("test manager must not remove groups")
+
     monkeypatch.setattr(cgroup_v2, "CgroupV2Manager", FakeCgroupManager)
     monkeypatch.setenv(
         "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
-        __import__("json").dumps([sys.executable, "-c", "print('{}')", "{cgroup_path}"]),
+        json.dumps([sys.executable, "-c", "print('{}')", "{cgroup_path}"]),
     )
     monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
     monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US", "50000")
@@ -459,7 +466,7 @@ def test_from_environment_rejects_orphaned_cgroup_configuration(monkeypatch):
 def test_from_environment_rejects_cgroup_placeholder_without_root(monkeypatch):
     monkeypatch.setenv(
         "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
-        __import__("json").dumps([sys.executable, "{cgroup_path}"]),
+        json.dumps([sys.executable, "{cgroup_path}"]),
     )
     monkeypatch.delenv("WORLDCORE_PLUGIN_CGROUP_ROOT", raising=False)
     with pytest.raises(ValueError, match="requires WORLDCORE_PLUGIN_CGROUP_ROOT"):
@@ -473,10 +480,16 @@ def test_from_environment_rejects_invalid_cgroup_limit(tmp_path, monkeypatch):
         def __init__(self, root):
             self.root = root
 
+        def create(self, execution_id, limits):
+            raise AssertionError("test manager must not launch processes")
+
+        def remove(self, group):
+            raise AssertionError("test manager must not remove groups")
+
     monkeypatch.setattr(cgroup_v2, "CgroupV2Manager", FakeCgroupManager)
     monkeypatch.setenv(
         "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
-        __import__("json").dumps([sys.executable, "{cgroup_path}"]),
+        json.dumps([sys.executable, "{cgroup_path}"]),
     )
     monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
     monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "not-an-integer")
