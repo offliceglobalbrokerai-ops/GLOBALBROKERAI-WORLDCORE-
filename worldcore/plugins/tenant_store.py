@@ -373,6 +373,16 @@ class TenantPluginStore:
                 ).fetchone()[0]
                 if packages:
                     raise ValueError("uninstall all tenant plugin packages before deleting the declaration")
+            # Preserve a monotonic authorization epoch across deletion and
+            # re-registration. Otherwise an old process could become authorized
+            # again if the same tenant/plugin ID and grant are recreated.
+            db.execute(
+                """INSERT INTO tenant_plugin_execution_epochs
+                   (tenant_id, plugin_id, generation) VALUES (?, ?, 1)
+                   ON CONFLICT(tenant_id, plugin_id)
+                   DO UPDATE SET generation = generation + 1""",
+                (tenant_id, plugin_id),
+            )
             db.execute(
                 "DELETE FROM tenant_plugins WHERE tenant_id=? AND plugin_id=?",
                 (tenant_id, plugin_id),
