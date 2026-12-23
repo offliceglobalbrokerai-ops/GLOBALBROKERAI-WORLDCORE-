@@ -421,6 +421,69 @@ def test_startup_cancellation_cleans_registration_when_group_termination_fails(t
     assert result.output == {}
 
 
+def test_from_environment_configures_cgroup_limits(tmp_path, monkeypatch):
+    from worldcore.kernel import cgroup_v2
+
+    class FakeCgroupManager:
+        def __init__(self, root):
+            self.root = root
+
+    monkeypatch.setattr(cgroup_v2, "CgroupV2Manager", FakeCgroupManager)
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        __import__("json").dumps([sys.executable, "-c", "print('{}')", "{cgroup_path}"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US", "50000")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_PERIOD_US", "100000")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES", "67108864")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "16")
+
+    supervisor = PluginProcessSupervisor.from_environment()
+
+    assert isinstance(supervisor._cgroup_manager, FakeCgroupManager)
+    assert supervisor._cgroup_manager.root == str(tmp_path)
+    assert supervisor._cgroup_limits.cpu_quota_us == 50000
+    assert supervisor._cgroup_limits.cpu_period_us == 100000
+    assert supervisor._cgroup_limits.memory_max_bytes == 67108864
+    assert supervisor._cgroup_limits.pids_max == 16
+
+
+def test_from_environment_rejects_orphaned_cgroup_configuration(monkeypatch):
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", raising=False)
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", "/delegated/cgroup")
+    with pytest.raises(ValueError, match="requires WORLDCORE_PLUGIN_SANDBOX_LAUNCHER"):
+        PluginProcessSupervisor.from_environment()
+
+
+def test_from_environment_rejects_cgroup_placeholder_without_root(monkeypatch):
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        __import__("json").dumps([sys.executable, "{cgroup_path}"]),
+    )
+    monkeypatch.delenv("WORLDCORE_PLUGIN_CGROUP_ROOT", raising=False)
+    with pytest.raises(ValueError, match="requires WORLDCORE_PLUGIN_CGROUP_ROOT"):
+        PluginProcessSupervisor.from_environment()
+
+
+def test_from_environment_rejects_invalid_cgroup_limit(tmp_path, monkeypatch):
+    from worldcore.kernel import cgroup_v2
+
+    class FakeCgroupManager:
+        def __init__(self, root):
+            self.root = root
+
+    monkeypatch.setattr(cgroup_v2, "CgroupV2Manager", FakeCgroupManager)
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        __import__("json").dumps([sys.executable, "{cgroup_path}"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_ROOT", str(tmp_path))
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "not-an-integer")
+    with pytest.raises(ValueError, match="WORLDCORE_PLUGIN_CGROUP_PIDS_MAX"):
+        PluginProcessSupervisor.from_environment()
+
+
 def test_cgroup_enforcement_requires_execution_id(tmp_path):
     from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
     from worldcore.plugins.sandbox import PluginProcessSupervisor
