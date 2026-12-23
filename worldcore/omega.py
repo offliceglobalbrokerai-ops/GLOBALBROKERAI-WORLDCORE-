@@ -158,7 +158,7 @@ class OmegaControlPlane:
             plugin_engine.unregister(registered.plugin_id)
             raise
         if committed:
-            self.kernel.events.publish(event)
+            self.kernel.publish_committed_event(event, committed=committed)
         return registered
 
     @_serialized_omega_mutation
@@ -188,7 +188,7 @@ class OmegaControlPlane:
                     self.kernel.policy.grant(module_id, capability)
                 raise
             if committed:
-                self.kernel.events.publish(event)
+                self.kernel.publish_committed_event(event, committed=committed)
             return entry
         return self.kernel.unregister_module(module_id)
 
@@ -213,7 +213,7 @@ class OmegaControlPlane:
                 self.kernel.registry.restore(module_id, previous.state)
                 raise
             if committed:
-                self.kernel.events.publish(event)
+                self.kernel.publish_committed_event(event, committed=committed)
             return entry
         return self.kernel.enable_module(module_id)
 
@@ -238,7 +238,7 @@ class OmegaControlPlane:
                 self.kernel.registry.restore(module_id, previous.state)
                 raise
             if committed:
-                self.kernel.events.publish(event)
+                self.kernel.publish_committed_event(event, committed=committed)
             return entry
         return self.kernel.disable_module(module_id)
 
@@ -264,7 +264,7 @@ class OmegaControlPlane:
                 plugin_engine.revoke_permission(module_id, capability)
                 raise
             if committed:
-                self.kernel.events.publish(event)
+                self.kernel.publish_committed_event(event, committed=committed)
             return True
         return self.kernel.grant_capability(module_id, capability)
 
@@ -289,7 +289,7 @@ class OmegaControlPlane:
                 plugin_engine.grant_permission(module_id, capability)
                 raise
             if committed:
-                self.kernel.events.publish(event)
+                self.kernel.publish_committed_event(event, committed=committed)
             return True
         return self.kernel.revoke_capability(module_id, capability)
 
