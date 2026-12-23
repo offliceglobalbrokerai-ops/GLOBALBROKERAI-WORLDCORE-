@@ -1,0 +1,87 @@
+import base64
+import time
+
+import pytest
+from cryptography.fernet import Fernet
+
+from worldcore.kernel_product.identity import IdentityError, IdentityStore, _totp
+
+
+@pytest.fixture
+def store(tmp_path):
+    return IdentityStore(tmp_path / "identity.sqlite3", encryption_key=Fernet.generate_key().decode())
+
+
+def test_registration_login_session_and_logout(store):
+    user = store.register("Test.User@example.com", "a sufficiently long password")
+    assert user["email"] == "test.user@example.com"
+    login = store.login("test.user@example.com", "a sufficiently long password")
+    assert store.authenticate(login["access_token"])["user_id"] == user["user_id"]
+    store.logout(login["access_token"])
+    with pytest.raises(IdentityError):
+        store.authenticate(login["access_token"])
+
+
+def test_duplicate_registration_and_invalid_password_login_fail(store):
+    store.register("one@example.com", "a sufficiently long password")
+    with pytest.raises(IdentityError):
+        store.register("ONE@example.com", "another sufficiently long password")
+    with pytest.raises(IdentityError):
+        store.login("one@example.com", "wrong password long enough")
+
+
+def test_failed_logins_apply_temporary_lock(store):
+    store.register("lock@example.com", "a sufficiently long password")
+    for _ in range(5):
+        with pytest.raises(IdentityError):
+            store.login("lock@example.com", "incorrect password")
+    with pytest.raises(IdentityError, match="temporarily locked"):
+        store.login("lock@example.com", "a sufficiently long password")
+
+
+def test_recovery_code_is_one_time_and_revokes_sessions(store):
+    user = store.register("recover@example.com", "original long password")
+    session = store.login("recover@example.com", "original long password")
+    code = store.create_recovery_codes(user["user_id"], count=2)[0]
+    store.recover_password("recover@example.com", code, "replacement long password")
+    with pytest.raises(IdentityError):
+        store.authenticate(session["access_token"])
+    with pytest.raises(IdentityError):
+        store.recover_password("recover@example.com", code, "third replacement password")
+    assert store.login("recover@example.com", "replacement long password")
+
+
+def test_mfa_enrollment_and_totp_replay_protection(store):
+    user = store.register("mfa@example.com", "a sufficiently long password")
+    enrollment = store.begin_mfa_enrollment(user["user_id"])
+    secret = base64.b32decode(enrollment["secret"] + "=" * ((8-len(enrollment["secret"]) % 8) % 8))
+    counter = int(time.time() // 30)
+    store.confirm_mfa_enrollment(user["user_id"], _totp(secret, counter))
+    with pytest.raises(IdentityError):
+        store.login("mfa@example.com", "a sufficiently long password")
+    with pytest.raises(IdentityError):
+        store.login("mfa@example.com", "a sufficiently long password", mfa_code=_totp(secret, counter))
+    # A fresh time-step is required because a successful TOTP counter cannot be replayed.
+    next_counter = counter + 1
+    while int(time.time() // 30) < next_counter:
+        time.sleep(0.1)
+    assert store.login("mfa@example.com", "a sufficiently long password", mfa_code=_totp(secret, next_counter))
+
+
+def test_audit_chain_is_valid_and_records_security_events(store):
+    store.register("audit@example.com", "a sufficiently long password")
+    store.login("audit@example.com", "a sufficiently long password")
+    audit = store.audit_events()
+    assert audit["integrity"] == "valid"
+    assert any(item["action"] == "account.created" for item in audit["entries"])
+    assert any(item["action"] == "session.created" for item in audit["entries"])
+
+
+def test_revoke_all_sessions(store):
+    user = store.register("revoke@example.com", "a sufficiently long password")
+    first = store.login("revoke@example.com", "a sufficiently long password")
+    second = store.login("revoke@example.com", "a sufficiently long password")
+    assert store.revoke_all_sessions(user["user_id"]) == 2
+    for token in (first["access_token"], second["access_token"]):
+        with pytest.raises(IdentityError):
+            store.authenticate(token)
