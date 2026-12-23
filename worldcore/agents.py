@@ -205,6 +205,14 @@ class AgentFleet:
         now = datetime.now(UTC).isoformat()
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # Enforce the concurrency ceiling across every worker process sharing
+            # this database, not merely within one run_pending() call. BEGIN
+            # IMMEDIATE serializes competing claims before this count is checked.
+            active_count = connection.execute(
+                "SELECT COUNT(*) FROM omega_agent_tasks WHERE state='running'"
+            ).fetchone()[0]
+            if active_count >= self.max_concurrency:
+                return None
             row = connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE state='queued' ORDER BY created_at, task_id LIMIT 1"
             ).fetchone()
