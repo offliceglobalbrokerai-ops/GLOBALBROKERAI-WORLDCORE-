@@ -1,4 +1,4 @@
-from worldcore.kernel_product.worker_metrics import fetch_worker_runtime, worker_dashboard_metrics
+from worldcore.kernel_product.worker_metrics import (\n    fetch_worker_runtime, request_worker_cancellation, worker_dashboard_metrics,\n)
 
 
 def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtime():
@@ -122,3 +122,85 @@ def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypa
         "sandbox_verified": False,
         "queue": {"pending": 5, "queued": 3, "running": 2, "max_workers": 4},
     }
+
+
+
+def test_request_worker_cancellation_uses_authenticated_loopback_post(monkeypatch):
+    import json
+    from worldcore.kernel_product import worker_metrics
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size=-1):
+            return json.dumps({
+                "execution_id": "exec/123",
+                "status": "cancellation_requested",
+            }).encode("utf-8")
+
+    captured = {}
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["url"] = request.full_url
+            captured["authorization"] = request.get_header("Authorization")
+            captured["method"] = request.get_method()
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+    def fake_build_opener(handler):
+        captured["redirect_handler"] = type(handler).__name__
+        return FakeOpener()
+
+    monkeypatch.setattr(worker_metrics, "build_opener", fake_build_opener)
+    result = request_worker_cancellation(
+        "http://127.0.0.1:8765", "live-session", "exec/123"
+    )
+
+    assert result == {"requested": True, "status": "cancellation_requested"}
+    assert captured == {
+        "url": "http://127.0.0.1:8765/api/kernel/workers/exec%2F123/cancel",
+        "authorization": "Bearer live-session",
+        "method": "POST",
+        "timeout": 3.0,
+        "redirect_handler": "RejectRedirects",
+    }
+
+
+def test_request_worker_cancellation_rejects_remote_urls_and_missing_identity():
+    assert request_worker_cancellation(
+        "https://127.0.0.1:8765", "session", "execution-1"
+    ) == {"requested": False, "reason": "loopback_url_required"}
+    assert request_worker_cancellation(
+        "http://example.com:8765", "session", "execution-1"
+    ) == {"requested": False, "reason": "loopback_url_required"}
+    assert request_worker_cancellation(
+        "http://127.0.0.1:8765", "", "execution-1"
+    ) == {"requested": False, "reason": "missing_session"}
+
+
+def test_request_worker_cancellation_reports_server_authorization_failure(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+    from worldcore.kernel_product import worker_metrics
+
+    class FakeOpener:
+        def open(self, _request, timeout):
+            raise HTTPError(
+                "http://127.0.0.1:8765/api/kernel/workers/execution-1/cancel",
+                403,
+                "Forbidden",
+                {},
+                BytesIO(b""),
+            )
+
+    monkeypatch.setattr(
+        worker_metrics, "build_opener", lambda _handler: FakeOpener()
+    )
+    assert request_worker_cancellation(
+        "http://127.0.0.1:8765", "session", "execution-1"
+    ) == {"requested": False, "reason": "http_403"}
