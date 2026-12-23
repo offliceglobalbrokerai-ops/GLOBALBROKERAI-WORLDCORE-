@@ -22,12 +22,13 @@ The desktop application contains these panels:
 |---|---|
 | Overview | Component totals, product state, execution and sandbox readiness flags |
 | Components | Search, select, and inspect discovered kernel source components |
+| Runtime | Read-only module, capability-grant, execution-record, and database inventory |
 | Security | Explicit security readiness and locked high-risk controls |
 | Diagnostics | Python/platform information and component file checks |
 | Audit & Events | Honest availability status; does not invent events when no verified event source is connected |
 | Configuration | Read-only view of current product boundaries |
 
-The toolbar supports refresh, copying the current status report, and exporting that report to a user-selected JSON file.
+The toolbar supports refresh, copying the current status report, and exporting the status plus database snapshot to a user-selected JSON file. The runtime, audit, and configuration panels read the existing SQLite store using SQLite read-only mode. The database is never initialized or migrated by this inspector. Set `WORLDCORE_KERNEL_DB` to select a database file; the default is `data/worldcore.db` relative to the process working directory.
 
 ## Safety boundary
 
