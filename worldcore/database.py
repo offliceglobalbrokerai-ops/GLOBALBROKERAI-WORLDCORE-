@@ -124,17 +124,22 @@ class TaskStore:
     def set_task_state(
         self, task_id: str, status: str, *, result: str | None = None,
         error: str | None = None, claim_token: str,
+        lease_timeout_seconds: int = 900,
     ) -> dict[str, Any] | None:
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
             raise ValueError("Only succeeded or failed are valid completion states")
         if not isinstance(claim_token, str) or not claim_token:
             raise ValueError("A valid claim_token is required to complete a task")
+        if type(lease_timeout_seconds) is not int or not 1 <= lease_timeout_seconds <= 604800:
+            raise ValueError("lease_timeout_seconds must be between 1 and 604800")
         expected = transitions[status]
+        cutoff = f"-{lease_timeout_seconds} seconds"
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
-                "SELECT status, claim_token FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT status, claim_token, claimed_at FROM tasks WHERE task_id = ?",
+                (task_id,),
             ).fetchone()
             if current is None:
                 return None
@@ -147,8 +152,10 @@ class TaskStore:
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?, claimed_at = NULL,
                    claim_token = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ? AND claim_token = ?""",
-                (status, result, error, task_id, expected, claim_token),
+                   WHERE task_id = ? AND status = ? AND claim_token = ?
+                   AND claimed_at IS NOT NULL
+                   AND claimed_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)""",
+                (status, result, error, task_id, expected, claim_token, cutoff),
             )
             if cursor.rowcount != 1:
                 return None
@@ -157,16 +164,28 @@ class TaskStore:
 
 
 
-    def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
-        """Extend a running task lease only for its current fencing token."""
+    def renew_task_lease(
+        self, task_id: str, claim_token: str, *, lease_timeout_seconds: int = 900
+    ) -> bool:
+        """Renew only a live lease still owned by the supplied fencing token.
+
+        The expiry predicate is part of the UPDATE itself, so SQLite serializes
+        renewal against stale-lease recovery. An expired worker cannot revive
+        its lease merely by winning the race before the recovery process runs.
+        """
         if not task_id or not claim_token:
             raise ValueError("task_id and claim_token are required")
+        if type(lease_timeout_seconds) is not int or not 1 <= lease_timeout_seconds <= 604800:
+            raise ValueError("lease_timeout_seconds must be between 1 and 604800")
+        cutoff = f"-{lease_timeout_seconds} seconds"
         with self._lock, self._connect() as connection:
             cursor = connection.execute(
                 """UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = 'running' AND claim_token = ?""",
-                (task_id, claim_token),
+                   WHERE task_id = ? AND status = 'running' AND claim_token = ?
+                   AND claimed_at IS NOT NULL
+                   AND claimed_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)""",
+                (task_id, claim_token, cutoff),
             )
         return cursor.rowcount == 1
 
