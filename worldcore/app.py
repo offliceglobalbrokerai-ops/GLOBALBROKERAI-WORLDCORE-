@@ -24,7 +24,7 @@ from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
-from worldcore.ai.providers import OllamaProvider
+from worldcore.ai.providers import LlamaCppProvider, OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
@@ -540,6 +540,9 @@ def create_app(
     orchestrator = ai_orchestrator or AIOrchestrator()
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
+        llama_cpp_url = os.environ.get("WORLDCORE_LLAMACPP_BASE_URL")
+        if llama_cpp_url is not None:
+            orchestrator.register_provider(LlamaCppProvider(llama_cpp_url))
         application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.auth_service = AuthService(str(database_path))
     application.state.account_preferences = AccountPreferences(database_path)
