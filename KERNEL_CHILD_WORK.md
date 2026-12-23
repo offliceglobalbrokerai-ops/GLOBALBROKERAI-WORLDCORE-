@@ -20,3 +20,8 @@ Authority key lifecycle: locate canonical authority code first. If absent, docum
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, integrate key lifecycle, issuer proof and public-key uniqueness findings into one reviewed authority lifecycle report; do not create a new trust root.
+
+Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
