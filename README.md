@@ -232,4 +232,4 @@ running executions through the authenticated loopback API; server-side tenant,
 role, module-grant and audit checks remain authoritative.
 
 
-The desktop Workers panel now shows live new-work admission state and provides owner-only, audited Pause intake / Resume intake controls. Pausing blocks new submissions but leaves already queued and running work untouched; it does not enable plugin execution.
+The desktop Workers panel now shows tenant-scoped new-work admission state and provides owner-only, audited Pause intake / Resume intake controls. Pausing blocks new submissions only for that workspace and leaves its already queued and running work untouched; other tenants are unaffected. It does not enable plugin execution.
