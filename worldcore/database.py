@@ -390,7 +390,8 @@ class TaskStore:
                     )
                 else:
                     connection.execute(
-                        "UPDATE tasks SET cancel_requested_at=CAST(strftime('%s','now') AS INTEGER),"
+                        "UPDATE tasks SET cancel_requested_at="
+                        "CAST(strftime('%s','now') AS INTEGER),"
                         "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                         "WHERE task_id=? AND status='running'",
                         (task_id,),
