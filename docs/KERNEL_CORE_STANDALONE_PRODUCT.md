@@ -7,6 +7,8 @@ This package adds a separate product shell around the existing worldcore/kernel 
 - Tkinter desktop dashboard: python -m worldcore.kernel_product.desktop
 - Local HTTP status API: python -m worldcore.kernel_product.server
 - JSON command-line inspection: python -m worldcore.kernel_product.cli status
+- Installed commands: worldcore-kernel, worldcore-kernel-desktop, worldcore-kernel-server
+- Native desktop packaging scripts for Linux and Windows: scripts/kernel_product/
 
 The initial release is deliberately read-only. It discovers a fixed set of kernel components and reports whether their source files are present. It does not execute plugins, start jobs, change kernel configuration, grant permissions, or claim that a sandbox is secure.
 
