@@ -74,3 +74,32 @@ def test_invalid_reset_password_does_not_consume_valid_token(tmp_path):
     with pytest.raises(ValueError):
         auth.reset_password(token,"too-short")
     assert auth.reset_password(token,"new-valid-password")
+
+
+def test_password_login_cannot_bypass_enabled_mfa(tmp_path, monkeypatch):
+    import base64
+    import os
+    import time
+    from worldcore.auth.mfa import MFAManager
+
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    auth = AuthService(str(tmp_path / "mfa-service.sqlite3"))
+    user = auth.register(
+        email="mfa@example.com", display_name="MFA", password="a-long-secure-password"
+    )
+    enrollment = auth.mfa.begin_enrollment(user["user_id"], user["email"])
+    secret = base64.b32decode(
+        enrollment["secret"] + "=" * (-len(enrollment["secret"]) % 8)
+    )
+    code = MFAManager._totp(secret, int(time.time()) // 30)
+    auth.mfa.confirm_enrollment(user["user_id"], code)
+    assert auth.login(email="mfa@example.com", password="a-long-secure-password") is None
+    started = auth.login_start(email="mfa@example.com", password="a-long-secure-password")
+    assert started and started["mfa_required"]
+    valid = MFAManager._totp(secret, int(time.time()) // 30)
+    completed = auth.complete_mfa_login(started["challenge_token"], valid)
+    assert completed is not None
+    assert auth.authenticate(completed[1])["mfa_verified"] is True
