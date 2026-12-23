@@ -66,6 +66,24 @@ def persist_mutation(
             connection.execute("DELETE FROM kernel_grants WHERE module_id=?", (plugin_id,))
             connection.execute("DELETE FROM kernel_plugin_manifests WHERE plugin_id=?", (plugin_id,))
             connection.execute("DELETE FROM kernel_modules WHERE module_id=?", (plugin_id,))
+        elif action == "save_config":
+            key, value, updated_at = args
+            encoded_value = json.dumps(
+                value, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )
+            connection.execute(
+                """INSERT INTO kernel_config(config_key, config_value, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(config_key) DO UPDATE SET
+                   config_value=excluded.config_value, updated_at=excluded.updated_at""",
+                (key, encoded_value, updated_at),
+            )
+        elif action == "delete_config":
+            cursor = connection.execute(
+                "DELETE FROM kernel_config WHERE config_key = ?", (args[0],)
+            )
+            if cursor.rowcount != 1:
+                return False
         else:
             raise ValueError(f"unsupported kernel mutation: {action}")
 
