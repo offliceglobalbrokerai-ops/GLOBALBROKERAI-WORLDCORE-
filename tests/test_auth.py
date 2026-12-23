@@ -181,3 +181,32 @@ def test_auth_store_applies_session_mfa_migration_once(tmp_path):
         ).fetchall()
     assert "mfa_verified" in columns
     assert applied == [(2,)]
+
+
+def test_disabling_mfa_invalidates_existing_login_challenges(tmp_path, monkeypatch):
+    import base64
+    import os
+    import time
+    from worldcore.auth.mfa import MFAManager
+
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    auth = AuthService(str(tmp_path / "mfa-disable-challenge.sqlite3"))
+    user = auth.register(
+        email="disable@example.com", display_name="Disable",
+        password="a-long-secure-password",
+    )
+    enrollment = auth.mfa.begin_enrollment(user["user_id"], user["email"])
+    secret = base64.b32decode(
+        enrollment["secret"] + "=" * (-len(enrollment["secret"]) % 8)
+    )
+    auth.mfa.confirm_enrollment(
+        user["user_id"], MFAManager._totp(secret, int(time.time()) // 30)
+    )
+    challenge, _ = auth.mfa.create_challenge(user["user_id"])
+    assert auth.mfa.disable(user["user_id"]) is True
+    assert auth.mfa.verify_challenge(
+        challenge, MFAManager._totp(secret, int(time.time()) // 30 + 1)
+    ) is None
