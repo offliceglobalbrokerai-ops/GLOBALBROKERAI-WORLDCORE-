@@ -192,7 +192,7 @@ class TaskStore:
                     " = ? AND status='running' AND lease_expires_at > " + now,
                     (selected_scope,),
                 ).fetchone()[0]
-                if active >= max_running_per_scope:
+                if selected_scope != "global" and active >= max_running_per_scope:
                     return None
             else:
                 candidate_clauses = [
@@ -224,10 +224,11 @@ class TaskStore:
                 scope_query = (
                     "SELECT DISTINCT " + candidate_scope + " AS scope_key "
                     "FROM tasks AS candidate WHERE " + eligible +
-                    " AND (SELECT COUNT(*) FROM tasks AS active WHERE " +
+                    " AND (" + candidate_scope + " = 'global' OR "
+                    "(SELECT COUNT(*) FROM tasks AS active WHERE " +
                     active_scope + " = " + candidate_scope +
                     " AND active.status='running' AND active.lease_expires_at > " +
-                    now + ") < ?"
+                    now + ") < ?)"
                 )
                 scope_rows = connection.execute(
                     scope_query, [*candidate_parameters, max_running_per_scope]
