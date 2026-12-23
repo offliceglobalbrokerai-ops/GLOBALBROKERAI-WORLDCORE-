@@ -8,7 +8,7 @@
 
 Kernel storage owns module metadata, grants, non-secret configuration, event records, audit records and durable execution metadata. It must not store plugin source archives, executable payloads, credentials, customer business records or arbitrary application-domain data.
 
-Each table has one owning service and an explicit schema contract. All tenant-owned rows include a tenant identity or an enforceable parent relationship. Foreign keys are enabled. Database connections use bounded busy timeouts and transactions are kept short.
+Each table has one owning service and an explicit schema contract. All tenant-owned rows include a tenant identity or an enforceable parent relationship. Every store connection explicitly enables SQLite foreign-key enforcement. Connections use bounded busy timeouts and transactions are kept short. `KernelStore.integrity_check()` includes `PRAGMA foreign_key_check`, so legacy orphaned tenant grants degrade readiness instead of being silently accepted.
 
 ## 2. Migration policy
 

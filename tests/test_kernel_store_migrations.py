@@ -287,3 +287,16 @@ def test_legacy_module_registry_migrates_dependency_constraints_additively(tmp_p
         "dependencies": (),
         "dependency_constraints": (),
     }]
+
+
+def test_backup_rejects_live_database_as_its_own_destination(tmp_path):
+    database = tmp_path / "live.sqlite3"
+    store = KernelStore(database)
+    with pytest.raises(ValueError, match="differ from the live database"):
+        store.backup_to(database)
+
+
+def test_backup_requires_a_file_backed_database():
+    store = KernelStore(":memory:")
+    with pytest.raises(ValueError, match="file-backed"):
+        store.backup_to("backup.sqlite3")
