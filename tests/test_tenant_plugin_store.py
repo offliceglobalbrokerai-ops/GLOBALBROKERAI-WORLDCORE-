@@ -237,3 +237,23 @@ def test_running_authorization_probe_observes_revoke_from_second_store(tmp_path)
     assert first.is_execution_authorized("org-a", "report.export", "reports.read", 0)
     second.revoke("org-a", "report.export", "reports.read", "admin-b")
     assert not first.is_execution_authorized("org-a", "report.export", "reports.read", 0)
+
+
+
+def test_running_authorization_probe_has_bounded_database_lock_wait(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "plugins.sqlite"
+    store = TenantPluginStore(database)
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    blocker = sqlite3.connect(database, timeout=1)
+    blocker.execute("BEGIN IMMEDIATE")
+    started = time.monotonic()
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            store.is_execution_authorized("org-a", "report.export", "reports.read", 0)
+    finally:
+        blocker.rollback()
+        blocker.close()
+    assert time.monotonic() - started < 1.0
