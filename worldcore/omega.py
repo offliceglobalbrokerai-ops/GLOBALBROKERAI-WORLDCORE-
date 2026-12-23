@@ -49,6 +49,10 @@ class OmegaControlPlane:
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id, actor_id="kernel.bootstrap")
 
+    def close(self) -> None:
+        """Release OMEGA-owned persistent resources."""
+        self.agent_fleet.close()
+
     async def submit_agent_task(
         self, task_id: str, agent_id: str, objective: str
     ):
