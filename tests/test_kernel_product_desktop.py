@@ -1,4 +1,4 @@
-from worldcore.kernel_product.worker_metrics import worker_dashboard_metrics
+from worldcore.kernel_product.worker_metrics import fetch_worker_runtime, worker_dashboard_metrics
 
 
 def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtime():
@@ -26,6 +26,21 @@ def test_worker_dashboard_metrics_distinguish_persisted_records_from_live_runtim
         "sandbox_state": "UNVERIFIED",
     }
 
+    live = worker_dashboard_metrics(
+        {"counts": {"executions": 12}, "executions": []},
+        {
+            "connected": True,
+            "sandbox_configured": True,
+            "sandbox_verified": False,
+            "queue": {"queued": 3, "running": 2, "max_workers": 4},
+        },
+    )
+    assert live["runtime_connection"] == "CONNECTED"
+    assert live["recent_queued"] == "3"
+    assert live["recent_running"] == "2"
+    assert live["worker_capacity"] == "4"
+    assert live["sandbox_state"] == "CONFIGURED / UNVERIFIED"
+
 
 def test_worker_dashboard_metrics_handles_missing_database_snapshot():
     metrics = worker_dashboard_metrics(
@@ -37,3 +52,67 @@ def test_worker_dashboard_metrics_handles_missing_database_snapshot():
     assert metrics["recent_running"] == "0"
     assert metrics["runtime_connection"] == "NOT CONNECTED"
     assert metrics["sandbox_state"] == "UNVERIFIED"
+
+
+def test_fetch_worker_runtime_rejects_non_loopback_and_missing_session():
+    assert fetch_worker_runtime("https://127.0.0.1:8765", "session") == {
+        "connected": False, "reason": "loopback_url_required"
+    }
+    assert fetch_worker_runtime("http://example.com:8765", "session") == {
+        "connected": False, "reason": "loopback_url_required"
+    }
+    assert fetch_worker_runtime("http://127.0.0.1:8765", "") == {
+        "connected": False, "reason": "missing_session"
+    }
+
+
+def test_fetch_worker_runtime_sanitizes_authenticated_loopback_response(monkeypatch):
+    import json
+    from worldcore.kernel_product import worker_metrics
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "runtime_connected": True,
+                "worker_pool_open": True,
+                "sandbox_configured": True,
+                "sandbox_verified": False,
+                "queue": {
+                    "pending": 5,
+                    "queued": 3,
+                    "running": 2,
+                    "max_workers": 4,
+                    "tenant": "must-not-leak",
+                    "api_token": "must-not-leak",
+                },
+                "other_tenant_data": "must-not-leak",
+            }).encode("utf-8")
+
+    captured = {}
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["authorization"] = request.get_header("Authorization")
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(worker_metrics, "urlopen", fake_urlopen)
+    result = fetch_worker_runtime("http://127.0.0.1:8765", "live-session")
+
+    assert captured == {
+        "url": "http://127.0.0.1:8765/api/kernel/workers/runtime",
+        "authorization": "Bearer live-session",
+        "timeout": 1.5,
+    }
+    assert result == {
+        "connected": True,
+        "worker_pool_open": True,
+        "sandbox_configured": True,
+        "sandbox_verified": False,
+        "queue": {"pending": 5, "queued": 3, "running": 2, "max_workers": 4},
+    }
