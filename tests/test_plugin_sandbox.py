@@ -1,4 +1,6 @@
 import sys
+import threading
+import time
 
 import pytest
 
@@ -148,3 +150,45 @@ def test_supervisor_enforces_one_combined_stdout_stderr_budget(tmp_path):
             entrypoint="main.py",
             payload={},
         )
+
+
+def test_supervisor_terminates_active_process_for_exact_tenant_plugin(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout_seconds=5,
+        enforcement_verifier=lambda argv: True,
+    )
+    failures = []
+
+    def run_plugin():
+        try:
+            supervisor.execute(
+                tenant_id="tenant-a",
+                plugin_id="sample.plugin",
+                version="1.0.0",
+                package_root=tmp_path,
+                entrypoint="main.py",
+                payload={},
+            )
+        except Exception as exc:
+            failures.append(exc)
+
+    worker = threading.Thread(target=run_plugin)
+    worker.start()
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        with supervisor._active_lock:
+            active = bool(supervisor._active.get(("tenant-a", "sample.plugin")))
+        if active:
+            break
+        time.sleep(0.01)
+    assert active, "plugin process did not register as active"
+
+    assert supervisor.terminate_plugin("tenant-a", "sample.plugin") == 1
+    worker.join(timeout=2)
+    assert not worker.is_alive()
+    assert failures
+    assert isinstance(failures[0], SandboxExecutionError)
+    with supervisor._active_lock:
+        assert not supervisor._active.get(("tenant-a", "sample.plugin"))
