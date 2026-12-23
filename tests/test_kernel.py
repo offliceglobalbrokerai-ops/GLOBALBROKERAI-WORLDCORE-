@@ -506,6 +506,25 @@ def test_kernel_store_refuses_migration_with_orphaned_legacy_grants(tmp_path):
     with pytest.raises(sqlite3.IntegrityError):
         KernelStore(database)
 
+    # A failed migration must roll back its temporary DDL as well as copied rows.
+    with sqlite3.connect(database) as connection:
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert "kernel_grants_new" not in tables
+        connection.execute("DELETE FROM kernel_grants WHERE module_id = ?", ("missing.module",))
+
+    # Repairing the legacy data must allow a clean retry; no stale temp table remains.
+    KernelStore(database)
+    with sqlite3.connect(database) as connection:
+        foreign_keys = connection.execute("PRAGMA foreign_key_list(kernel_grants)").fetchall()
+        assert any(
+            row[2] == "kernel_modules" and row[3] == "module_id"
+            and row[4] == "module_id" and row[6].upper() == "CASCADE"
+            for row in foreign_keys
+        )
 
 
 def test_kernel_store_rebuilds_foreign_key_without_cascade(tmp_path):
