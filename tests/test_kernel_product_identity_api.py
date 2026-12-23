@@ -275,3 +275,17 @@ def test_module_access_api_requires_an_explicit_grant(client, monkeypatch, tmp_p
     assert grant.status_code == 204
     visible = client.get("/api/kernel/modules", headers=headers)
     assert [item["module_id"] for item in visible.json()["modules"]] == ["alpha.core"]
+
+
+def test_kernel_worker_and_audit_endpoints_deny_users_without_tenant(client):
+    client.post("/api/identity/register", json={
+        "email": "no-tenant@example.com",
+        "password": "a sufficiently long password",
+    })
+    token = client.post("/api/identity/login", json={
+        "email": "no-tenant@example.com",
+        "password": "a sufficiently long password",
+    }).json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    assert client.get("/api/kernel/workers", headers=headers).status_code == 403
+    assert client.get("/api/kernel/audit", headers=headers).status_code == 403
