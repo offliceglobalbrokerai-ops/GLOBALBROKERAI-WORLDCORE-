@@ -59,3 +59,10 @@ The API package upload is bounded by the request model and decoded package limit
 The global personal task API now requires an authenticated account. Task records carry an immutable owner ID; personal list/read/run queries require that owner and explicitly exclude organization-owned rows. Organization task APIs require a valid organization membership and filter all task reads and claims by tenant ID. Existing ownerless legacy tasks remain unassigned and are not visible through personal APIs; they are not silently migrated to a person or company.
 
 Regression coverage was added for cross-account task reads and execution. Tests have not yet been executed in the target local environment.
+
+
+## Tenant plugin execution dispatch
+
+Tenant plugin execution requests are persisted before dispatch and sent through the bounded Kernel Worker Pool and durable Execution Supervisor. Package archive, extracted tree, stored manifest and declared entrypoint are re-verified before dispatch. Kernel capabilities are namespaced per tenant/plugin; permission revocation and plugin removal are connected to active-execution cancellation. Execution records exposed through tenant APIs omit worker lease owner tokens.
+
+An environment-configured launcher is not sufficient to enable execution. Production launchers must also be explicitly marked as operator-reviewed with `WORLDCORE_PLUGIN_SANDBOX_REVIEWED=true`. This is an operator attestation, not automatic proof of OS isolation; kernel readiness continues to report OS enforcement as unverified until separately evidenced. Tests have been added but not executed.
