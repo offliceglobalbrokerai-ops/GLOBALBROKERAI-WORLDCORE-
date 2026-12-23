@@ -157,3 +157,37 @@ def test_supervisor_rejects_invalid_shutdown_timeout(timeout):
     supervisor = TaskWorkerSupervisor(QueueWorker())
     with pytest.raises(ValueError, match="timeout"):
         supervisor.stop(timeout=timeout)
+
+
+
+def test_supervisor_clears_consecutive_errors_after_successful_poll():
+    recovered = Event()
+
+    class RecoveringWorker:
+        def __init__(self):
+            self.calls = 0
+
+        def run_once(self):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary provider failure")
+            recovered.set()
+            return None
+
+    supervisor = TaskWorkerSupervisor(
+        RecoveringWorker(), workers=1, poll_interval=0.01
+    )
+    supervisor.start()
+    try:
+        assert recovered.wait(timeout=2)
+        deadline = time.monotonic() + 2
+        while (
+            supervisor.snapshot()["consecutive_errors"] != 0
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.005)
+        snapshot = supervisor.snapshot()
+        assert snapshot["worker_errors"] == 1
+        assert snapshot["consecutive_errors"] == 0
+    finally:
+        assert supervisor.stop(timeout=2) is True
