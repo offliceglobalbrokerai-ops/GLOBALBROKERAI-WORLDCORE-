@@ -257,3 +257,37 @@ def test_running_authorization_probe_has_bounded_database_lock_wait(tmp_path):
         blocker.rollback()
         blocker.close()
     assert time.monotonic() - started < 1.0
+
+
+
+def test_process_registration_is_atomic_with_launch_guard(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+
+    with store.execution_launch_guard("org-a", "report.export", "reports.read", 0) as db:
+        store.register_execution(
+            execution_id="exec-1", tenant_id="org-a", plugin_id="report.export",
+            pid=1234, process_group=1234, start_ticks=99, uid=1000,
+            machine_id="machine-a", boot_id="boot-a",
+            permission="reports.read", generation=0, db=db,
+        )
+        rows = store.list_host_executions("machine-a")
+        assert [row["execution_id"] for row in rows] == ["exec-1"]
+
+    assert store.remove_execution("exec-1")
+    assert store.list_host_executions("machine-a") == []
+
+
+def test_process_registration_rejects_revoked_grant(tmp_path):
+    store = TenantPluginStore(tmp_path / "plugins.sqlite")
+    store.register("org-a", "report.export", "1.0.0", "Export", ["reports.read"], "owner-a")
+    store.grant("org-a", "report.export", "reports.read", "admin-a")
+    store.revoke("org-a", "report.export", "reports.read", "admin-a")
+    with pytest.raises(PermissionError, match="revocation"):
+        store.register_execution(
+            execution_id="exec-stale", tenant_id="org-a", plugin_id="report.export",
+            pid=1234, process_group=1234, start_ticks=99, uid=1000,
+            machine_id="machine-a", boot_id="boot-a",
+            permission="reports.read", generation=0,
+        )
