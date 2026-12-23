@@ -22,6 +22,7 @@ class TenantMetadataStore(Protocol):
 
 class TenantPackageStore(Protocol):
     def list_versions(self, tenant_id: str, plugin_id: str) -> list[dict[str, Any]]: ...
+    def get_install_path(self, tenant_id: str, plugin_id: str, version: str) -> str: ...
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]: ...
 
 
@@ -103,7 +104,6 @@ class TenantPluginRuntimePolicy:
         plugin_id: str,
         version: str,
         permission: str,
-        package_root: str,
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
@@ -115,6 +115,9 @@ class TenantPluginRuntimePolicy:
         )
         if not isinstance(payload, dict):
             raise ValueError("plugin payload must be a JSON object")
+        # The package path is resolved from the authoritative tenant package
+        # store; callers cannot substitute an arbitrary filesystem directory.
+        package_root = self.package_store.get_install_path(tenant_id, plugin_id, version)
         # Tenant context is explicit in the process protocol; the external
         # sandbox remains responsible for enforcing filesystem/network limits.
         scoped_payload: dict[str, object] = {
