@@ -56,19 +56,32 @@ class TaskStore:
         task.pop("claim_token", None)
         return task
 
-    def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
-        """Atomically claim one queued task, optionally by ID."""
+    def claim_task(
+        self, task_id: str | None = None, *, tenant_id: str | None = None
+    ) -> dict[str, Any] | None:
+        """Atomically claim one queued task, optionally constrained to a tenant."""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            if task_id is None:
+            if task_id is None and tenant_id is None:
                 row = connection.execute(
                     "SELECT task_id FROM tasks WHERE status = 'queued' "
                     "ORDER BY created_at, task_id LIMIT 1"
                 ).fetchone()
-            else:
+            elif task_id is None:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE status = 'queued' AND tenant_id = ? "
+                    "ORDER BY created_at, task_id LIMIT 1",
+                    (tenant_id,),
+                ).fetchone()
+            elif tenant_id is None:
                 row = connection.execute(
                     "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
                     (task_id,),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued' AND tenant_id = ?",
+                    (task_id, tenant_id),
                 ).fetchone()
             if row is None:
                 return None
