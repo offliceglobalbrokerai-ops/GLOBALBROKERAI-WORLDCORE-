@@ -274,6 +274,10 @@ class Kernel:
 
     def publish_committed_event(self, event: Event, *, committed: bool = True) -> None:
         """Notify in-process subscribers only after the caller's durable commit succeeds."""
+        if not isinstance(event, Event):
+            raise TypeError("event must be a validated Kernel Event")
+        if not isinstance(committed, bool):
+            raise TypeError("committed must be a boolean")
         with self._mutation_lock:
             if self._closed:
                 raise RuntimeError("kernel is closed")
