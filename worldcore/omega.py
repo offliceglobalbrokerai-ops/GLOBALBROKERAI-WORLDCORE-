@@ -134,7 +134,9 @@ class OmegaControlPlane:
     ):
         """Register declarative module metadata under OMEGA authority."""
         self._require_authority()
-        return self.kernel.register_module(module_id, version, dependencies)
+        return self.kernel.register_module(
+            module_id, version, dependencies, actor_id="omega"
+        )
 
     @_serialized_omega_mutation
     def register_plugin(self, manifest):
@@ -190,7 +192,7 @@ class OmegaControlPlane:
             if committed:
                 self.kernel.events.publish(event)
             return entry
-        return self.kernel.unregister_module(module_id)
+        return self.kernel.unregister_module(module_id, actor_id="omega")
 
     @_serialized_omega_mutation
     def enable_module(self, module_id: str):
@@ -215,7 +217,7 @@ class OmegaControlPlane:
             if committed:
                 self.kernel.events.publish(event)
             return entry
-        return self.kernel.enable_module(module_id)
+        return self.kernel.enable_module(module_id, actor_id="omega")
 
     @_serialized_omega_mutation
     def disable_module(self, module_id: str):
@@ -240,7 +242,7 @@ class OmegaControlPlane:
             if committed:
                 self.kernel.events.publish(event)
             return entry
-        return self.kernel.disable_module(module_id)
+        return self.kernel.disable_module(module_id, actor_id="omega")
 
     @_serialized_omega_mutation
     def grant_capability(self, module_id: str, capability: str) -> bool:
@@ -266,7 +268,9 @@ class OmegaControlPlane:
             if committed:
                 self.kernel.events.publish(event)
             return True
-        return self.kernel.grant_capability(module_id, capability)
+        return self.kernel.grant_capability(
+            module_id, capability, actor_id="omega"
+        )
 
     @_serialized_omega_mutation
     def revoke_capability(self, module_id: str, capability: str) -> bool:
@@ -291,7 +295,9 @@ class OmegaControlPlane:
             if committed:
                 self.kernel.events.publish(event)
             return True
-        return self.kernel.revoke_capability(module_id, capability)
+        return self.kernel.revoke_capability(
+            module_id, capability, actor_id="omega"
+        )
 
     def _require_authority(self) -> None:
         authority = self.kernel.registry.get(self.module_id)
