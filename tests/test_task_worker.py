@@ -205,7 +205,9 @@ def test_worker_refuses_completion_if_heartbeat_thread_does_not_stop(tmp_path):
     import pytest
 
     class BlockingHeartbeatStore(TaskStore):
-        def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+        def renew_task_lease(
+            self, task_id: str, claim_token: str, *, lease_timeout_seconds: int = 900
+        ) -> bool:
             time.sleep(2)
             return True
 
