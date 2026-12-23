@@ -386,3 +386,36 @@ def test_kernel_restores_modules_when_dependency_sorts_after_dependent(tmp_path)
     assert modules["zbase"].state is ModuleState.ENABLED
     assert modules["achild"].state is ModuleState.ENABLED
     assert modules["achild"].dependencies == ("zbase",)
+
+
+
+def test_module_lifecycle_state_and_audit_commit_in_one_transaction(tmp_path):
+    kernel = Kernel(tmp_path / "module-audit.sqlite3")
+    kernel.register_module("atomic-module", "1.0.0")
+    assert kernel.store.list_modules()[0]["state"] == "registered"
+    assert kernel.list_audit()[0]["action"] == "kernel.module.registered"
+
+    kernel.enable_module("atomic-module")
+    assert kernel.store.list_modules()[0]["state"] == "enabled"
+    assert kernel.list_audit()[0]["action"] == "kernel.module.enabled"
+
+    kernel.disable_module("atomic-module")
+    assert kernel.store.list_modules()[0]["state"] == "disabled"
+    assert kernel.list_audit()[0]["action"] == "kernel.module.disabled"
+    assert kernel.audit_integrity()["ok"] is True
+
+
+def test_module_unregister_removes_metadata_and_audits_atomically(tmp_path):
+    kernel = Kernel(tmp_path / "module-unregister-audit.sqlite3")
+    kernel.register_module("remove-module", "1.0.0")
+    kernel.grant_capability("remove-module", "storage.read")
+    kernel.grant_tenant_capability("tenant.alpha", "remove-module", "storage.read")
+    kernel.disable_module("remove-module")
+    kernel.unregister_module("remove-module")
+
+    assert kernel.registry.get("remove-module") is None
+    assert kernel.store.list_modules() == []
+    assert kernel.store.list_grants() == []
+    assert kernel.store.list_tenant_grants() == []
+    assert kernel.list_audit()[0]["action"] == "kernel.module.unregistered"
+    assert kernel.audit_integrity()["ok"] is True

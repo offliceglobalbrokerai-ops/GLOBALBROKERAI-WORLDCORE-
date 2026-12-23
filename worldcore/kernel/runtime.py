@@ -50,42 +50,56 @@ class Kernel:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
+        event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
         try:
-            self.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            inserted = self.store.save_module_with_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event_id=event.event_id, event_name=event.name, payload=event.payload,
+                occurred_at=event.occurred_at.isoformat(),
             )
         except Exception:
             self.registry.unregister(module_id)
             raise
-        self._emit(
-            Event("kernel.module.registered", {"module_id": module_id, "version": version})
-        )
+        if inserted:
+            self.events.publish(event)
         return entry
 
     @_lifecycle_synchronized
     def enable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
+        event = Event("kernel.module.enabled", {"module_id": module_id})
         try:
-            self._persist(entry)
+            inserted = self.store.save_module_with_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event_id=event.event_id, event_name=event.name, payload=event.payload,
+                occurred_at=event.occurred_at.isoformat(),
+            )
         except Exception:
             if previous is not None:
                 self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
+        if inserted:
+            self.events.publish(event)
         return entry
 
     @_lifecycle_synchronized
     def disable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
+        event = Event("kernel.module.disabled", {"module_id": module_id})
         try:
-            self._persist(entry)
+            inserted = self.store.save_module_with_event(
+                entry.module_id, entry.version, entry.state.value, entry.dependencies,
+                event_id=event.event_id, event_name=event.name, payload=event.payload,
+                occurred_at=event.occurred_at.isoformat(),
+            )
         except Exception:
             if previous is not None:
                 self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
+        if inserted:
+            self.events.publish(event)
         return entry
 
     @_lifecycle_synchronized
@@ -208,8 +222,14 @@ class Kernel:
         entry = self.registry.unregister(module_id)
         previous_grants = self.policy.list_grants(module_id).get(module_id, [])
         self.policy.revoke_all(module_id)
+        event = Event("kernel.module.unregistered", {"module_id": module_id})
         try:
-            self.store.delete_module(module_id)
+            deleted, inserted = self.store.delete_module_with_event(
+                module_id, event_id=event.event_id, event_name=event.name,
+                payload=event.payload, occurred_at=event.occurred_at.isoformat(),
+            )
+            if not deleted:
+                raise KeyError(f"unknown module: {module_id}")
         except Exception:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
@@ -220,7 +240,8 @@ class Kernel:
             for capability in previous_grants:
                 self.policy.grant(module_id, capability)
             raise
-        self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
+        if inserted:
+            self.events.publish(event)
         return entry
 
     @_lifecycle_synchronized
