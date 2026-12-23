@@ -106,8 +106,13 @@ class KernelStore:
         foreign_keys = connection.execute(
             "PRAGMA foreign_key_list(kernel_grants)"
         ).fetchall()
-        if any(row["table"] == "kernel_modules" and row["from"] == "module_id"
-               and row["to"] == "module_id" for row in foreign_keys):
+        if any(
+            row["table"] == "kernel_modules"
+            and row["from"] == "module_id"
+            and row["to"] == "module_id"
+            and str(row["on_delete"]).upper() == "CASCADE"
+            for row in foreign_keys
+        ):
             return
 
         connection.execute(
