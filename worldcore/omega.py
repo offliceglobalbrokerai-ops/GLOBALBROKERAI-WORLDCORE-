@@ -48,6 +48,9 @@ class OmegaControlPlane:
 
         health = self.kernel.health.report()
         modules = self.kernel.list_modules()
+        fleet_report = self.agent_fleet.status()
+        # Public/system status must never expose task prompts or per-account data.
+        fleet_report.pop("tasks", None)
         services = {
             name: {
                 "initialized": service is not None,
@@ -77,8 +80,8 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": fleet_report,
+            "agent_count": len(fleet_report["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
