@@ -7,6 +7,7 @@ import os
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,26 @@ def _redact_sensitive(value: Any) -> Any:
         return [_redact_sensitive(item) for item in value]
     return value
 
+
+@dataclass(frozen=True)
+
+def execution_lease_state(execution: dict, *, now: datetime | None = None) -> str:
+    """Describe persisted lease expiry without claiming a worker process is alive."""
+    if execution.get("status") != "running":
+        return "—"
+    expiry = execution.get("lease_expires_at")
+    if not isinstance(expiry, str) or not expiry.strip():
+        return "UNKNOWN"
+    try:
+        parsed = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+    except ValueError:
+        return "UNKNOWN"
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return "UNKNOWN"
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    return "EXPIRED" if parsed <= current else "VALID"
 
 @dataclass(frozen=True)
 class Component:
