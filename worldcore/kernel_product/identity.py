@@ -233,6 +233,13 @@ class IdentityStore:
                 raise IdentityError("invalid credentials")
             if user["mfa_enabled"]:
                 if not mfa_code or not user["mfa_secret"]:
+                    failures = user["failed_logins"] + 1
+                    locked_until = now + 900 if failures >= 5 else None
+                    db.execute(
+                        "UPDATE identity_users SET failed_logins=?,locked_until=?,updated_at=? WHERE user_id=?",
+                        (0 if locked_until else failures, locked_until, _utc_now(), user["user_id"]),
+                    )
+                    self._audit(db, user["user_id"], "login.denied", {"reason": "mfa_required"})
                     db.commit()
                     raise IdentityError("MFA code required")
                 try:
@@ -245,6 +252,12 @@ class IdentityStore:
                     user["last_totp_counter"] is not None
                     and counter <= user["last_totp_counter"]
                 ):
+                    failures = user["failed_logins"] + 1
+                    locked_until = now + 900 if failures >= 5 else None
+                    db.execute(
+                        "UPDATE identity_users SET failed_logins=?,locked_until=?,updated_at=? WHERE user_id=?",
+                        (0 if locked_until else failures, locked_until, _utc_now(), user["user_id"]),
+                    )
                     self._audit(db, user["user_id"], "login.denied", {"reason": "invalid_mfa"})
                     db.commit()
                     raise IdentityError("invalid MFA code")
