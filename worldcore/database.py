@@ -114,8 +114,9 @@ class TaskStore:
         tenant_id: str | None = None,
         lease_seconds: float = 120.0,
         max_attempts: int = 3,
+        max_running_per_scope: int = 2,
     ) -> dict[str, Any] | None:
-        """Atomically claim queued work or reclaim a task whose lease expired."""
+        """Claim work with durable round-robin fairness and per-scope concurrency."""
         if (
             isinstance(lease_seconds, bool)
             or not isinstance(lease_seconds, (int, float))
@@ -130,8 +131,21 @@ class TaskStore:
             or not 1 <= max_attempts <= 100
         ):
             raise ValueError("max_attempts must be an integer between 1 and 100")
+        if (
+            isinstance(max_running_per_scope, bool)
+            or not isinstance(max_running_per_scope, int)
+            or not 1 <= max_running_per_scope <= 64
+        ):
+            raise ValueError(
+                "max_running_per_scope must be an integer between 1 and 64"
+            )
+
         lease_duration = max(1, math.ceil(lease_seconds))
         lease_token = str(uuid4())
+        scope_expr = (
+            "CASE WHEN tenant_id IS NOT NULL THEN 'tenant:' || tenant_id "
+            "WHEN owner_id IS NOT NULL THEN 'owner:' || owner_id ELSE 'global' END"
+        )
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = "CAST(strftime('%s','now') AS INTEGER)"
@@ -144,29 +158,96 @@ class TaskStore:
                 "AND COALESCE(attempt_count,0) >= ?",
                 (max_attempts,),
             )
+
             clauses = [
                 "(status = 'queued' OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
-                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))",
+                "lease_expires_at <= " + now + ")))",
                 "COALESCE(attempt_count,0) < ?",
             ]
             parameters: list[object] = [max_attempts]
-            if task_id is not None:
-                clauses.append("task_id = ?")
-                parameters.append(task_id)
             if owner_id is not None:
                 clauses.append("owner_id = ?")
                 parameters.append(owner_id)
             if tenant_id is not None:
                 clauses.append("tenant_id = ?")
                 parameters.append(tenant_id)
-            row = connection.execute(
-                "SELECT task_id FROM tasks WHERE " + " AND ".join(clauses) +
-                " ORDER BY priority DESC, created_at, task_id LIMIT 1",
-                parameters,
-            ).fetchone()
-            if row is None:
-                return None
+
+            selected_id: str | None = None
+            selected_scope: str | None = None
+            if task_id is not None:
+                clauses.append("task_id = ?")
+                parameters.append(task_id)
+                row = connection.execute(
+                    "SELECT task_id, " + scope_expr + " AS scope_key "
+                    "FROM tasks WHERE " + " AND ".join(clauses) + " LIMIT 1",
+                    parameters,
+                ).fetchone()
+                if row is None:
+                    return None
+                selected_id = str(row["task_id"])
+                selected_scope = str(row["scope_key"])
+                active = connection.execute(
+                    "SELECT COUNT(*) FROM tasks WHERE " + scope_expr +
+                    " = ? AND status='running' AND lease_expires_at > " + now,
+                    (selected_scope,),
+                ).fetchone()[0]
+                if active >= max_running_per_scope:
+                    return None
+            else:
+                eligible = " AND ".join("candidate." + clause for clause in clauses)
+                eligible = eligible.replace("candidate.(status", "(candidate.status")
+                eligible = eligible.replace("candidate.COALESCE", "COALESCE")
+                eligible = eligible.replace("candidate.task_id", "candidate.task_id")
+                active_scope = (
+                    "CASE WHEN active.tenant_id IS NOT NULL THEN 'tenant:' || active.tenant_id "
+                    "WHEN active.owner_id IS NOT NULL THEN 'owner:' || active.owner_id "
+                    "ELSE 'global' END"
+                )
+                candidate_scope = (
+                    "CASE WHEN candidate.tenant_id IS NOT NULL "
+                    "THEN 'tenant:' || candidate.tenant_id "
+                    "WHEN candidate.owner_id IS NOT NULL "
+                    "THEN 'owner:' || candidate.owner_id ELSE 'global' END"
+                )
+                scope_query = (
+                    "SELECT DISTINCT " + candidate_scope + " AS scope_key "
+                    "FROM tasks AS candidate WHERE " + eligible +
+                    " AND (SELECT COUNT(*) FROM tasks AS active WHERE " +
+                    active_scope + " = " + candidate_scope +
+                    " AND active.status='running' AND active.lease_expires_at > " +
+                    now + ") < ?"
+                )
+                scope_rows = connection.execute(
+                    scope_query, [*parameters, max_running_per_scope]
+                ).fetchall()
+                if not scope_rows:
+                    return None
+                cursor = connection.execute(
+                    "SELECT last_scope_key FROM task_scheduler_state "
+                    "WHERE singleton_id=1"
+                ).fetchone()
+                last_scope = cursor["last_scope_key"] if cursor else None
+                ordered_scopes = sorted(str(row["scope_key"]) for row in scope_rows)
+                selected_scope = next(
+                    (scope for scope in ordered_scopes
+                     if last_scope is None or scope > last_scope),
+                    ordered_scopes[0],
+                )
+                scope_clauses = list(clauses)
+                scope_parameters = list(parameters)
+                scope_clauses.append(scope_expr + " = ?")
+                scope_parameters.append(selected_scope)
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE " +
+                    " AND ".join(scope_clauses) +
+                    " ORDER BY priority DESC, created_at, task_id LIMIT 1",
+                    scope_parameters,
+                ).fetchone()
+                if row is None:
+                    return None
+                selected_id = str(row["task_id"])
+
             claimed = connection.execute(
                 """UPDATE tasks SET status = 'running',
                    lease_token = ?,
@@ -178,12 +259,19 @@ class TaskStore:
                        (status = 'running' AND (lease_expires_at IS NULL
                         OR lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))
                    )""",
-                (lease_token, lease_duration, row["task_id"]),
+                (lease_token, lease_duration, selected_id),
             )
             if claimed.rowcount != 1:
                 return None
+            if task_id is None and selected_scope is not None:
+                connection.execute(
+                    "INSERT INTO task_scheduler_state(singleton_id,last_scope_key) "
+                    "VALUES(1,?) ON CONFLICT(singleton_id) DO UPDATE SET "
+                    "last_scope_key=excluded.last_scope_key",
+                    (selected_scope,),
+                )
             task = connection.execute(
-                "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
+                "SELECT * FROM tasks WHERE task_id = ?", (selected_id,)
             ).fetchone()
         return dict(task)
 
