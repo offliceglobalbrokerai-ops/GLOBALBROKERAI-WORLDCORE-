@@ -414,3 +414,22 @@ def test_task_scheduler_shares_concurrency_cap_across_organization_members(tmp_p
         second["task_id"], tenant_id="organization-x", max_running_per_scope=1
     ) is None
     assert store.claim_task(max_running_per_scope=1)["task_id"] == separate["task_id"]
+
+
+
+def test_fair_scheduler_migration_is_deferred_until_task_table_exists(tmp_path):
+    import sqlite3
+    from worldcore.schema_migrations import run_migrations
+
+    path = tmp_path / "deferred-scheduler-migration.db"
+    assert run_migrations(path) == []
+    TaskStore(path)
+    with sqlite3.connect(path) as db:
+        versions = db.execute(
+            "SELECT version FROM worldcore_schema_migrations ORDER BY version"
+        ).fetchall()
+        scheduler = db.execute(
+            "SELECT last_scope_key FROM task_scheduler_state WHERE singleton_id=1"
+        ).fetchone()
+    assert versions == [(1,), (5,), (6,), (7,)]
+    assert scheduler == (None,)
