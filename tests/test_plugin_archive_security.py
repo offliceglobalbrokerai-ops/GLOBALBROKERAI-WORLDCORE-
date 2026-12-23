@@ -4,6 +4,7 @@ import pytest
 
 from worldcore.plugins.archive import inspect_archive
 from worldcore.plugins.errors import UnsafeArchiveError
+from worldcore.plugins.package_manifest import PackageManifest
 
 
 def test_archive_rejects_parent_traversal(tmp_path):
@@ -43,3 +44,41 @@ def test_archive_rejects_noncanonical_duplicate_and_file_directory_collisions(
 
     with zipfile.ZipFile(archive_path) as archive, pytest.raises(UnsafeArchiveError):
         inspect_archive(archive)
+
+
+@pytest.mark.parametrize(
+    "entrypoint",
+    [
+        "",
+        "../outside.py",
+        "folder/../outside.py",
+        "./main.py",
+        "folder//main.py",
+        "folder\\\\main.py",
+        "/absolute/main.py",
+        "C:relative.py",
+        "C:\\\\absolute.py",
+        "//server/share/plugin.py",
+        "folder:stream.py",
+    ],
+)
+def test_manifest_rejects_noncanonical_or_cross_platform_entrypoints(entrypoint):
+    with pytest.raises(ValueError, match="canonical safe relative path|safe relative path"):
+        PackageManifest.from_dict(
+            {
+                "plugin_id": "demo.plugin",
+                "version": "1.0.0",
+                "entrypoint": entrypoint,
+            }
+        )
+
+
+def test_manifest_accepts_nested_canonical_relative_entrypoint():
+    manifest = PackageManifest.from_dict(
+        {
+            "plugin_id": "demo.plugin",
+            "version": "1.0.0",
+            "entrypoint": "src/main.py",
+        }
+    )
+    assert manifest.entrypoint == "src/main.py"
