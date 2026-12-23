@@ -38,6 +38,7 @@ echo "[2/3] Run focused Kernel, OMEGA, sandbox and worker regressions"
   tests/test_omega.py \
   tests/test_plugin_sandbox.py \
   tests/test_plugin_sandbox_fail_closed.py \
+  tests/test_plugin_archive_security.py \
   tests/test_tenant_access.py \
   tests/test_tenant_plugin_store.py \
   tests/test_tenant_plugin_runtime_policy.py \
