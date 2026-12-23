@@ -1,10 +1,13 @@
 """Local-first WORLDCORE HTTP API."""
 
+import hashlib
 import hmac
 import ipaddress
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -22,16 +25,18 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.kernel.execution import KernelExecutionGateway
-from worldcore.kernel.supervisor import ExecutionSupervisor
-from worldcore.kernel.worker_pool import KernelWorkerPool
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
+from worldcore.kernel.worker_pool import (
+    KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull,
+)
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.publisher_trust import PublisherTrustRegistry
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxUnavailableError
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.business_os import BusinessOSStore
@@ -322,6 +327,16 @@ class TenantPluginPackageInstall(BaseModel):
     expected_sha256: str = Field(min_length=64, max_length=64)
 
 
+class TenantPluginExecutionCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    version: str = Field(min_length=1, max_length=80)
+    permission: str = Field(min_length=1, max_length=128)
+    payload: dict[str, object] = Field(default_factory=dict)
+    execution_id: str | None = Field(default=None, min_length=1, max_length=128)
+    cpu_units: int = Field(default=1, ge=1, le=20, strict=True)
+    memory_mb: int = Field(default=64, ge=16, le=512, strict=True)
+
+
 class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
@@ -547,7 +562,10 @@ def create_app(
         kernel, application.state.plugin_process_supervisor
     )
     application.state.execution_supervisor = ExecutionSupervisor(
-        kernel, application.state.kernel_execution_gateway
+        kernel,
+        application.state.kernel_execution_gateway,
+        recover_on_startup=True,
+        recovery_before=datetime.now(timezone.utc).isoformat(),
     )
     application.state.kernel_worker_pool = KernelWorkerPool(
         application.state.execution_supervisor
@@ -1035,7 +1053,16 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
-            return application.state.tenant_plugin_store.revoke(ctx.organization_id, plugin_id, payload.permission, str(user["user_id"]))
+            result = application.state.tenant_plugin_store.revoke(
+                ctx.organization_id, plugin_id, payload.permission, str(user["user_id"])
+            )
+            module_id = tenant_plugin_module_id(ctx.organization_id, plugin_id)
+            if (
+                kernel.registry.get(module_id) is not None
+                and payload.permission in kernel.list_capabilities(module_id).get(module_id, [])
+            ):
+                kernel.revoke_capability(module_id, payload.permission)
+            return result
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
@@ -1048,7 +1075,12 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
-            deleted = application.state.tenant_plugin_store.delete(ctx.organization_id, plugin_id, str(user["user_id"]))
+            deleted = application.state.tenant_plugin_store.delete(
+                ctx.organization_id, plugin_id, str(user["user_id"])
+            )
+            module_id = tenant_plugin_module_id(ctx.organization_id, plugin_id)
+            if kernel.registry.get(module_id) is not None:
+                kernel.unregister_module(module_id)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
@@ -1087,7 +1119,14 @@ def create_app(
         user, _ = require_account(request)
         try:
             ctx = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
-            return {"plugin_id": plugin_id, "version": version, "uninstalled": application.state.tenant_plugin_packages.uninstall(ctx.organization_id, plugin_id, version, str(user["user_id"]))}
+            module_id = tenant_plugin_module_id(ctx.organization_id, plugin_id)
+            if kernel.registry.get(module_id) is not None:
+                for permission in kernel.list_capabilities(module_id).get(module_id, []):
+                    kernel.revoke_capability(module_id, permission)
+            uninstalled = application.state.tenant_plugin_packages.uninstall(
+                ctx.organization_id, plugin_id, version, str(user["user_id"])
+            )
+            return {"plugin_id": plugin_id, "version": version, "uninstalled": uninstalled}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
@@ -1103,6 +1142,125 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post(
+        "/organizations/{organization_id}/plugins/{plugin_id}/executions",
+        status_code=202,
+        tags=["tenant-plugin-execution"],
+    )
+    def submit_tenant_plugin_execution(
+        organization_id: str, plugin_id: str,
+        payload: TenantPluginExecutionCreate, request: Request,
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            application.state.tenant_plugin_runtime_policy.authorize(
+                tenant_id=context.organization_id,
+                plugin_id=plugin_id,
+                version=payload.version,
+                permission=payload.permission,
+            )
+            runtime_details = application.state.tenant_plugin_packages.verify_for_runtime(
+                context.organization_id, plugin_id, payload.version,
+                include_runtime_details=True,
+            )
+            module_id = ensure_tenant_plugin_kernel_module(
+                context.organization_id, plugin_id, payload.permission
+            )
+            execution = ExecutionRequest(
+                tenant_id=context.organization_id,
+                module_id=module_id,
+                plugin_id=plugin_id,
+                version=payload.version,
+                permission=payload.permission,
+                package_root=str(runtime_details["package_root"]),
+                entrypoint=str(runtime_details["entrypoint"]),
+                payload=payload.payload,
+                cpu_units=payload.cpu_units,
+                memory_mb=payload.memory_mb,
+            )
+            execution_id = payload.execution_id or str(uuid4())
+            prepared = application.state.execution_supervisor.prepare(
+                execution_id, execution
+            )
+            if prepared["status"] != "queued":
+                return public_execution_record(prepared)
+            application.state.kernel_worker_pool.submit(execution_id, execution)
+            return public_execution_record(prepared)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except SandboxUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Plugin execution is disabled until a reviewed sandbox is configured") from exc
+        except WorkerPoolFull as exc:
+            record = application.state.execution_supervisor.get(
+                payload.execution_id or execution_id
+            )
+            if record and record["status"] == "queued":
+                kernel.store.transition_execution(
+                    str(record["execution_id"]), "queued", "interrupted",
+                    datetime.now(timezone.utc).isoformat(), error_code="worker_pool_full",
+                )
+            raise HTTPException(status_code=429, detail="Kernel worker capacity is full") from exc
+        except WorkerPoolClosed as exc:
+            raise HTTPException(status_code=503, detail="Kernel worker pool is shutting down") from exc
+        except ExecutionAlreadyInProgress as exc:
+            raise HTTPException(status_code=409, detail="Execution is already in progress") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get(
+        "/organizations/{organization_id}/plugins/{plugin_id}/executions/{execution_id}",
+        tags=["tenant-plugin-execution"],
+    )
+    def get_tenant_plugin_execution(
+        organization_id: str, plugin_id: str, execution_id: str, request: Request,
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        record = application.state.execution_supervisor.get(execution_id)
+        expected_module = tenant_plugin_module_id(context.organization_id, plugin_id)
+        if (
+            record is None
+            or record.get("tenant_id") != context.organization_id
+            or record.get("module_id") != expected_module
+        ):
+            raise HTTPException(status_code=404, detail="Execution not found")
+        return public_execution_record(record)
+
+    @application.post(
+        "/organizations/{organization_id}/plugins/{plugin_id}/executions/{execution_id}/cancel",
+        tags=["tenant-plugin-execution"],
+    )
+    def cancel_tenant_plugin_execution(
+        organization_id: str, plugin_id: str, execution_id: str, request: Request,
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        record = application.state.execution_supervisor.get(execution_id)
+        expected_module = tenant_plugin_module_id(context.organization_id, plugin_id)
+        if (
+            record is None
+            or record.get("tenant_id") != context.organization_id
+            or record.get("module_id") != expected_module
+        ):
+            raise HTTPException(status_code=404, detail="Execution not found")
+        if not application.state.kernel_worker_pool.cancel(execution_id):
+            raise HTTPException(status_code=409, detail="Execution is no longer cancellable")
+        updated = application.state.execution_supervisor.get(execution_id) or record
+        return {"cancel_requested": True, "execution": public_execution_record(updated)}
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
@@ -2092,6 +2250,40 @@ def create_app(
                 )
         return user, token.strip()
 
+
+    def tenant_plugin_module_id(tenant_id: str, plugin_id: str) -> str:
+        tenant_digest = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()[:16]
+        return f"tenant.{tenant_digest}.{plugin_id}"
+
+    def ensure_tenant_plugin_kernel_module(
+        tenant_id: str, plugin_id: str, permission: str
+    ) -> str:
+        module_id = tenant_plugin_module_id(tenant_id, plugin_id)
+        entry = kernel.registry.get(module_id)
+        if entry is None:
+            kernel.register_module(module_id, "1.0.0")
+            entry = kernel.registry.get(module_id)
+        if entry is not None and entry.state is not ModuleState.ENABLED:
+            kernel.enable_module(module_id)
+        grants = kernel.list_capabilities(module_id).get(module_id, [])
+        if permission not in grants:
+            kernel.grant_capability(module_id, permission)
+        kernel.resources.set_module_limits(
+            module_id, cpu_units=20, memory_mb=512
+        )
+        return module_id
+
+    @staticmethod
+    def _unused_static_marker() -> None:
+        return None
+
+    def public_execution_record(record: dict[str, object]) -> dict[str, object]:
+        allowed = (
+            "execution_id", "tenant_id", "module_id", "status", "result",
+            "error_code", "created_at", "updated_at", "heartbeat_at",
+            "lease_expires_at",
+        )
+        return {key: record.get(key) for key in allowed}
 
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
         try:
