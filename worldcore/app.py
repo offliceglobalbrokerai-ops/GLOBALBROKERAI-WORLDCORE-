@@ -409,14 +409,14 @@ def create_app(
     @application.put("/kernel/config/{key}", tags=["kernel"])
     def set_kernel_config(key: str, payload: KernelConfigUpdate) -> dict[str, object]:
         try:
-            return kernel.config.set(key, payload.value)
+            return kernel.config.set(key, payload.value, actor_id="api-admin")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.delete("/kernel/config/{key}", tags=["kernel"])
     def delete_kernel_config(key: str) -> dict[str, object]:
         try:
-            deleted = kernel.config.delete(key)
+            deleted = kernel.config.delete(key, actor_id="api-admin")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         if not deleted:
