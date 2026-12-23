@@ -48,7 +48,8 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
     with sqlite3.connect(path) as db:
         db.execute(
             "CREATE TABLE tasks (task_id TEXT PRIMARY KEY, prompt TEXT NOT NULL, "
-            "provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL)"
+            "provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, "
+            "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))"
         )
     store = TaskStore(path)
     assert run_migrations(path) == []
