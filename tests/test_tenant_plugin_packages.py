@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import sqlite3
 import zipfile
 
 import pytest
@@ -173,3 +174,66 @@ def test_uninstall_restores_package_directory_when_database_transaction_fails(tm
     assert original_path.is_dir()
     assert manager.list_versions("org-a", "crm.connector")
     assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+
+
+def test_startup_recovers_interrupted_uninstall_before_database_commit(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    original = Path(manager._record("org-a", "crm.connector", "1.0.0")["install_path"])
+    staged = manager._tenant_root("org-a") / ".removing" / "interrupted-op"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    original.rename(staged)
+
+    with sqlite3.connect(manager.database_path) as db:
+        db.execute(
+            "INSERT INTO tenant_plugin_fs_ops VALUES (?,?,?,?,?,?,?)",
+            ("interrupted-op", "org-a", "crm.connector", "1.0.0",
+             str(original), str(staged), manager._now()),
+        )
+
+    recovered = TenantPluginPackageManager(manager.database_path, metadata)
+    assert original.is_dir()
+    assert not staged.exists()
+    assert recovered.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+    with sqlite3.connect(manager.database_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM tenant_plugin_fs_ops").fetchone()[0] == 0
+
+
+def test_startup_finishes_uninstall_when_database_commit_already_happened(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    original = Path(manager._record("org-a", "crm.connector", "1.0.0")["install_path"])
+    staged = manager._tenant_root("org-a") / ".removing" / "committed-op"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    original.rename(staged)
+
+    with sqlite3.connect(manager.database_path) as db:
+        db.execute(
+            "DELETE FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=? AND version=?",
+            ("org-a", "crm.connector", "1.0.0"),
+        )
+        db.execute(
+            "INSERT INTO tenant_plugin_fs_ops VALUES (?,?,?,?,?,?,?)",
+            ("committed-op", "org-a", "crm.connector", "1.0.0",
+             str(original), str(staged), manager._now()),
+        )
+
+    TenantPluginPackageManager(manager.database_path, metadata)
+    assert not original.exists()
+    assert not staged.exists()
+    with sqlite3.connect(manager.database_path) as db:
+        assert db.execute("SELECT COUNT(*) FROM tenant_plugin_fs_ops").fetchone()[0] == 0
+
+
+def test_startup_removes_unreferenced_installed_package_directory(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    orphan = manager._tenant_root("org-a") / "installed" / "crm.connector" / "orphan-version"
+    orphan.mkdir(parents=True)
+    (orphan / "plugin.json").write_text("{}", encoding="utf-8")
+
+    TenantPluginPackageManager(manager.database_path, metadata)
+    assert not orphan.exists()
