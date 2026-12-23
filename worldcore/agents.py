@@ -103,6 +103,9 @@ class AgentFleet:
         database_path: str = ":memory:",
         lease_timeout_seconds: int = 900,
         handler_timeout_seconds: float = 300.0,
+        max_task_attempts: int = 3,
+        retry_base_seconds: float = 2.0,
+        retry_max_seconds: float = 300.0,
     ) -> None:
         if not isinstance(max_concurrency, int) or max_concurrency < 1:
             raise ValueError("max_concurrency must be a positive integer")
@@ -110,9 +113,16 @@ class AgentFleet:
             raise ValueError("lease_timeout_seconds must be between 1 and 604800")
         if handler_timeout_seconds <= 0:
             raise ValueError("handler_timeout_seconds must be positive")
+        if not isinstance(max_task_attempts, int) or not 1 <= max_task_attempts <= 10:
+            raise ValueError("max_task_attempts must be between 1 and 10")
+        if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
+            raise ValueError("invalid retry backoff bounds")
         self.max_concurrency = max_concurrency
         self.lease_timeout_seconds = lease_timeout_seconds
         self.handler_timeout_seconds = handler_timeout_seconds
+        self.max_task_attempts = max_task_attempts
+        self.retry_base_seconds = retry_base_seconds
+        self.retry_max_seconds = retry_max_seconds
         self.store = AgentTaskStore(database_path)
         self.store.recover_stale_tasks(lease_timeout_seconds)
         self._agents = {agent.agent_id: agent for agent in AGENTS}
@@ -131,12 +141,14 @@ class AgentFleet:
     async def submit(
         self, task_id: str, agent_id: str, objective: str, *,
         tenant_id: str = "default", owner_id: str = "system",
+        max_attempts: int | None = None,
     ) -> AgentTask:
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
         try:
             row = self.store.create_task(
-                task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id
+                task_id, agent_id, objective, tenant_id=tenant_id, owner_id=owner_id,
+                max_attempts=max_attempts or self.max_task_attempts,
             )
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
@@ -207,8 +219,10 @@ class AgentFleet:
         except Exception as exc:
             if lease_lost.is_set():
                 return None
-            row = self.store.finish_task(
-                task_id, claim_token, "failed", error=type(exc).__name__
+            row = self.store.fail_task(
+                task_id, claim_token, type(exc).__name__,
+                retry_base_seconds=self.retry_base_seconds,
+                retry_max_seconds=self.retry_max_seconds,
             )
             return self._from_record(row) if row is not None else None
         finally:
@@ -276,6 +290,9 @@ class AgentFleet:
             "durable_storage": self.store.database_path != ":memory:",
             "lease_timeout_seconds": self.lease_timeout_seconds,
             "handler_timeout_seconds": self.handler_timeout_seconds,
+            "max_task_attempts": self.max_task_attempts,
+            "retry_base_seconds": self.retry_base_seconds,
+            "retry_max_seconds": self.retry_max_seconds,
         }
 
 def list_agents() -> list[dict[str, str]]:
