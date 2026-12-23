@@ -55,8 +55,14 @@ class TaskWorker:
                     lease_lost.set()
                     return
 
-        heartbeat = Thread(target=renew_lease, name=f"worldcore-lease-{task_id[:8]}", daemon=True)
+        heartbeat = Thread(
+            target=renew_lease,
+            name=f"worldcore-lease-{task_id[:8]}",
+            daemon=True,
+        )
         heartbeat.start()
+        result = None
+        failure = None
         try:
             result = self.orchestrator.generate(
                 GenerationRequest(
@@ -66,17 +72,21 @@ class TaskWorker:
                 )
             )
         except Exception as exc:
-            failed = self.store.set_task_state(
-                task_id, "failed", error=type(exc).__name__, claim_token=claim_token
-            )
-            if failed is None:
-                raise RuntimeError("claimed task could not be marked failed") from exc
-            return failed
+            failure = exc
         finally:
             stop_heartbeat.set()
             heartbeat.join(timeout=heartbeat_interval + 1)
+
         if lease_lost.is_set():
-            raise RuntimeError("task lease was lost before completion")
+            raise RuntimeError("task lease was lost before completion") from failure
+        if failure is not None:
+            failed = self.store.set_task_state(
+                task_id, "failed", error=type(failure).__name__, claim_token=claim_token
+            )
+            if failed is None:
+                raise RuntimeError("claimed task could not be marked failed") from failure
+            return failed
+
         completed = self.store.set_task_state(
             task_id, "succeeded", result=result.text, claim_token=claim_token
         )
