@@ -15,3 +15,8 @@ Add positive and adversarial regression tests. Run focused tests locally and rec
 
 ## Boundaries
 No GitHub Actions. No deploy, force-push or merge. Preserve local-first operation. Do not weaken tenant boundaries or sandbox fail-closed behaviour.
+
+## Prepared next stage — after primary work is accepted
+After all worker lifecycle substreams are accepted, reconcile claim/lease/recovery contracts, resolve conflicts, and produce a single regression-tested lifecycle handoff. Do not merge automatically.
+
+This stage is prepared only. It requires coordinator review and explicit authorization; do not self-start, merge, rebase or deploy.
