@@ -86,13 +86,26 @@ def test_revoke_all_sessions(store):
             store.authenticate(token)
 
 
-def test_role_changes_require_owner_and_are_audited(store):
+def test_role_changes_require_live_owner_session_and_are_audited(store, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", "bootstrap-secret-" + "x" * 40)
+    owner = store.bootstrap_owner("owner@example.com", "owner password sufficiently long", "bootstrap-secret-" + "x" * 40)
     user = store.register("role@example.com", "a sufficiently long password")
+    owner_session = store.login("owner@example.com", "owner password sufficiently long")["access_token"]
     with pytest.raises(IdentityError):
-        store.set_role("operator", "operator", user["user_id"], "security_admin")
-    store.set_role("root-owner", "owner", user["user_id"], "operator")
+        store.set_role("forged-token", user["user_id"], "security_admin")
+    store.set_role(owner_session, user["user_id"], "operator")
     assert store.login("role@example.com", "a sufficiently long password")["user"]["role"] == "operator"
+    with pytest.raises(IdentityError):
+        store.bootstrap_owner("second@example.com", "another sufficiently long password", "bootstrap-secret-" + "x" * 40)
     audit = store.audit_events()
     change = next(item for item in audit["entries"] if item["action"] == "authorization.role_changed")
     assert change["detail"]["previous_role"] == "viewer"
     assert change["detail"]["new_role"] == "operator"
+
+
+def test_owner_bootstrap_requires_strong_configured_one_time_secret(store, monkeypatch):
+    with pytest.raises(IdentityError):
+        store.bootstrap_owner("owner@example.com", "a sufficiently long password", "weak")
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", "strong-bootstrap-secret-" + "x" * 40)
+    owner = store.bootstrap_owner("owner@example.com", "a sufficiently long password", "strong-bootstrap-secret-" + "x" * 40)
+    assert owner["role"] == "owner"
