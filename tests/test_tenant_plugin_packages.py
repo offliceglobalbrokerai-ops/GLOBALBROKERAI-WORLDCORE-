@@ -252,3 +252,18 @@ def test_unsigned_runtime_still_rejects_modified_retained_archive(tmp_path):
     Path(row["archive_path"]).write_bytes(b"tampered unsigned archive")
     with pytest.raises(PermissionError, match="retained package archive was modified"):
         manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_runtime_details_are_returned_only_after_manifest_integrity_verification(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"], entrypoint="main.py")
+    result = manager.install(
+        "org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a"
+    )
+    details = manager.verify_for_runtime(
+        "org-a", "crm.connector", "1.0.0", include_runtime_details=True
+    )
+    assert details["verified"] is True
+    assert details["package_root"] == result["path"]
+    assert details["entrypoint"] == "main.py"
