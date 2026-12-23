@@ -288,3 +288,13 @@ This milestone implements an authorization gate, not an OS sandbox. The existing
 - [ ] Independently review and validate the configured OS sandbox before enabling real plugin execution
 
 These source changes are committed to `feature/asia-world-core-x`. Test additions are not evidence of passing tests; no local pytest/Ruff run has yet been performed for this batch.
+
+
+## Global account and market personalization
+
+- [x] Add per-account language, country, display-currency, timezone and customer-type preferences
+- [x] Add the bundled ISO 3166-1 country/territory reference list to account onboarding options without automatically activating markets
+- [x] Surface jurisdiction market/payment/tax readiness separately from user display preferences
+- [ ] Add reviewed locale translation bundles and language coverage validation
+- [ ] Add independently reviewed country-to-currency defaults and localized pricing catalogues
+- [ ] Add market-specific tax, payment and data-residency activation only after evidence and approvals
