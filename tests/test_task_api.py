@@ -1,3 +1,4 @@
+import pytest
 from dataclasses import dataclass
 
 from fastapi.testclient import TestClient
@@ -177,3 +178,27 @@ def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path, monkeypa
     assert state["status"] == "stopped"
     assert state["workers"]["alive"] == 0
     orchestrator.shutdown()
+
+
+
+def test_omega_capacity_is_configurable_and_validated(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_OMEGA_WORKERS", "2")
+    monkeypatch.setenv("WORLDCORE_OMEGA_MAX_RUNNING_PER_SCOPE", "4")
+    orchestrator = AIOrchestrator()
+    try:
+        application = create_app(tmp_path / "omega-capacity.sqlite3", orchestrator)
+        status = application.state.omega_control_plane.snapshot()
+        assert status["capacity_policy"]["max_workers"] == 2
+        assert status["capacity_policy"]["max_running_per_scope"] == 4
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_rejects_invalid_capacity_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_OMEGA_MAX_RUNNING_PER_SCOPE", "65")
+    orchestrator = AIOrchestrator()
+    try:
+        with pytest.raises(ValueError, match="max_running_per_scope"):
+            create_app(tmp_path / "omega-invalid-capacity.sqlite3", orchestrator)
+    finally:
+        orchestrator.shutdown()
