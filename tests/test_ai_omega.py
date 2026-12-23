@@ -79,3 +79,11 @@ def test_omega_stop_timeout_is_reported():
     finally:
         release.set()
         orchestrator.shutdown()
+
+
+
+def test_omega_reports_degraded_when_orchestrator_is_closed():
+    orchestrator = AIOrchestrator()
+    omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+    orchestrator.shutdown()
+    assert omega.snapshot()["status"] == "degraded"
