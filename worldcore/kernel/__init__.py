@@ -8,12 +8,22 @@ from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredMod
 from worldcore.kernel.runtime import Kernel, ModuleDescriptor
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceLimits, ResourceManager, ResourceReservation
+from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.supervisor import (
+    ExecutionAlreadyInProgress, ExecutionLeaseLost, ExecutionSupervisor,
+)
+from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 
 __all__ = [
     "CapabilityPolicy",
     "Event",
     "EventBus",
+    "ExecutionAlreadyInProgress",
+    "ExecutionLeaseLost",
+    "ExecutionRequest",
+    "ExecutionSupervisor",
+    "KernelExecutionGateway",
     "Kernel",
     "KernelConfigManager",
     "KernelHealthMonitor",
@@ -25,4 +35,7 @@ __all__ = [
     "ResourceLimits",
     "ResourceManager",
     "ResourceReservation",
+    "KernelWorkerPool",
+    "WorkerPoolClosed",
+    "WorkerPoolFull",
 ]
