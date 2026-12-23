@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+from functools import wraps
 from typing import Any
 
 from worldcore.kernel import Kernel, ModuleState, ModuleDescriptor
 from worldcore.kernel.events import Event
 from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
+
+
+def _serialized_omega_mutation(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.kernel._mutation_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 class OmegaControlPlane:
@@ -103,6 +112,7 @@ class OmegaControlPlane:
         self._require_authority()
         return self.kernel.register_module(module_id, version, dependencies)
 
+    @_serialized_omega_mutation
     def register_plugin(self, manifest):
         """Register declarative plugin metadata and audit it in one transaction."""
         self._require_authority()
@@ -127,6 +137,7 @@ class OmegaControlPlane:
             self.kernel.events.publish(event)
         return registered
 
+    @_serialized_omega_mutation
     def unregister_module(self, module_id: str):
         """Remove a plugin and its grants/manifests with one audited commit."""
         self._require_authority()
@@ -157,6 +168,7 @@ class OmegaControlPlane:
             return entry
         return self.kernel.unregister_module(module_id)
 
+    @_serialized_omega_mutation
     def enable_module(self, module_id: str):
         """Enable a plugin under OMEGA and commit its state with the audit event."""
         self._require_authority()
@@ -181,6 +193,7 @@ class OmegaControlPlane:
             return entry
         return self.kernel.enable_module(module_id)
 
+    @_serialized_omega_mutation
     def disable_module(self, module_id: str):
         """Disable a plugin under OMEGA and commit its state with the audit event."""
         self._require_authority()
@@ -205,6 +218,7 @@ class OmegaControlPlane:
             return entry
         return self.kernel.disable_module(module_id)
 
+    @_serialized_omega_mutation
     def grant_capability(self, module_id: str, capability: str) -> bool:
         """Grant a declared plugin permission through an atomic OMEGA commit."""
         self._require_authority()
@@ -230,6 +244,7 @@ class OmegaControlPlane:
             return True
         return self.kernel.grant_capability(module_id, capability)
 
+    @_serialized_omega_mutation
     def revoke_capability(self, module_id: str, capability: str) -> bool:
         """Revoke a plugin permission through an atomic OMEGA commit."""
         self._require_authority()
