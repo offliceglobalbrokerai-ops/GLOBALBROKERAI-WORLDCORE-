@@ -696,7 +696,7 @@ def test_supervisor_rejects_invalid_byte_limits(limit, argument):
         PluginProcessSupervisor(**{argument: limit})
 
 
-@pytest.mark.parametrize("launcher", ["python -m plugin", b"python", ["python", ""], ["python", "bad\\x00arg"]])
+@pytest.mark.parametrize("launcher", ["python -m plugin", b"python", ["python", ""], ["python", "bad\x00arg"]])
 def test_supervisor_rejects_malformed_launcher_arguments(launcher):
     with pytest.raises(ValueError, match="launcher"):
         PluginProcessSupervisor(launcher)
