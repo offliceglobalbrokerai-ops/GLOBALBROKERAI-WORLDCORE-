@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
-from pathlib import Path
 from contextlib import contextmanager
+from pathlib import Path
 from threading import RLock
 from typing import Any
 from uuid import uuid4
@@ -173,7 +173,7 @@ class TaskStore:
 
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
         """Requeue expired worker leases; claim tokens fence off late workers."""
-        if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
+        if type(stale_after_seconds) is not int or not 1 <= stale_after_seconds <= 604800:
             raise ValueError("stale_after_seconds must be between 1 and 604800")
         cutoff = f"-{stale_after_seconds} seconds"
         with self._lock, self._connect() as connection:
