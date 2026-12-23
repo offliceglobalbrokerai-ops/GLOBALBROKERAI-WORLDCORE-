@@ -36,6 +36,7 @@ class KernelStore:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA synchronous = FULL")
         try:
             yield connection
             connection.commit()
@@ -48,6 +49,11 @@ class KernelStore:
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
+            schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if schema_version > 1:
+                raise RuntimeError(
+                    f"Kernel database schema {schema_version} is newer than supported schema 1"
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
@@ -98,6 +104,10 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
+            if self.database_path != ":memory:":
+                connection.execute("PRAGMA journal_mode = WAL")
+            if schema_version < 1:
+                connection.execute("PRAGMA user_version = 1")
 
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
@@ -259,12 +269,20 @@ class KernelStore:
                     "invalid_sequence": row["audit_seq"],
                     "reason": "event_audit_mismatch",
                 }
-            body = {
-                "event_id": row["event_id"], "actor_id": row["actor_id"],
-                "action": row["action"], "payload": json.loads(row["payload"]),
-                "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
-            }
-            canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
+            try:
+                body = {
+                    "event_id": row["event_id"], "actor_id": row["actor_id"],
+                    "action": row["action"], "payload": json.loads(row["payload"]),
+                    "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
+                }
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
+                }
+            canonical = json.dumps(
+                body, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )
             calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
                 return {
@@ -340,6 +358,13 @@ class KernelStore:
         with self._lock, self._connect() as connection:
             cursor = connection.execute("DELETE FROM kernel_config WHERE config_key = ?", (key,))
         return cursor.rowcount == 1
+
+    def close(self) -> None:
+        """Close the long-lived in-memory connection, if one is configured."""
+        with self._lock:
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
 
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
