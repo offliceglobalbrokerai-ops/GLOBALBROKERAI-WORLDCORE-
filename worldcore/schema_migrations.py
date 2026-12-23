@@ -52,6 +52,23 @@ def _session_mfa_state(connection: sqlite3.Connection) -> bool:
     )
 
 
+def _account_preferences(connection: sqlite3.Connection) -> bool:
+    if not _table_exists(connection, "users"):
+        return False
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS account_preferences (
+            user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+            language TEXT NOT NULL DEFAULT 'en',
+            country_code TEXT,
+            currency_code TEXT,
+            time_zone TEXT NOT NULL DEFAULT 'UTC',
+            customer_type TEXT NOT NULL DEFAULT 'consumer',
+            updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        )
+    """)
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -64,6 +81,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "authenticated_session_mfa_state",
         "auth_sessions:mfa_verified",
         _session_mfa_state,
+    ),
+    (
+        3,
+        "per_account_locale_and_market_preferences",
+        "account_preferences:user_id,language,country_code,currency_code,time_zone,customer_type",
+        _account_preferences,
     ),
 )
 
