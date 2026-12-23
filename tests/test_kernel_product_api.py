@@ -84,3 +84,20 @@ def test_kernel_product_health_endpoint_stays_minimal_and_public(monkeypatch):
         "status": "ok",
         "product": "GLOBALBROKERAI Kernel Core",
     }
+
+
+def test_kernel_status_accepts_individual_identity_session(monkeypatch, tmp_path):
+    from cryptography.fernet import Fernet
+    from fastapi.testclient import TestClient
+    from worldcore.kernel_product.identity import IdentityStore
+    from worldcore.kernel_product import server
+
+    store = IdentityStore(tmp_path / 'identity.sqlite3', encryption_key=Fernet.generate_key().decode())
+    store.register('status-user@example.com', 'a sufficiently long password')
+    token = store.login('status-user@example.com', 'a sufficiently long password')['access_token']
+    monkeypatch.setattr(server, '_identity', store)
+    monkeypatch.delenv('WORLDCORE_KERNEL_API_TOKEN', raising=False)
+    response = TestClient(server.app).get(
+        '/api/kernel/status', headers={'Authorization': 'Bearer ' + token}
+    )
+    assert response.status_code == 200
