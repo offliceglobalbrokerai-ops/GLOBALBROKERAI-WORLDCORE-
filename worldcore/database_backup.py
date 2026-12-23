@@ -42,10 +42,11 @@ class SQLiteBackupManager:
     """Back up one SQLite database; external object files require a separate backup."""
 
     def create(self, database_path: str | Path, backup_path: str | Path) -> dict[str, Any]:
-        source = Path(database_path).expanduser().resolve()
-        target = Path(backup_path).expanduser().absolute()
-        if not source.is_file() or source.is_symlink():
+        source_input = Path(database_path).expanduser().absolute()
+        if source_input.is_symlink() or not source_input.is_file():
             raise FileNotFoundError("Source database must be an existing regular file")
+        source = source_input.resolve()
+        target = Path(backup_path).expanduser().absolute()
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.resolve() == source:
             raise ValueError("Backup destination must differ from source database")
@@ -94,6 +95,8 @@ class SQLiteBackupManager:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise BackupIntegrityError("Backup manifest is missing or invalid") from exc
+        if not isinstance(manifest, dict):
+            raise BackupIntegrityError("Backup manifest must be a JSON object")
         if manifest.get("format") != "worldcore-sqlite-backup-v1":
             raise BackupIntegrityError("Unsupported backup format")
         if not backup.is_file() or backup.stat().st_size != manifest.get("size_bytes"):
