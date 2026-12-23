@@ -167,13 +167,44 @@ class AgentTaskStore:
             ).fetchone()
         return self._decode(row)
 
-    def claim_next(self) -> dict[str, Any] | None:
+    def claim_next(
+        self, *, max_running: int = 4, max_running_per_tenant: int = 2
+    ) -> dict[str, Any] | None:
+        """Atomically claim due work under global and per-tenant concurrency caps.
+
+        Tenants with fewer active tasks are preferred first. The immediate
+        transaction makes the caps effective across multiple fleet processes
+        sharing this SQLite database.
+        """
+        if not isinstance(max_running, int) or max_running < 1:
+            raise ValueError("max_running must be a positive integer")
+        if not isinstance(max_running_per_tenant, int) or max_running_per_tenant < 1:
+            raise ValueError("max_running_per_tenant must be a positive integer")
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
+            active = self._connection.execute(
+                "SELECT COUNT(*) FROM omega_agent_tasks WHERE state='running'"
+            ).fetchone()[0]
+            if int(active) >= max_running:
+                return None
             row = self._connection.execute(
-                """SELECT task_id FROM omega_agent_tasks WHERE state='queued'
-                   AND (next_run_at IS NULL OR next_run_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                   ORDER BY created_at, task_id LIMIT 1"""
+                """SELECT task.task_id
+                   FROM omega_agent_tasks AS task
+                   WHERE task.state='queued'
+                     AND (task.next_run_at IS NULL OR task.next_run_at <=
+                          strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                     AND (
+                         SELECT COUNT(*) FROM omega_agent_tasks AS active
+                         WHERE active.tenant_id=task.tenant_id
+                           AND active.state='running'
+                     ) < ?
+                   ORDER BY (
+                       SELECT COUNT(*) FROM omega_agent_tasks AS active
+                       WHERE active.tenant_id=task.tenant_id
+                         AND active.state='running'
+                   ) ASC, task.created_at ASC, task.task_id ASC
+                   LIMIT 1""",
+                (max_running_per_tenant,),
             ).fetchone()
             if row is None:
                 return None
