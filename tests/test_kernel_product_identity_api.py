@@ -235,3 +235,35 @@ def test_tenant_api_and_kernel_workers_are_scoped_to_membership(client, monkeypa
     audit = client.get("/api/kernel/audit", headers=member_headers)
     assert audit.status_code == 200
     assert audit.json()["records"][0]["tenant_id"] == workspace["tenant_id"]
+
+
+def test_module_access_api_requires_an_explicit_grant(client, monkeypatch, tmp_path):
+    import sqlite3
+    from worldcore.kernel_product.service import KernelProduct
+
+    secret = "module-grant-secret-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    client.post("/api/identity/bootstrap-owner", json={
+        "email": "owner-modules@example.com",
+        "password": "owner password sufficiently long",
+        "bootstrap_token": secret,
+    })
+    owner = client.post("/api/identity/login", json={
+        "email": "owner-modules@example.com",
+        "password": "owner password sufficiently long",
+    }).json()["access_token"]
+    member = client.post("/api/identity/register", json={
+        "email": "member-modules@example.com",
+        "password": "member password sufficiently long",
+    }).json()
+    token = client.post("/api/identity/login", json={
+        "email": "member-modules@example.com",
+        "password": "member password sufficiently long",
+    }).json()["access_token"]
+    db_path = tmp_path / "modules.db"
+    with sqlite3.connect(db_path) as db:
+        db.execute("CREATE TABLE kernel_modules (module_id TEXT, version TEXT, state TEXT, dependencies TEXT)")
+        db.execute("INSERT INTO kernel_modules VALUES ('alpha.core','1','enabled','[]')")
+    monkeypatch.setattr(server, "_product", KernelProduct(database_path=db_path))
+    headers = {"Authorization": "Bearer " + token}
+    assert client.get("/api/kernel/modules", headers=headers).json()["modules"] == []
