@@ -245,7 +245,7 @@ def test_kernel_rolls_back_module_registration_when_persistence_fails(tmp_path, 
     def fail(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "save_module", fail)
+    monkeypatch.setattr(kernel.store, "save_module_with_event", fail)
     with pytest.raises(OSError, match="database unavailable"):
         kernel.register_module("rollback", "1.0.0")
     assert kernel.registry.get("rollback") is None
@@ -258,7 +258,7 @@ def test_kernel_rolls_back_module_state_when_persistence_fails(tmp_path, monkeyp
     def fail(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "save_module", fail)
+    monkeypatch.setattr(kernel.store, "save_module_with_event", fail)
     with pytest.raises(OSError, match="database unavailable"):
         kernel.enable_module("rollback")
     assert kernel.registry.get("rollback").state is ModuleState.REGISTERED
@@ -301,7 +301,7 @@ def test_kernel_restores_module_and_grants_when_unregister_persistence_fails(
     def fail(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "delete_module", fail)
+    monkeypatch.setattr(kernel.store, "delete_module_with_event", fail)
     with pytest.raises(OSError, match="database unavailable"):
         kernel.unregister_module("rollback")
     assert kernel.registry.get("rollback") is not None
@@ -419,3 +419,25 @@ def test_module_unregister_removes_metadata_and_audits_atomically(tmp_path):
     assert kernel.store.list_tenant_grants() == []
     assert kernel.list_audit()[0]["action"] == "kernel.module.unregistered"
     assert kernel.audit_integrity()["ok"] is True
+
+
+
+def test_tenant_grant_and_audit_roll_back_together_on_storage_failure(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "tenant-grant-rollback.sqlite3")
+    kernel.register_module("rollback-tenant", "1.0.0")
+
+    def fail(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(kernel.store, "mutate_tenant_grant_with_event", fail)
+    with pytest.raises(OSError, match="database unavailable"):
+        kernel.grant_tenant_capability(
+            "tenant.alpha", "rollback-tenant", "plugin.execute"
+        )
+    assert not kernel.store.has_tenant_grant(
+        "tenant.alpha", "rollback-tenant", "plugin.execute"
+    )
+    assert not any(
+        item["action"] == "kernel.tenant_capability.granted"
+        for item in kernel.list_audit()
+    )
