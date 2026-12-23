@@ -254,7 +254,8 @@ _MIGRATIONS: tuple[Migration, ...] = (
     (
         9,
         "task_retry_cancellation_and_dead_letters",
-        "tasks:retry_due,cancel_request,heartbeat;dead-letter-metadata;scope-failure-retry-cancel-indexes",
+        "tasks:retry_due,cancel_request,heartbeat;dead-letter-metadata;"
+        "scope-failure-retry-cancel-indexes",
         _task_reliability_state,
     ),
 )
