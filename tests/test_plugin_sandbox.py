@@ -582,7 +582,7 @@ def test_cgroup_manager_fails_if_tasks_remain_after_group_kill(tmp_path):
     group = tmp_path / "worldcore-stuck"
     group.mkdir()
     (group / "cgroup.kill").write_text("0")
-    (group / "cgroup.events").write_text("populated 1\\nfrozen 0\\n")
+    (group / "cgroup.events").write_text("populated 1\nfrozen 0\n")
 
     with pytest.raises(CgroupV2UnavailableError, match="still contains tasks"):
         manager.kill(group, timeout_seconds=0.02)
