@@ -124,8 +124,17 @@ class AccountPreferences:
         result["customized"] = True
         return result
 
-    def update(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+    def validate_updates(self, updates: dict[str, Any]) -> dict[str, Any]:
         clean = self._validate(updates)
+        country_code = clean.get("country_code")
+        if country_code is not None and country_code not in self._countries:
+            raise ValueError(
+                "country_code is not present in the bundled ISO reference catalogue"
+            )
+        return clean
+
+    def update(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+        clean = self.validate_updates(updates)
         if not clean:
             return self.get(user_id)
         defaults = {
@@ -144,13 +153,6 @@ class AccountPreferences:
             ).fetchone()
             values = dict(row) if row is not None else defaults.copy()
             values.update(clean)
-            if (
-                values["country_code"] is not None
-                and values["country_code"] not in self._countries
-            ):
-                raise ValueError(
-                    "country_code is not present in the bundled ISO reference catalogue"
-                )
             db.execute("""
                 INSERT INTO account_preferences(
                     user_id,language,country_code,currency_code,time_zone,customer_type
