@@ -504,3 +504,78 @@ def test_orphan_recovery_ignores_records_from_other_hosts(monkeypatch):
     )
     assert report == {"status": "complete", "terminated": 0, "stale": 0, "active": 0, "unresolved": 0}
     assert removed == []
+
+
+
+def test_orphan_recovery_preserves_process_owned_by_live_worker(monkeypatch):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    owner = {
+        "pid": 43213, "process_group": 43213,
+        "start_ticks": 88, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    plugin = {
+        "pid": 43214, "process_group": 43214,
+        "start_ticks": 77, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    record = {
+        "execution_id": "exec-live", "pid": 43214, "process_group": 43214,
+        "start_ticks": 77, "uid": 1000,
+        "owner_pid": 43213, "owner_start_ticks": 88, "owner_uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    identities = {
+        os.getpid(): host,
+        43213: owner,
+        43214: plugin,
+    }
+    monkeypatch.setattr(
+        sandbox_module, "linux_process_identity",
+        lambda pid: identities.get(pid),
+    )
+    monkeypatch.setattr(
+        sandbox_module.os, "killpg",
+        lambda *args: pytest.fail("live worker process must not be terminated"),
+    )
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [record], removed.append
+    )
+    assert report == {"status": "complete", "terminated": 0, "stale": 0, "active": 1, "unresolved": 0}
+    assert removed == []
+
+
+def test_orphan_recovery_retains_records_when_boot_identity_is_ambiguous(monkeypatch):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-new",
+    }
+    monkeypatch.setattr(sandbox_module, "linux_process_identity", lambda pid: host)
+    record = {
+        "execution_id": "exec-old-boot", "pid": 43215, "process_group": 43215,
+        "start_ticks": 77, "uid": 1000,
+        "owner_pid": 49998, "owner_start_ticks": 66, "owner_uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-old",
+    }
+    monkeypatch.setattr(
+        sandbox_module.os, "killpg",
+        lambda *args: pytest.fail("ambiguous host boot identity must not signal"),
+    )
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [record], removed.append
+    )
+    assert report == {"status": "partial", "terminated": 0, "stale": 0, "active": 0, "unresolved": 1}
+    assert removed == []
