@@ -647,15 +647,6 @@ def create_app(
                 permissions=tuple(payload.permissions),
             )
             omega.register_plugin(manifest)
-            kernel.store.save_plugin_manifest(
-                manifest.plugin_id, manifest.version, manifest.description, manifest.permissions
-            )
-            registered = kernel.registry.get(manifest.plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return application.state.plugin_engine.get(payload.plugin_id)
@@ -674,12 +665,6 @@ def create_app(
     def enable_plugin(plugin_id: str) -> dict[str, object]:
         try:
             omega.enable_module(plugin_id)
-            registered = kernel.registry.get(plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -688,12 +673,6 @@ def create_app(
     def disable_plugin(plugin_id: str) -> dict[str, object]:
         try:
             omega.disable_module(plugin_id)
-            registered = kernel.registry.get(plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)

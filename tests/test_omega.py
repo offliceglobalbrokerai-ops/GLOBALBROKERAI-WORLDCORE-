@@ -94,6 +94,12 @@ def test_omega_routes_plugin_lifecycle_and_permissions_through_plugin_engine(tmp
     restored_omega = OmegaControlPlane(restored_kernel)
     restored_omega.bind_services({"plugin_engine": restored_plugins})
     assert restored_plugins.get("example.plugin")["state"] == "disabled"
+    audit_names = [item["name"] for item in restored_kernel.list_events()]
+    assert "kernel.plugin.registered" in audit_names
+    assert "kernel.plugin.enabled" in audit_names
+    assert "kernel.plugin.disabled" in audit_names
+    assert "kernel.capability.granted" in audit_names
+    assert "kernel.capability.revoked" in audit_names
 
 
 def test_omega_rejects_plugin_permissions_not_declared_in_manifest(tmp_path):

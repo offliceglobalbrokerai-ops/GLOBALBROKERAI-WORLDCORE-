@@ -113,6 +113,7 @@ class OmegaControlPlane:
             self.kernel.store.save_module(
                 entry.module_id, entry.version, entry.state.value, entry.dependencies
             )
+        self.kernel.record_event("kernel.plugin.registered", {"plugin_id": registered.plugin_id}, actor_id="omega")
         return registered
 
     def unregister_module(self, module_id: str):
@@ -139,6 +140,7 @@ class OmegaControlPlane:
             self.kernel.store.save_module(
                 entry.module_id, entry.version, entry.state.value, entry.dependencies
             )
+            self.kernel.record_event("kernel.plugin.enabled", {"plugin_id": module_id}, actor_id="omega")
             return entry
         return self.kernel.enable_module(module_id)
 
@@ -152,6 +154,7 @@ class OmegaControlPlane:
             self.kernel.store.save_module(
                 entry.module_id, entry.version, entry.state.value, entry.dependencies
             )
+            self.kernel.record_event("kernel.plugin.disabled", {"plugin_id": module_id}, actor_id="omega")
             return entry
         return self.kernel.disable_module(module_id)
 
@@ -164,6 +167,11 @@ class OmegaControlPlane:
             plugin_engine.grant_permission(module_id, capability)
             if changed:
                 self.kernel.store.save_grant(module_id, capability)
+                self.kernel.record_event(
+                    "kernel.capability.granted",
+                    {"module_id": module_id, "capability": capability},
+                    actor_id="omega",
+                )
             return changed
         return self.kernel.grant_capability(module_id, capability)
 
@@ -175,6 +183,11 @@ class OmegaControlPlane:
             changed = plugin_engine.revoke_permission(module_id, capability)
             if changed:
                 self.kernel.store.delete_grant(module_id, capability)
+                self.kernel.record_event(
+                    "kernel.capability.revoked",
+                    {"module_id": module_id, "capability": capability},
+                    actor_id="omega",
+                )
             return changed
         return self.kernel.revoke_capability(module_id, capability)
 
