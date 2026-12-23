@@ -82,3 +82,22 @@ def test_manifest_accepts_nested_canonical_relative_entrypoint():
         }
     )
     assert manifest.entrypoint == "src/main.py"
+
+@pytest.mark.parametrize(
+    "entry_name",
+    [
+        "C:relative.txt",
+        "D:/absolute.txt",
+        "folder/file:alternate-stream",
+        "folder:stream/file.txt",
+    ],
+)
+def test_archive_rejects_windows_drive_and_alternate_stream_paths(tmp_path, entry_name):
+    archive_path = tmp_path / "windows-path.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("plugin.json", "{}")
+        archive.writestr(entry_name, "unsafe")
+
+    with zipfile.ZipFile(archive_path) as archive, pytest.raises(UnsafeArchiveError):
+        inspect_archive(archive)
+
