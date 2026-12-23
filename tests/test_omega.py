@@ -387,3 +387,14 @@ def test_omega_status_uses_one_consistent_agent_and_component_snapshot(tmp_path,
     assert component_calls == 1
     assert report["agent_count"] == len(report["agent_fleet"]["agents"])
     assert report["external_component_count"] == len(report["external_components"])
+
+def test_omega_close_releases_agent_task_database_connection(tmp_path):
+    import sqlite3
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-close.sqlite3"))
+    connection = omega.agent_fleet.store._connection
+
+    omega.close()
+
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connection.execute("SELECT 1")
