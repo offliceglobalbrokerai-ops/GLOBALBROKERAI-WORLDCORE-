@@ -33,7 +33,8 @@ operating-system sandbox.
 - File-backed connections are managed and closed after each operation; the store serializes access with a re-entrant lock.
 - Lifecycle state, event journal entry, and hash-chain audit row are committed atomically.
 - Event IDs are idempotent; reuse with different content is rejected.
-- Integrity verification checks both the hash chain and the one-to-one match between event and audit rows.
+- Integrity verification checks both the hash chain and the one-to-one match between event and audit rows. New writes fail closed when the existing chain is invalid.
+- Audit verification currently scans the full local journal on each append; this is intentionally conservative for the current local kernel, but should be replaced by a separately anchored/checkpointed audit design before high-volume production use.
 - A successful local integrity check does not prove protection against an attacker who can rewrite the database and recompute the entire chain. Production deployments need external/remote audit anchoring and protected backups.
 
 ## Configuration boundary
@@ -42,7 +43,7 @@ Kernel configuration accepts small finite JSON values only. Secret-like keys and
 
 ## Event delivery
 
-The event bus is synchronous and in-process. Durable delivery to external workers, retries, dead-letter handling, cross-process delivery, and distributed ordering require a separate durable messaging layer. A successful database commit is not equivalent to successful downstream processing.
+The event bus is synchronous and in-process. Each subscriber receives an isolated event copy so one handler cannot mutate the payload seen by another. Durable delivery to external workers, retries, dead-letter handling, cross-process delivery, and distributed ordering require a separate durable messaging layer. A successful database commit is not equivalent to successful downstream processing.
 
 ## Operational checks
 
