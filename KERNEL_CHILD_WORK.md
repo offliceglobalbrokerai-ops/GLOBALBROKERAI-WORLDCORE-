@@ -195,3 +195,14 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added positive and negative manifest path cases to `tests/test_plugin_archive_security.py`; this suite is already part of `run_kernel_tests.sh`.
 - Commits: manifest validation 5b063cebef6c43e38574e603ba46faa3d73c6e08; tests 229467576a8c7b4c8e2cdc369cf211378c8de446; sandbox formatting b49ffd5cb84acf04d978ce81a9b5f940ccc53b61 and 780da524defe30ef11b295597d4a666a0d6699dd.
 - Static review confirms the new files and tests stay within the configured 100-character line limit. Runtime tests remain NOT RUN.
+
+
+## Durable cross-process revoke epoch — 2026-12-23
+
+- Added `tenant_plugin_execution_epochs`, keyed by tenant and plugin, in the same SQLite database as grants.
+- A permission revoke increments the durable generation in the same `BEGIN IMMEDIATE` transaction as grant deletion and audit insertion. Repeated revoke with no state change does not increment it.
+- Runtime execution snapshots the durable generation before authorization and checks it again after package-path resolution. A revoke committed by another process during that window causes denial before the local supervisor launch call.
+- Added tests using two independent store instances against one database and a runtime test simulating a concurrent external revoke.
+- Commits: store `8d3822921026c9be31af66eee2648ef97f0daa93`; runtime `d0f33863794428d9b4a2bd090234d778d0e27d1a`; store tests `46cd6fb2c64f568b145bf21e9893803e118117b6`; runtime tests `f1d2bd6cdaef596487686aa98f337566055ffd9f`.
+- Important limitation: this durable epoch closes stale authorization snapshots across processes, but the read-check-to-process-spawn interval is not an atomic cross-process execution lease. A revoke occurring after the final epoch check can still race with process creation on another host/process. Existing active-process termination remains local to one supervisor. Do not claim distributed process-tree termination or full multi-host revocation.
+- Test execution: NOT RUN. No GitHub Actions used.
