@@ -300,6 +300,7 @@ def test_cancelling_queued_future_persists_cancelled_execution(tmp_path):
     pool.submit("cancel-queued-pool", request)
     assert pool.cancel("cancel-queued-pool") is True
     assert supervisor.get("cancel-queued-pool")["status"] == "cancelled"
+    assert kernel.store.audit_integrity()["ok"] is True
     release_blocker.set()
     pool.shutdown(wait=True, cancel_pending=True)
 

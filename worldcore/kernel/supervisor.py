@@ -119,11 +119,22 @@ class ExecutionSupervisor:
         return record
 
     def cancel_queued(self, execution_id: str) -> bool:
-        """Persist cancellation when a queued Future is cancelled before worker start."""
-        return self.store.transition_execution(
-            execution_id, "queued", "cancelled", self._now(),
-            error_code="cancelled_before_start",
+        """Persist queued cancellation and its audit event in one transaction."""
+        updated_at = self._now()
+        event = Event(
+            "kernel.execution.cancelled",
+            {"execution_id": execution_id, "reason": "cancelled_before_start"},
+            event_id=f"execution:{execution_id}:cancelled",
         )
+        transitioned = self.store.transition_execution(
+            execution_id, "queued", "cancelled", updated_at,
+            error_code="cancelled_before_start",
+            event_id=event.event_id, event_name=event.name,
+            event_payload=event.payload, actor_id="kernel-worker-pool",
+        )
+        if transitioned:
+            self.kernel.events.publish(event)
+        return transitioned
 
     def _cancel_matching(
         self, module_id: object, capability: object = None, tenant_id: object = None

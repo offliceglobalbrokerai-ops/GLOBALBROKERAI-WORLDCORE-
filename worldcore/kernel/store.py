@@ -695,6 +695,8 @@ class KernelStore:
     def transition_execution(
         self, execution_id: str, expected_status: str, status: str, updated_at: str,
         *, result: dict[str, object] | None = None, error_code: str | None = None,
+        event_id: str | None = None, event_name: str | None = None,
+        event_payload: dict[str, object] | None = None, actor_id: str = "system",
     ) -> bool:
         _validate_timestamp(updated_at, "updated_at")
         allowed_transitions = {
@@ -722,12 +724,25 @@ class KernelStore:
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False) if result is not None else None
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if event_id is not None or event_name is not None or event_payload is not None:
+                if (not isinstance(event_id, str) or not event_id.strip()
+                        or not isinstance(event_name, str) or not event_name.strip()
+                        or not isinstance(event_payload, dict)
+                        or not isinstance(actor_id, str) or not actor_id.strip()):
+                    raise ValueError("execution transition event requires an ID, name, payload and actor")
             cursor = connection.execute(
                 """UPDATE kernel_executions SET status=?,result=?,error_code=?,updated_at=?
                    WHERE execution_id=? AND status=?""",
                 (status, encoded, error_code, updated_at, execution_id, expected_status),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                return False
+            if event_id is not None:
+                self._append_event_transaction(
+                    connection, event_id, str(event_name), event_payload or {},
+                    updated_at, actor_id,
+                )
+            return True
 
     def transition_execution_owned(
         self, execution_id: str, owner_token: str, expected_status: str, status: str,
