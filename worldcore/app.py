@@ -623,6 +623,8 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"plugin_id": plugin_id, "deleted": deleted}
 
 
@@ -651,6 +653,8 @@ def create_app(
             return {"packages": application.state.tenant_plugin_packages.list_versions(ctx.organization_id, plugin_id)}
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.delete("/organizations/{organization_id}/plugins/{plugin_id}/packages/{version}", tags=["tenant-plugins"])
     def uninstall_tenant_plugin_package(organization_id: str, plugin_id: str, version: str, request: Request):
@@ -662,6 +666,8 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/organizations/{organization_id}/plugins/{plugin_id}/packages/{version}/health", tags=["tenant-plugins"])
     def tenant_plugin_package_health(organization_id: str, plugin_id: str, version: str, request: Request):
@@ -673,6 +679,8 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
