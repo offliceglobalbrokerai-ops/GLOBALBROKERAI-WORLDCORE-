@@ -103,3 +103,64 @@ def test_password_login_cannot_bypass_enabled_mfa(tmp_path, monkeypatch):
     completed = auth.complete_mfa_login(started["challenge_token"], valid)
     assert completed is not None
     assert auth.authenticate(completed[1])["mfa_verified"] is True
+
+
+def test_mfa_recovery_code_is_single_use_and_totp_step_cannot_replay(tmp_path, monkeypatch):
+    import base64
+    import os
+    import time
+    from worldcore.auth.mfa import MFAManager
+
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    auth = AuthService(str(tmp_path / "mfa-recovery.sqlite3"))
+    user = auth.register(
+        email="recovery@example.com", display_name="Recovery",
+        password="a-long-secure-password",
+    )
+    enrollment = auth.mfa.begin_enrollment(user["user_id"], user["email"])
+    secret = base64.b32decode(
+        enrollment["secret"] + "=" * (-len(enrollment["secret"]) % 8)
+    )
+    step = int(time.time()) // 30
+    codes = auth.mfa.confirm_enrollment(
+        user["user_id"], MFAManager._totp(secret, step), now=step * 30
+    )
+    first, _ = auth.mfa.create_challenge(user["user_id"], now=step * 30)
+    assert auth.mfa.verify_challenge(
+        first, MFAManager._totp(secret, step), now=step * 30
+    ) is None
+    second, _ = auth.mfa.create_challenge(user["user_id"], now=step * 30)
+    assert auth.mfa.verify_challenge(second, codes[0], now=step * 30) == user["user_id"]
+    third, _ = auth.mfa.create_challenge(user["user_id"], now=step * 30)
+    assert auth.mfa.verify_challenge(third, codes[0], now=step * 30) is None
+
+
+def test_mfa_secret_is_encrypted_at_rest_and_missing_key_fails_closed(tmp_path, monkeypatch):
+    import base64
+    import os
+    import sqlite3
+    from worldcore.auth.mfa import MFAConfigurationError
+
+    path = tmp_path / "mfa-encryption.sqlite3"
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    auth = AuthService(str(path))
+    user = auth.register(
+        email="encrypted@example.com", display_name="Encrypted",
+        password="a-long-secure-password",
+    )
+    enrollment = auth.mfa.begin_enrollment(user["user_id"], user["email"])
+    with sqlite3.connect(path) as db:
+        encrypted = db.execute(
+            "SELECT pending_secret FROM auth_mfa_accounts WHERE user_id=?",
+            (user["user_id"],),
+        ).fetchone()[0]
+    assert enrollment["secret"].encode() not in encrypted
+    monkeypatch.delenv("WORLDCORE_MFA_ENCRYPTION_KEY")
+    with pytest.raises(MFAConfigurationError):
+        auth.mfa.begin_enrollment(user["user_id"], user["email"])
