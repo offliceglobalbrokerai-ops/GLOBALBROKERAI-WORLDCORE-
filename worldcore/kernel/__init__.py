@@ -1,6 +1,7 @@
 """Public WORLDCORE kernel interfaces."""
 
 from worldcore.kernel.capabilities import CapabilityPolicy
+from worldcore.kernel.auto_repair import KernelAutoRepair
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
@@ -16,6 +17,7 @@ __all__ = [
     "EventBus",
     "Kernel",
     "KernelConfigManager",
+    "KernelAutoRepair",
     "KernelHealthMonitor",
     "KernelStore",
     "ModuleDescriptor",
