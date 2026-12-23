@@ -72,11 +72,6 @@ class MFAManager:
                     consumed_at INTEGER
                 );
             """)
-            columns = {row["name"] for row in db.execute("PRAGMA table_info(auth_sessions)")}
-            if "mfa_verified" not in columns:
-                db.execute(
-                    "ALTER TABLE auth_sessions ADD COLUMN mfa_verified INTEGER NOT NULL DEFAULT 0"
-                )
 
     @staticmethod
     def _key() -> bytes:
