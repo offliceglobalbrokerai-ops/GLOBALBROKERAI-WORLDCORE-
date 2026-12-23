@@ -51,7 +51,10 @@ class TaskWorker:
         def renew_lease() -> None:
             while not stop_heartbeat.wait(heartbeat_interval):
                 try:
-                    if not self.store.renew_task_lease(task_id, claim_token):
+                    if not self.store.renew_task_lease(
+                        task_id, claim_token,
+                        lease_timeout_seconds=self.lease_timeout_seconds,
+                    ):
                         lease_lost.set()
                         return
                 except Exception:
@@ -78,20 +81,26 @@ class TaskWorker:
             failure = exc
         finally:
             stop_heartbeat.set()
-            heartbeat.join(timeout=heartbeat_interval + 1)
+            heartbeat.join(timeout=min(heartbeat_interval + 1, 5.0))
+            # A heartbeat call can block in storage I/O. If its thread has not
+            # exited, lease ownership is uncertain and completion must fail closed.
+            if heartbeat.is_alive():
+                lease_lost.set()
 
         if lease_lost.is_set():
             raise RuntimeError("task lease was lost before completion") from failure
         if failure is not None:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(failure).__name__, claim_token=claim_token
+                task_id, "failed", error=type(failure).__name__, claim_token=claim_token,
+                lease_timeout_seconds=self.lease_timeout_seconds,
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from failure
             return failed
 
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text, claim_token=claim_token
+            task_id, "succeeded", result=result.text, claim_token=claim_token,
+            lease_timeout_seconds=self.lease_timeout_seconds,
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
