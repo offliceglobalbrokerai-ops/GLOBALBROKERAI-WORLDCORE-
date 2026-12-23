@@ -11,6 +11,7 @@ from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
+from worldcore.kernel.atomic import persist_mutation
 
 
 def _serialized_mutation(method):
@@ -50,15 +51,14 @@ class Kernel:
             ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
         )
         try:
-            self.store.save_module(
-                entry.module_id, entry.version, entry.state.value, entry.dependencies
+            self._commit_mutation(
+                entry,
+                Event("kernel.module.registered", {"module_id": module_id, "version": version}),
+                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
             )
         except Exception:
             self.registry.unregister(entry.module_id)
             raise
-        self._emit(
-            Event("kernel.module.registered", {"module_id": module_id, "version": version})
-        )
         return entry
 
     @_serialized_mutation
@@ -66,11 +66,13 @@ class Kernel:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
         try:
-            self._persist(entry)
+            self._commit_mutation(
+                entry, Event("kernel.module.enabled", {"module_id": module_id}),
+                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+            )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
         return entry
 
     @_serialized_mutation
@@ -78,11 +80,13 @@ class Kernel:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
         try:
-            self._persist(entry)
+            self._commit_mutation(
+                entry, Event("kernel.module.disabled", {"module_id": module_id}),
+                ("save_module", entry.module_id, entry.version, entry.state.value, entry.dependencies),
+            )
         except Exception:
             self.registry.restore(module_id, previous.state)
             raise
-        self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
 
     @_serialized_mutation
@@ -92,16 +96,14 @@ class Kernel:
         changed = self.policy.grant(module_id, capability)
         if changed:
             try:
-                self.store.save_grant(module_id, capability)
+                self._commit_mutation(
+                    None,
+                    Event("kernel.capability.granted", {"module_id": module_id, "capability": capability}),
+                    ("save_grant", module_id, capability),
+                )
             except Exception:
                 self.policy.revoke(module_id, capability)
                 raise
-            self._emit(
-                Event(
-                    "kernel.capability.granted",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
         return changed
 
     @_serialized_mutation
@@ -111,16 +113,14 @@ class Kernel:
         changed = self.policy.revoke(module_id, capability)
         if changed:
             try:
-                self.store.delete_grant(module_id, capability)
+                self._commit_mutation(
+                    None,
+                    Event("kernel.capability.revoked", {"module_id": module_id, "capability": capability}),
+                    ("delete_grant", module_id, capability),
+                )
             except Exception:
                 self.policy.grant(module_id, capability)
                 raise
-            self._emit(
-                Event(
-                    "kernel.capability.revoked",
-                    {"module_id": module_id, "capability": capability},
-                )
-            )
         return changed
 
     @_serialized_mutation
@@ -133,7 +133,10 @@ class Kernel:
         grants = self.policy.list_grants(module_id).get(module_id, [])
         self.policy.revoke_all(module_id)
         try:
-            self.store.delete_module(module_id)
+            self._commit_mutation(
+                None, Event("kernel.module.unregistered", {"module_id": module_id}),
+                ("delete_module", module_id),
+            )
         except Exception:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
@@ -144,7 +147,6 @@ class Kernel:
             for capability in grants:
                 self.policy.grant(module_id, capability)
             raise
-        self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
         return entry
 
     def require_capability(self, module_id: str, capability: str) -> None:
@@ -206,12 +208,17 @@ class Kernel:
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
+    def _commit_mutation(self, entry: RegisteredModule | None, event: Event, operation: tuple) -> None:
+        inserted = persist_mutation(
+            self.store, operation, event.event_id, event.name,
+            event.payload, event.occurred_at.isoformat(),
+        )
+        if inserted:
+            self.events.publish(event)
+
     def _emit(self, event: Event) -> None:
         self.store.append_event(
-            event.event_id,
-            event.name,
-            event.payload,
-            event.occurred_at.isoformat(),
+            event.event_id, event.name, event.payload, event.occurred_at.isoformat()
         )
         self.events.publish(event)
 
