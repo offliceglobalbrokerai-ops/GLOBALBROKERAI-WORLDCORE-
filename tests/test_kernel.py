@@ -310,3 +310,32 @@ def test_kernel_unregister_restores_module_and_grants_when_persistence_fails(
     assert restored is not None
     assert restored.state is ModuleState.REGISTERED
     assert kernel.policy.is_allowed("rollback.unregister", "storage.read")
+
+
+
+def test_event_bus_subscribers_receive_isolated_payload_copies():
+    bus = EventBus()
+    observed = []
+
+    def mutate(event):
+        event.payload["value"] = "changed"
+
+    bus.subscribe("kernel.isolated", mutate)
+    bus.subscribe("kernel.isolated", observed.append)
+    original = Event("kernel.isolated", {"value": "original"})
+
+    assert bus.publish(original) == 2
+    assert observed[0].payload == {"value": "original"}
+    assert original.payload == {"value": "original"}
+
+
+def test_registry_bounds_identifiers_versions_and_dependency_count():
+    registry = ModuleRegistry()
+    with pytest.raises(ValueError, match="128 characters"):
+        registry.register(ExampleModule("a" * 129))
+    with pytest.raises(ValueError, match="128 characters"):
+        registry.register(ExampleModule("bounded", "v" * 129))
+    with pytest.raises(ValueError, match="64 module identifiers"):
+        registry.register(ExampleModule("too_many"), dependencies=tuple(
+            f"dep{i}" for i in range(65)
+        ))
