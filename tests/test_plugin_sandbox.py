@@ -291,3 +291,22 @@ def test_termination_is_scoped_to_one_tenant_not_other_tenants(tmp_path):
     second.join(timeout=2)
     assert not second.is_alive()
     assert outcomes.get("tenant-b") == "terminated"
+
+
+@pytest.mark.parametrize("generation", [True, -1, 1.5, "1"])
+def test_supervisor_rejects_malformed_expected_cancellation_generation(tmp_path, generation):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+        enforcement_verifier=lambda argv: True,
+    )
+    with pytest.raises(ValueError, match="expected_generation"):
+        supervisor.execute(
+            tenant_id="tenant-a",
+            expected_generation=generation,
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )
