@@ -2336,9 +2336,11 @@ def create_app(
             entry = kernel.registry.get(module_id)
         if entry is not None and entry.state is not ModuleState.ENABLED:
             kernel.enable_module(module_id)
-        grants = kernel.list_capabilities(module_id).get(module_id, [])
-        if permission not in grants:
-            kernel.grant_capability(module_id, permission)
+        # Tenant plugin execution must use the explicit tenant-scoped grant
+        # checked by KernelExecutionGateway; legacy module-wide grants are not
+        # an authorization substitute.
+        if not kernel.store.has_tenant_grant(tenant_id, module_id, permission):
+            kernel.grant_tenant_capability(tenant_id, module_id, permission)
         kernel.resources.set_module_limits(
             module_id, cpu_units=20, memory_mb=512
         )
