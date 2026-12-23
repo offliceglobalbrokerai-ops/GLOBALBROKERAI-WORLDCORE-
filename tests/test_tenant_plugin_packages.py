@@ -116,3 +116,19 @@ def test_list_versions_rejects_malformed_scope(tmp_path):
     _, manager = setup_manager(tmp_path)
     with pytest.raises(ValueError):
         manager.list_versions("org", [])
+
+
+def test_declaration_cannot_be_deleted_while_package_is_installed(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+
+    with pytest.raises(ValueError, match="uninstall all"):
+        metadata.delete("org-a", "crm.connector", "user-a")
+
+    assert metadata.get("org-a", "crm.connector") is not None
+    assert len(manager.list_versions("org-a", "crm.connector")) == 1
+
+    manager.uninstall("org-a", "crm.connector", "1.0.0", "user-a")
+    assert metadata.delete("org-a", "crm.connector", "user-a") is True
