@@ -202,7 +202,10 @@ class KernelDashboard:
         ).pack(side="left")
         ttk.Label(
             actions,
-            text="Controls remain unavailable until identity, authorization, audit and sandbox gates pass.",
+            text=(
+                "Controls remain unavailable until identity, authorization, audit "
+                "and sandbox gates pass."
+            ),
             style="Muted.TLabel",
         ).pack(anchor="w", pady=(8, 0))
 
@@ -266,7 +269,10 @@ class KernelDashboard:
                 "end",
                 iid=str(index),
                 text=component["name"],
-                values=("PRESENT" if component["present"] else "MISSING", Path(component["path"]).name),
+                values=(
+                    "PRESENT" if component["present"] else "MISSING",
+                    Path(component["path"]).name,
+                ),
             )
 
     def _show_component_detail(self, _event: tk.Event | None = None) -> None:
@@ -300,7 +306,10 @@ class KernelDashboard:
         present = self.report["components_present"]
         expected = self.report["components_expected"]
         self.status_banner.configure(
-            text=f'{self.report["status"].replace("_", " ").upper()}  ·  {present}/{expected} components detected'
+            text=(
+                f'{self.report["status"].replace("_", " ").upper()}  ·  '
+                f"{present}/{expected} components detected"
+            )
         )
         self.metric_values["components"].configure(text=str(present))
         self.metric_values["expected"].configure(text=str(expected))
