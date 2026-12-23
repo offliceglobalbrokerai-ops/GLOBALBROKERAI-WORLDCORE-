@@ -142,6 +142,11 @@ class IdentityStore:
                     created_at TEXT NOT NULL,
                     used_at TEXT
                 );
+                CREATE TABLE IF NOT EXISTS identity_settings (
+                    setting_key TEXT PRIMARY KEY,
+                    setting_value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS identity_audit (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     occurred_at TEXT NOT NULL,
@@ -165,6 +170,13 @@ class IdentityStore:
             }
             if "tenant_id" not in module_columns:
                 db.execute("ALTER TABLE identity_module_grants ADD COLUMN tenant_id TEXT")
+            # Preserve the one-time bootstrap boundary across later owner role changes.
+            if db.execute("SELECT 1 FROM identity_users WHERE role='owner' LIMIT 1").fetchone():
+                db.execute(
+                    "INSERT OR IGNORE INTO identity_settings(setting_key,setting_value,updated_at) "
+                    "VALUES('owner_bootstrap_consumed','1',?)",
+                    (_utc_now(),),
+                )
         try:
             os.chmod(self.database_path, 0o600)
         except OSError:
@@ -507,13 +519,22 @@ class IdentityStore:
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM identity_users WHERE role='owner' LIMIT 1").fetchone():
+            consumed = db.execute(
+                "SELECT setting_value FROM identity_settings WHERE setting_key='owner_bootstrap_consumed'"
+            ).fetchone()
+            if consumed is not None or db.execute(
+                "SELECT 1 FROM identity_users WHERE role='owner' LIMIT 1"
+            ).fetchone():
                 db.rollback()
                 raise IdentityError("owner bootstrap is already closed")
             db.execute(
                 "INSERT INTO identity_users(user_id,email,password_hash,role,created_at,updated_at) "
                 "VALUES(?,?,?,'owner',?,?)",
                 (user_id, normalized, password_hash, now, now),
+            )
+            db.execute(
+                "INSERT INTO identity_settings(setting_key,setting_value,updated_at) VALUES(?,?,?)",
+                ("owner_bootstrap_consumed", "1", now),
             )
             self._audit(db, user_id, "account.owner_bootstrapped", {"email": normalized})
             db.commit()
