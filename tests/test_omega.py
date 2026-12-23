@@ -33,6 +33,26 @@ def test_omega_status_reports_modules_and_does_not_claim_production_readiness(tm
     assert report["execution_mode"] == "declarative_metadata_only"
 
 
+def test_omega_binds_and_reports_initialized_services(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-services.sqlite3"))
+    service = object()
+    omega.bind_services({"kernel_store": service, "ai_orchestrator": service})
+
+    report = omega.status()
+    assert report["service_count"] == 2
+    assert report["initialized_service_count"] == 2
+    assert report["services"]["kernel_store"]["initialized"] is True
+    assert report["services"]["kernel_store"]["implementation"] == "object"
+
+
+def test_omega_rejects_missing_or_invalid_service_bindings(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-invalid-services.sqlite3"))
+    with pytest.raises(ValueError, match="not initialized"):
+        omega.bind_services({"auth": None})
+    with pytest.raises(ValueError, match="alphanumeric"):
+        omega.bind_services({"bad-name": object()})
+
+
 def test_omega_controls_module_lifecycle(tmp_path):
     kernel = Kernel(tmp_path / "omega-lifecycle.sqlite3")
     kernel.register_module("worldcore.identity", "1.0.0")

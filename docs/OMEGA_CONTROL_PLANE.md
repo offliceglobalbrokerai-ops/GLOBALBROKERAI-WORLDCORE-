@@ -37,3 +37,15 @@ Each domain service must expose a typed health/readiness probe and a versioned
 module contract before OMEGA can report service-level readiness. A registered
 kernel module alone is not evidence that the corresponding product capability
 is complete.
+
+
+## Live service inventory
+
+At application startup, the API binds references to the services it has actually
+constructed: authentication, organizations and tenant access, commerce accounts,
+task storage, PICO, intelligence storage/I/O, AI orchestration, jurisdiction
+governance, kernel, plugin engine, package storage and sandbox supervisor.
+`GET /omega/status` lists each bound service and its implementation class.
+This is an initialization inventory only: it is not a deep health check and does
+not prove provider connectivity, background-worker activity, external service
+availability or production readiness.

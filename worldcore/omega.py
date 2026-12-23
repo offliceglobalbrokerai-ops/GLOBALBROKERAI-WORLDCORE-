@@ -20,6 +20,7 @@ class OmegaControlPlane:
 
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
+        self._services: dict[str, object] = {}
         current = kernel.registry.get(self.module_id)
         if current is None:
             current = kernel.register_module(self.module_id, self.version)
@@ -34,6 +35,13 @@ class OmegaControlPlane:
 
         health = self.kernel.health.report()
         modules = self.kernel.list_modules()
+        services = {
+            name: {
+                "initialized": service is not None,
+                "implementation": type(service).__name__ if service is not None else None,
+            }
+            for name, service in sorted(self._services.items())
+        }
         return {
             "authority": {
                 "module_id": self.module_id,
@@ -55,7 +63,30 @@ class OmegaControlPlane:
             "readiness": "development",
             "production_ready": False,
             "execution_mode": "declarative_metadata_only",
+            "services": services,
+            "service_count": len(services),
+            "initialized_service_count": sum(
+                1 for service in services.values() if service["initialized"]
+            ),
         }
+
+    def bind_services(self, services: dict[str, object]) -> None:
+        """Register references to already constructed app services for visibility.
+
+        This records service presence only. It does not start, execute, or certify
+        the health of the referenced services.
+        """
+        self._require_authority()
+        if not isinstance(services, dict):
+            raise TypeError("services must be a mapping")
+        normalized: dict[str, object] = {}
+        for name, service in services.items():
+            if not isinstance(name, str) or not name or not name.replace("_", "").isalnum():
+                raise ValueError("service names must be non-empty alphanumeric identifiers")
+            if service is None:
+                raise ValueError(f"service {name!r} is not initialized")
+            normalized[name] = service
+        self._services = normalized
 
     def enable_module(self, module_id: str):
         """Enable a registered module under OMEGA's supervisory authority."""

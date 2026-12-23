@@ -295,6 +295,29 @@ def create_app(
         application.state.plugin_process_supervisor,
     )
 
+    omega.bind_services({
+        "authentication": application.state.auth_service,
+        "authentication_rate_limit": application.state.auth_rate_limiter,
+        "jurisdiction_access": application.state.jurisdiction_access,
+        "jurisdiction_rules": application.state.jurisdiction_rule_registry,
+        "jurisdiction_governance": application.state.jurisdiction_rule_governance,
+        "organization_store": application.state.organization_store,
+        "organization_access": application.state.organization_access,
+        "tenant_access": application.state.tenant_access,
+        "commerce_accounts": application.state.commerce_account_store,
+        "task_store": application.state.task_store,
+        "pico_store": application.state.pico_store,
+        "intelligence_store": application.state.intelligence_store,
+        "intelligence_io": application.state.intelligence_io,
+        "ai_orchestrator": application.state.ai_orchestrator,
+        "kernel": kernel,
+        "plugin_engine": application.state.plugin_engine,
+        "tenant_plugin_store": application.state.tenant_plugin_store,
+        "tenant_plugin_packages": application.state.tenant_plugin_packages,
+        "plugin_process_supervisor": application.state.plugin_process_supervisor,
+        "tenant_plugin_runtime_policy": application.state.tenant_plugin_runtime_policy,
+    })
+
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
         """Expose the permanent Free Core and optional Premium feature catalogue."""
