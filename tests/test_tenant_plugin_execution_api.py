@@ -7,6 +7,7 @@ import zipfile
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
+from worldcore.kernel.execution import ExecutionRequest
 
 
 def account(client, email, name):
@@ -102,6 +103,63 @@ def test_plugin_execution_api_fails_closed_without_configured_sandbox(tmp_path):
     )
     assert response.status_code == 503
     assert "sandbox launcher" in response.json()["detail"]
+
+
+def test_plugin_execution_api_uses_central_kernel_execution_lifecycle(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "plugin-kernel-lifecycle.sqlite3"))
+    owner = account(client, "owner@example.com", "Owner")
+    organization = client.post(
+        "/organizations", headers=owner, json={"name": "Acme"},
+    )
+    organization_id = organization.json()["organization_id"]
+    install_ready_plugin(client, owner, organization_id)
+
+    supervisor = client.app.state.kernel_execution_supervisor
+    original_run = supervisor.run_for_actor
+    captured = []
+
+    def track_run(execution_id, execution_request, *, actor_id):
+        captured.append((execution_id, execution_request, actor_id))
+        return original_run(execution_id, execution_request, actor_id=actor_id)
+
+    monkeypatch.setattr(supervisor, "run_for_actor", track_run)
+
+    def forbidden_direct_execution(**kwargs):
+        raise AssertionError("tenant runtime policy must not execute outside the kernel")
+
+    monkeypatch.setattr(
+        client.app.state.tenant_plugin_runtime_policy,
+        "execute",
+        forbidden_direct_execution,
+    )
+
+    response = client.post(
+        f"/organizations/{organization_id}/plugins/crm.connector/execute",
+        headers=owner,
+        json={
+            "version": "1.0.0",
+            "permission": "crm.read",
+            "payload": {"record_id": "record-1"},
+        },
+    )
+
+    # No external launcher is configured in this test: the kernel lifecycle
+    # must still own the attempt and fail closed at the gateway.
+    assert response.status_code == 503
+    assert len(captured) == 1
+    execution_id, execution_request, actor_id = captured[0]
+    assert isinstance(execution_request, ExecutionRequest)
+    assert execution_request.module_id == "worldcore.tenant-plugin-runtime"
+    assert execution_request.permission == "plugin.execute"
+    assert execution_request.payload == {
+        "tenant_plugin_permission": "crm.read",
+        "input": {"record_id": "record-1"},
+    }
+    assert actor_id
+    record = client.app.state.kernel_execution_supervisor.get(execution_id)
+    assert record is not None
+    assert record["tenant_id"] == organization_id
+    assert record["status"] == "failed"
 
 
 def test_plugin_execution_api_rejects_missing_session_and_invalid_payload(tmp_path):
