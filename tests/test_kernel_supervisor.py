@@ -958,3 +958,11 @@ def test_terminal_execution_state_and_audit_event_are_atomic(tmp_path, monkeypat
         "2099-01-01T00:00:00Z", older_than="2098-12-31T23:59:00Z"
     ) == 1
     assert supervisor.get("atomic-terminal")["status"] == "interrupted"
+
+
+def test_cancel_rejects_execution_not_owned_by_supervisor(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    assert supervisor.cancel("never-submitted") is False
+    assert supervisor.cancel("") is False
+    assert supervisor.gateway.supervisor._cancelled_ids == set()

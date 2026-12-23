@@ -118,8 +118,8 @@ class KernelWorkerPool:
             return False
         if future.cancel():
             cancel_queued = getattr(self.supervisor, "cancel_queued", None)
-            if callable(cancel_queued):
-                cancel_queued(execution_id)
+            if callable(cancel_queued) and not cancel_queued(execution_id):
+                raise RuntimeError("queued future was cancelled but durable execution state did not transition")
             return True
         # The Future may have completed and its ID may have been submitted
         # again between the first lookup and this cancellation request.
@@ -149,7 +149,10 @@ class KernelWorkerPool:
             cancel_queued = getattr(self.supervisor, "cancel_queued", None)
             if callable(cancel_queued):
                 try:
-                    cancel_queued(execution_id)
+                    if not cancel_queued(execution_id):
+                        raise RuntimeError(
+                            "queued future was cancelled but durable execution state did not transition"
+                        )
                 except BaseException as exc:
                     if first_error is None:
                         first_error = exc

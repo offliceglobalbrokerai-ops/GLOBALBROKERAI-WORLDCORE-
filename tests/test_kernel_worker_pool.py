@@ -336,3 +336,31 @@ def test_shutdown_persists_cancellation_for_queued_execution():
     supervisor.release.set()
     assert running.result(timeout=2)["execution_id"] == "shutdown-blocker"
     pool.shutdown(wait=True)
+
+
+def test_worker_pool_surfaces_failed_durable_queued_cancellation():
+    class FailingCancellationSupervisor:
+        def run(self, execution_id, request):
+            return {"execution_id": execution_id}
+        def cancel_queued(self, execution_id):
+            return False
+
+    supervisor = FailingCancellationSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=2)
+    blocker = Event()
+    # Keep one worker occupied so the target Future remains queued.
+    class Blocking(FailingCancellationSupervisor):
+        def run(self, execution_id, request):
+            if execution_id == "block":
+                blocker.wait(timeout=2)
+            return {"execution_id": execution_id}
+    pool.shutdown(wait=True)
+    pool = KernelWorkerPool(Blocking(), max_workers=1, max_pending=2)
+    running = pool.submit("block", _request())
+    queued = pool.submit("queued-failure", _request("tenant-b"))
+    with pytest.raises(RuntimeError, match="durable execution state"):
+        pool.cancel("queued-failure")
+    assert queued.cancelled()
+    blocker.set()
+    running.result(timeout=2)
+    pool.shutdown()

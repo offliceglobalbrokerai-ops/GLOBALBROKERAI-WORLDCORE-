@@ -191,7 +191,12 @@ class ExecutionSupervisor:
         self._unsubscribe_events.clear()
 
     def cancel(self, execution_id: str) -> bool:
-        """Cancel an active external process; queued futures are handled by the pool."""
+        """Cancel only an execution currently owned by this supervisor."""
+        if not isinstance(execution_id, str) or not execution_id.strip():
+            return False
+        with self._active_lock:
+            if execution_id not in self._active_executions:
+                return False
         return self.gateway.cancel(execution_id)
 
     def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
@@ -274,9 +279,15 @@ class ExecutionSupervisor:
                 )
             except BaseException:
                 self._active_executions.pop(execution_id, None)
+                clear_cancelled = getattr(self.gateway, "clear_cancelled", None)
+                if callable(clear_cancelled):
+                    clear_cancelled(execution_id)
                 raise
             if not claimed:
                 self._active_executions.pop(execution_id, None)
+                clear_cancelled = getattr(self.gateway, "clear_cancelled", None)
+                if callable(clear_cancelled):
+                    clear_cancelled(execution_id)
                 raise RuntimeError("could not atomically claim queued execution")
 
         stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
