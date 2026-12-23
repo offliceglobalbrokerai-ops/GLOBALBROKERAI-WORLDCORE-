@@ -51,7 +51,7 @@ def test_recovery_code_is_one_time_and_revokes_sessions(store):
     assert store.login("recover@example.com", "replacement long password")
 
 
-def test_mfa_enrollment_and_totp_replay_protection(store):
+def test_mfa_enrollment_and_totp_replay_protection(store, monkeypatch):
     user = store.register("mfa@example.com", "a sufficiently long password")
     enrollment = store.begin_mfa_enrollment(user["user_id"])
     secret = base64.b32decode(enrollment["secret"] + "=" * ((8-len(enrollment["secret"]) % 8) % 8))
@@ -63,8 +63,7 @@ def test_mfa_enrollment_and_totp_replay_protection(store):
         store.login("mfa@example.com", "a sufficiently long password", mfa_code=_totp(secret, counter))
     # A fresh time-step is required because a successful TOTP counter cannot be replayed.
     next_counter = counter + 1
-    while int(time.time() // 30) < next_counter:
-        time.sleep(0.1)
+    monkeypatch.setattr("worldcore.kernel_product.identity.time.time", lambda: next_counter * 30 + 1)
     assert store.login("mfa@example.com", "a sufficiently long password", mfa_code=_totp(secret, next_counter))
 
 
@@ -85,3 +84,15 @@ def test_revoke_all_sessions(store):
     for token in (first["access_token"], second["access_token"]):
         with pytest.raises(IdentityError):
             store.authenticate(token)
+
+
+def test_role_changes_require_owner_and_are_audited(store):
+    user = store.register("role@example.com", "a sufficiently long password")
+    with pytest.raises(IdentityError):
+        store.set_role("operator", "operator", user["user_id"], "security_admin")
+    store.set_role("root-owner", "owner", user["user_id"], "operator")
+    assert store.login("role@example.com", "a sufficiently long password")["user"]["role"] == "operator"
+    audit = store.audit_events()
+    change = next(item for item in audit["entries"] if item["action"] == "authorization.role_changed")
+    assert change["detail"]["previous_role"] == "viewer"
+    assert change["detail"]["new_role"] == "operator"
