@@ -264,9 +264,17 @@ class AgentTaskStore:
         transaction makes the caps effective across multiple fleet processes
         sharing this SQLite database.
         """
-        if not isinstance(max_running, int) or max_running < 1:
+        if (
+            not isinstance(max_running, int)
+            or isinstance(max_running, bool)
+            or max_running < 1
+        ):
             raise ValueError("max_running must be a positive integer")
-        if not isinstance(max_running_per_tenant, int) or max_running_per_tenant < 1:
+        if (
+            not isinstance(max_running_per_tenant, int)
+            or isinstance(max_running_per_tenant, bool)
+            or max_running_per_tenant < 1
+        ):
             raise ValueError("max_running_per_tenant must be a positive integer")
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
@@ -400,7 +408,11 @@ class AgentTaskStore:
         if not task_id or not claim_token:
             raise ValueError("task_id and claim_token are required")
         if (
-            not math.isfinite(retry_base_seconds)
+            not isinstance(retry_base_seconds, (int, float))
+            or isinstance(retry_base_seconds, bool)
+            or not isinstance(retry_max_seconds, (int, float))
+            or isinstance(retry_max_seconds, bool)
+            or not math.isfinite(retry_base_seconds)
             or not math.isfinite(retry_max_seconds)
             or retry_base_seconds < 0
             or retry_max_seconds < retry_base_seconds
@@ -446,7 +458,11 @@ class AgentTaskStore:
         return self._decode(updated)
 
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
-        if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
+        if (
+            not isinstance(stale_after_seconds, int)
+            or isinstance(stale_after_seconds, bool)
+            or not 1 <= stale_after_seconds <= 604800
+        ):
             raise ValueError("stale_after_seconds must be between 1 and 604800")
         cutoff = f"-{stale_after_seconds} seconds"
         recovered = 0
