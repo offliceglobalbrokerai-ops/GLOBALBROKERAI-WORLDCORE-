@@ -156,6 +156,40 @@ def test_tenant_without_explicit_quota_is_denied_even_if_another_tenant_has_one(
 
 
 
+def test_gateway_rechecks_tenant_permission_at_execution_time_before_reserving_quota(tmp_path):
+    kernel = _kernel(tmp_path)
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"],
+    )
+
+    class RuntimePolicy:
+        def __init__(self):
+            self.calls = []
+
+        def prepare_execution(self, **kwargs):
+            self.calls.append(kwargs)
+            raise PermissionError("permission has not been granted by this organization")
+
+    policy = RuntimePolicy()
+    gateway = KernelExecutionGateway(kernel, supervisor, runtime_policy=policy)
+    request = _request(tmp_path, tenant_permission="crm.read")
+
+    with pytest.raises(PermissionError, match="has not been granted"):
+        gateway.execute(request)
+
+    assert policy.calls == [{
+        "tenant_id": "tenant.example",
+        "plugin_id": "sample.plugin",
+        "version": "1.0.0",
+        "permission": "crm.read",
+        "package_root": str(tmp_path),
+        "entrypoint": "main.py",
+    }]
+    usage = kernel.resources.usage("plugin.sample", tenant_id="tenant.example")
+    assert usage.cpu_units == 0
+    assert usage.memory_mb == 0
+
+
 def test_gateway_rejects_oversized_wire_request_before_reserving_quota(tmp_path):
     kernel = _kernel(tmp_path)
     supervisor = PluginProcessSupervisor(
