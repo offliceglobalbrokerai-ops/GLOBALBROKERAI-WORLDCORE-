@@ -195,10 +195,21 @@ class TaskStore:
                 if active >= max_running_per_scope:
                     return None
             else:
-                eligible = " AND ".join("candidate." + clause for clause in clauses)
-                eligible = eligible.replace("candidate.(status", "(candidate.status")
-                eligible = eligible.replace("candidate.COALESCE", "COALESCE")
-                eligible = eligible.replace("candidate.task_id", "candidate.task_id")
+                candidate_clauses = [
+                    "(candidate.status = 'queued' OR "
+                    "(candidate.status = 'running' AND "
+                    "(candidate.lease_expires_at IS NULL OR "
+                    "candidate.lease_expires_at <= " + now + ")))",
+                    "COALESCE(candidate.attempt_count,0) < ?",
+                ]
+                candidate_parameters: list[object] = [max_attempts]
+                if owner_id is not None:
+                    candidate_clauses.append("candidate.owner_id = ?")
+                    candidate_parameters.append(owner_id)
+                if tenant_id is not None:
+                    candidate_clauses.append("candidate.tenant_id = ?")
+                    candidate_parameters.append(tenant_id)
+                eligible = " AND ".join(candidate_clauses)
                 active_scope = (
                     "CASE WHEN active.tenant_id IS NOT NULL THEN 'tenant:' || active.tenant_id "
                     "WHEN active.owner_id IS NOT NULL THEN 'owner:' || active.owner_id "
@@ -219,7 +230,7 @@ class TaskStore:
                     now + ") < ?"
                 )
                 scope_rows = connection.execute(
-                    scope_query, [*parameters, max_running_per_scope]
+                    scope_query, [*candidate_parameters, max_running_per_scope]
                 ).fetchall()
                 if not scope_rows:
                     return None
