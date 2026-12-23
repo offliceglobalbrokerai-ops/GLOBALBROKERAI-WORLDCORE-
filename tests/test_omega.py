@@ -338,3 +338,23 @@ def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
 
     import asyncio
     asyncio.run(scenario())
+
+
+def test_omega_plugin_commit_is_not_reported_failed_by_subscriber_exception(tmp_path):
+    from worldcore.plugins import PluginEngine, PluginManifest
+
+    kernel = Kernel(tmp_path / "omega-post-commit-delivery.sqlite3")
+    plugins = PluginEngine(kernel.registry, kernel.policy)
+    omega = OmegaControlPlane(kernel)
+    omega.bind_services({"plugin_engine": plugins})
+
+    def fail(_event):
+        raise RuntimeError("consumer failed after commit")
+
+    kernel.events.subscribe("kernel.plugin.registered", fail)
+    registered = omega.register_plugin(PluginManifest("durable.plugin", "1.0.0"))
+
+    assert registered.plugin_id == "durable.plugin"
+    assert plugins.get("durable.plugin") is not None
+    assert kernel.store.list_plugin_manifests()[0]["plugin_id"] == "durable.plugin"
+    assert kernel.event_delivery_status()["ok"] is False
