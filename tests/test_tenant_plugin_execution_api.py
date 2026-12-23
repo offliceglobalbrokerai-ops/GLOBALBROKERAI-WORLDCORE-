@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import sys
 import zipfile
 
 from fastapi.testclient import TestClient
@@ -163,6 +164,58 @@ def test_plugin_execution_api_uses_central_kernel_execution_lifecycle(tmp_path, 
     assert record is not None
     assert record["tenant_id"] == organization_id
     assert record["status"] == "failed"
+
+
+def test_plugin_execution_api_completes_kernel_lifecycle_and_releases_quota(
+    tmp_path, monkeypatch,
+):
+    launcher_code = (
+        "import json,sys; req=json.load(sys.stdin); "
+        "payload=req['payload']; "
+        "print(json.dumps({'tenant_id':payload['tenant_id'],"
+        "'module_id':payload['module_id'],'input':payload['input']}))"
+    )
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        json.dumps([sys.executable, "-c", launcher_code]),
+    )
+    client = TestClient(create_app(tmp_path / "plugin-kernel-success.sqlite3"))
+    owner = account(client, "success@example.com", "Owner")
+    organization = client.post(
+        "/organizations", headers=owner, json={"name": "Acme"},
+    )
+    organization_id = organization.json()["organization_id"]
+    install_ready_plugin(client, owner, organization_id)
+
+    response = client.post(
+        f"/organizations/{organization_id}/plugins/crm.connector/execute",
+        headers=owner,
+        json={
+            "version": "1.0.0",
+            "permission": "crm.read",
+            "payload": {"record_id": "record-42"},
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "succeeded"
+    assert body["plugin_id"] == "crm.connector"
+    assert body["return_code"] == 0
+    assert body["output"] == {
+        "tenant_id": organization_id,
+        "module_id": "worldcore.tenant-plugin-runtime",
+        "input": {"record_id": "record-42"},
+    }
+    record = client.app.state.kernel_execution_supervisor.get(body["execution_id"])
+    assert record is not None
+    assert record["tenant_id"] == organization_id
+    assert record["status"] == "succeeded"
+    usage = client.app.state.kernel.resources.usage(
+        "worldcore.tenant-plugin-runtime", tenant_id=organization_id,
+    )
+    assert usage.cpu_units == 0
+    assert usage.memory_mb == 0
 
 
 def test_plugin_execution_api_rejects_missing_session_and_invalid_payload(tmp_path):
