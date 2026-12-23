@@ -201,6 +201,12 @@ class BootstrapOwnerRequest(BaseModel):
 class RoleChangeRequest(BaseModel):
     role: str = Field(min_length=1, max_length=64)
 
+class TenantCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+class TenantMembershipRequest(BaseModel):
+    tenant_id: str | None = Field(default=None, max_length=128)
+
 @app.post('/api/identity/bootstrap-owner', status_code=201)
 def identity_bootstrap_owner(payload: BootstrapOwnerRequest) -> dict:
     try:
@@ -215,6 +221,64 @@ def identity_set_role(target_user_id: str, payload: RoleChangeRequest, credentia
         _identity.set_role(credentials.credentials, target_user_id, payload.role)
     except IdentityError as exc:
         raise HTTPException(status_code=403, detail='Role change denied.') from exc
+
+
+@app.get('/api/tenants')
+def identity_tenants(principal: Principal = Depends(identity_principal)) -> dict:
+    return {'tenants': _identity.list_tenants(principal.actor_id, is_owner=principal.role == 'owner')}
+
+@app.post('/api/tenants', status_code=201)
+def identity_create_tenant(payload: TenantCreateRequest, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), principal: Principal = Depends(identity_principal)) -> dict:
+    assert credentials is not None
+    try:
+        return _identity.create_tenant(credentials.credentials, payload.name)
+    except IdentityError as exc:
+        raise HTTPException(status_code=403, detail='Workspace creation requires an owner session.') from exc
+
+@app.put('/api/tenants/members/{target_user_id}', status_code=204)
+def identity_assign_tenant(target_user_id: str, payload: TenantMembershipRequest, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), principal: Principal = Depends(identity_principal)) -> None:
+    assert credentials is not None
+    try:
+        _identity.assign_user_tenant(credentials.credentials, target_user_id, payload.tenant_id)
+    except IdentityError as exc:
+        raise HTTPException(status_code=403, detail='Workspace membership change denied.') from exc
+
+@app.get('/api/kernel/workers')
+def kernel_tenant_workers(
+    limit: int = 100,
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    try:
+        _authorization.require(
+            principal, 'kernel.workers.read', resource_tenant_id=principal.tenant_id
+        )
+        return _product.tenant_resource_snapshot('workers', principal.tenant_id, limit=limit)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Tenant-scoped worker access denied.') from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail='Invalid worker query.') from exc
+    except (OSError, __import__('sqlite3').Error) as exc:
+        raise HTTPException(status_code=503, detail='Tenant-scoped worker data is unavailable.') from exc
+
+@app.get('/api/kernel/audit')
+def kernel_tenant_audit(
+    limit: int = 100,
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    try:
+        _authorization.require(
+            principal, 'kernel.audit.read', resource_tenant_id=principal.tenant_id
+        )
+        result = _product.tenant_resource_snapshot('audit', principal.tenant_id, limit=limit)
+        result['integrity'] = 'partial_chain_not_verified'
+        return result
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail='Tenant-scoped audit access denied.') from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail='Invalid audit query.') from exc
+    except (OSError, __import__('sqlite3').Error) as exc:
+        raise HTTPException(status_code=503, detail='Tenant-scoped audit data is unavailable.') from exc
+
 
 @app.get('/api/identity/audit')
 def identity_audit(principal: Principal = Depends(identity_principal)) -> dict:
