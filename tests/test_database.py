@@ -24,7 +24,10 @@ def test_task_store_claims_and_records_execution_result(tmp_path) -> None:
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
     running = store.claim_task(task["task_id"])
     assert running["status"] == "running"
-    finished = store.set_task_state(task["task_id"], "succeeded", result="hello world")
+    finished = store.set_task_state(
+        task["task_id"], "succeeded", result="hello world",
+        lease_token=running["lease_token"],
+    )
     assert finished["result"] == "hello world"
     assert store.set_task_state(task["task_id"], "failed", error="late") is None
 
@@ -34,8 +37,12 @@ def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
     with pytest.raises(ValueError):
         store.set_task_state(task["task_id"], "succeeded", result="skipped")
-    assert store.claim_task(task["task_id"])["status"] == "running"
-    assert store.set_task_state(task["task_id"], "succeeded", result="ok")["status"] == "succeeded"
+    running = store.claim_task(task["task_id"])
+    assert running["status"] == "running"
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="ok",
+        lease_token=running["lease_token"],
+    )["status"] == "succeeded"
     assert store.claim_task(task["task_id"]) is None
 
 
@@ -58,8 +65,50 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
         applied = db.execute(
             "SELECT version FROM worldcore_schema_migrations ORDER BY version"
         ).fetchall()
-    assert {"result", "error", "updated_at", "tenant_id", "owner_id"} <= columns
-    assert applied == [(1,)]
+    assert {
+        "result", "error", "updated_at", "tenant_id", "owner_id",
+        "lease_token", "lease_expires_at", "attempt_count",
+    } <= columns
+    assert applied == [(1,), (5,)]
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
+
+
+
+def test_expired_task_lease_is_recovered_and_fences_old_worker(tmp_path):
+    store = TaskStore(tmp_path / "lease-recovery.db")
+    task = store.create_task(prompt="recover", provider="local", model="test")
+    first = store.claim_task(task["task_id"], lease_seconds=60)
+    assert first["attempt_count"] == 1
+
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = 0 WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    second = store.claim_task(task["task_id"], lease_seconds=60)
+    assert second is not None
+    assert second["attempt_count"] == 2
+    assert second["lease_token"] != first["lease_token"]
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="stale",
+        lease_token=first["lease_token"],
+    ) is None
+
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="fresh",
+        lease_token=second["lease_token"],
+    )
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "fresh"
+    assert completed["lease_token"] is None
+
+
+def test_claim_rejects_invalid_lease_duration(tmp_path):
+    store = TaskStore(tmp_path / "invalid-lease.db")
+    task = store.create_task(prompt="x", provider="local", model="test")
+    for value in (0, -1, float("inf"), float("nan"), True, 10**10000):
+        with pytest.raises(ValueError, match="lease_seconds"):
+            store.claim_task(task["task_id"], lease_seconds=value)
