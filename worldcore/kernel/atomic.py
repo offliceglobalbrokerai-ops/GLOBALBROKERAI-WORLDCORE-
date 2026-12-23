@@ -11,7 +11,7 @@ def persist_mutation(
     payload: dict[str, object], occurred_at: str, actor_id: str = "system",
 ) -> bool:
     """Commit one lifecycle mutation and its audit/event rows in one SQLite transaction."""
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
     with store._lock, store._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         integrity = store._verify_audit_connection(connection)
@@ -101,7 +101,9 @@ def persist_mutation(
             "payload": json.loads(encoded), "occurred_at": occurred_at,
             "previous_hash": previous_hash,
         }
-        canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+        canonical = json.dumps(
+            audit_body, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
         entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         connection.execute(
             """INSERT INTO kernel_events(event_id, event_name, payload, occurred_at)
