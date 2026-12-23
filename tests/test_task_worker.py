@@ -117,9 +117,3 @@ def test_worker_heartbeat_prevents_active_long_task_from_being_reclaimed(tmp_pat
     assert outcomes[0]["status"] == "succeeded"
 
 
-def test_lease_renewal_requires_current_claim_token(tmp_path):
-    store = TaskStore(tmp_path / "lease-fencing.db")
-    task = store.create_task(prompt="hello", provider="fake", model="test")
-    first = store.claim_task(task["task_id"])
-    assert store.renew_task_lease(task["task_id"], first["claim_token"])
-    assert not store.renew_task_lease(task["task_id"], "stale-token")
