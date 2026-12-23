@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 worldcore-plugins = "worldcore.plugins.cli:main"
+worldcore-sandbox-launcher = "worldcore.plugins.linux_sandbox_launcher:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
 worldcore-serve = "worldcore.server:main"
 worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"
