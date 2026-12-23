@@ -995,3 +995,39 @@ def test_execution_metrics_are_aggregate_and_tenant_safe(tmp_path):
     assert metrics["active_workers"] == 0
     assert "tenant.example" not in repr(metrics)
     assert metrics["lease_renewal_failures"] == 0
+
+
+def test_cancel_during_supervisor_startup_is_latched_before_record_creation(tmp_path, monkeypatch):
+    kernel = _kernel(tmp_path)
+    supervisor = _supervisor(kernel)
+    request = _request(tmp_path)
+    entered_create = threading.Event()
+    release_create = threading.Event()
+    original_create = kernel.store.create_execution
+    result = []
+    errors = []
+
+    def delayed_create(*args, **kwargs):
+        entered_create.set()
+        assert release_create.wait(timeout=2)
+        return original_create(*args, **kwargs)
+
+    monkeypatch.setattr(kernel.store, "create_execution", delayed_create)
+
+    def run():
+        try:
+            result.append(supervisor.run("cancel-during-startup", request))
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    assert entered_create.wait(timeout=2)
+    assert supervisor.cancel("cancel-during-startup") is True
+    release_create.set()
+    worker.join(timeout=3)
+
+    assert not worker.is_alive()
+    assert errors == []
+    assert result[0]["status"] == "cancelled"
+    assert kernel.store.audit_integrity()["ok"] is True

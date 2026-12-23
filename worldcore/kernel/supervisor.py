@@ -63,6 +63,8 @@ class ExecutionSupervisor:
         self._cancellation_requests = 0
         self._cancellations_confirmed = 0
         self._active_executions: dict[str, tuple[str, str, str]] = {}
+        self._starting_executions: set[str] = set()
+        self._cancel_intents: set[str] = set()
         # Complete recovery before subscribing callbacks so a failed startup
         # lock cannot leak partially initialized subscriptions.
         if recover_on_startup:
@@ -222,9 +224,14 @@ class ExecutionSupervisor:
             return False
         with self._active_lock:
             active = execution_id in self._active_executions
+            starting = execution_id in self._starting_executions
+            if starting and not active:
+                self._cancel_intents.add(execution_id)
         with self._metrics_lock:
             self._cancellation_requests += 1
-        if active:
+        if starting and not active:
+            confirmed = True
+        elif active:
             confirmed = bool(self.gateway.cancel(execution_id))
         else:
             record = self.store.get_execution(execution_id)
@@ -273,40 +280,61 @@ class ExecutionSupervisor:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
         request_hash = self._request_hash(request)
-        created_at = self._now()
-        created_event = Event(
-            "kernel.execution.queued",
-            {"execution_id": execution_id, "tenant_id": request.tenant_id,
-             "module_id": request.module_id},
-            event_id=f"execution:{execution_id}:queued",
-        )
-        created = self.store.create_execution(
-            execution_id, request.tenant_id, request.module_id, request_hash, created_at,
-            event_id=created_event.event_id, event_name=created_event.name,
-            event_payload=created_event.payload, actor_id="kernel-worker",
-        )
-        if created:
-            self.kernel.events.publish(created_event)
-        if not created:
-            existing = self.get(execution_id)
-            if existing is None:
-                raise RuntimeError("execution record disappeared")
-            if existing["request_hash"] != request_hash:
-                raise ValueError("execution ID already exists with different request content")
-            if existing["status"] == "running":
+        with self._active_lock:
+            if execution_id in self._active_executions or execution_id in self._starting_executions:
                 raise ExecutionAlreadyInProgress(execution_id)
-            if existing["status"] != "queued":
-                return existing
+            self._starting_executions.add(execution_id)
+        try:
+            created_at = self._now()
+            created_event = Event(
+                "kernel.execution.queued",
+                {"execution_id": execution_id, "tenant_id": request.tenant_id,
+                 "module_id": request.module_id},
+                event_id=f"execution:{execution_id}:queued",
+            )
+            created = self.store.create_execution(
+                execution_id, request.tenant_id, request.module_id, request_hash, created_at,
+                event_id=created_event.event_id, event_name=created_event.name,
+                event_payload=created_event.payload, actor_id="kernel-worker",
+            )
+            if created:
+                self.kernel.events.publish(created_event)
+            if not created:
+                existing = self.get(execution_id)
+                if existing is None:
+                    raise RuntimeError("execution record disappeared")
+                if existing["request_hash"] != request_hash:
+                    raise ValueError("execution ID already exists with different request content")
+                if existing["status"] == "running":
+                    raise ExecutionAlreadyInProgress(execution_id)
+                if existing["status"] != "queued":
+                    return existing
+
+            with self._active_lock:
+                cancellation_requested = execution_id in self._cancel_intents
+                self._starting_executions.discard(execution_id)
+                self._cancel_intents.discard(execution_id)
+                if not cancellation_requested:
+                    self._active_executions[execution_id] = (
+                        request.tenant_id, request.module_id, request.permission
+                    )
+            if cancellation_requested:
+                self.cancel_queued(execution_id)
+                cancelled_record = self.get(execution_id)
+                if cancelled_record is None:
+                    raise RuntimeError("cancelled execution record could not be loaded")
+                return cancelled_record
+        except BaseException:
+            with self._active_lock:
+                self._starting_executions.discard(execution_id)
+                self._cancel_intents.discard(execution_id)
+            raise
 
         owner_token = secrets.token_urlsafe(32)
         claimed_at = self._now()
         with self._active_lock:
-            # Register before claiming while holding the same lock used by
-            # revocation handlers. A revoke racing this transition can no
-            # longer disappear between lease acquisition and active tracking.
-            self._active_executions[execution_id] = (
-                request.tenant_id, request.module_id, request.permission
-            )
+            # The execution is already tracked as active before the claim;
+            # holding this lock through CAS closes the revoke/cancel race.
             try:
                 started_event = Event(
                     "kernel.execution.started",
