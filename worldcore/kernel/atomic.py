@@ -14,6 +14,9 @@ def persist_mutation(
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     with store._lock, store._connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
+        integrity = store._verify_audit_connection(connection)
+        if not integrity["ok"]:
+            raise RuntimeError("kernel audit integrity check failed; refusing mutation")
         existing = connection.execute(
             """SELECT e.event_name, e.payload, a.actor_id, a.event_id AS audit_event_id
                FROM kernel_events e LEFT JOIN kernel_audit_log a ON a.event_id=e.event_id
