@@ -607,7 +607,7 @@ class IdentityStore:
             )
             self._audit(db, actor["user_id"], "tenant.created", {"tenant_id": tenant_id, "name": normalized})
             db.commit()
-            return {"tenant_id": tenant_id, "name": normalized, "created_at": created_at}
+            return {"tenant_id": tenant_id, "name": normalized, "created_by": actor["user_id"], "created_at": created_at}
 
     def list_tenants(self, user_id: str, *, is_owner: bool = False) -> list[dict]:
         """Owners see all workspaces; other users see only their assigned workspace."""
