@@ -39,3 +39,47 @@ def test_duplicate_registration_returns_conflict(tmp_path):
     payload={"email":"person@example.com","display_name":"Person","password":"a-long-secure-password"}
     assert client.post("/auth/register",json=payload).status_code==201
     assert client.post("/auth/register",json=payload).status_code==409
+
+
+def test_mfa_enrollment_and_login_requires_second_factor(tmp_path, monkeypatch):
+    import base64
+    import os
+    import time
+    from worldcore.auth.mfa import MFAManager
+
+    monkeypatch.setenv(
+        "WORLDCORE_MFA_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(os.urandom(32)).decode("ascii"),
+    )
+    client = TestClient(create_app(tmp_path / "mfa-api.sqlite3"))
+    created = client.post("/auth/register", json={
+        "email": "mfa@example.com", "display_name": "MFA", "password": "a-long-secure-password"
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "mfa@example.com", "password": "a-long-secure-password"
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    enrolled = client.post("/auth/mfa/enroll", headers=headers)
+    assert enrolled.status_code == 200
+    secret = base64.b32decode(enrolled.json()["secret"] + "=" * (-len(enrolled.json()["secret"]) % 8))
+    code = MFAManager._totp(secret, int(time.time()) // 30)
+    confirmed = client.post("/auth/mfa/confirm", headers=headers, json={"code": code})
+    assert confirmed.status_code == 200
+    assert len(confirmed.json()["recovery_codes"]) == 10
+    assert client.get("/auth/mfa/status", headers=headers).json()["enabled"] is True
+
+    client.post("/auth/logout", headers=headers)
+    second_login = client.post("/auth/login", json={
+        "email": "mfa@example.com", "password": "a-long-secure-password"
+    })
+    assert second_login.status_code == 200
+    assert second_login.json()["mfa_required"] is True
+    assert "access_token" not in second_login.json()
+    challenge = second_login.json()["challenge_token"]
+    verify_code = MFAManager._totp(secret, int(time.time()) // 30)
+    verified = client.post("/auth/mfa/verify", json={
+        "challenge_token": challenge, "code": verify_code
+    })
+    assert verified.status_code == 200
+    assert verified.json()["access_token"]
