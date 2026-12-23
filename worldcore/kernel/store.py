@@ -165,6 +165,9 @@ class KernelStore:
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            integrity = self._verify_audit_connection(connection)
+            if not integrity["ok"]:
+                raise RuntimeError("kernel audit integrity check failed; refusing event append")
             existing = connection.execute(
                 """SELECT e.event_name, e.payload, a.actor_id,
                           a.event_id AS audit_event_id
@@ -227,21 +230,22 @@ class KernelStore:
             for row in rows
         ]
 
-    def audit_integrity(self) -> dict[str, object]:
-        """Verify the hash chain and one-to-one consistency with the event journal."""
-        with self._lock, self._connect() as connection:
-            rows = connection.execute(
-                """SELECT a.audit_seq, a.event_id, a.actor_id, a.action, a.payload,
-                          a.occurred_at, a.previous_hash, a.entry_hash,
-                          e.event_name, e.payload AS event_payload,
-                          e.occurred_at AS event_occurred_at
-                   FROM kernel_audit_log a
-                   LEFT JOIN kernel_events e ON e.event_id = a.event_id
-                   ORDER BY a.audit_seq ASC"""
-            ).fetchall()
-            event_count = int(connection.execute(
-                "SELECT COUNT(*) FROM kernel_events"
-            ).fetchone()[0])
+    def _verify_audit_connection(
+        self, connection: sqlite3.Connection
+    ) -> dict[str, object]:
+        """Verify audit hashes and the event-journal pairing inside the caller's transaction."""
+        rows = connection.execute(
+            """SELECT a.audit_seq, a.event_id, a.actor_id, a.action, a.payload,
+                      a.occurred_at, a.previous_hash, a.entry_hash,
+                      e.event_name, e.payload AS event_payload,
+                      e.occurred_at AS event_occurred_at
+               FROM kernel_audit_log a
+               LEFT JOIN kernel_events e ON e.event_id = a.event_id
+               ORDER BY a.audit_seq ASC"""
+        ).fetchall()
+        event_count = int(connection.execute(
+            "SELECT COUNT(*) FROM kernel_events"
+        ).fetchone()[0])
         expected_previous = "0" * 64
         for row in rows:
             if (
@@ -276,6 +280,11 @@ class KernelStore:
         return {
             "ok": True, "entries": len(rows), "invalid_sequence": None, "reason": None,
         }
+
+    def audit_integrity(self) -> dict[str, object]:
+        """Check the audit chain and event journal using one consistent database snapshot."""
+        with self._lock, self._connect() as connection:
+            return self._verify_audit_connection(connection)
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
