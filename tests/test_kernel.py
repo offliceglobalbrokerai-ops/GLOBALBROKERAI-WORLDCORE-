@@ -245,7 +245,7 @@ def test_kernel_register_rolls_back_registry_when_persistence_fails(tmp_path, mo
     def fail_save(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "save_module", fail_save)
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_save)
     with pytest.raises(OSError, match="database unavailable"):
         kernel.register_module("rollback.register", "1.0.0")
     assert kernel.registry.get("rollback.register") is None
@@ -264,7 +264,7 @@ def test_kernel_lifecycle_rolls_back_registry_when_persistence_fails(
     def fail_save(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "save_module", fail_save)
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_save)
     with pytest.raises(OSError, match="database unavailable"):
         getattr(kernel, f"{operation}_module")("rollback.lifecycle")
     assert kernel.registry.get("rollback.lifecycle").state is previous
@@ -283,7 +283,7 @@ def test_kernel_capability_mutation_rolls_back_policy_when_persistence_fails(
         raise OSError("database unavailable")
 
     target = "save_grant" if operation == "grant" else "delete_grant"
-    monkeypatch.setattr(kernel.store, target, fail_write)
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_write)
     with pytest.raises(OSError, match="database unavailable"):
         getattr(kernel, f"{operation}_capability")(
             "rollback.permissions", "storage.read"
@@ -303,7 +303,7 @@ def test_kernel_unregister_restores_module_and_grants_when_persistence_fails(
     def fail_delete(*_args, **_kwargs):
         raise OSError("database unavailable")
 
-    monkeypatch.setattr(kernel.store, "delete_module", fail_delete)
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", fail_delete)
     with pytest.raises(OSError, match="database unavailable"):
         kernel.unregister_module("rollback.unregister")
 
