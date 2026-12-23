@@ -113,3 +113,14 @@ Follow-up input hardening: role validation now checks type before set membership
 - Test execution: NOT RUN. Source and diffs were retrieved for review only; no local test environment was invoked.
 
 - Follow-up runtime metadata validation also rejects installed-version records whose version field is missing, non-text, or blank. Commit: `10beda5a478e25d04d0c2b782660ae386037862d`.
+
+## Tenant package lifecycle race and deletion safety — 2026-12-23
+
+- Package manager input validation now rejects malformed tenant/plugin/actor identifiers, non-bytes or empty/oversized package payloads, and malformed SHA-256 values before filesystem or database work.
+- Package declaration metadata is validated before extraction. Immediately before package metadata commit, the manager starts BEGIN IMMEDIATE and re-reads the authoritative tenant_plugins row. If the declaration was deleted or changed during extraction, installation fails and removes the newly extracted directory.
+- Tenant plugin declaration deletion now uses BEGIN IMMEDIATE and refuses deletion while any tenant package rows remain. This prevents dangling package records and blocks the delete-vs-install race: whichever transaction commits first determines whether installation may proceed.
+- Package lifecycle API routes map validation failures to 409/422 responses instead of leaking expected ValueError conditions as server errors.
+- Tenant package audit event IDs now use UUIDs instead of a timestamp-derived hash.
+- Added malformed input tests, installed-package deletion guard test, and a deterministic declaration-removal-during-install test.
+- Commits: package input validation 19d99476851ff7df875f2f672b369e241ba37202; input tests 01f79d92ec2086c7706ef31c085da3a58f9abd43; deletion guard 43e042167d81054a8c9d6c224b03ea984810d916; atomic declaration recheck 38c47c520b3c2a4d097cad02e3933bac3b185bdf; deletion test 1df5132410df2b2ed34008665879106c3c759f46; API error mapping 089e6f896fb4ac526073ca5a307b79141a61e468; audit IDs a82c7d912cdea9ffec741bbfa2337fc1f678d543; install/delete race test dfbac038684bef7af1d68ac61c9056539b028dcb.
+- Test execution: NOT RUN. The tests are committed as source; no local runtime or CI execution has occurred.
