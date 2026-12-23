@@ -232,7 +232,7 @@ class Kernel:
                 event, operation, actor_id="system"
             )
             if committed:
-                self.events.publish(event)
+                self._dispatch_committed(event)
             return committed
 
     def _commit_mutation(self, event: Event, operation: tuple) -> bool:
@@ -243,16 +243,18 @@ class Kernel:
             self._dispatch_committed(event)
 
     def _dispatch_committed(self, event: Event) -> None:
-        """Never report a committed mutation as failed because an in-process handler failed."""
+        """Dispatch all subscribers and retain bounded diagnostics for failed handlers."""
         try:
-            self.events.publish(event)
+            failures = self.events.publish_resilient(event)
         except Exception as exc:
+            failures = [{"error": type(exc).__name__}]
+        for failure in failures:
             self._event_delivery_failures.append({
                 "event_id": event.event_id,
                 "event_name": event.name,
-                "error": type(exc).__name__,
+                "error": failure["error"],
             })
-            del self._event_delivery_failures[:-100]
+        del self._event_delivery_failures[:-100]
 
     def event_delivery_status(self) -> dict[str, object]:
         with self._mutation_lock:
