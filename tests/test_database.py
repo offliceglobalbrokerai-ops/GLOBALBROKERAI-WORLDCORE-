@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from worldcore.database import TaskStore
@@ -145,3 +146,21 @@ def test_legacy_running_task_without_lease_is_recovered(tmp_path):
     assert recovered["status"] == "running"
     assert recovered["attempt_count"] == 1
     assert recovered["lease_token"]
+
+
+
+def test_concurrent_workers_claim_each_task_only_once(tmp_path):
+    store = TaskStore(tmp_path / "concurrent-claims.db")
+    for index in range(8):
+        store.create_task(
+            prompt=f"task-{index}", provider="local", model="test"
+        )
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        claims = list(executor.map(lambda _index: store.claim_task(), range(16)))
+
+    claimed_ids = [
+        claim["task_id"] for claim in claims if claim is not None
+    ]
+    assert len(claimed_ids) == 8
+    assert len(set(claimed_ids)) == 8
