@@ -1,4 +1,4 @@
-from threading import Event, Lock
+from threading import Lock
 import time
 
 import pytest
@@ -77,3 +77,32 @@ def test_supervisor_records_worker_errors_without_exposing_messages():
     assert snapshot["worker_errors"] >= 1
     assert snapshot["last_error"] == "RuntimeError"
     assert "sensitive" not in str(snapshot)
+
+
+
+def test_supervisor_reports_task_outcomes_separately():
+    class OutcomeWorker:
+        def __init__(self):
+            self.calls = 0
+
+        def run_once(self):
+            self.calls += 1
+            if self.calls == 1:
+                return {"status": "succeeded"}
+            if self.calls == 2:
+                return {"status": "failed"}
+            return None
+
+    supervisor = TaskWorkerSupervisor(
+        OutcomeWorker(), workers=1, poll_interval=0.01
+    )
+    supervisor.start()
+    deadline = time.monotonic() + 2
+    while supervisor.snapshot()["processed"] < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+    assert supervisor.stop(timeout=2) is True
+    snapshot = supervisor.snapshot()
+    assert snapshot["processed"] == 2
+    assert snapshot["succeeded"] == 1
+    assert snapshot["failed"] == 1
