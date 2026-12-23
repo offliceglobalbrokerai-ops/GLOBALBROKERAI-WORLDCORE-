@@ -172,20 +172,24 @@ def test_started_audit_failure_rolls_back_execution_claim(tmp_path, monkeypatch)
                    for item in kernel.list_audit())
 
 
-def test_success_event_is_not_split_from_terminal_state(tmp_path, monkeypatch):
+def test_success_audit_failure_keeps_execution_recoverable_not_failed(tmp_path, monkeypatch):
     kernel = _kernel(tmp_path)
     supervisor = _supervisor(kernel)
-    original_record_event = kernel.record_event
+    original_append = kernel.store._append_event_transaction
 
-    def reject_legacy_success_event(name, payload, **kwargs):
-        if name == "kernel.execution.succeeded":
-            raise RuntimeError("legacy non-atomic success event path used")
-        return original_record_event(name, payload, **kwargs)
+    def fail_success_audit(connection, event_id, event_name, payload, occurred_at, actor_id="system"):
+        if event_name == "kernel.execution.succeeded":
+            raise OSError("success audit unavailable")
+        return original_append(connection, event_id, event_name, payload, occurred_at, actor_id)
 
-    monkeypatch.setattr(kernel, "record_event", reject_legacy_success_event)
-    record = supervisor.run("exec-success-atomic", _request(tmp_path))
-    assert record["status"] == "succeeded"
-    assert kernel.store.audit_integrity()["ok"] is True
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", fail_success_audit)
+    with pytest.raises(OSError, match="success audit unavailable"):
+        supervisor.run("exec-success-atomic", _request(tmp_path))
+    record = supervisor.get("exec-success-atomic")
+    assert record["status"] == "running"
+    assert record["owner_token"] is not None
+    assert not any(item["event_id"] == "execution:exec-success-atomic:failed"
+                   for item in kernel.list_audit())
 
 
 def test_supervisor_cancellation_persists_cancelled_and_releases_resources(tmp_path):

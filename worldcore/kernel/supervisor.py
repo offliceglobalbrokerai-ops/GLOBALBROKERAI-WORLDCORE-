@@ -58,12 +58,8 @@ class ExecutionSupervisor:
         self.heartbeat_interval_seconds = float(heartbeat_interval_seconds)
         self._active_lock = RLock()
         self._active_executions: dict[str, tuple[str, str, str]] = {}
-        self._unsubscribe_events = [
-            kernel.events.subscribe("kernel.capability.revoked", self._on_capability_revoked),
-            kernel.events.subscribe("kernel.tenant_capability.revoked", self._on_tenant_capability_revoked),
-            kernel.events.subscribe("kernel.module.disabled", self._on_module_disabled),
-            kernel.events.subscribe("kernel.module.unregistered", self._on_module_disabled),
-        ]
+        # Complete recovery before subscribing callbacks so a failed startup
+        # lock cannot leak partially initialized subscriptions.
         if recover_on_startup:
             with self.store.exclusive_recovery_lock():
                 self.recovered_on_startup = self.store.recover_interrupted_executions(
@@ -71,6 +67,12 @@ class ExecutionSupervisor:
                 )
         else:
             self.recovered_on_startup = 0
+        self._unsubscribe_events = [
+            kernel.events.subscribe("kernel.capability.revoked", self._on_capability_revoked),
+            kernel.events.subscribe("kernel.tenant_capability.revoked", self._on_tenant_capability_revoked),
+            kernel.events.subscribe("kernel.module.disabled", self._on_module_disabled),
+            kernel.events.subscribe("kernel.module.unregistered", self._on_module_disabled),
+        ]
 
     @staticmethod
     def _now() -> str:
@@ -305,6 +307,7 @@ class ExecutionSupervisor:
         stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
             execution_id, owner_token
         )
+        terminal_commit_attempted = False
         try:
             self.kernel.events.publish(started_event)
             result = self.gateway.execute(request, execution_id=execution_id)
@@ -322,6 +325,7 @@ class ExecutionSupervisor:
                  "module_id": request.module_id},
                 event_id=f"execution:{execution_id}:succeeded",
             )
+            terminal_commit_attempted = True
             if not self.store.transition_execution_owned(
                 execution_id, owner_token, "running", "succeeded", succeeded_at,
                 result=safe_result, event_id=success_event.event_id,
@@ -335,7 +339,7 @@ class ExecutionSupervisor:
             if isinstance(exc, ExecutionLeaseLost):
                 terminal_status = "interrupted"
             transitioned = False
-            if not lease_lost.is_set():
+            if not lease_lost.is_set() and not terminal_commit_attempted:
                 try:
                     failed_at = self._now()
                     failure_event = Event(
