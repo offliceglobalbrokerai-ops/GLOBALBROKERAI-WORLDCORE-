@@ -1,5 +1,10 @@
+import os
+
 from fastapi.testclient import TestClient
 import pytest
+
+os.environ["WORLDCORE_API_TOKEN"] = "test-kernel-admin-token"
+os.environ.pop("WORLDCORE_READ_TOKEN", None)
 
 from worldcore.app import app
 
@@ -12,7 +17,10 @@ def configure_kernel_admin_token(monkeypatch):
 
 module_registry = app.state.module_registry
 
-client = TestClient(app)
+client = TestClient(
+    app,
+    headers={"Authorization": "Bearer test-kernel-admin-token"},
+)
 
 
 def test_kernel_module_listing_is_empty_by_default() -> None:
@@ -220,3 +228,29 @@ def test_kernel_mutations_accept_configured_admin_token_only(
         json=payload,
     )
     assert allowed.status_code == 201
+
+
+
+def test_omega_mutations_fail_closed_without_admin_token(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    local_client = TestClient(create_app(tmp_path / "omega-no-admin.sqlite3"))
+
+    response = local_client.post("/omega/modules/missing-module/enable")
+    assert response.status_code == 503
+
+
+def test_omega_mutations_reject_read_only_token(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.setenv("WORLDCORE_READ_TOKEN", "read-secret")
+    local_client = TestClient(create_app(tmp_path / "omega-read-only.sqlite3"))
+
+    response = local_client.post(
+        "/omega/modules/missing-module/enable",
+        headers={"Authorization": "Bearer read-secret"},
+    )
+    assert response.status_code == 403
