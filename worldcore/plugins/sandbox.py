@@ -11,6 +11,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -79,7 +80,7 @@ class PluginProcessSupervisor:
                 pass
 
     def terminate_plugin(self, tenant_id: str, plugin_id: str) -> int:
-        """Cancel current and concurrently launching processes for one tenant plugin.
+        """Cancel and wait for processes scoped to one tenant plugin.
 
         This is an in-memory execution cancellation primitive, not a persistent
         permission revocation. A later authorized request may launch a new process.
@@ -91,9 +92,29 @@ class PluginProcessSupervisor:
         scope = (tenant_id, plugin_id)
         with self._active_lock:
             self._termination_generation[scope] += 1
-            processes = tuple(self._active.pop(scope, set()))
+            processes = tuple(self._active.get(scope, set()))
         for process in processes:
             self._terminate_process_tree(process)
+        deadline = time.monotonic() + 2.0
+        for process in processes:
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                process.wait(timeout=remaining)
+            except subprocess.TimeoutExpired as exc:
+                raise SandboxExecutionError(
+                    "plugin process did not terminate after cancellation"
+                ) from exc
+            if os.name == "posix":
+                while True:
+                    try:
+                        os.killpg(process.pid, 0)
+                    except ProcessLookupError:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise SandboxExecutionError(
+                            "plugin process group did not terminate after cancellation"
+                        )
+                    time.sleep(0.01)
         return len(processes)
 
     def execution_generation(self, tenant_id: str, plugin_id: str) -> int:
