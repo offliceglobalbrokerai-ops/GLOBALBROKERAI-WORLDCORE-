@@ -528,8 +528,17 @@ class IdentityStore:
             or len(module_id) > 128 or any(char.isspace() for char in module_id)
         ):
             raise IdentityError("invalid module identifier")
-        if permission not in {"read", "operate", "admin"}:
+        if not isinstance(permission, str) or permission not in {"read", "operate", "admin"}:
             raise IdentityError("invalid module permission")
+        if (
+            not isinstance(target_user_id, str) or not target_user_id.strip()
+            or len(target_user_id) > 128
+        ):
+            raise IdentityError("invalid target user identifier")
+        if tenant_id is not None and (
+            not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128
+        ):
+            raise IdentityError("invalid workspace identifier")
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -576,7 +585,10 @@ class IdentityStore:
             return [dict(row) for row in rows]
 
     def can_access_module(self, user_id: str, module_id: str, permission: str = "read") -> bool:
-        if permission not in {"read", "operate", "admin"}:
+        if (
+            not isinstance(permission, str) or permission not in {"read", "operate", "admin"}
+            or not isinstance(module_id, str) or not module_id.strip()
+        ):
             return False
         self.initialize()
         with self._connect() as db:
@@ -693,7 +705,7 @@ class IdentityStore:
         """Change a role only when the supplied live session belongs to an owner."""
         from worldcore.kernel_product.authorization import AuthorizationPolicy, Principal, ROLE_PERMISSIONS
 
-        if new_role not in ROLE_PERMISSIONS:
+        if not isinstance(new_role, str) or new_role not in ROLE_PERMISSIONS:
             raise IdentityError("unknown role")
         self.initialize()
         with self._connect() as db:
