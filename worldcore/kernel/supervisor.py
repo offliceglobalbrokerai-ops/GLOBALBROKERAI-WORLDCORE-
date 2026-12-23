@@ -279,12 +279,12 @@ class ExecutionSupervisor:
     def run(self, execution_id: str, request: ExecutionRequest) -> dict[str, object]:
         if not isinstance(execution_id, str) or not execution_id.strip() or len(execution_id) > 128:
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
-        request_hash = self._request_hash(request)
         with self._active_lock:
             if execution_id in self._active_executions or execution_id in self._starting_executions:
                 raise ExecutionAlreadyInProgress(execution_id)
             self._starting_executions.add(execution_id)
         try:
+            request_hash = self._request_hash(request)
             created_at = self._now()
             created_event = Event(
                 "kernel.execution.queued",
@@ -308,6 +308,8 @@ class ExecutionSupervisor:
                 if existing["status"] == "running":
                     raise ExecutionAlreadyInProgress(execution_id)
                 if existing["status"] != "queued":
+                    with self._active_lock:
+                        self._starting_executions.discard(execution_id)
                     return existing
 
             with self._active_lock:
