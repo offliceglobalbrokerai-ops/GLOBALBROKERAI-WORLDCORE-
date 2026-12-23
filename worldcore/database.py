@@ -42,7 +42,9 @@ class TaskStore:
                     prompt TEXT NOT NULL,
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK(status IN ('queued', 'running', 'succeeded', 'failed')),
+                    status TEXT NOT NULL CHECK(
+                        status IN ('queued', 'running', 'succeeded', 'failed')
+                    ),
                     result TEXT,
                     error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -88,8 +90,8 @@ class TaskStore:
             connection.execute("BEGIN IMMEDIATE")
             clauses = [
                 "(status = 'queued' OR "
-                "(status = 'running' AND lease_expires_at IS NOT NULL "
-                "AND lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))"
+                "(status = 'running' AND (lease_expires_at IS NULL OR "
+                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER)))"
             ]
             parameters: list[object] = []
             if task_id is not None:
