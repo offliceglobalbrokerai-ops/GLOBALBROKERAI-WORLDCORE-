@@ -45,11 +45,14 @@ generation.
 ## Explicitly deferred
 
 Streaming requires a streaming provider protocol and API response contract;
-it is not simulated by buffering a completed response. Automatic retries
-require provider-specific transient-error classification and idempotency rules;
-therefore this version does not retry failed generations. Crash leases and
-durable task recovery belong to the persistent task worker/store, not this
-in-process scheduler. No paid fallback is permitted.
+it is not simulated by buffering a completed response. The orchestrator itself does not retry provider calls. Durable task retries
+are implemented one layer above it by `TaskWorker`, which classifies provider
+availability, timeout and transport failures, applies bounded exponential
+backoff and persists retry due times in SQLite. Crash leases, heartbeat
+renewal, cancellation requests and dead-letter metadata belong to the
+persistent task worker/store, not this in-process scheduler. External
+side-effecting providers must still be idempotent because task delivery is
+at-least-once. No paid fallback is permitted.
 
 ## Validation
 
