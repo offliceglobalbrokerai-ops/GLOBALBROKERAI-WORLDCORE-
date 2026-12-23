@@ -65,3 +65,22 @@ def test_unknown_roles_and_permissions_fail_closed(tmp_path):
     assert not roles.is_allowed("root", "platform.*")
     assert not roles.is_allowed("root", "../platform.roles.assign")
     assert not roles.is_allowed("root", "")
+
+
+def test_role_assignments_survive_service_restart(tmp_path):
+    database = tmp_path / "persistent-platform-roles.sqlite3"
+    first = PlatformRoleService(PlatformRoleStore(database))
+    first.bootstrap_first_admin("root")
+    first.assign_role("root", "auditor", "security_auditor")
+
+    restarted = PlatformRoleService(PlatformRoleStore(database))
+    assert restarted.roles_for("auditor") == ("security_auditor",)
+    assert restarted.is_allowed("auditor", "platform.audit.read")
+
+
+def test_second_admin_can_be_added_before_first_is_revoked(tmp_path):
+    roles = make_service(tmp_path)
+    roles.bootstrap_first_admin("root")
+    assert roles.assign_role("root", "backup-admin", "platform_admin")
+    assert roles.revoke_role("root", "root", "platform_admin")
+    assert roles.roles_for("backup-admin") == ("platform_admin",)
