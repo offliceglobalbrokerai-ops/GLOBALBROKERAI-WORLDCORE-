@@ -11,7 +11,7 @@ import json
 import os
 import signal
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from threading import Event, Thread
 from pathlib import Path
@@ -42,6 +42,7 @@ class PluginProcessSupervisor:
         timeout_seconds: float = 10.0,
         max_output_bytes: int = 65_536,
         max_input_bytes: int = 1_048_576,
+        enforcement_verifier: Callable[[tuple[str, ...]], bool] | None = None,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -50,6 +51,10 @@ class PluginProcessSupervisor:
         if max_input_bytes <= 0:
             raise ValueError("max_input_bytes must be positive")
         self._launcher = tuple(launcher or ())
+        # A launcher path is configuration, not evidence that OS isolation is active.
+        # Only trusted host integration may provide a verifier for its enforcement
+        # contract; environment configuration deliberately cannot provide one.
+        self._enforcement_verifier = enforcement_verifier
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
         self.max_input_bytes = max_input_bytes
@@ -73,7 +78,23 @@ class PluginProcessSupervisor:
 
     @property
     def enabled(self) -> bool:
-        return bool(self._launcher)
+        return bool(self._launcher) and self._enforcement_verifier is not None
+
+    def _require_verified_enforcement(self) -> None:
+        if not self._launcher or self._enforcement_verifier is None:
+            raise SandboxUnavailableError(
+                "plugin execution is disabled: sandbox enforcement has not been verified"
+            )
+        try:
+            verified = self._enforcement_verifier(self._launcher)
+        except Exception as exc:
+            raise SandboxUnavailableError(
+                "plugin execution is disabled: sandbox enforcement verification failed"
+            ) from exc
+        if verified is not True:
+            raise SandboxUnavailableError(
+                "plugin execution is disabled: sandbox enforcement has not been verified"
+            )
 
     def execute(
         self,
@@ -84,8 +105,7 @@ class PluginProcessSupervisor:
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
-        if not self.enabled:
-            raise SandboxUnavailableError("plugin execution is disabled: no sandbox launcher configured")
+        self._require_verified_enforcement()
         root = Path(package_root).resolve(strict=True)
         if not root.is_dir():
             raise ValueError("package_root must be a directory")
