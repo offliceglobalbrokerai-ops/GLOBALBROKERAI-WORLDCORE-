@@ -14,6 +14,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
+from worldcore.kernel.events import Event
+
 
 _EVENT_NAME = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -153,11 +155,19 @@ class KernelStore:
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        if not isinstance(payload, dict):
-            raise ValueError("event payload must be a JSON object")
+        timestamp = datetime.fromisoformat(occurred_at)
+        validated_event = Event(event_name, payload, event_id, timestamp)
+        if (
+            not isinstance(actor_id, str) or not actor_id.strip()
+            or len(actor_id) > 128 or not actor_id.isprintable()
+        ):
+            raise ValueError("actor_id must be printable text of 1 to 128 characters")
         encoded = json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+            validated_event.payload, sort_keys=True, separators=(",", ":"), allow_nan=False
         )
+        event_id = validated_event.event_id
+        event_name = validated_event.name
+        occurred_at = validated_event.occurred_at.isoformat()
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             integrity = self._verify_audit_connection(connection)
