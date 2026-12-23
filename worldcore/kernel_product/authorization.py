@@ -12,12 +12,14 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "viewer": frozenset({
         "kernel.status.read",
         "kernel.components.read",
+        "kernel.modules.read",
         "kernel.workers.read",
         "kernel.audit.read",
     }),
     "operator": frozenset({
         "kernel.status.read",
         "kernel.components.read",
+        "kernel.modules.read",
         "kernel.workers.read",
         "kernel.audit.read",
         "kernel.workers.control",
@@ -25,6 +27,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "security_admin": frozenset({
         "kernel.status.read",
         "kernel.components.read",
+        "kernel.modules.read",
         "kernel.workers.read",
         "kernel.audit.read",
         "kernel.policy.manage",
@@ -34,6 +37,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "owner": frozenset({
         "kernel.status.read",
         "kernel.components.read",
+        "kernel.modules.read",
         "kernel.workers.read",
         "kernel.audit.read",
         "kernel.workers.control",
