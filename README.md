@@ -119,16 +119,16 @@ Organization-scoped Intelligence includes discovery, matching, metadata-only age
 
 ## Organization plugin catalogue
 
-GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for plugin declarations, declared capabilities, explicit grants and audit history. It is separate from the local process-wide plugin installer and does not execute plugin code. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for the security boundary and remaining runtime work.
+GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for plugin declarations, declared capabilities, explicit grants and audit history. Tenant plugin execution is now dispatched through the durable Kernel Worker Pool and Execution Supervisor; it remains fail-closed unless an operator-reviewed sandbox launcher is configured. The global process-wide plugin installer remains a separate local tool. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for the security boundary and remaining runtime work.
 
 
 ## Plugin publisher trust and signing
 
-The next plugin security milestone specifies publisher identities, Ed25519 package signatures, key revocation, tenant trust boundaries and mandatory negative tests. This is a design specification; publisher signature verification is not yet implemented. See [docs/PLUGIN_TRUST_AND_SIGNING.md](docs/PLUGIN_TRUST_AND_SIGNING.md).
+Tenant package publisher trust supports Ed25519 signature verification, key activation/revocation and tenant package signature checks. Global/local plugin trust and publisher lifecycle remain separate work; see [docs/PLUGIN_TRUST_AND_SIGNING.md](docs/PLUGIN_TRUST_AND_SIGNING.md).
 
 ## Organization plugin packages
 
-Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation is metadata-only: package code is not executed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
+Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation remains metadata-only. A separate tenant execution API now uses durable kernel workers, but refuses to run until the external sandbox launcher is explicitly marked reviewed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
 
 
 ## Kernel resource accounting\n\nThe kernel includes an in-memory, thread-safe resource quota accountant with explicit per-module CPU-unit and memory-MiB reservations. These are accounting limits only; they do not enforce OS resource limits or provide process isolation. See [docs/KERNEL_RESOURCE_MANAGER.md](docs/KERNEL_RESOURCE_MANAGER.md).\n\n## Kernel execution readiness
