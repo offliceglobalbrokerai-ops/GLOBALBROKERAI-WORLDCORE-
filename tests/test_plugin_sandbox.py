@@ -683,3 +683,21 @@ def test_orphan_recovery_retains_malformed_process_identity_records(
     }
     assert removed == []
 
+@pytest.mark.parametrize("timeout", [True, 0, -1, float("nan"), float("inf"), "1"])
+def test_supervisor_rejects_invalid_timeout_configuration(timeout):
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        PluginProcessSupervisor(timeout_seconds=timeout)
+
+
+@pytest.mark.parametrize("limit", [True, 0, -1, 1.5, "1024"])
+@pytest.mark.parametrize("argument", ["max_output_bytes", "max_input_bytes"])
+def test_supervisor_rejects_invalid_byte_limits(limit, argument):
+    with pytest.raises(ValueError, match=argument):
+        PluginProcessSupervisor(**{argument: limit})
+
+
+@pytest.mark.parametrize("launcher", ["python -m plugin", b"python", ["python", ""], ["python", "bad\\x00arg"]])
+def test_supervisor_rejects_malformed_launcher_arguments(launcher):
+    with pytest.raises(ValueError, match="launcher"):
+        PluginProcessSupervisor(launcher)
+
