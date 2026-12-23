@@ -1877,6 +1877,33 @@ def create_app(
         return task
 
 
+    @application.post("/tasks/{task_id}/cancel", tags=["tasks"])
+    def cancel_task(task_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        task = application.state.task_store.request_task_cancel(
+            task_id, owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        kernel.record_event(
+            "ai.task.cancel_requested",
+            {"task_id": task_id, "status": task["status"]},
+            actor_id=str(user["user_id"]),
+        )
+        return task
+
+    @application.get("/tasks/dead-letters", tags=["tasks"])
+    def list_task_dead_letters(
+        request: Request, limit: int = Query(default=50, ge=1, le=200)
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        return {
+            "dead_letters": application.state.task_store.list_dead_letters(
+                limit=limit, owner_id=str(user["user_id"])
+            )
+        }
+
+
     @application.post("/organizations/{organization_id}/tasks", status_code=201, tags=["tenant-tasks"])
     def create_tenant_task(organization_id: str, payload: TaskCreate, request: Request):
         user, _ = require_account(request)
@@ -1916,6 +1943,46 @@ def create_app(
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return task
+
+    @application.post("/organizations/{organization_id}/tasks/{task_id}/cancel", tags=["tenant-tasks"])
+    def cancel_tenant_task(organization_id: str, task_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = application.state.task_store.request_task_cancel(
+            task_id, tenant_id=context.organization_id
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        kernel.record_event(
+            "ai.tenant_task.cancel_requested",
+            {"task_id": task_id, "organization_id": organization_id,
+             "status": task["status"]},
+            actor_id=str(user["user_id"]),
+        )
+        return task
+
+    @application.get("/organizations/{organization_id}/tasks/dead-letters", tags=["tenant-tasks"])
+    def list_tenant_task_dead_letters(
+        organization_id: str, request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {
+            "dead_letters": application.state.task_store.list_dead_letters(
+                limit=limit, tenant_id=context.organization_id
+            )
+        }
 
     @application.post("/organizations/{organization_id}/tasks/{task_id}/run", tags=["tenant-tasks"])
     def run_tenant_task(organization_id: str, task_id: str, request: Request):
