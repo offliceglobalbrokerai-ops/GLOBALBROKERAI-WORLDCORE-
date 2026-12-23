@@ -439,3 +439,39 @@ def test_kernel_reads_do_not_observe_uncommitted_registry_mutations(tmp_path, mo
     monkeypatch.setattr(kernel, "commit_lifecycle_mutation", original_commit)
     kernel.register_module("stable_module", "1.0.0")
     assert [item.module_id for item in kernel.list_modules()] == ["stable_module"]
+
+
+def test_kernel_registry_reads_wait_for_durable_mutation(tmp_path, monkeypatch):
+    from threading import Event as ThreadEvent, Thread
+
+    kernel = Kernel(tmp_path / "concurrent-read.sqlite3")
+    commit_entered = ThreadEvent()
+    allow_commit = ThreadEvent()
+    read_finished = ThreadEvent()
+    observed = []
+    original_commit = kernel.commit_lifecycle_mutation
+
+    def delayed_commit(*args, **kwargs):
+        commit_entered.set()
+        assert allow_commit.wait(2)
+        return original_commit(*args, **kwargs)
+
+    monkeypatch.setattr(kernel, "commit_lifecycle_mutation", delayed_commit)
+    writer = Thread(target=lambda: kernel.register_module("atomic_read", "1.0.0"))
+    writer.start()
+    assert commit_entered.wait(1)
+
+    def read_modules():
+        observed.extend(kernel.list_modules())
+        read_finished.set()
+
+    reader = Thread(target=read_modules)
+    reader.start()
+    assert not read_finished.wait(0.05)
+    allow_commit.set()
+    writer.join(2)
+    reader.join(2)
+
+    assert not writer.is_alive()
+    assert not reader.is_alive()
+    assert [item.module_id for item in observed] == ["atomic_read"]
