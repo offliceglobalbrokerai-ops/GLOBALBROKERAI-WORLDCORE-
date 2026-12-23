@@ -165,6 +165,39 @@ def _task_scope_active_index(connection: sqlite3.Connection) -> bool:
     return True
 
 
+def _task_reliability_state(connection: sqlite3.Connection) -> bool:
+    if not _ensure_columns(
+        connection,
+        "tasks",
+        (
+            ("next_attempt_at", "INTEGER"),
+            ("cancel_requested_at", "INTEGER"),
+            ("heartbeat_at", "INTEGER"),
+        ),
+    ):
+        return False
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS task_dead_letters (
+            task_id TEXT PRIMARY KEY,
+            scope_key TEXT NOT NULL,
+            attempt_count INTEGER NOT NULL,
+            error_code TEXT NOT NULL,
+            failed_at INTEGER NOT NULL,
+            created_at TEXT NOT NULL DEFAULT
+                (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_due_retries "
+        "ON tasks(status,next_attempt_at,priority DESC,created_at)"
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_tasks_cancel_requests "
+        "ON tasks(status,cancel_requested_at)"
+    )
+    return True
+
+
 _MIGRATIONS: tuple[Migration, ...] = (
     (
         1,
@@ -213,6 +246,12 @@ _MIGRATIONS: tuple[Migration, ...] = (
         "indexed_scope_capacity_checks",
         "expression-index:scope-key,status,lease-expiry",
         _task_scope_active_index,
+    ),
+    (
+        9,
+        "task_retry_cancellation_and_dead_letters",
+        "tasks:next_attempt_at,cancel_requested_at,heartbeat_at;dead-letter-metadata;due-retry-and-cancel-indexes",
+        _task_reliability_state,
     ),
 )
 
