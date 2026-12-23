@@ -1852,6 +1852,16 @@ def create_app(
         if completed is None:
             current = store.get_task(task_id, owner_id=owner_id)
             if current is not None and current["status"] == "queued":
+                if (
+                    current["next_attempt_at"] is not None
+                    and current["next_attempt_at"] > int(
+                        datetime.now(timezone.utc).timestamp()
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Task retry is scheduled for a later time",
+                    )
                 raise HTTPException(
                     status_code=429,
                     detail="Account AI worker capacity is currently full",
@@ -2016,6 +2026,16 @@ def create_app(
         if completed is None:
             current = store.get_task(task_id, tenant_id=context.organization_id)
             if current is not None and current["status"] == "queued":
+                if (
+                    current["next_attempt_at"] is not None
+                    and current["next_attempt_at"] > int(
+                        datetime.now(timezone.utc).timestamp()
+                    )
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Task retry is scheduled for a later time",
+                    )
                 raise HTTPException(
                     status_code=429,
                     detail="Organization AI worker capacity is currently full",
