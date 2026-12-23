@@ -167,3 +167,19 @@ The control center is an expanded functional inspection GUI, not a finished comm
 ## CI
 
 Validation is intended to run locally. No GitHub Actions workflow is added.
+
+
+### Desktop worker cancellation control
+
+The Workers panel exposes a `Request cancel` action for a selected queued or running
+execution. The desktop client sends an authenticated POST only to the configured
+loopback Kernel API. It rejects non-loopback URLs and redirects, bounds the response,
+and accepts only a response matching the requested execution ID and the
+`cancellation_requested` status.
+
+The server remains the authority: it checks the live identity session, tenant scope,
+worker-control authorization, and module `operate` grant, then records the cancellation
+request in the security audit before asking the worker pool to cancel. A successful
+API response means the request was accepted; it is not proof that an already-running
+operating-system process has terminated. The UI refreshes the inventory and reports
+that distinction explicitly.
