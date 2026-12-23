@@ -294,6 +294,8 @@ class TenantPluginPackageManager:
             if staged_path.exists() and not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 staged_path.rename(path)
+            elif staged_path.exists() or not path.exists():
+                raise RuntimeError("unable to restore package after failed uninstall; recovery journal retained")
             with self._connect() as db:
                 db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
             raise
