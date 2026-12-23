@@ -1,22 +1,70 @@
-# Child workstream: 01-worker/lease-heartbeat
+# Kernel child clone 02 — Worker lease and heartbeat integrity
 
-Parent branch: `work/kernel-01-worker-lifecycle-20261223`
-Child branch: `work/01-worker-lease-heartbeat-20261223`
+## Execution state
+**PREPARED — NOT STARTED.**
+No autonomous worker/agent has been launched. Do not execute this assignment until the coordinator explicitly authorizes it.
 
-## Mandatory work instruction
-Lease lifecycle: inspect worker claim/heartbeat/complete/fail transitions; implement race-safe lease ownership and lost-lease behavior. Add tests for renewal, expiry, duplicate completion, stale recovery, and tenant ownership.
+## Identity and ownership
+- Repository: `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`
+- Parent workstream: `work/kernel-01-worker-lifecycle-20261223`
+- Assigned branch: `work/01-worker-lease-heartbeat-20261223`
+- Exclusive focus: correctness of lease timestamps, heartbeat renewal, atomic claim ownership, and recovery races. Clone 01 owns cancellation semantics; coordinate by documenting interfaces, but do not modify its branch.
 
-## Rules
-- Work only on this child branch; do not merge or rebase other work.
-- Inspect the actual source and current tests before changing anything.
-- Implement source changes, not documentation-only progress, whenever the canonical implementation exists.
-- Add focused regression and negative tests for every behavior changed.
-- Do not use GitHub Actions.
-- Do not weaken fail-closed behavior or label unverified OS controls as verified.
-- Do not modify credentials, production secrets, billing, legal decisions or unrelated modules.
-- Record exact files/commits changed, test commands and actual outcomes. If tests cannot run, state that explicitly.
-- If the required canonical source is absent, record the exact missing path and dependency as BLOCKED; do not fabricate a replacement.
-- No merge, deployment, force-push or destructive reset.
+## Mission
+Establish a race-safe lease protocol for task workers. A lease renewal must prove ownership of the current claim; expiry and recovery must be atomic; an old worker must never complete a task after its claim has been replaced.
 
-## Completion criteria
-A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+## Required source inspection
+Inspect current source and tests before coding:
+- `worldcore/database.py`
+- `worldcore/ai/worker.py`
+- `tests/test_task_worker.py`
+- Related task API/tenant ownership code only where it directly affects lease authorization.
+
+Read the actual branch versions. Do not assume the main branch or another child branch is the canonical source.
+
+## Required work
+1. Map the exact state transitions: queued → running → succeeded/failed, including claim token creation and clearing.
+2. Verify claim acquisition and stale recovery are serialized in SQLite transactions and protected against concurrent workers.
+3. Verify heartbeat renewal is conditional on task ID, running state, and the exact current claim token.
+4. Verify renewal cannot resurrect an already expired/recovered claim. If the current schema cannot distinguish this safely, design a minimal compatible fencing/expiry correction and document migration impact.
+5. Check lease timestamp representation, UTC handling, precision, and comparisons. Avoid mixing local time, wall-clock assumptions, or non-monotonic timestamps without an explicit contract.
+6. Verify recovery uses the same configured lease policy as the worker and cannot reclaim a live lease due to mismatched timeout defaults.
+7. Verify a new claim receives a fresh unpredictable fencing token and all terminal writes require that token.
+8. Test simultaneous heartbeat vs recovery, simultaneous recovery attempts, stale-token renewal, renewal after reclaim, duplicate completion, and cross-tenant claim attempts.
+9. Inspect thread scheduling and database lock behavior. Do not claim distributed correctness beyond the guarantees actually provided by SQLite and the deployment topology.
+10. Add focused regression tests and document schema compatibility and platform constraints.
+
+## Existing code to review
+Current worker code starts a heartbeat thread at roughly one-third of the configured lease duration and records lease loss if renewal returns false or raises. The store uses a claim token and SQLite conditional updates for renewal/completion, and stale recovery requeues expired running tasks.
+Do not accept these mechanisms without race analysis. In particular, check whether a heartbeat that begins before expiry can renew after the lease should have expired, and whether recovery and renewal serialize to the intended winner.
+
+## Acceptance criteria
+- Claim, renewal, recovery, and terminal completion have explicit atomic ownership rules.
+- Stale tokens cannot renew, complete, or fail tasks.
+- Expired leases cannot be revived after ownership has passed to another worker.
+- Concurrent recovery does not double-claim or corrupt state.
+- Tenant-scoped work remains inaccessible to an unscoped worker.
+- Focused tests pass locally and actual output is recorded.
+- Any unsupported distributed/clock guarantees are explicitly stated.
+- No GitHub Actions, merge, rebase, deployment, force-push, or destructive reset.
+
+## Suggested local verification
+From repository root, in a supported Python environment:
+```bash
+python -m compileall -q worldcore tests
+python -m pytest -q tests/test_task_worker.py
+```
+Then run the documented Kernel test runner if dependencies are available. These commands are instructions only; do not report them as executed unless they were actually run.
+
+## Boundaries
+- Work only on this child branch.
+- Do not implement cancellation APIs (owned by clone 01).
+- Do not weaken tenant isolation, claim-token fencing, audit, or fail-closed behavior.
+- Do not introduce cloud services or paid dependencies.
+- Do not claim multi-host lease safety without a supported shared database and clock/lease design.
+- If the required contract or source is absent, mark **BLOCKED** and identify the exact dependency.
+
+## Required handoff
+Report files inspected/changed, race conditions found, invariants implemented, migration effects, commit IDs, exact test commands and outputs, remaining risks, and final state COMPLETE/PARTIAL/BLOCKED.
+
+**Launch gate: remain NOT STARTED until explicit coordinator authorization.**
