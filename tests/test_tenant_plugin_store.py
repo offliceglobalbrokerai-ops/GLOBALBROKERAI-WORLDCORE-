@@ -1,7 +1,9 @@
-from worldcore.plugins.tenant_store import TenantPluginStore
 import threading
 import time
+
 import pytest
+
+from worldcore.plugins.tenant_store import TenantPluginStore
 
 
 def test_tenant_plugins_and_grants_are_isolated(tmp_path):
