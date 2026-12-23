@@ -9,6 +9,13 @@ from typing import Any
 from worldcore.ai.worker import TaskWorker
 
 
+def _is_finite_number(value: int | float) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
 class TaskWorkerSupervisor:
     """Run a fixed number of workers with explicit, observable lifecycle.
 
@@ -29,7 +36,7 @@ class TaskWorkerSupervisor:
         if (
             isinstance(poll_interval, bool)
             or not isinstance(poll_interval, (int, float))
-            or not math.isfinite(poll_interval)
+            or not _is_finite_number(poll_interval)
             or poll_interval <= 0
             or poll_interval > 3600
         ):
@@ -85,7 +92,7 @@ class TaskWorkerSupervisor:
         if timeout is not None and (
             isinstance(timeout, bool)
             or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
+            or not _is_finite_number(timeout)
             or timeout < 0
         ):
             raise ValueError("timeout must be a finite non-negative number")
