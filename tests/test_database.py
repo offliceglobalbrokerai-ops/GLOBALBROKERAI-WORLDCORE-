@@ -531,3 +531,28 @@ def test_expired_final_lease_is_recorded_in_dead_letter_queue(tmp_path):
     dead = store.list_dead_letters(owner_id="expired-owner")
     assert len(dead) == 1
     assert dead[0]["error_code"] == "LeaseExpiredMaxAttempts"
+
+
+
+def test_running_cancellation_survives_worker_crash_and_lease_expiry(tmp_path):
+    store = TaskStore(tmp_path / "cancel-expired-lease.db")
+    task = store.create_task(
+        prompt="cancel after crash", provider="local", model="test",
+        owner_id="crashed-owner",
+    )
+    claimed = store.claim_task(task["task_id"], lease_seconds=10)
+    requested = store.request_task_cancel(
+        task["task_id"], owner_id="crashed-owner"
+    )
+    assert requested["cancel_requested_at"] is not None
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+
+    assert store.claim_task() is None
+    recovered = store.get_task(task["task_id"], owner_id="crashed-owner")
+    assert recovered["status"] == "failed"
+    assert recovered["error"] == "TaskCancelled"
+    assert store.list_dead_letters(owner_id="crashed-owner") == []
