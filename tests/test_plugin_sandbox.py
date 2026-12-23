@@ -407,3 +407,99 @@ def test_supervisor_stops_running_process_when_durable_authorization_is_revoked(
     assert len(failures) == 1
     assert isinstance(failures[0], SandboxExecutionError)
     assert "revoked while running" in str(failures[0])
+
+
+
+def test_orphan_recovery_kills_only_matching_process_identity(monkeypatch):
+    import os
+    import signal
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    recorded = {
+        "execution_id": "exec-1", "pid": 43210, "process_group": 43210,
+        "start_ticks": 77, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    process = {**recorded, "pid": 43210}
+    monkeypatch.setattr(
+        sandbox_module, "linux_process_identity",
+        lambda pid: host if pid == os.getpid() else process,
+    )
+    signals = []
+
+    def fake_killpg(pgid, sig):
+        signals.append((pgid, sig))
+        if sig == 0:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(sandbox_module.os, "killpg", fake_killpg)
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [recorded], removed.append
+    )
+    assert report == {"status": "complete", "terminated": 1, "stale": 0, "unresolved": 0}
+    assert signals == [(43210, signal.SIGKILL), (43210, 0)]
+    assert removed == ["exec-1"]
+
+
+def test_orphan_recovery_does_not_kill_reused_pid(monkeypatch):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    recorded = {
+        "execution_id": "exec-reused", "pid": 43211, "process_group": 43211,
+        "start_ticks": 77, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    reused = {**recorded, "start_ticks": 999}
+    monkeypatch.setattr(
+        sandbox_module, "linux_process_identity",
+        lambda pid: host if pid == os.getpid() else reused,
+    )
+    monkeypatch.setattr(
+        sandbox_module.os, "killpg",
+        lambda *args: pytest.fail("a reused PID must never be signaled"),
+    )
+    removed = []
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [recorded], removed.append
+    )
+    assert report == {"status": "complete", "terminated": 0, "stale": 1, "unresolved": 0}
+    assert removed == ["exec-reused"]
+
+
+def test_orphan_recovery_ignores_records_from_other_hosts(monkeypatch):
+    import os
+    import worldcore.plugins.sandbox as sandbox_module
+
+    host = {
+        "pid": os.getpid(), "process_group": os.getpid(),
+        "start_ticks": 10, "uid": 1000,
+        "machine_id": "machine-a", "boot_id": "boot-a",
+    }
+    monkeypatch.setattr(sandbox_module, "linux_process_identity", lambda pid: host)
+    monkeypatch.setattr(
+        sandbox_module.os, "killpg",
+        lambda *args: pytest.fail("records from another host must not be signaled"),
+    )
+    removed = []
+    record = {
+        "execution_id": "exec-remote", "pid": 43212, "process_group": 43212,
+        "start_ticks": 77, "uid": 1000,
+        "machine_id": "machine-b", "boot_id": "boot-b",
+    }
+    report = PluginProcessSupervisor().recover_orphaned_processes(
+        [record], removed.append
+    )
+    assert report == {"status": "complete", "terminated": 0, "stale": 0, "unresolved": 0}
+    assert removed == []
