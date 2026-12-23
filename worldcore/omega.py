@@ -43,9 +43,11 @@ class OmegaControlPlane:
         )
         current = kernel.registry.get(self.module_id)
         if current is None:
-            current = kernel.register_module(self.module_id, self.version)
+            current = kernel.register_module(
+                self.module_id, self.version, actor_id="kernel.bootstrap"
+            )
         if current.state is not ModuleState.ENABLED:
-            kernel.enable_module(self.module_id)
+            kernel.enable_module(self.module_id, actor_id="kernel.bootstrap")
 
     async def submit_agent_task(
         self, task_id: str, agent_id: str, objective: str
