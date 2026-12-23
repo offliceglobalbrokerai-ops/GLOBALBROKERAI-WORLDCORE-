@@ -168,6 +168,29 @@ def identity_mfa_confirm(payload: MfaCodeRequest, principal: Principal = Depends
     except IdentityError as exc:
         raise HTTPException(status_code=400, detail='Invalid MFA confirmation code.') from exc
 
+class BootstrapOwnerRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=12, max_length=1024)
+    bootstrap_token: str = Field(min_length=32, max_length=512)
+
+class RoleChangeRequest(BaseModel):
+    role: str = Field(min_length=1, max_length=64)
+
+@app.post('/api/identity/bootstrap-owner', status_code=201)
+def identity_bootstrap_owner(payload: BootstrapOwnerRequest) -> dict:
+    try:
+        return _identity.bootstrap_owner(payload.email, payload.password, payload.bootstrap_token)
+    except (IdentityError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail='Owner bootstrap denied or already closed.') from exc
+
+@app.put('/api/identity/users/{target_user_id}/role', status_code=204)
+def identity_set_role(target_user_id: str, payload: RoleChangeRequest, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), principal: Principal = Depends(identity_principal)) -> None:
+    assert credentials is not None
+    try:
+        _identity.set_role(credentials.credentials, target_user_id, payload.role)
+    except IdentityError as exc:
+        raise HTTPException(status_code=403, detail='Role change denied.') from exc
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run local Kernel Core status API.")
     parser.add_argument("--host", default="127.0.0.1")
