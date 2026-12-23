@@ -18,6 +18,7 @@ class KernelDashboard:
         self.root = root
         self.product = KernelProduct()
         self.report: dict = {}
+        self.database_report: dict = {}
         self.filter_var = tk.StringVar()
         root.title("GLOBALBROKERAI — Kernel Control Center")
         root.geometry("1180x780")
@@ -69,6 +70,7 @@ class KernelDashboard:
         self.tabs.pack(fill="both", expand=True)
         self.overview_tab = ttk.Frame(self.tabs, padding=14)
         self.components_tab = ttk.Frame(self.tabs, padding=14)
+        self.runtime_tab = ttk.Frame(self.tabs, padding=14)
         self.security_tab = ttk.Frame(self.tabs, padding=14)
         self.diagnostics_tab = ttk.Frame(self.tabs, padding=14)
         self.audit_tab = ttk.Frame(self.tabs, padding=14)
@@ -77,6 +79,7 @@ class KernelDashboard:
         for frame, label in (
             (self.overview_tab, "Overview"),
             (self.components_tab, "Components"),
+            (self.runtime_tab, "Runtime"),
             (self.security_tab, "Security"),
             (self.diagnostics_tab, "Diagnostics"),
             (self.audit_tab, "Audit & Events"),
@@ -86,6 +89,7 @@ class KernelDashboard:
 
         self._build_overview()
         self._build_components()
+        self._build_runtime()
         self._build_security()
         self._build_diagnostics()
         self._build_audit()
@@ -158,6 +162,21 @@ class KernelDashboard:
             anchor="w", pady=(0, 6)
         )
         self.component_detail = self._text_panel(right, height=20)
+
+    def _build_runtime(self) -> None:
+        frame = self.runtime_tab
+        ttk.Label(frame, text="Runtime inventory", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        ttk.Label(
+            frame,
+            text=(
+                "Persisted metadata read from the configured SQLite database in "
+                "read-only mode. No module code is imported or executed."
+            ),
+            wraplength=900,
+        ).pack(anchor="w", pady=(0, 10))
+        self.runtime_text = self._text_panel(frame, height=22)
 
     def _build_security(self) -> None:
         frame = self.security_tab
@@ -276,6 +295,7 @@ class KernelDashboard:
 
     def refresh(self) -> None:
         self.report = self.product.status()
+        self.database_report = self.product.database_snapshot()
         components = self.report["components"]
         present = self.report["components_present"]
         expected = self.report["components_expected"]
@@ -292,6 +312,7 @@ class KernelDashboard:
         }
         summary["platform"] = platform.platform()
         summary["python"] = platform.python_version()
+        summary["database_read_only"] = self.database_report.get("available", False)
         self._set_text(self.overview_text, json.dumps(summary, indent=2))
         self._set_text(
             self.security_text,
@@ -322,35 +343,33 @@ class KernelDashboard:
                 f"{'OK' if path.is_file() else 'MISSING'}  {path.name}  ({detail})"
             )
         self._set_text(self.diagnostics_text, "\n".join(diagnostic_lines))
-        self._set_text(
-            self.audit_text,
-            "\n".join(
-                [
-                    "Audit backend: NOT CONNECTED",
-                    "Tamper-evident event chain: NOT VERIFIED",
-                    "Recent kernel events: NOT AVAILABLE",
-                    "",
-                    "The product does not fabricate audit events. A verified audit "
-                    "store and event source must be integrated before this panel can "
-                    "display authoritative activity.",
-                ]
+        runtime_view = {
+            "database_available": self.database_report.get("available", False),
+            "database_path": self.database_report.get("path"),
+            "sqlite_integrity": self.database_report.get("sqlite_integrity"),
+            "counts": self.database_report.get("counts", {}),
+            "modules": self.database_report.get("modules", []),
+            "capability_grants": self.database_report.get("grants", []),
+            "recent_executions": self.database_report.get("executions", []),
+        }
+        self._set_text(self.runtime_text, json.dumps(runtime_view, indent=2))
+        audit_view = {
+            "audit_integrity": self.database_report.get(
+                "audit_integrity", {"available": False, "reason": "database_unavailable"}
             ),
-        )
-        self._set_text(
-            self.configuration_text,
-            "\n".join(
-                [
-                    "Configuration mode: READ ONLY",
-                    "Kernel source: " + str(self.product.kernel_dir),
-                    "Runtime mutation: DISABLED",
-                    "Policy mutation: DISABLED",
-                    "Credential management: NOT IMPLEMENTED",
-                    "Remote administration: DISABLED",
-                    "",
-                    "No configuration file is modified by this application.",
-                ]
-            ),
-        )
+            "recent_audit_entries": self.database_report.get("audit", []),
+            "recent_events": self.database_report.get("events", []),
+        }
+        self._set_text(self.audit_text, json.dumps(audit_view, indent=2))
+        config_view = {
+            "mode": "READ ONLY",
+            "database_path": self.database_report.get("path"),
+            "configuration_keys": self.database_report.get("config_keys", []),
+            "values_exposed": False,
+            "credential_management": "NOT IMPLEMENTED",
+            "remote_administration": "DISABLED",
+        }
+        self._set_text(self.configuration_text, json.dumps(config_view, indent=2))
         self._populate_components()
         self.last_refresh.configure(
             text="Last refresh: " + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
@@ -360,7 +379,8 @@ class KernelDashboard:
         if not self.report:
             return
         self.root.clipboard_clear()
-        self.root.clipboard_append(json.dumps(self.report, indent=2))
+        export_data = {"status": self.report, "database": self.database_report}
+        self.root.clipboard_append(json.dumps(export_data, indent=2))
         self.root.update()
         messagebox.showinfo("Kernel Core", "Status report copied to clipboard.")
 
@@ -377,7 +397,8 @@ class KernelDashboard:
             return
         try:
             Path(filename).write_text(
-                json.dumps(self.report, indent=2), encoding="utf-8"
+                json.dumps({"status": self.report, "database": self.database_report}, indent=2),
+                encoding="utf-8"
             )
         except OSError as exc:
             messagebox.showerror("Export failed", str(exc))
