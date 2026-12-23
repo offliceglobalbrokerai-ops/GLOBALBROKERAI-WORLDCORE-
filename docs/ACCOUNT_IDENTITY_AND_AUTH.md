@@ -17,6 +17,18 @@ Passwords are not stored in plaintext. PBKDF2-HMAC-SHA256 uses a per-password ra
 
 Password policy: 12–1,024 characters. Session lifetime: 5 minutes to 30 days. Verification lifetime: 5 minutes to 7 days. Password-reset lifetime: 5 minutes to 24 hours.
 
+## Session inventory and account-side revocation
+
+The local account service now exposes a session inventory for an authenticated account and
+user-scoped revocation of one session or all sessions. Inventory records contain only the
+session identifier, creation time, expiry, revocation time and MFA-verification state; bearer
+tokens and token fingerprints are never returned. Revocation is constrained in the database
+query by both the authenticated user ID and the target session ID, so a guessed session ID
+cannot revoke another account's session.
+
+This is a service-layer capability. A public device-management route and device metadata
+(client label, last-seen time and trusted-device state) are not claimed by this milestone.
+
 ## Integration boundary — not yet production-ready
 
 This milestone provides the account service and persistence primitives, not public HTTP registration/login routes. It does not yet include browser cookie handling, rate limiting, MFA, account lockout, email/SMS delivery, OAuth, or organization authorization. Raw verification/reset tokens are returned to trusted internal callers and must only be sent through a configured delivery adapter; never expose them in public API responses or logs. No email is sent automatically.
