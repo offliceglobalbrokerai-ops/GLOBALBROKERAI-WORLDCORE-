@@ -422,7 +422,7 @@ class IdentityStore:
         self.initialize()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM identity_users LIMIT 1").fetchone():
+            if db.execute("SELECT 1 FROM identity_users WHERE role='owner' LIMIT 1").fetchone():
                 db.rollback()
                 raise IdentityError("owner bootstrap is already closed")
             db.execute(
