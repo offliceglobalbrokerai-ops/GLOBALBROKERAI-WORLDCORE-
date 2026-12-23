@@ -37,7 +37,7 @@ operating-system sandbox.
 - Integrity verification checks both the hash chain and the one-to-one match between event and audit rows. New writes fail closed when the existing chain is invalid.
 - Audit verification currently scans the full local journal on each append; this is intentionally conservative for the current local kernel, but should be replaced by a separately anchored/checkpointed audit design before high-volume production use.
 - Kernel startup refuses to load a database whose event/audit history fails integrity verification; orphaned or mismatched plugin manifests also fail closed.
-- Event names, actor IDs and event payloads are validated; event payloads must be finite JSON objects no larger than 64 KiB.
+- Event names, actor IDs and event payloads are validated; event payloads must be finite JSON objects no larger than 64 KiB and reject common credential/secret field names.
 - A successful local integrity check does not prove protection against an attacker who can rewrite the database and recompute the entire chain. Production deployments need external/remote audit anchoring and protected backups.
 
 ## Configuration boundary
@@ -51,7 +51,9 @@ The event bus is synchronous and in-process. Each subscriber receives an isolate
 ## Operational checks
 
 Use `Kernel.health.report()` for a read-only diagnostic snapshot and `Kernel.audit_integrity()`
-for event/audit consistency. Close long-lived kernels with `Kernel.close()` or a `with Kernel(...)` context manager. Back up the SQLite database using SQLite's backup API or a
+for event/audit consistency. Create verified, consistent backups with `Kernel.backup_to(path)`;
+this uses SQLite's online backup API rather than copying a live database file. Close long-lived
+kernels with `Kernel.close()` or a `with Kernel(...)` context manager. Back up the SQLite database using SQLite's backup API or a
 consistent filesystem snapshot; do not copy a live database file without accounting for
 its journal/WAL state.
 
