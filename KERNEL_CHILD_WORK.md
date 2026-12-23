@@ -42,3 +42,13 @@ Follow-up input hardening: role validation now checks type before set membership
 - Commit: `5379f6bdf156af76e8000063fe83f41e7ce4697a` (implementation).
 - Commit: `7a19f1ab9642cefbb4141ce5f1656599d8642b1a` (tests).
 - Test execution: NOT RUN. GitHub contents API can write source but does not execute pytest.
+
+
+## Organization authorization input hardening — 2026-12-23
+
+- `OrganizationAccessService.require` now validates organization ID, user ID, and requested minimum role before role lookup.
+- Invalid or absent membership roles fail closed with `PermissionError`; malformed unhashable minimum roles no longer leak `TypeError`.
+- Added negative tests for malformed identity, malformed minimum roles, and invalid membership role.
+- Implementation commit: `929f3941731fb6cc2d8eddcbc4e0e361cbd6a185`.
+- Test commit: `2498ab4a8b213f44a2edf27135fe205643843fc5`.
+- Test execution: NOT RUN.
