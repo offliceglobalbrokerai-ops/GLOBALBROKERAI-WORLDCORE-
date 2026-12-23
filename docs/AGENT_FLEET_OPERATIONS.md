@@ -6,10 +6,10 @@ permissions or start execution.
 
 ## Durable task queue
 
-OMEGA stores specialist task metadata in the local SQLite database used by the
-application. This is separate from the kernel module registry and does not make
-the kernel the owner of task objectives, results, business records, legal data,
-payment state, or credentials.
+OMEGA stores specialist task metadata in a separate local SQLite database file.
+It is not stored in the kernel database or module registry. This keeps task
+objectives and results outside kernel ownership alongside business records, legal
+data, payment state, and credentials.
 
 The queue supports:
 - persistent queued/running/succeeded/failed task states;
