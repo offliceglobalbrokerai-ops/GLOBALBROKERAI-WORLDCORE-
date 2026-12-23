@@ -256,6 +256,10 @@ class TenantMembershipRequest(BaseModel):
 class ModuleGrantRequest(BaseModel):
     permission: str = Field(min_length=1, max_length=16)
 
+
+class WorkerAdmissionRequest(BaseModel):
+    accepting: bool
+
 @app.post('/api/identity/bootstrap-owner', status_code=201)
 def identity_bootstrap_owner(payload: BootstrapOwnerRequest) -> dict:
     try:
@@ -410,6 +414,47 @@ def kernel_tenant_worker_runtime(
         "sandbox_verified": False,
         "public_execution_submission": False,
         "administrative_worker_controls": False,
+    }
+
+
+
+@app.put('/api/kernel/workers/admission')
+def kernel_worker_admission(
+    payload: WorkerAdmissionRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    principal: Principal = Depends(identity_principal),
+) -> dict:
+    """Pause or resume new submissions; existing queued/running tasks are untouched."""
+    if principal.role != 'owner':
+        raise HTTPException(status_code=403, detail='Workspace owner role is required.')
+    if credentials is None or credentials.scheme.casefold() != 'bearer':
+        raise HTTPException(status_code=401, detail='Live bearer session required.')
+    pool = _worker_pool
+    if pool is None or not callable(getattr(pool, 'set_accepting', None)):
+        raise HTTPException(status_code=503, detail='Worker admission control is unavailable.')
+    try:
+        _identity.record_security_event(
+            credentials.credentials,
+            'kernel.worker.admission_changed',
+            {
+                'tenant_id': principal.tenant_id,
+                'accepting': payload.accepting,
+            },
+        )
+    except IdentityError as exc:
+        raise HTTPException(
+            status_code=503, detail='Worker admission audit is unavailable.'
+        ) from exc
+    try:
+        pool.set_accepting(payload.accepting)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503, detail='Worker admission state could not be changed.'
+        ) from exc
+    return {
+        'accepting': payload.accepting,
+        'status': 'accepting' if payload.accepting else 'paused',
+        'existing_work_affected': False,
     }
 
 
