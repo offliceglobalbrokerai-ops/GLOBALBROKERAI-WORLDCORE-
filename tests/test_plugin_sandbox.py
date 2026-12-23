@@ -584,3 +584,56 @@ def test_environment_launcher_requires_explicit_operator_review(monkeypatch):
     monkeypatch.setenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "true")
     reviewed = PluginProcessSupervisor.from_environment()
     assert reviewed.enabled is True
+
+
+def test_environment_configures_cgroup_v2_resource_limits(monkeypatch, tmp_path):
+    import json
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
+
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    (tmp_path / "cgroup.subtree_control").write_text("cpu memory pids")
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        json.dumps(["/usr/bin/worldcore-sandbox-launcher", "{cgroup_path}"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "true")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_V2_ROOT", str(tmp_path))
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_CPU_QUOTA_US", "50000")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_MEMORY_MAX_BYTES", "134217728")
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "32")
+    supervisor = PluginProcessSupervisor.from_environment()
+
+    assert supervisor.enabled is True
+    assert isinstance(supervisor._cgroup_manager, CgroupV2Manager)
+    assert supervisor._cgroup_manager.root == tmp_path.resolve()
+    assert supervisor._cgroup_limits == CgroupV2Limits(
+        cpu_quota_us=50000, memory_max_bytes=134217728, pids_max=32
+    )
+
+
+def test_environment_rejects_cgroup_limits_without_delegated_root(monkeypatch):
+    import json
+
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        json.dumps(["/usr/bin/worldcore-sandbox-launcher", "{cgroup_path}"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "32")
+    monkeypatch.delenv("WORLDCORE_PLUGIN_CGROUP_V2_ROOT", raising=False)
+    with pytest.raises(ValueError, match="CGROUP_V2_ROOT is required"):
+        PluginProcessSupervisor.from_environment()
+
+
+def test_environment_rejects_invalid_cgroup_limit(monkeypatch, tmp_path):
+    import json
+
+    (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    (tmp_path / "cgroup.subtree_control").write_text("cpu memory pids")
+    monkeypatch.setenv(
+        "WORLDCORE_PLUGIN_SANDBOX_LAUNCHER",
+        json.dumps(["/usr/bin/worldcore-sandbox-launcher", "{cgroup_path}"]),
+    )
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_V2_ROOT", str(tmp_path))
+    monkeypatch.setenv("WORLDCORE_PLUGIN_CGROUP_PIDS_MAX", "many")
+    with pytest.raises(ValueError, match="invalid integer"):
+        PluginProcessSupervisor.from_environment()
