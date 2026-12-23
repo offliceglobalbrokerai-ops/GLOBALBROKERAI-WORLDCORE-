@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.component_registry import list_pinned_components
 
 
 class OmegaControlPlane:
@@ -64,6 +65,8 @@ class OmegaControlPlane:
             "production_ready": False,
             "execution_mode": "declarative_metadata_only",
             "services": services,
+            "external_components": list_pinned_components(),
+            "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
             "initialized_service_count": sum(
                 1 for service in services.values() if service["initialized"]

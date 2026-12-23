@@ -128,3 +128,20 @@ def test_omega_rejects_lifecycle_requests_when_authority_is_disabled(tmp_path):
 
     with pytest.raises(RuntimeError, match="not enabled"):
         omega.enable_module("worldcore.identity")
+
+
+def test_omega_reports_all_pinned_external_components_without_claiming_runtime_integration(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-components.sqlite3"))
+    report = omega.status()
+
+    assert report["external_component_count"] == 11
+    components = report["external_components"]
+    assert len(components) == 11
+    assert {item["repository"] for item in components} >= {
+        "Pico",
+        "CLINICAL-DOCUMENTATION-INTEGRITY-LAYER",
+        "omega-repair-guardian",
+        "cz",
+    }
+    assert all(item["commit"] and item["integration_state"] for item in components)
+    assert any(item["integration_state"] == "private_bridge_not_connected" for item in components)
