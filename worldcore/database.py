@@ -63,8 +63,9 @@ class TaskStore:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             if task_id is None and tenant_id is None:
+                # The shared worker queue must never consume organization-owned work.
                 row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE status = 'queued' "
+                    "SELECT task_id FROM tasks WHERE status = 'queued' AND tenant_id IS NULL "
                     "ORDER BY created_at, task_id LIMIT 1"
                 ).fetchone()
             elif task_id is None:
@@ -74,8 +75,9 @@ class TaskStore:
                     (tenant_id,),
                 ).fetchone()
             elif tenant_id is None:
+                # An unscoped claim is restricted to personal tasks, never any tenant.
                 row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
+                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued' AND tenant_id IS NULL",
                     (task_id,),
                 ).fetchone()
             else:
