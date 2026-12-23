@@ -30,3 +30,27 @@ def test_worker_cli_rejects_invalid_request_timeout(monkeypatch, timeout):
         main()
 
     assert exc_info.value.code == 2
+
+
+
+@pytest.mark.parametrize(
+    ("request_timeout", "lease_seconds"),
+    [("60", "60"), ("60", "0"), ("60", "nan"), ("120", "inf")],
+)
+def test_worker_cli_requires_lease_longer_than_request_timeout(
+    monkeypatch, request_timeout, lease_seconds
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "worldcore-worker",
+            "--request-timeout", request_timeout,
+            "--lease-seconds", lease_seconds,
+        ],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
