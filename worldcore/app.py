@@ -33,7 +33,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import (
     Kernel, ModuleState, ModulePermissionService, ModulePermissionStore,
-    CentralPolicyDecisionService, PolicyStore,
+    CentralPolicyDecisionService, PolicyStore, SecurityAuditStore,
 )
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
@@ -614,6 +614,7 @@ def create_app(
     application.state.policy_decision_service = CentralPolicyDecisionService(
         application.state.policy_store, application.state.module_permission_service
     )
+    application.state.security_audit_store = SecurityAuditStore(database_path)
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
@@ -659,7 +660,8 @@ def create_app(
     application.state.plugin_signature_required = signature_required
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
     application.state.kernel_execution_gateway = KernelExecutionGateway(
-        kernel, application.state.plugin_process_supervisor
+        kernel, application.state.plugin_process_supervisor,
+        audit_store=application.state.security_audit_store,
     )
     application.state.execution_supervisor = ExecutionSupervisor(
         kernel,
@@ -1345,6 +1347,7 @@ def create_app(
                 payload=payload.payload,
                 cpu_units=payload.cpu_units,
                 memory_mb=payload.memory_mb,
+                principal_id=str(user["user_id"]),
             )
             execution_id = payload.execution_id or str(uuid4())
             prepared = application.state.execution_supervisor.prepare(
