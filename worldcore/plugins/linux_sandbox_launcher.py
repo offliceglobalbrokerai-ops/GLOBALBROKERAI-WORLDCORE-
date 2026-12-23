@@ -177,10 +177,10 @@ def main(argv: list[str] | None = None) -> int:
             command = build_bwrap_command(bwrap, root, relative, python, seccomp_fd)
             completed = subprocess.run(
                 command,
-            stdin=sys.stdin.buffer,
-            stdout=sys.stdout.buffer,
-            stderr=sys.stderr.buffer,
-            check=False,
+                stdin=sys.stdin.buffer,
+                stdout=sys.stdout.buffer,
+                stderr=sys.stderr.buffer,
+                check=False,
                 shell=False,
                 close_fds=True,
                 pass_fds=(seccomp_fd,),
