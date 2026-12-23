@@ -32,6 +32,7 @@ echo "[2/3] Run focused Kernel, OMEGA, sandbox and worker regressions"
   tests/test_kernel_api.py \
   tests/test_kernel_atomicity.py \
   tests/test_kernel_config_audit.py \
+  tests/test_kernel_audit_verify.py \
   tests/test_kernel_hardening.py \
   tests/test_kernel_operations.py \
   tests/test_kernel_self_repair_patch.py \
