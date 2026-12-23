@@ -28,3 +28,56 @@ def test_organization_endpoints_require_account_session(tmp_path):
     client=TestClient(create_app(tmp_path/"org-api.sqlite3"))
     assert client.get("/organizations").status_code==401
     assert client.post("/organizations",json={"name":"No session"}).status_code==401
+
+
+def test_tenant_plugin_revoke_requires_org_admin_and_uses_session_actor(tmp_path):
+    app = create_app(tmp_path / "tenant-plugin-api.sqlite3")
+    client = TestClient(app)
+    owner = account(client, "plugin-owner@example.com", "Plugin Owner")
+    outsider = account(client, "plugin-outsider@example.com", "Outsider")
+    created = client.post("/organizations", headers=owner, json={"name": "Plugin Org"})
+    assert created.status_code == 201
+    organization_id = created.json()["organization_id"]
+
+    registered = client.post(
+        f"/organizations/{organization_id}/plugins",
+        headers=owner,
+        json={
+            "plugin_id": "reports.export",
+            "version": "1.0.0",
+            "description": "Reports export",
+            "permissions": ["reports.read"],
+        },
+    )
+    assert registered.status_code == 201
+    granted = client.post(
+        f"/organizations/{organization_id}/plugins/reports.export/permissions/grant",
+        headers=owner,
+        json={"permission": "reports.read"},
+    )
+    assert granted.status_code == 200
+    assert granted.json()["granted_permissions"] == ["reports.read"]
+
+    denied = client.post(
+        f"/organizations/{organization_id}/plugins/reports.export/permissions/revoke",
+        headers=outsider,
+        json={"permission": "reports.read"},
+    )
+    assert denied.status_code == 403
+    assert app.state.tenant_plugin_store.get(
+        organization_id, "reports.export"
+    )["granted_permissions"] == ["reports.read"]
+
+    revoked = client.post(
+        f"/organizations/{organization_id}/plugins/reports.export/permissions/revoke",
+        headers=owner,
+        json={"permission": "reports.read"},
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["granted_permissions"] == []
+    token = owner["Authorization"].split(" ", 1)[1]
+    actor = app.state.auth_service.authenticate(token)
+    events = app.state.tenant_plugin_store.list_audit(organization_id)
+    revoke_events = [event for event in events if event["action"] == "permission_revoked"]
+    assert len(revoke_events) == 1
+    assert revoke_events[0]["actor_id"] == actor["user_id"]
