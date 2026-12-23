@@ -71,14 +71,16 @@ Every durable kernel event is also written to a sequential SHA-256 hash-linked a
 before a tenant plugin is delegated to the configured external process
 supervisor. It checks the organization-specific declaration, declared
 permission, explicit organization grant, exact installed version and package
-health. It refuses execution if no external launcher is configured and passes
-the tenant identifier in the process protocol.
+health. It refuses execution if no launcher is configured and passes the
+tenant identifier in the process protocol.
 
 The gate and opt-in supervisor are constructed in application state, but no
-public plugin invocation endpoint is exposed yet. This gate is not an
-operating-system sandbox. The operator-supplied launcher must independently
-enforce filesystem, network, syscall and resource limits. Do not treat
-application-level grants as OS isolation.
+public plugin invocation endpoint is exposed yet. The built-in Linux launcher
+uses bubblewrap for namespace, filesystem, network and capability isolation;
+it does not yet install a seccomp syscall allowlist. Hard CPU/memory/PID
+limits require explicitly configured cgroup v2 integration. Do not treat
+application-level grants as OS isolation or this implementation as a completed
+production security certification.
 
 
 ## Kernel execution gateway
