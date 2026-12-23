@@ -40,6 +40,14 @@ def main() -> int:
         "--max-running-per-scope", type=int, default=2,
         help="maximum simultaneous task claims per account or organization (1-64)",
     )
+    parser.add_argument(
+        "--retry-base-seconds", type=float, default=2.0,
+        help="initial delay before retrying a transient provider failure",
+    )
+    parser.add_argument(
+        "--retry-max-seconds", type=float, default=300.0,
+        help="maximum exponential retry delay (0-86400 seconds)",
+    )
     args = parser.parse_args()
     if isinstance(args.workers, bool) or not 1 <= args.workers <= 64:
         parser.error("--workers must be between 1 and 64")
@@ -51,6 +59,18 @@ def main() -> int:
         parser.error("--max-attempts must be between 1 and 100")
     if not 1 <= args.max_running_per_scope <= 64:
         parser.error("--max-running-per-scope must be between 1 and 64")
+    if (
+        not math.isfinite(args.retry_base_seconds)
+        or args.retry_base_seconds < 0
+        or args.retry_base_seconds > 86_400
+    ):
+        parser.error("--retry-base-seconds must be between 0 and 86400")
+    if (
+        not math.isfinite(args.retry_max_seconds)
+        or args.retry_max_seconds < args.retry_base_seconds
+        or args.retry_max_seconds > 86_400
+    ):
+        parser.error("--retry-max-seconds must be at least the base delay and at most 86400")
     if (
         not math.isfinite(args.lease_seconds)
         or args.lease_seconds <= args.request_timeout
@@ -68,6 +88,8 @@ def main() -> int:
         lease_seconds=args.lease_seconds,
         max_attempts=args.max_attempts,
         max_running_per_scope=args.max_running_per_scope,
+        retry_base_seconds=args.retry_base_seconds,
+        retry_max_seconds=args.retry_max_seconds,
     )
     supervisor = TaskWorkerSupervisor(
         worker,
