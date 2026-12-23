@@ -43,7 +43,9 @@ class Kernel:
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
-        self.config = KernelConfigManager(self.store, self._commit_config_mutation)
+        self.config = KernelConfigManager(
+            self.store, self._commit_config_mutation, access_lock=self._mutation_lock
+        )
         self.health = KernelHealthMonitor(self)
         try:
             self._restore()
