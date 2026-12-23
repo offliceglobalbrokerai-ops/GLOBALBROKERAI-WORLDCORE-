@@ -386,6 +386,8 @@ def kernel_tenant_worker_cancel(
     if context is None or context.get('tenant_id') != principal.tenant_id:
         # Do not reveal whether an execution ID exists in another workspace.
         raise HTTPException(status_code=404, detail='Worker execution not found.')
+    if context.get('state') == 'completed':
+        raise HTTPException(status_code=409, detail='Worker is no longer cancellable.')
     module_id = context.get('module_id')
     if not isinstance(module_id, str) or not _identity.can_access_module(
         principal.actor_id, module_id, 'operate'
