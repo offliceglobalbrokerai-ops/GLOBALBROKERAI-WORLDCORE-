@@ -1805,6 +1805,12 @@ def create_app(
         worker = application.state.task_worker
         completed = worker.run_task(task_id, owner_id=owner_id)
         if completed is None:
+            current = store.get_task(task_id, owner_id=owner_id)
+            if current is not None and current["status"] == "queued":
+                raise HTTPException(
+                    status_code=429,
+                    detail="Account AI worker capacity is currently full",
+                )
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
             raise HTTPException(
@@ -1896,6 +1902,12 @@ def create_app(
             task_id, tenant_id=context.organization_id
         )
         if completed is None:
+            current = store.get_task(task_id, tenant_id=context.organization_id)
+            if current is not None and current["status"] == "queued":
+                raise HTTPException(
+                    status_code=429,
+                    detail="Organization AI worker capacity is currently full",
+                )
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
             raise HTTPException(status_code=502, detail=f"AI task failed: {completed['error']}")
