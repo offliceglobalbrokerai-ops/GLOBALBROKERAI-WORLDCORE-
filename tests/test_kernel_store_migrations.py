@@ -258,3 +258,32 @@ def test_failed_backup_verification_removes_only_new_destination(tmp_path, monke
     with pytest.raises(RuntimeError, match="backup verification failed"):
         kernel.backup_to(destination)
     assert not destination.exists()
+
+
+def test_legacy_module_registry_migrates_dependency_constraints_additively(tmp_path):
+    database = tmp_path / "legacy-module-registry.sqlite3"
+    raw = sqlite3.connect(database)
+    raw.execute(
+        """CREATE TABLE kernel_modules (
+            module_id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('registered','enabled','disabled')),
+            dependencies TEXT NOT NULL DEFAULT '[]'
+        )"""
+    )
+    raw.execute(
+        "INSERT INTO kernel_modules(module_id,version,state,dependencies) VALUES (?,?,?,?)",
+        ("legacy-base", "1.0.0", "registered", "[]"),
+    )
+    raw.commit()
+    raw.close()
+
+    store = KernelStore(database)
+    modules = store.list_modules()
+    assert modules == [{
+        "module_id": "legacy-base",
+        "version": "1.0.0",
+        "state": "registered",
+        "dependencies": (),
+        "dependency_constraints": (),
+    }]

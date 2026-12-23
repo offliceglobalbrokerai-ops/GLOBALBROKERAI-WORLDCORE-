@@ -29,6 +29,7 @@ def test_kernel_module_listing_reports_registered_modules() -> None:
                     "version": "1.0.0",
                     "state": "registered",
                     "dependencies": [],
+                    "dependency_constraints": {},
                 }
             ]
         }
@@ -141,3 +142,46 @@ def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None
     assert client.get("/plugins").json()["plugins"] == []
     assert client.get("/kernel/modules").json()["modules"] == []
     assert client.get("/kernel/capabilities").json()["grants"] == {}
+
+
+def test_kernel_module_api_persists_dependency_version_constraints(tmp_path):
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(tmp_path / "kernel-version-constraints.sqlite3"))
+    base = client.post(
+        "/kernel/modules",
+        json={"module_id": "versioned-base", "version": "1.4.2"},
+    )
+    child = client.post(
+        "/kernel/modules",
+        json={
+            "module_id": "versioned-child",
+            "version": "1.0.0",
+            "dependencies": ["versioned-base"],
+            "dependency_constraints": {"versioned-base": "^1.2.0"},
+        },
+    )
+    assert base.status_code == 201
+    assert child.status_code == 201
+    assert child.json()["dependency_constraints"] == {"versioned-base": "^1.2.0"}
+    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
+    assert client.post("/kernel/modules/versioned-child/enable").status_code == 200
+
+
+def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(tmp_path / "kernel-version-mismatch.sqlite3"))
+    client.post("/kernel/modules", json={"module_id": "versioned-base", "version": "2.0.0"})
+    client.post(
+        "/kernel/modules",
+        json={
+            "module_id": "versioned-child",
+            "version": "1.0.0",
+            "dependencies": ["versioned-base"],
+            "dependency_constraints": {"versioned-base": "^1.0.0"},
+        },
+    )
+    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
+    response = client.post("/kernel/modules/versioned-child/enable")
+    assert response.status_code == 409

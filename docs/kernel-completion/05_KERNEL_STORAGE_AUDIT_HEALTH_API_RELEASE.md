@@ -15,7 +15,7 @@ Each table has one owning service and an explicit schema contract. All tenant-ow
 - migrations are monotonically versioned, named and checksummed;
 - an applied migration is immutable;
 - each migration is transactional and idempotent;
-- schema changes are additive or have an explicit reviewed data-preservation plan;
+- schema changes are additive or have an explicit reviewed data-preservation plan. The module registry's dependency-constraint column is added with a default empty constraint map so existing module rows remain compatible;
 - migration prerequisites are checked before application;
 - concurrent startup cannot apply the same migration twice;
 - interrupted migration leaves the database in a recoverable state;

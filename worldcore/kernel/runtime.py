@@ -46,10 +46,12 @@ class Kernel:
 
     @_lifecycle_synchronized
     def register_module(
-        self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
+        self, module_id: str, version: str, dependencies: tuple[str, ...] = (),
+        dependency_constraints: dict[str, str] | None = None,
     ) -> RegisteredModule:
         entry = self.registry.register(
-            ModuleDescriptor(module_id, version, dependencies), dependencies=dependencies
+            ModuleDescriptor(module_id, version, dependencies),
+            dependencies=dependencies, dependency_constraints=dependency_constraints,
         )
         event = Event("kernel.module.registered", {"module_id": module_id, "version": version})
         try:
@@ -57,6 +59,7 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
+                dependency_constraints=entry.dependency_constraints,
             )
         except Exception:
             self.registry.unregister(module_id)
@@ -241,6 +244,7 @@ class Kernel:
             self.registry.register(
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
                 dependencies=entry.dependencies,
+                dependency_constraints=dict(entry.dependency_constraints),
             )
             if entry.state is not ModuleState.REGISTERED:
                 self.registry.restore(module_id, entry.state)
@@ -322,7 +326,8 @@ class Kernel:
 
     def _persist(self, entry: RegisteredModule) -> None:
         self.store.save_module(
-            entry.module_id, entry.version, entry.state.value, entry.dependencies
+            entry.module_id, entry.version, entry.state.value, entry.dependencies,
+            entry.dependency_constraints,
         )
 
     def _restore(self) -> None:
@@ -339,6 +344,7 @@ class Kernel:
                         module_id, item["version"], item["dependencies"]
                     ),
                     dependencies=item["dependencies"],
+                    dependency_constraints=dict(item.get("dependency_constraints", ())),
                 )
                 pending_registration.pop(module_id)
                 progressed = True

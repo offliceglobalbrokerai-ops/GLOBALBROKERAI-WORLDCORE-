@@ -27,7 +27,7 @@ The current registry exposes registered/enabled/disabled. Add new states only wi
 ## 3. Transition rules
 
 - A module cannot register twice under the same tenant and module identity/version key.
-- Dependencies must exist, be valid and satisfy declared version ranges before activation.
+- Dependencies must exist, be valid and satisfy declared version ranges before activation. The registry now supports stable MAJOR.MINOR.PATCH constraints using exact versions, comparison terms, caret ranges and tilde ranges; these constraints are persisted with module metadata and revalidated on enable and restart.
 - Cycles are rejected with a diagnostic path.
 - Dependencies are enabled before dependents.
 - Dependents are quiesced/disabled before dependencies.

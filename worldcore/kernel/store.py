@@ -105,9 +105,19 @@ class KernelStore:
                     module_id TEXT PRIMARY KEY,
                     version TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('registered', 'enabled', 'disabled')),
-                    dependencies TEXT NOT NULL DEFAULT '[]'
+                    dependencies TEXT NOT NULL DEFAULT '[]',
+                    dependency_constraints TEXT NOT NULL DEFAULT '{}'
                 )"""
             )
+            module_columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(kernel_modules)"
+                ).fetchall()
+            }
+            if "dependency_constraints" not in module_columns:
+                connection.execute(
+                    "ALTER TABLE kernel_modules ADD COLUMN dependency_constraints TEXT NOT NULL DEFAULT '{}'"
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_grants (
                     module_id TEXT NOT NULL,
@@ -296,17 +306,21 @@ class KernelStore:
     def save_module_with_event(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
         *, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
+        dependency_constraints: tuple[tuple[str, str], ...] = (),
     ) -> bool:
         encoded = json.dumps(dependencies, separators=(",", ":"))
+        encoded_constraints = json.dumps(dict(dependency_constraints), sort_keys=True, separators=(",", ":"))
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                """INSERT INTO kernel_modules(module_id,version,state,dependencies)
-                   VALUES (?,?,?,?)
+                """INSERT INTO kernel_modules
+                   (module_id,version,state,dependencies,dependency_constraints)
+                   VALUES (?,?,?,?,?)
                    ON CONFLICT(module_id) DO UPDATE SET
                    version=excluded.version,state=excluded.state,
-                   dependencies=excluded.dependencies""",
-                (module_id, version, state, encoded),
+                   dependencies=excluded.dependencies,
+                   dependency_constraints=excluded.dependency_constraints""",
+                (module_id, version, state, encoded, encoded_constraints),
             )
             return self._append_event_transaction(
                 connection, event_id, event_name, payload, occurred_at
@@ -331,23 +345,28 @@ class KernelStore:
             return True, inserted
 
     def save_module(
-        self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
+        self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
+        dependency_constraints: tuple[tuple[str, str], ...] = (),
     ) -> None:
         encoded = json.dumps(dependencies, separators=(",", ":"))
+        encoded_constraints = json.dumps(dict(dependency_constraints), sort_keys=True, separators=(",", ":"))
         with self._lock, self._connect() as connection:
             connection.execute(
-                """INSERT INTO kernel_modules(module_id, version, state, dependencies)
-                   VALUES (?, ?, ?, ?)
+                """INSERT INTO kernel_modules
+                   (module_id,version,state,dependencies,dependency_constraints)
+                   VALUES (?,?,?,?,?)
                    ON CONFLICT(module_id) DO UPDATE SET
-                   version=excluded.version, state=excluded.state,
-                   dependencies=excluded.dependencies""",
-                (module_id, version, state, encoded),
+                   version=excluded.version,state=excluded.state,
+                   dependencies=excluded.dependencies,
+                   dependency_constraints=excluded.dependency_constraints""",
+                (module_id, version, state, encoded, encoded_constraints),
             )
 
     def list_modules(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
-                "SELECT module_id, version, state, dependencies FROM kernel_modules ORDER BY module_id"
+                """SELECT module_id,version,state,dependencies,dependency_constraints
+                   FROM kernel_modules ORDER BY module_id"""
             ).fetchall()
         return [
             {
@@ -355,6 +374,9 @@ class KernelStore:
                 "version": row["version"],
                 "state": row["state"],
                 "dependencies": tuple(json.loads(row["dependencies"])),
+                "dependency_constraints": tuple(sorted(
+                    json.loads(row["dependency_constraints"] or "{}").items()
+                )),
             }
             for row in rows
         ]

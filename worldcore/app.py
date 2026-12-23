@@ -441,9 +441,11 @@ class IntelligenceEventCreate(BaseModel):
 
 
 class KernelModuleCreate(BaseModel):
+    model_config = {"extra": "forbid"}
     module_id: str = Field(min_length=1, max_length=100)
     version: str = Field(min_length=1, max_length=100)
     dependencies: list[str] = Field(default_factory=list, max_length=50)
+    dependency_constraints: dict[str, str] = Field(default_factory=dict)
 
 
 class KernelCapabilityRequest(BaseModel):
@@ -972,6 +974,7 @@ def create_app(
                     "version": item.version,
                     "state": item.state.value,
                     "dependencies": list(item.dependencies),
+                    "dependency_constraints": dict(item.dependency_constraints),
                 }
                 for item in kernel.list_modules()
                 if item.module_id != application.state.ai_runtime_module_id
@@ -982,7 +985,8 @@ def create_app(
     def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
         try:
             item = kernel.register_module(
-                payload.module_id, payload.version, tuple(payload.dependencies)
+                payload.module_id, payload.version, tuple(payload.dependencies),
+                payload.dependency_constraints,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -991,6 +995,7 @@ def create_app(
             "version": item.version,
             "state": item.state.value,
             "dependencies": list(item.dependencies),
+            "dependency_constraints": dict(item.dependency_constraints),
         }
 
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])

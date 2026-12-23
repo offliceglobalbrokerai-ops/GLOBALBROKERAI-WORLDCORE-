@@ -464,3 +464,70 @@ def test_registry_rejects_noncanonical_module_metadata(module_id, version, depen
             ExampleModule(module_id=module_id, version=version),
             dependencies=dependencies,
         )
+
+
+def test_registry_enforces_semantic_dependency_version_ranges():
+    registry = ModuleRegistry()
+    registry.register(ExampleModule("base", "1.4.2"))
+    registry.register(
+        ExampleModule("extension", "2.0.0"),
+        dependencies=("base",),
+        dependency_constraints={"base": "^1.2.0"},
+    )
+    registry.enable("base")
+    assert registry.enable("extension").state is ModuleState.ENABLED
+
+
+@pytest.mark.parametrize(
+    ("dependency_version", "constraint"),
+    [
+        ("2.0.0", "^1.2.0"),
+        ("1.2.9", "~1.2.0"),
+        ("2.0.0", ">=1.0.0,<2.0.0"),
+        ("0.3.0", "^0.2.0"),
+    ],
+)
+def test_registry_rejects_incompatible_dependency_versions(dependency_version, constraint):
+    registry = ModuleRegistry()
+    registry.register(ExampleModule("base", dependency_version))
+    registry.register(
+        ExampleModule("extension", "1.0.0"),
+        dependencies=("base",),
+        dependency_constraints={"base": constraint},
+    )
+    registry.enable("base")
+    with pytest.raises(ValueError, match="version constraints"):
+        registry.enable("extension")
+
+
+def test_registry_rejects_invalid_or_unbound_dependency_constraints():
+    registry = ModuleRegistry()
+    registry.register(ExampleModule("base", "1.0.0"))
+    with pytest.raises(ValueError, match="declared dependencies"):
+        registry.register(
+            ExampleModule("extension", "1.0.0"),
+            dependency_constraints={"base": "^1.0.0"},
+        )
+    with pytest.raises(ValueError, match="dependency constraint"):
+        registry.register(
+            ExampleModule("extension", "1.0.0"),
+            dependencies=("base",),
+            dependency_constraints={"base": "latest"},
+        )
+
+
+def test_dependency_version_constraints_survive_kernel_restart(tmp_path):
+    database = tmp_path / "dependency-constraints.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("base", "1.4.2")
+    kernel.register_module(
+        "extension", "2.0.0", ("base",), {"base": "^1.2.0"}
+    )
+    kernel.enable_module("base")
+    kernel.enable_module("extension")
+
+    restored = Kernel(database)
+    module = restored.registry.get("extension")
+    assert module is not None
+    assert dict(module.dependency_constraints) == {"base": "^1.2.0"}
+    assert module.state is ModuleState.ENABLED

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+import re
 from threading import RLock
 from typing import Protocol
 
@@ -23,8 +24,68 @@ class RegisteredModule:
     version: str
     state: ModuleState = ModuleState.REGISTERED
     dependencies: tuple[str, ...] = ()
+    dependency_constraints: tuple[tuple[str, str], ...] = ()
 
 
+_VERSION_CORE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+_CONSTRAINT_TERM = re.compile(r"^(>=|<=|>|<|==|=)?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+
+
+def _version_core(value: str) -> tuple[int, int, int]:
+    match = _VERSION_CORE.fullmatch(value)
+    if match is None:
+        raise ValueError("version constraints require stable semantic versions MAJOR.MINOR.PATCH")
+    return tuple(int(part) for part in match.groups())
+
+
+def _validate_constraint(constraint: str) -> None:
+    if constraint == "*":
+        return
+    if not isinstance(constraint, str) or not constraint or constraint != constraint.strip():
+        raise ValueError("dependency version constraint must be a non-empty canonical string")
+    for term in constraint.split(","):
+        term = term.strip()
+        if term.startswith("^") or term.startswith("~"):
+            _version_core(term[1:])
+        elif _CONSTRAINT_TERM.fullmatch(term) is None:
+            raise ValueError("dependency constraint must use *, ^, ~ or comma-separated semantic version comparisons")
+
+
+def _version_satisfies(version: str, constraint: str) -> bool:
+    if constraint == "*":
+        return True
+    candidate = _version_core(version)
+    for term in constraint.split(","):
+        term = term.strip()
+        if term.startswith("^"):
+            lower = _version_core(term[1:])
+            upper = (
+                (lower[0] + 1, 0, 0) if lower[0] > 0
+                else (0, lower[1] + 1, 0) if lower[1] > 0
+                else (0, 0, lower[2] + 1)
+            )
+            if not lower <= candidate < upper:
+                return False
+            continue
+        if term.startswith("~"):
+            lower = _version_core(term[1:])
+            upper = (lower[0], lower[1] + 1, 0)
+            if not lower <= candidate < upper:
+                return False
+            continue
+        match = _CONSTRAINT_TERM.fullmatch(term)
+        if match is None:
+            raise ValueError("invalid dependency version constraint")
+        operator = match.group(1) or "=="
+        expected = tuple(int(part) for part in match.groups()[1:])
+        checks = {
+            ">=": candidate >= expected, "<=": candidate <= expected,
+            ">": candidate > expected, "<": candidate < expected,
+            "=": candidate == expected, "==": candidate == expected,
+        }
+        if not checks[operator]:
+            return False
+    return True
 class ModuleRegistry:
     """Metadata-only registry; it never imports or executes module code."""
 
@@ -33,7 +94,8 @@ class ModuleRegistry:
         self._lock = RLock()
 
     def register(
-        self, module: WorldcoreModule, *, dependencies: tuple[str, ...] = ()
+        self, module: WorldcoreModule, *, dependencies: tuple[str, ...] = (),
+        dependency_constraints: dict[str, str] | None = None,
     ) -> RegisteredModule:
         module_id = getattr(module, "module_id", "")
         version = getattr(module, "version", "")
@@ -64,6 +126,13 @@ class ModuleRegistry:
             raise ValueError("a module cannot depend on itself")
         if any(not _valid_identifier(item) or len(item) > 128 for item in dependencies):
             raise ValueError("dependencies must be lowercase module identifiers of at most 128 characters")
+        constraints = {} if dependency_constraints is None else dependency_constraints
+        if not isinstance(constraints, dict) or any(
+            not isinstance(key, str) or key not in dependencies for key in constraints
+        ):
+            raise ValueError("dependency constraints must reference declared dependencies")
+        for constraint in constraints.values():
+            _validate_constraint(constraint)
 
         with self._lock:
             if module_id in self._modules:
@@ -75,6 +144,7 @@ class ModuleRegistry:
                 module_id=module_id,
                 version=version,
                 dependencies=tuple(sorted(dependencies)),
+                dependency_constraints=tuple(sorted(constraints.items())),
             )
             self._modules[module_id] = entry
             return entry
@@ -82,14 +152,21 @@ class ModuleRegistry:
     def enable(self, module_id: str) -> RegisteredModule:
         with self._lock:
             current = self._require(module_id)
+            constraints = dict(current.dependency_constraints)
             unavailable = [
                 dependency
                 for dependency in current.dependencies
-                if self._modules[dependency].state is not ModuleState.ENABLED
+                if (
+                    self._modules[dependency].state is not ModuleState.ENABLED
+                    or not _version_satisfies(
+                        self._modules[dependency].version,
+                        constraints.get(dependency, "*"),
+                    )
+                )
             ]
             if unavailable:
                 raise ValueError(
-                    f"dependencies must be enabled first: {', '.join(unavailable)}"
+                    f"dependencies must be enabled and satisfy version constraints: {', '.join(unavailable)}"
                 )
             return self._replace_state(current, ModuleState.ENABLED)
 
@@ -137,10 +214,17 @@ class ModuleRegistry:
         with self._lock:
             current = self._require(module_id)
             if state is ModuleState.ENABLED:
+                constraints = dict(current.dependency_constraints)
                 unavailable = [
                     dependency
                     for dependency in current.dependencies
-                    if self._modules[dependency].state is not ModuleState.ENABLED
+                    if (
+                        self._modules[dependency].state is not ModuleState.ENABLED
+                        or not _version_satisfies(
+                            self._modules[dependency].version,
+                            constraints.get(dependency, "*"),
+                        )
+                    )
                 ]
                 if unavailable:
                     raise ValueError("cannot restore module before its dependencies")
@@ -165,6 +249,7 @@ class ModuleRegistry:
             version=current.version,
             state=state,
             dependencies=current.dependencies,
+            dependency_constraints=current.dependency_constraints,
         )
         self._modules[current.module_id] = updated
         return updated
