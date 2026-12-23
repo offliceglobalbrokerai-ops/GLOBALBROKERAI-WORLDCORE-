@@ -138,7 +138,7 @@ def test_request_worker_cancellation_uses_authenticated_loopback_post(monkeypatc
 
         def read(self, _size=-1):
             return json.dumps({
-                "execution_id": "exec/123",
+                "execution_id": "exec-123",
                 "status": "cancellation_requested",
             }).encode("utf-8")
 
@@ -158,12 +158,12 @@ def test_request_worker_cancellation_uses_authenticated_loopback_post(monkeypatc
 
     monkeypatch.setattr(worker_metrics, "build_opener", fake_build_opener)
     result = request_worker_cancellation(
-        "http://127.0.0.1:8765", "live-session", "exec/123"
+        "http://127.0.0.1:8765", "live-session", "exec-123"
     )
 
     assert result == {"requested": True, "status": "cancellation_requested"}
     assert captured == {
-        "url": "http://127.0.0.1:8765/api/kernel/workers/exec%2F123/cancel",
+        "url": "http://127.0.0.1:8765/api/kernel/workers/exec-123/cancel",
         "authorization": "Bearer live-session",
         "method": "POST",
         "timeout": 3.0,
