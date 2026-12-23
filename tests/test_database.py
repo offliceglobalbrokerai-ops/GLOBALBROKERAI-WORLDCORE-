@@ -78,14 +78,25 @@ def test_task_store_applies_versioned_migrations_idempotently(tmp_path):
             "SELECT 1 FROM sqlite_master WHERE type='index' "
             "AND name='idx_tasks_scope_active'"
         ).fetchone()
+        retry_index = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='index' "
+            "AND name='idx_tasks_due_retries'"
+        ).fetchone()
+        dead_letter_table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='task_dead_letters'"
+        ).fetchone()
     assert {
         "result", "error", "updated_at", "tenant_id", "owner_id",
         "lease_token", "lease_expires_at", "attempt_count", "priority",
+        "next_attempt_at", "cancel_requested_at", "heartbeat_at",
     } <= columns
     assert applied == [(1,), (5,), (6,), (7,), (8,), (9,)]
     assert scheduler_table is not None
     assert scheduler_index is not None
     assert active_scope_index is not None
+    assert retry_index is not None
+    assert dead_letter_table is not None
     assert store.create_task(
         prompt="migration", provider="local", model="test", owner_id="user-1"
     )["owner_id"] == "user-1"
