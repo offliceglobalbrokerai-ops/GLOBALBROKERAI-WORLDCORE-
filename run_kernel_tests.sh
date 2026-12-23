@@ -30,6 +30,7 @@ echo "[2/3] Run focused Kernel, OMEGA, sandbox and worker regressions"
 "$PYTHON_BIN" -m pytest -q \
   tests/test_kernel.py \
   tests/test_kernel_api.py \
+  tests/test_kernel_readiness.py \
   tests/test_kernel_atomicity.py \
   tests/test_kernel_config_audit.py \
   tests/test_kernel_hardening.py \
