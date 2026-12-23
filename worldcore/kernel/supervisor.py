@@ -214,9 +214,13 @@ class ExecutionSupervisor:
             self._active_executions[execution_id] = (
                 request.module_id, request.permission
             )
-            claimed = self.store.claim_execution(
-                execution_id, owner_token, claimed_at, self._lease_expiry()
-            )
+            try:
+                claimed = self.store.claim_execution(
+                    execution_id, owner_token, claimed_at, self._lease_expiry()
+                )
+            except BaseException:
+                self._active_executions.pop(execution_id, None)
+                raise
             if not claimed:
                 self._active_executions.pop(execution_id, None)
                 raise RuntimeError("could not atomically claim queued execution")
