@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from functools import wraps
 import json
 import re
 import shutil
@@ -14,10 +15,19 @@ from uuid import uuid4
 from worldcore.plugins.health import check_plugin_directory
 from worldcore.plugins.installer import PackageInstaller
 from worldcore.plugins.package_manifest import PackageManifest
+from worldcore.plugins.operation_lock import plugin_manager_lock
 
 
 MAX_PACKAGE_BYTES = 5 * 1024 * 1024
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+
+
+def _serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with plugin_manager_lock(self.root):
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class TenantPluginPackageManager:
@@ -63,12 +73,18 @@ class TenantPluginPackageManager:
         if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 200:
             raise ValueError("valid tenant identifier is required")
         digest = hashlib.sha256(tenant_id.encode("utf-8")).hexdigest()
-        root = (self.root / digest).resolve()
+        candidate = self.root / digest
+        if candidate.is_symlink():
+            raise PermissionError("tenant storage directory must not be a symlink")
+        root = candidate.resolve()
+        if root != self.root.resolve() / digest:
+            raise PermissionError("tenant storage directory does not match its tenant identity")
         if self.root.resolve() not in root.parents:
             raise ValueError("invalid tenant storage path")
         root.mkdir(parents=True, exist_ok=True)
         return root
 
+    @_serialized
     def recover_filesystem_state(self) -> dict[str, int]:
         """Recover interrupted uninstall operations and remove unreferenced package directories."""
         restored = 0
@@ -76,8 +92,12 @@ class TenantPluginPackageManager:
         with self._connect() as db:
             operations = db.execute("SELECT * FROM tenant_plugin_fs_ops ORDER BY created_at").fetchall()
         for operation in operations:
-            original = Path(operation["original_path"]).resolve()
-            staged = Path(operation["staged_path"]).resolve()
+            original_raw = Path(operation["original_path"])
+            staged_raw = Path(operation["staged_path"])
+            if original_raw.is_symlink() or staged_raw.is_symlink():
+                raise RuntimeError("tenant package recovery paths must not be symlinks")
+            original = original_raw.resolve()
+            staged = staged_raw.resolve()
             tenant_root = self._tenant_root(operation["tenant_id"]).resolve()
             if tenant_root not in original.parents or tenant_root not in staged.parents:
                 raise RuntimeError("tenant package recovery path escaped its storage root")
@@ -141,6 +161,7 @@ class TenantPluginPackageManager:
                             removed += 1
         return {"restored": restored, "removed": removed}
 
+    @_serialized
     def install(self, tenant_id: str, plugin_id: str, package_bytes: bytes, expected_sha256: str, actor_id: str) -> dict[str, Any]:
         self._validate_scope(tenant_id, plugin_id)
         self._validate_actor(actor_id)
@@ -254,7 +275,10 @@ class TenantPluginPackageManager:
     def get_install_path(self, tenant_id: str, plugin_id: str, version: str) -> str:
         row = self._record(tenant_id, plugin_id, version)
         tenant_root = self._tenant_root(tenant_id).resolve()
-        path = Path(row["install_path"]).resolve(strict=True)
+        recorded_path = Path(row["install_path"])
+        if recorded_path.is_symlink():
+            raise PermissionError("installed package path must not be a symlink")
+        path = recorded_path.resolve(strict=True)
         if tenant_root not in path.parents or not path.is_dir():
             raise PermissionError("installed package path is outside tenant storage")
         expected_root = (tenant_root / "installed" / plugin_id / version).resolve()
@@ -263,15 +287,21 @@ class TenantPluginPackageManager:
         return str(path)
 
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
-        row = self._record(tenant_id, plugin_id, version)
-        result = check_plugin_directory(row["install_path"], plugin_id)
+        self._record(tenant_id, plugin_id, version)
+        result = check_plugin_directory(
+            self.get_install_path(tenant_id, plugin_id, version), plugin_id
+        )
         return {**result, "version": version, "sha256": row["sha256"], "executed": False}
 
+    @_serialized
     def uninstall(self, tenant_id: str, plugin_id: str, version: str, actor_id: str) -> bool:
         self._validate_scope(tenant_id, plugin_id)
         self._validate_actor(actor_id)
         row = self._record(tenant_id, plugin_id, version)
-        path = Path(row["install_path"]).resolve()
+        recorded_path = Path(row["install_path"])
+        if recorded_path.is_symlink():
+            raise ValueError("refusing to remove a symlinked tenant package")
+        path = recorded_path.resolve()
         tenant_root = self._tenant_root(tenant_id).resolve()
         if tenant_root not in path.parents or not path.is_dir():
             raise ValueError("refusing to remove a package outside this organization's storage root")
