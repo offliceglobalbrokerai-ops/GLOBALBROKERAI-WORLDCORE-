@@ -19,13 +19,21 @@ def main() -> int:
         "--interval", type=float, default=2.0,
         help="idle polling interval in seconds",
     )
+    parser.add_argument(
+        "--request-timeout", type=float, default=60.0,
+        help="maximum provider request duration in seconds",
+    )
     args = parser.parse_args()
     if not math.isfinite(args.interval) or args.interval <= 0:
         parser.error("--interval must be a finite number greater than zero")
+    if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
+        parser.error("--request-timeout must be a finite number greater than zero")
 
     application = create_app(database_path=args.database)
     worker = TaskWorker(
-        application.state.task_store, application.state.ai_orchestrator
+        application.state.task_store,
+        application.state.ai_orchestrator,
+        request_timeout=args.request_timeout,
     )
     try:
         if args.once:
