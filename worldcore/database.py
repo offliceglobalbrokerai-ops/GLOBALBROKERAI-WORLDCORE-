@@ -57,13 +57,16 @@ class TaskStore:
     def create_task(
         self, *, prompt: str, provider: str, model: str,
         tenant_id: str | None = None, owner_id: str | None = None,
+        priority: int = 0,
     ) -> dict[str, Any]:
+        if isinstance(priority, bool) or not isinstance(priority, int) or not -1000 <= priority <= 1000:
+            raise ValueError("priority must be an integer between -1000 and 1000")
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, owner_id) "
-                "VALUES (?, ?, ?, ?, 'queued', ?, ?)",
-                (task_id, prompt, provider, model, tenant_id, owner_id),
+                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, owner_id, priority) "
+                "VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
+                (task_id, prompt, provider, model, tenant_id, owner_id, priority),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
@@ -75,6 +78,7 @@ class TaskStore:
         owner_id: str | None = None,
         tenant_id: str | None = None,
         lease_seconds: float = 120.0,
+        max_attempts: int = 3,
     ) -> dict[str, Any] | None:
         """Atomically claim queued work or reclaim a task whose lease expired."""
         if (
@@ -85,16 +89,33 @@ class TaskStore:
             or lease_seconds > 2_592_000
         ):
             raise ValueError("lease_seconds must be finite and between 0 and 30 days")
+        if (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or not 1 <= max_attempts <= 100
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 100")
         lease_duration = max(1, math.ceil(lease_seconds))
         lease_token = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = "CAST(strftime('%s','now') AS INTEGER)"
+            connection.execute(
+                "UPDATE tasks SET status='failed', error='LeaseExpiredMaxAttempts', "
+                "lease_token=NULL, lease_expires_at=NULL, "
+                "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                "WHERE status='running' AND "
+                "(lease_expires_at IS NULL OR lease_expires_at <= " + now + ") "
+                "AND COALESCE(attempt_count,0) >= ?",
+                (max_attempts,),
+            )
             clauses = [
                 "(status = 'queued' OR "
                 "(status = 'running' AND (lease_expires_at IS NULL OR "
-                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))"
+                "lease_expires_at <= CAST(strftime('%s','now') AS INTEGER))))",
+                "AND COALESCE(attempt_count,0) < ?" 
             ]
-            parameters: list[object] = []
+            parameters: list[object] = [max_attempts]
             if task_id is not None:
                 clauses.append("task_id = ?")
                 parameters.append(task_id)
@@ -106,7 +127,7 @@ class TaskStore:
                 parameters.append(tenant_id)
             row = connection.execute(
                 "SELECT task_id FROM tasks WHERE " + " AND ".join(clauses) +
-                " ORDER BY created_at, task_id LIMIT 1",
+                " ORDER BY priority DESC, created_at, task_id LIMIT 1",
                 parameters,
             ).fetchone()
             if row is None:
