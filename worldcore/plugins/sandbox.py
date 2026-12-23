@@ -158,6 +158,12 @@ class PluginProcessSupervisor:
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
+        if expected_generation is not None and (
+            isinstance(expected_generation, bool)
+            or not isinstance(expected_generation, int)
+            or expected_generation < 0
+        ):
+            raise ValueError("expected_generation must be a non-negative integer")
         self._require_verified_enforcement()
         root = Path(package_root).resolve(strict=True)
         if not root.is_dir():
