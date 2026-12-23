@@ -113,6 +113,45 @@ class CgroupV2Manager:
         except OSError as exc:
             raise CgroupV2UnavailableError("execution cgroup is not empty or cannot be removed") from exc
 
+    def kill(self, group: Path, *, timeout_seconds: float = 2.0) -> None:
+        """Kill every process in a populated cgroup and wait for it to become empty."""
+        import time
+
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be a positive number")
+        self._validate_group(group)
+        kill_file = group / "cgroup.kill"
+        events_file = group / "cgroup.events"
+        try:
+            kill_file.write_text("1", encoding="ascii")
+        except OSError as exc:
+            raise CgroupV2UnavailableError(
+                "kernel cgroup.kill interface is unavailable or denied"
+            ) from exc
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            try:
+                events = events_file.read_text(encoding="ascii").splitlines()
+            except OSError as exc:
+                raise CgroupV2UnavailableError(
+                    "cannot verify cgroup process termination"
+                ) from exc
+            populated = next(
+                (line.split()[1] for line in events
+                 if len(line.split()) == 2 and line.split()[0] == "populated"),
+                None,
+            )
+            if populated == "0":
+                return
+            time.sleep(0.05)
+        raise CgroupV2UnavailableError(
+            "cgroup still contains processes after forced termination"
+        )
+
     def _validate_group(self, group: Path) -> None:
         try:
             resolved = group.resolve(strict=True)
