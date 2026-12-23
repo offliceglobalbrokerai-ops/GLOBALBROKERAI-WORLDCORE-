@@ -310,6 +310,7 @@ class ExecutionSupervisor:
                 if existing["status"] != "queued":
                     with self._active_lock:
                         self._starting_executions.discard(execution_id)
+                        self._cancel_intents.discard(execution_id)
                     return existing
 
             with self._active_lock:
