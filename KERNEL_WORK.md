@@ -20,3 +20,8 @@ This stage is prepared only. It requires coordinator review and explicit authori
 
 ## Coordinator progress update
 Security-invariant test child: PARTIAL — repaired a nonexistent test path in the focused runner, added existing tenant/API security tests, and aligned task API tests with mandatory admin-token auth. Directory check confirms every focused path exists. Tests not run; local compile/focused/full suite still required.
+
+
+## Coordinator source ancestry and integration gate
+
+Compared workstream refs with GitHub compare metadata (no merge performed). `main` is `503f020238cdd2c458d348f768e51123b824e474`; sampled worker, tenant, audit, integration-baseline and PR62 branches all descend from the same common base `549d6092d4fc5216808d81d0b3f1765fe3a2fbe1`, with no branch behind `main`. Child branches are nevertheless mutually divergent: worker vs tenant is 12 commits each direction; worker vs audit is 12 commits behind / 8 ahead; audit vs source-baseline is 8 commits behind / 3 ahead. Therefore these are not interchangeable clones of one current head. Integration must use an explicit common-base merge/reconciliation and inspect file-level conflicts; do not merge or rebase until local tests are available and each child handoff is accepted. Current workstream status: worker and tenant source/test changes PARTIAL; audit verifier PARTIAL; sandbox host enforcement BLOCKED; authority/quorum BLOCKED; revocation execution contract BLOCKED. No tests were run in this session and no Actions were used.
