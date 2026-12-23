@@ -39,7 +39,7 @@ class Kernel:
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
-        self.config = KernelConfigManager(self.store)
+        self.config = KernelConfigManager(self.store, self._commit_config_mutation)
         self.health = KernelHealthMonitor(self)
         self._restore()
 
@@ -213,6 +213,20 @@ class Kernel:
             self.store, operation, event.event_id, event.name,
             event.payload, event.occurred_at.isoformat(), actor_id,
         )
+
+
+    def _commit_config_mutation(
+        self, operation: tuple, event_name: str, payload: dict[str, object]
+    ) -> bool:
+        """Persist a configuration change and its audit event atomically."""
+        with self._mutation_lock:
+            event = Event(event_name, payload)
+            committed = self.commit_lifecycle_mutation(
+                event, operation, actor_id="system"
+            )
+            if committed:
+                self.events.publish(event)
+            return committed
 
     def _commit_mutation(self, event: Event, operation: tuple) -> bool:
         return self.commit_lifecycle_mutation(event, operation)
