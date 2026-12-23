@@ -117,3 +117,15 @@ def test_worker_rejects_invalid_max_attempts(tmp_path):
     with pytest.raises(ValueError, match="max_attempts"):
         TaskWorker(store, orchestrator, max_attempts=0)
     orchestrator.shutdown()
+
+
+
+@pytest.mark.parametrize("limit", [0, -1, 65, True, 1.5])
+def test_worker_rejects_invalid_per_scope_concurrency_limit(tmp_path, limit):
+    store = TaskStore(tmp_path / "invalid-scope-concurrency.db")
+    orchestrator = AIOrchestrator()
+    try:
+        with pytest.raises(ValueError, match="max_running_per_scope"):
+            TaskWorker(store, orchestrator, max_running_per_scope=limit)
+    finally:
+        orchestrator.shutdown()
