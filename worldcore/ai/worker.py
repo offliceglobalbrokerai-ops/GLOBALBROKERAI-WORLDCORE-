@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from threading import Event, Thread
 from typing import Any
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
@@ -11,9 +12,15 @@ from worldcore.database import TaskStore
 class TaskWorker:
     """Claims queued tasks atomically and records terminal outcomes."""
 
-    def __init__(self, store: TaskStore, orchestrator: AIOrchestrator) -> None:
+    def __init__(
+        self, store: TaskStore, orchestrator: AIOrchestrator,
+        *, lease_timeout_seconds: int = 900,
+    ) -> None:
+        if not isinstance(lease_timeout_seconds, int) or not 1 <= lease_timeout_seconds <= 604800:
+            raise ValueError("lease_timeout_seconds must be between 1 and 604800")
         self.store = store
         self.orchestrator = orchestrator
+        self.lease_timeout_seconds = lease_timeout_seconds
 
     def run_task(self, task_id: str) -> dict[str, Any] | None:
         task = self.store.claim_task(task_id)
@@ -34,6 +41,22 @@ class TaskWorker:
     def _execute(self, task: dict[str, Any]) -> dict[str, Any]:
         task_id = str(task["task_id"])
         claim_token = str(task["claim_token"])
+        stop_heartbeat = Event()
+        lease_lost = Event()
+        heartbeat_interval = max(0.1, self.lease_timeout_seconds / 3)
+
+        def renew_lease() -> None:
+            while not stop_heartbeat.wait(heartbeat_interval):
+                try:
+                    if not self.store.renew_task_lease(task_id, claim_token):
+                        lease_lost.set()
+                        return
+                except Exception:
+                    lease_lost.set()
+                    return
+
+        heartbeat = Thread(target=renew_lease, name=f"worldcore-lease-{task_id[:8]}", daemon=True)
+        heartbeat.start()
         try:
             result = self.orchestrator.generate(
                 GenerationRequest(
@@ -49,6 +72,11 @@ class TaskWorker:
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from exc
             return failed
+        finally:
+            stop_heartbeat.set()
+            heartbeat.join(timeout=heartbeat_interval + 1)
+        if lease_lost.is_set():
+            raise RuntimeError("task lease was lost before completion")
         completed = self.store.set_task_state(
             task_id, "succeeded", result=result.text, claim_token=claim_token
         )
