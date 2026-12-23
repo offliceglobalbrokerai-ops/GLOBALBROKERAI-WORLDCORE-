@@ -2792,6 +2792,44 @@ def create_app(
         _, token = require_account(request)
         return {"logged_out": application.state.auth_service.logout(token)}
 
+    @application.get("/auth/sessions", tags=["account"])
+    def list_account_sessions(request: Request) -> dict[str, object]:
+        user, token = require_account(request)
+        sessions = application.state.auth_service.list_sessions(str(user["user_id"]))
+        from worldcore.auth.tokens import token_digest
+        current_hash = token_digest(token)
+        current_session_id = next(
+            (
+                item["session_id"]
+                for item in sessions
+                if application.state.auth_service.store.session_belongs_to_token(
+                    str(user["user_id"]), current_hash, item["session_id"]
+                )
+            ),
+            None,
+        )
+        return {"sessions": sessions, "current_session_id": current_session_id}
+
+    @application.delete("/auth/sessions/{session_id}", tags=["account"])
+    def revoke_account_session(session_id: str, request: Request) -> dict[str, bool]:
+        user, _ = require_account(request)
+        if not session_id or len(session_id) > 64:
+            raise HTTPException(status_code=404, detail="Session not found")
+        revoked = application.state.auth_service.revoke_session(
+            str(user["user_id"]), session_id
+        )
+        if not revoked:
+            raise HTTPException(status_code=404, detail="Session not found")
+        return {"revoked": True}
+
+    @application.post("/auth/sessions/revoke-all", tags=["account"])
+    def revoke_all_account_sessions(request: Request) -> dict[str, int]:
+        user, _ = require_account(request)
+        count = application.state.auth_service.revoke_all_sessions(
+            str(user["user_id"])
+        )
+        return {"revoked_count": count}
+
     @application.get("/auth/mfa/status", tags=["account-mfa"])
     def mfa_status(request: Request) -> dict[str, bool]:
         user, _ = require_account(request)
