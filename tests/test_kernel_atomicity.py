@@ -76,6 +76,7 @@ def test_unregister_rolls_back_module_and_grants_when_audit_insert_fails(tmp_pat
     assert len(kernel.store.list_events()) == previous_event_count
     assert published == []
 
+
 def test_reused_event_id_requires_identical_timestamp(tmp_path):
     kernel = Kernel(tmp_path / "kernel.db")
     operation = ("save_config", "sample", {"enabled": True}, "2026-12-23T05:00:00+00:00")
