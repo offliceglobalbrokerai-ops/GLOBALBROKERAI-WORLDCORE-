@@ -288,6 +288,7 @@ def test_process_registration_rejects_revoked_grant(tmp_path):
         store.register_execution(
             execution_id="exec-stale", tenant_id="org-a", plugin_id="report.export",
             pid=1234, process_group=1234, start_ticks=99, uid=1000,
+            owner_pid=1200, owner_start_ticks=88, owner_uid=1000,
             machine_id="machine-a", boot_id="boot-a",
             permission="reports.read", generation=0,
         )
