@@ -21,11 +21,18 @@ def _sandbox_execution_readiness(raw_launcher: str, *, platform: str = os.name) 
         launcher = []
         valid = False
     configured = bool(launcher)
+    reviewed = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_REVIEWED", "").strip().lower() in {
+        "1", "true", "yes",
+    }
     return {
         "ok": False,
-        "mode": "external_launcher_unverified" if valid else "disabled",
+        "mode": (
+            "external_launcher_reviewed_but_unverified" if valid and reviewed
+            else "external_launcher_unverified" if valid else "disabled"
+        ),
         "sandbox_launcher_configured": configured,
         "sandbox_launcher_config_valid": valid,
+        "sandbox_launcher_operator_reviewed": reviewed,
         "os_isolation_verified": False,
         "cpu_memory_enforcement_verified": False,
         "process_tree_containment": "posix_process_group_only" if platform == "posix" else "not_provided",
