@@ -18,6 +18,9 @@ from worldcore.plugins.sandbox import (
 
 class TenantMetadataStore(Protocol):
     def get(self, tenant_id: str, plugin_id: str) -> dict[str, Any] | None: ...
+    def revoke(
+        self, tenant_id: str, plugin_id: str, permission: str, actor_id: str
+    ) -> dict[str, Any]: ...
 
 
 class TenantPackageStore(Protocol):
@@ -107,6 +110,9 @@ class TenantPluginRuntimePolicy:
         entrypoint: str,
         payload: dict[str, object],
     ) -> SandboxResult:
+        # Capture before reading grants: a concurrent revoke increments this
+        # generation and invalidates the authorization-to-launch window.
+        generation = self.supervisor.execution_generation(tenant_id, plugin_id)
         self.authorize(
             tenant_id=tenant_id,
             plugin_id=plugin_id,
@@ -129,6 +135,7 @@ class TenantPluginRuntimePolicy:
             version=version,
             package_root=package_root,
             tenant_id=tenant_id,
+            expected_generation=generation,
             entrypoint=entrypoint,
             payload=scoped_payload,
         )
@@ -136,4 +143,12 @@ class TenantPluginRuntimePolicy:
     def terminate_plugin(self, *, tenant_id: str, plugin_id: str) -> int:
         """Terminate active executions for one tenant plugin and invalidate concurrent launches."""
         return self.supervisor.terminate_plugin(tenant_id, plugin_id)
+
+    def revoke_permission(
+        self, *, tenant_id: str, plugin_id: str, permission: str, actor_id: str
+    ) -> dict[str, Any]:
+        """Persist a permission revoke, then cancel active and in-flight plugin executions."""
+        updated = self.metadata_store.revoke(tenant_id, plugin_id, permission, actor_id)
+        self.terminate_plugin(tenant_id=tenant_id, plugin_id=plugin_id)
+        return updated
 
