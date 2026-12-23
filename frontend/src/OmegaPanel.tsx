@@ -34,6 +34,10 @@ export default function OmegaPanel() {
           <div className="status-row"><span>Production certification</span><strong className="status-bad">{status.production_ready ? "CERTIFIED" : "NOT CERTIFIED"}</strong></div>
           <div className="status-row"><span>Kernel modules</span><strong>{status.enabled_count} / {status.module_count} enabled</strong></div>
           <div className="status-row"><span>Initialized services</span><strong>{status.initialized_service_count} / {status.service_count}</strong></div>
+          <div className="status-row"><span>Registered specialist roles</span><strong>{status.agent_count}</strong></div>
+          <div className="status-row"><span>Configured runtime handlers</span><strong>{status.agent_fleet.configured_handler_count} / {status.agent_count}</strong></div>
+          <div className="status-row"><span>Queued agent tasks</span><strong>{status.agent_fleet.queued_count}</strong></div>
+          <div className="status-row"><span>Maximum handler concurrency</span><strong>{status.agent_fleet.max_concurrency}</strong></div>
           <div className="status-row"><span>Linked external components</span><strong>{status.external_component_count}</strong></div>
         </div>
         <div className="subheading">External component inventory</div>
