@@ -6,7 +6,9 @@ import pytest
 os.environ["WORLDCORE_API_TOKEN"] = "test-kernel-admin-token"
 os.environ.pop("WORLDCORE_READ_TOKEN", None)
 
-from worldcore.app import app  # noqa: E402
+from worldcore.app import create_app  # noqa: E402
+
+app = create_app(':memory:')
 
 
 @pytest.fixture(autouse=True)
