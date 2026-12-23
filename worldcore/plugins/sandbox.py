@@ -46,6 +46,7 @@ class PluginProcessSupervisor:
     ) -> None:
         if (
             not isinstance(timeout_seconds, (int, float))
+            or isinstance(timeout_seconds, bool)
             or not math.isfinite(timeout_seconds)
             or timeout_seconds <= 0
         ):
