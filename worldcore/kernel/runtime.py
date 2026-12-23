@@ -202,8 +202,7 @@ class Kernel:
     def record_event(self, name: str, payload: dict[str, object], *,
                      actor_id: str = "system", event_id: str | None = None) -> None:
         """Append an attributed, optionally idempotent event to the kernel audit chain."""
-        if not isinstance(actor_id, str) or not actor_id.strip() or len(actor_id) > 128:
-            raise ValueError("actor_id must be a non-empty string of at most 128 characters")
+        self._validate_actor_id(actor_id)
         event = Event(
             name, payload, **({"event_id": event_id} if event_id is not None else {})
         )
@@ -227,11 +226,26 @@ class Kernel:
         self, event: Event, operation: tuple, *, actor_id: str = "system"
     ) -> bool:
         """Atomically persist lifecycle state and its attributed audit event."""
+        if not isinstance(event, Event):
+            raise TypeError("event must be a validated Kernel Event")
+        self._validate_actor_id(actor_id)
+        if not isinstance(operation, tuple) or not operation:
+            raise ValueError("kernel mutation operation must be a non-empty tuple")
         return persist_mutation(
             self.store, operation, event.event_id, event.name,
             event.payload, event.occurred_at.isoformat(), actor_id,
         )
 
+
+    @staticmethod
+    def _validate_actor_id(actor_id: str) -> None:
+        if (
+            not isinstance(actor_id, str)
+            or not actor_id.strip()
+            or len(actor_id) > 128
+            or not actor_id.isprintable()
+        ):
+            raise ValueError("actor_id must be printable text of 1 to 128 characters")
 
     def _commit_config_mutation(
         self, operation: tuple, event_name: str, payload: dict[str, object]
