@@ -146,6 +146,7 @@ class Kernel:
         self._publish_committed(event, committed)
         return entry
 
+    @_serialized_mutation
     def require_capability(self, module_id: str, capability: str) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
         entry = self.registry.get(module_id)
