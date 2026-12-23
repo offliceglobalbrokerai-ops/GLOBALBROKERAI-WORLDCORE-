@@ -58,8 +58,8 @@ so a task is claimed by only one current lease owner. Construction does not
 start threads: the supervisor requires an explicit `start()` call and
 `stop()` requests shutdown and joins its threads. Its snapshot reports
 processed, succeeded, failed, retried, cancelled, dead-lettered, idle-poll
-and worker-error counts without exposing prompts or generated content. Worker exceptions are counted by class
-only. The supervisor retains a lifetime error total but clears its consecutive
+and worker-error counts without exposing prompts or generated content.
+Worker exceptions are counted by class only. The supervisor retains a lifetime error total but clears its consecutive
 error count after the next successful poll, allowing OMEGA to recover from a
 transient provider/runtime failure. A claimed task whose execution cannot be
 durably finalized is left for lease recovery.
