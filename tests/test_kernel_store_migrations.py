@@ -300,3 +300,58 @@ def test_backup_requires_a_file_backed_database():
     store = KernelStore(":memory:")
     with pytest.raises(ValueError, match="file-backed"):
         store.backup_to("backup.sqlite3")
+
+
+def test_restore_from_backup_verifies_and_restores_to_new_path(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    backup = tmp_path / "verified-backup.sqlite3"
+    restored = tmp_path / "restore" / "kernel.sqlite3"
+    kernel = KernelStore(source)
+    kernel.save_module_with_event(
+        "restore-module", "1.0.0", "registered", (),
+        event_id="restore-module-registered",
+        event_name="kernel.module.registered",
+        payload={"module_id": "restore-module", "version": "1.0.0"},
+        occurred_at="2026-01-01T00:00:00+00:00",
+    )
+    kernel.backup_to(backup)
+
+    report = KernelStore.restore_from_backup(backup, restored)
+    assert report["ok"] is True
+    assert KernelStore(restored).list_modules()[0]["module_id"] == "restore-module"
+    assert KernelStore(restored).audit_integrity()["ok"] is True
+
+
+def test_restore_refuses_corrupt_audit_backup_without_creating_destination(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    backup = tmp_path / "corrupt-backup.sqlite3"
+    destination = tmp_path / "restore.sqlite3"
+    kernel = KernelStore(source)
+    kernel.append_event(
+        "event-1", "kernel.test", {"value": "original"},
+        "2026-01-01T00:00:00+00:00",
+    )
+    kernel.backup_to(backup)
+
+    raw = sqlite3.connect(backup)
+    raw.execute(
+        "UPDATE kernel_events SET payload=? WHERE event_id=?",
+        ('{"value":"tampered"}', "event-1"),
+    )
+    raw.commit()
+    raw.close()
+
+    with pytest.raises(ValueError, match="backup verification failed"):
+        KernelStore.restore_from_backup(backup, destination)
+    assert not destination.exists()
+
+
+def test_restore_never_overwrites_existing_destination(tmp_path):
+    source = tmp_path / "source.sqlite3"
+    backup = tmp_path / "backup.sqlite3"
+    destination = tmp_path / "existing.sqlite3"
+    KernelStore(source).backup_to(backup)
+    destination.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        KernelStore.restore_from_backup(backup, destination)
+    assert destination.read_bytes() == b"keep"

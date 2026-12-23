@@ -35,6 +35,8 @@ A release-ready local kernel requires:
 - recovery drill with a recorded duration and result;
 - clear behavior when disk is full, read-only or corrupted.
 
+`KernelStore.backup_to()` now creates an exclusive owner-only destination, uses SQLite's online backup API, and verifies SQLite integrity, foreign keys and the complete audit/event projection. `KernelStore.restore_from_backup()` verifies both the source and restored database, writes only to a new owner-only destination, and refuses to overwrite an existing file. These methods provide verified local backup/restore primitives; encryption, retention policy and a timed recovery drill remain release work.
+
 A copied live SQLite file is not automatically a consistent backup. Never silently delete or recreate a corrupt production database.
 
 ## 4. Audit journal

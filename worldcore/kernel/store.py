@@ -1240,6 +1240,61 @@ class KernelStore:
             if source is not None:
                 source.close()
 
+    @classmethod
+    def restore_from_backup(
+        cls, backup_path: str | Path, destination: str | Path
+    ) -> dict[str, object]:
+        """Restore a verified backup to a new file without overwriting existing data."""
+        source_path = Path(backup_path).expanduser().resolve(strict=True)
+        target = Path(destination).expanduser().absolute()
+        if not source_path.is_file():
+            raise ValueError("backup source must be a regular file")
+        if source_path == target:
+            raise ValueError("restore destination must differ from the backup source")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source = sqlite3.connect(str(source_path), timeout=10)
+        source.row_factory = sqlite3.Row
+        source.execute("PRAGMA busy_timeout = 10000")
+        try:
+            integrity = str(source.execute("PRAGMA integrity_check").fetchone()[0])
+            foreign_key_errors = source.execute("PRAGMA foreign_key_check").fetchall()
+            audit = cls._audit_integrity_connection(source)
+            if integrity != "ok" or foreign_key_errors or not audit["ok"]:
+                raise ValueError("backup verification failed; restore refused")
+        finally:
+            source.close()
+
+        descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        os.close(descriptor)
+        source = None
+        restored = None
+        try:
+            source = sqlite3.connect(str(source_path), timeout=10)
+            source.row_factory = sqlite3.Row
+            restored = sqlite3.connect(str(target), timeout=10)
+            restored.row_factory = sqlite3.Row
+            source.backup(restored)
+            integrity = str(restored.execute("PRAGMA integrity_check").fetchone()[0])
+            foreign_key_errors = restored.execute("PRAGMA foreign_key_check").fetchall()
+            audit = cls._audit_integrity_connection(restored)
+            restored.commit()
+            if integrity != "ok" or foreign_key_errors or not audit["ok"]:
+                raise RuntimeError("restored database verification failed")
+            with target.open("rb+") as stream:
+                os.fsync(stream.fileno())
+            return {
+                "ok": True, "path": str(target), "integrity": integrity,
+                "foreign_key_errors": len(foreign_key_errors), "audit": audit,
+            }
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        finally:
+            if restored is not None:
+                restored.close()
+            if source is not None:
+                source.close()
+
     def integrity_check(self) -> dict[str, object]:
         with self._lock:
             connection = self._connect()
