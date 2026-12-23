@@ -23,6 +23,16 @@ _product = KernelProduct()
 _bearer = HTTPBearer(auto_error=False)
 _authorization = AuthorizationPolicy()
 _worker_pool: Any | None = None
+_worker_runtime: Any | None = None
+
+
+def configure_worker_runtime(runtime: Any) -> None:
+    """Retain the composed runtime and expose its single worker pool to the API."""
+    if not callable(getattr(runtime, "pool", None)) and not hasattr(runtime, "pool"):
+        raise TypeError("worker runtime must expose a pool")
+    global _worker_runtime
+    configure_worker_pool(runtime.pool)
+    _worker_runtime = runtime
 
 
 def configure_worker_pool(pool: Any | None) -> None:
@@ -442,6 +452,10 @@ def main() -> None:
         parser.error(
             "This initial status API is loopback-only; remote access is not supported."
         )
+    if _worker_pool is None:
+        from worldcore.kernel_product.worker_runtime import build_worker_runtime
+
+        configure_worker_runtime(build_worker_runtime())
     uvicorn = __import__("uvicorn")
     uvicorn.run(app, host=args.host, port=args.port)
 
