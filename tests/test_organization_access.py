@@ -177,3 +177,50 @@ def test_invitation_acceptance_is_single_winner_under_concurrency(tmp_path):
     assert [item["user_id"] for item in members].count(member["user_id"]) == 1
     history = access.history(org["organization_id"])
     assert sum(item["event_type"] == "member.invitation_accepted" for item in history) == 1
+
+
+def test_role_change_and_removal_recheck_actor_inside_mutation_transaction(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    oid = org["organization_id"]
+    store.add_member(oid, member["user_id"], "member")
+
+    with pytest.raises(PermissionError):
+        access.change_role(oid, member["user_id"], member["user_id"], "admin")
+    with pytest.raises(PermissionError):
+        access.remove(oid, member["user_id"], owner["user_id"])
+
+    assert access.role(oid, member["user_id"]) == "member"
+    assert access.role(oid, owner["user_id"]) == "owner"
+
+
+@pytest.mark.parametrize("organization_id,actor", [(None, "owner"), ("org", None), ("", "owner")])
+def test_role_mutations_reject_malformed_actor_scope(tmp_path, organization_id, actor):
+    owner, member, store, access = fixture(tmp_path)
+    with pytest.raises(PermissionError, match="valid organization and actor"):
+        access.change_role(organization_id, actor, "target", "member")
+    with pytest.raises(PermissionError, match="valid organization and actor"):
+        access.remove(organization_id, actor, "target")
+
+
+def test_role_mutation_and_audit_commit_together(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    oid = org["organization_id"]
+    store.add_member(oid, member["user_id"], "member")
+
+    result = access.change_role(oid, owner["user_id"], member["user_id"], "admin")
+    assert result["role"] == "admin"
+    history = access.history(oid)
+    assert any(
+        item["event_type"] == "member.role_changed"
+        and item["subject_user_id"] == member["user_id"]
+        for item in history
+    )
+    assert access.remove(oid, owner["user_id"], member["user_id"]) is True
+    assert access.role(oid, member["user_id"]) is None
+    assert any(
+        item["event_type"] == "member.removed"
+        and item["subject_user_id"] == member["user_id"]
+        for item in access.history(oid)
+    )
