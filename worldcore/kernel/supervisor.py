@@ -230,44 +230,41 @@ class ExecutionSupervisor:
                 "return_code": result.return_code,
                 "output": result.output,
             }
-            if not self.store.transition_execution_owned(
-                execution_id, owner_token, "running", "succeeded", self._now(),
+            completed_at = self._now()
+            if not self.store.transition_execution_owned_with_event(
+                execution_id, owner_token, "running", "succeeded", completed_at,
+                event_id=f"execution:{execution_id}:succeeded",
+                event_name="kernel.execution.succeeded",
+                event_payload={
+                    "execution_id": execution_id, "tenant_id": request.tenant_id,
+                    "module_id": request.module_id,
+                },
+                actor_id=actor_id,
                 result=safe_result,
             ):
-                raise ExecutionLeaseLost("worker could not commit success after lease validation")
-            self.kernel.record_event(
-                "kernel.execution.succeeded",
-                {"execution_id": execution_id, "tenant_id": request.tenant_id,
-                 "module_id": request.module_id},
-                actor_id=actor_id,
-                event_id=f"execution:{execution_id}:succeeded",
-            )
+                raise ExecutionLeaseLost("worker could not commit success and audit atomically")
         except Exception as exc:
             terminal_status = (
                 "cancelled" if isinstance(exc, SandboxExecutionCancelled) else "failed"
             )
             if isinstance(exc, ExecutionLeaseLost):
                 terminal_status = "interrupted"
-            transitioned = False
             if not lease_lost.is_set():
                 try:
-                    transitioned = self.store.transition_execution_owned(
-                        execution_id, owner_token, "running", terminal_status, self._now(),
+                    failed_at = self._now()
+                    self.store.transition_execution_owned_with_event(
+                        execution_id, owner_token, "running", terminal_status, failed_at,
+                        event_id=f"execution:{execution_id}:{terminal_status}",
+                        event_name=f"kernel.execution.{terminal_status}",
+                        event_payload={
+                            "execution_id": execution_id, "tenant_id": request.tenant_id,
+                            "module_id": request.module_id, "error_code": type(exc).__name__,
+                        },
+                        actor_id=actor_id,
                         error_code=type(exc).__name__,
                     )
                 except Exception:
-                    transitioned = False
-            if transitioned:
-                try:
-                    self.kernel.record_event(
-                        f"kernel.execution.{terminal_status}",
-                        {"execution_id": execution_id, "tenant_id": request.tenant_id,
-                         "module_id": request.module_id, "error_code": type(exc).__name__},
-                        actor_id="kernel-worker",
-                        event_id=f"execution:{execution_id}:{terminal_status}",
-                    )
-                except Exception:
-                    # Durable execution state remains authoritative if audit storage is unavailable.
+                    # State and audit roll back together; the lease remains recoverable.
                     pass
             raise
         finally:

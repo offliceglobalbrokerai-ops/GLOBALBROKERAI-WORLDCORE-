@@ -914,3 +914,68 @@ def test_public_execution_authorizes_actor_before_delegating(tmp_path):
     )
     assert record["status"] == "succeeded"
     assert record["tenant_id"] == "tenant.example"
+
+def test_terminal_state_and_audit_event_commit_atomically(tmp_path):
+    kernel = _kernel(tmp_path)
+    store = kernel.store
+    assert store.create_execution(
+        "atomic-success", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert store.claim_execution(
+        "atomic-success", "owner-atomic", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:01:00Z",
+    )
+    assert store.transition_execution_owned_with_event(
+        "atomic-success", "owner-atomic", "running", "succeeded",
+        "2026-12-18T10:00:02Z",
+        event_id="execution:atomic-success:succeeded",
+        event_name="kernel.execution.succeeded",
+        event_payload={"execution_id": "atomic-success"},
+        actor_id="actor.example",
+        result={"ok": True},
+    )
+    assert store.get_execution("atomic-success")["status"] == "succeeded"
+    assert any(
+        item["event_id"] == "execution:atomic-success:succeeded"
+        for item in store.list_events()
+    )
+    assert store.audit_integrity()["ok"] is True
+
+
+def test_audit_failure_rolls_back_terminal_execution_transition(tmp_path):
+    import sqlite3
+
+    kernel = _kernel(tmp_path)
+    store = kernel.store
+    assert store.create_execution(
+        "atomic-audit-failure", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-18T10:00:00Z",
+    )
+    assert store.claim_execution(
+        "atomic-audit-failure", "owner-atomic", "2026-12-18T10:00:01Z",
+        "2026-12-18T10:01:00Z",
+    )
+    with sqlite3.connect(store.database_path) as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_kernel_audit
+               BEFORE INSERT ON kernel_audit_log
+               BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"""
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="audit unavailable"):
+        store.transition_execution_owned_with_event(
+            "atomic-audit-failure", "owner-atomic", "running", "succeeded",
+            "2026-12-18T10:00:02Z",
+            event_id="execution:atomic-audit-failure:succeeded",
+            event_name="kernel.execution.succeeded",
+            event_payload={"execution_id": "atomic-audit-failure"},
+            actor_id="actor.example",
+            result={"ok": True},
+        )
+    assert store.get_execution("atomic-audit-failure")["status"] == "running"
+    assert all(
+        item["event_id"] != "execution:atomic-audit-failure:succeeded"
+        for item in store.list_events()
+    )
+    assert store.audit_integrity()["ok"] is True
+
