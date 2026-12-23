@@ -271,13 +271,14 @@ class Kernel:
 
 
     def _commit_config_mutation(
-        self, operation: tuple, event_name: str, payload: dict[str, object]
+        self, operation: tuple, event_name: str, payload: dict[str, object],
+        actor_id: str = "system",
     ) -> bool:
         """Persist a configuration change and its audit event atomically."""
         with self._mutation_lock:
             event = Event(event_name, payload)
             committed = self.commit_lifecycle_mutation(
-                event, operation, actor_id="system"
+                event, operation, actor_id=actor_id
             )
             if committed:
                 self.events.publish(event)
