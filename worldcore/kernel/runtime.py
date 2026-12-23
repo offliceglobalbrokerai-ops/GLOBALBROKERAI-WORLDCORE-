@@ -1,7 +1,17 @@
 """Kernel façade coordinating lifecycle, policy, persistence and events."""
 
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
+from threading import RLock
+
+
+def _lifecycle_synchronized(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lifecycle_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
@@ -23,6 +33,7 @@ class Kernel:
     """Local kernel service; module registration remains declarative and inert."""
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+        self._lifecycle_lock = RLock()
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
@@ -32,6 +43,7 @@ class Kernel:
         self.health = KernelHealthMonitor(self)
         self._restore()
 
+    @_lifecycle_synchronized
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = ()
     ) -> RegisteredModule:
@@ -50,6 +62,7 @@ class Kernel:
         )
         return entry
 
+    @_lifecycle_synchronized
     def enable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
@@ -62,6 +75,7 @@ class Kernel:
         self._emit(Event("kernel.module.enabled", {"module_id": module_id}))
         return entry
 
+    @_lifecycle_synchronized
     def disable_module(self, module_id: str) -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
@@ -74,6 +88,7 @@ class Kernel:
         self._emit(Event("kernel.module.disabled", {"module_id": module_id}))
         return entry
 
+    @_lifecycle_synchronized
     def grant_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
@@ -92,6 +107,7 @@ class Kernel:
             )
         return changed
 
+    @_lifecycle_synchronized
     def revoke_capability(self, module_id: str, capability: str) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
@@ -110,6 +126,7 @@ class Kernel:
             )
         return changed
 
+    @_lifecycle_synchronized
     def unregister_module(self, module_id: str) -> RegisteredModule:
         if any(
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
@@ -133,6 +150,7 @@ class Kernel:
         self._emit(Event("kernel.module.unregistered", {"module_id": module_id}))
         return entry
 
+    @_lifecycle_synchronized
     def require_capability(self, module_id: str, capability: str) -> None:
         """Authorize an operation only for an enabled module with an explicit grant."""
         entry = self.registry.get(module_id)
