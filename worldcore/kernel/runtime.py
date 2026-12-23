@@ -15,7 +15,7 @@ from worldcore.kernel.atomic import persist_mutation
 
 
 def _serialized_mutation(method):
-    """Serialize kernel mutations so registry and persistence stay ordered."""
+    """Serialize kernel reads and mutations so memory and durable state stay ordered."""
     @wraps(method)
     def wrapped(self, *args, **kwargs):
         with self._mutation_lock:
@@ -42,7 +42,11 @@ class Kernel:
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store, self._commit_config_mutation)
         self.health = KernelHealthMonitor(self)
-        self._restore()
+        try:
+            self._restore()
+        except Exception:
+            self.store.close()
+            raise
 
     @_serialized_mutation
     def register_module(
@@ -182,9 +186,11 @@ class Kernel:
             )
         )
 
+    @_serialized_mutation
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
 
+    @_serialized_mutation
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
@@ -269,8 +275,9 @@ class Kernel:
             self._dispatch_committed(event)
 
     def close(self) -> None:
-        """Close the kernel's persistent resources."""
-        self.store.close()
+        """Close the kernel's persistent resources after in-flight operations finish."""
+        with self._mutation_lock:
+            self.store.close()
 
     def __enter__(self) -> "Kernel":
         return self
