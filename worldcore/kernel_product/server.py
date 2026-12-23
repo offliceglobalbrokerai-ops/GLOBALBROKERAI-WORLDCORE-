@@ -26,6 +26,15 @@ def authenticated_local_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> Principal:
     """Authenticate the local bearer secret and resolve its configured actor role."""
+    if credentials is not None and credentials.scheme.casefold() == "bearer":
+        try:
+            user = _identity.authenticate(credentials.credentials)
+            return Principal(
+                actor_id=user["user_id"], role=user["role"], tenant_id=user["tenant_id"]
+            )
+        except (IdentityError, ValueError):
+            pass
+
     configured = os.environ.get("WORLDCORE_KERNEL_API_TOKEN", "")
     if len(configured.encode("utf-8")) < 32:
         raise HTTPException(
