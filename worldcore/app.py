@@ -361,6 +361,26 @@ def create_app(
             "fleet": fleet,
         }
 
+    @application.get("/omega/agents/tasks/{task_id}", tags=["omega"])
+    def omega_get_agent_task(task_id: str, request: Request) -> dict[str, object]:
+        """Return task details only to the account that submitted the task."""
+        user, _ = require_account(request)
+        task = omega.agent_fleet.get_task_for_actor(task_id, str(user["user_id"]))
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return task
+
+    @application.post("/omega/agents/tasks/{task_id}/cancel", tags=["omega"])
+    def omega_cancel_agent_task(task_id: str, request: Request) -> dict[str, object]:
+        """Cancel an owned task only while it remains queued."""
+        user, _ = require_account(request)
+        cancelled = omega.agent_fleet.cancel_for_actor(task_id, str(user["user_id"]))
+        if cancelled is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        if not cancelled:
+            raise HTTPException(status_code=409, detail="Task is no longer queued")
+        return {"task_id": task_id, "state": "cancelled"}
+
     @application.post("/omega/agents/tasks", status_code=202, tags=["omega"])
     async def omega_submit_agent_task(
         payload: OmegaAgentTaskCreate, request: Request
