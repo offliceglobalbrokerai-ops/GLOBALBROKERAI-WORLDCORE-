@@ -37,6 +37,8 @@ class AgentTaskStore:
                 """CREATE TABLE IF NOT EXISTS omega_agent_tasks (
                     task_id TEXT PRIMARY KEY,
                     agent_id TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
+                    owner_id TEXT NOT NULL DEFAULT 'system',
                     objective TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
                     result TEXT,
@@ -46,6 +48,24 @@ class AgentTaskStore:
                     claimed_at TEXT,
                     claim_token TEXT
                 )"""
+            )
+            columns = {
+                str(row["name"])
+                for row in self._connection.execute(
+                    "PRAGMA table_info(omega_agent_tasks)"
+                ).fetchall()
+            }
+            if "tenant_id" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'"
+                )
+            if "owner_id" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'system'"
+                )
+            self._connection.execute(
+                """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_owner
+                   ON omega_agent_tasks(tenant_id, owner_id, created_at, task_id)"""
             )
             self._connection.execute(
                 """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue
@@ -59,11 +79,18 @@ class AgentTaskStore:
         item.pop("claim_token", None)
         return item
 
-    def create_task(self, task_id: str, agent_id: str, objective: str) -> dict[str, Any]:
+    def create_task(
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str = "default", owner_id: str = "system",
+    ) -> dict[str, Any]:
         if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
             raise ValueError("task_id must be a non-empty string of at most 128 characters")
         if not isinstance(agent_id, str) or not agent_id:
             raise ValueError("agent_id must be non-empty")
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
+        if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 128:
+            raise ValueError("owner_id must be a non-empty string of at most 128 characters")
         if not isinstance(objective, str) or not objective.strip() or len(objective) > 20_000:
             raise ValueError("objective must contain 1 to 20000 characters")
         with self._lock, self._connection:
@@ -74,9 +101,10 @@ class AgentTaskStore:
             if int(queued) >= _MAX_QUEUED_TASKS:
                 raise ValueError("agent task queue is full")
             self._connection.execute(
-                """INSERT INTO omega_agent_tasks(task_id, agent_id, objective, state)
-                   VALUES (?, ?, ?, 'queued')""",
-                (task_id, agent_id, objective.strip()),
+                """INSERT INTO omega_agent_tasks(
+                       task_id, agent_id, tenant_id, owner_id, objective, state
+                   ) VALUES (?, ?, ?, ?, ?, 'queued')""",
+                (task_id, agent_id, tenant_id.strip(), owner_id.strip(), objective.strip()),
             )
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
@@ -182,22 +210,43 @@ class AgentTaskStore:
             ).fetchall()
         return {str(row["state"]): int(row["count"]) for row in rows}
 
-    def get_task(self, task_id: str) -> dict[str, Any] | None:
+    def get_task(
+        self, task_id: str, *, tenant_id: str | None = None,
+        owner_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        query = "SELECT * FROM omega_agent_tasks WHERE task_id=?"
+        params: list[Any] = [task_id]
+        if tenant_id is not None:
+            query += " AND tenant_id=?"
+            params.append(tenant_id)
+        if owner_id is not None:
+            query += " AND owner_id=?"
+            params.append(owner_id)
         with self._lock:
-            row = self._connection.execute(
-                "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
-            ).fetchone()
+            row = self._connection.execute(query, params).fetchone()
         return self._decode(row) if row is not None else None
 
-    def list_tasks(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_tasks(
+        self, limit: int = 100, *, tenant_id: str | None = None,
+        owner_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
+        query = "SELECT * FROM omega_agent_tasks"
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tenant_id is not None:
+            clauses.append("tenant_id=?")
+            params.append(tenant_id)
+        if owner_id is not None:
+            clauses.append("owner_id=?")
+            params.append(owner_id)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY created_at DESC, task_id DESC LIMIT ?"
+        params.append(limit)
         with self._lock:
-            rows = self._connection.execute(
-                """SELECT * FROM omega_agent_tasks
-                   ORDER BY created_at DESC, task_id DESC LIMIT ?""",
-                (limit,),
-            ).fetchall()
+            rows = self._connection.execute(query, params).fetchall()
         return [self._decode(row) for row in rows]
 
     def close(self) -> None:
