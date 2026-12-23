@@ -169,3 +169,30 @@ def test_worker_rejects_boolean_lease_timeout(tmp_path):
     orchestrator = AIOrchestrator()
     with pytest.raises(ValueError, match="between 1 and 604800"):
         TaskWorker(store, orchestrator, lease_timeout_seconds=True)
+
+
+def test_worker_refuses_completion_after_heartbeat_reports_lost_lease(tmp_path):
+    import time
+    import pytest
+
+    class LeaseLossStore(TaskStore):
+        def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+            return False
+
+    class SlowProvider(FakeProvider):
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            time.sleep(0.7)
+            return super().generate(prompt, model=model, timeout=timeout)
+
+    store = LeaseLossStore(tmp_path / "lost-lease.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(SlowProvider())
+    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=1)
+    task = store.create_task(prompt="must not commit", provider="fake", model="x")
+
+    with pytest.raises(RuntimeError, match="lease was lost"):
+        worker.run_task(task["task_id"])
+
+    persisted = store.get_task(task["task_id"])
+    assert persisted["status"] == "running"
+    assert persisted["result"] is None
