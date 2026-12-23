@@ -123,6 +123,7 @@ The target of eight billion potential users is a product/design ambition, not cu
 - MFA and account recovery are explicit identity workflows.
 - Tenant scope is derived server-side and enforced on every read, write, export, task, file, analytics and integration path.
 - Admin and read-only machine tokens are distinct, scoped, rotated and never returned by APIs.
+- Read-only API tokens must not expose task prompts, generated results, tenant files or other customer content; task content is restricted to the administrator API token until principal-scoped task APIs are used.
 - All network-facing deployments use TLS; secrets come from environment or a secret manager.
 - Plugin packages require manifest validation, integrity verification and explicit permissions.
 - Untrusted plugin code runs only through an operator-configured OS-level sandbox with filesystem, network, syscall, CPU, memory, process and time limits. Application capability checks alone are not a sandbox.
