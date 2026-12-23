@@ -178,18 +178,23 @@ class ExecutionSupervisor:
 
         owner_token = secrets.token_urlsafe(32)
         claimed_at = self._now()
-        if not self.store.claim_execution(
-            execution_id, owner_token, claimed_at, self._lease_expiry()
-        ):
-            raise RuntimeError("could not atomically claim queued execution")
+        with self._active_lock:
+            # Register before claiming while holding the same lock used by
+            # revocation handlers. A revoke racing this transition can no
+            # longer disappear between lease acquisition and active tracking.
+            self._active_executions[execution_id] = (
+                request.module_id, request.permission
+            )
+            claimed = self.store.claim_execution(
+                execution_id, owner_token, claimed_at, self._lease_expiry()
+            )
+            if not claimed:
+                self._active_executions.pop(execution_id, None)
+                raise RuntimeError("could not atomically claim queued execution")
 
         stop_heartbeat, lease_lost, heartbeat_thread = self._start_heartbeat(
             execution_id, owner_token
         )
-        with self._active_lock:
-            self._active_executions[execution_id] = (
-                request.module_id, request.permission
-            )
         try:
             self.kernel.record_event(
                 "kernel.execution.started",
@@ -247,6 +252,9 @@ class ExecutionSupervisor:
         finally:
             with self._active_lock:
                 self._active_executions.pop(execution_id, None)
+            clear_cancelled = getattr(self.gateway, "clear_cancelled", None)
+            if callable(clear_cancelled):
+                clear_cancelled(execution_id)
             stop_heartbeat.set()
             heartbeat_thread.join(timeout=max(1.0, self.heartbeat_interval_seconds + 1.0))
 
