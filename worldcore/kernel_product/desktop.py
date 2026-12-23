@@ -1,72 +1,388 @@
-"""Tkinter desktop dashboard for local Kernel Core inspection."""
+"""Multi-panel Tkinter control center for local Kernel Core inspection."""
 from __future__ import annotations
 
 import json
+import platform
 import tkinter as tk
-from tkinter import ttk
+from datetime import datetime, timezone
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 from worldcore.kernel_product.service import KernelProduct
 
 
 class KernelDashboard:
+    """Desktop control center; all kernel-facing operations are read-only."""
+
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.product = KernelProduct()
-        root.title("GLOBALBROKERAI — Kernel Core")
-        root.geometry("980x640")
-        root.minsize(760, 480)
-        style = ttk.Style(root)
-        style.configure("Title.TLabel", font=("TkDefaultFont", 18, "bold"))
-
-        shell = ttk.Frame(root, padding=20)
-        shell.pack(fill="both", expand=True)
-        ttk.Label(shell, text="GLOBALBROKERAI KERNEL CORE", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            shell, text="Local management console · read-only inspection mode"
-        ).pack(anchor="w", pady=(3, 16))
-
-        summary = ttk.Frame(shell)
-        summary.pack(fill="x", pady=(0, 12))
-        self.status_label = ttk.Label(summary, text="Loading…", font=("TkDefaultFont", 11, "bold"))
-        self.status_label.pack(side="left")
-        ttk.Button(summary, text="Refresh", command=self.refresh).pack(side="right")
-
-        self.table = ttk.Treeview(
-            shell, columns=("component", "state", "purpose"), show="headings", height=13
-        )
-        columns = (
-            ("component", "COMPONENT", 210),
-            ("state", "STATE", 100),
-            ("purpose", "DESCRIPTION", 560),
-        )
-        for column, label, width in columns:
-            self.table.heading(column, text=label)
-            self.table.column(column, width=width)
-        self.table.pack(fill="both", expand=True)
-
-        self.details = tk.Text(shell, height=7, wrap="word", state="disabled")
-        self.details.pack(fill="x", pady=(12, 0))
+        self.report: dict = {}
+        self.filter_var = tk.StringVar()
+        root.title("GLOBALBROKERAI — Kernel Control Center")
+        root.geometry("1180x780")
+        root.minsize(900, 620)
+        self._configure_style()
+        self._build_shell()
         self.refresh()
 
-    def refresh(self) -> None:
-        report = self.product.status()
-        for item in self.table.get_children():
-            self.table.delete(item)
-        for component in report["components"]:
-            state = "PRESENT" if component["present"] else "MISSING"
-            self.table.insert(
-                "", "end", values=(component["name"], state, component["purpose"])
-            )
-        summary = (
-            f'{report["status"].replace("_", " ").upper()} · '
-            f'{report["components_present"]}/{report["components_expected"]} components'
+    def _configure_style(self) -> None:
+        style = ttk.Style(self.root)
+        style.configure("AppTitle.TLabel", font=("TkDefaultFont", 18, "bold"))
+        style.configure("Section.TLabel", font=("TkDefaultFont", 12, "bold"))
+        style.configure("Metric.TLabel", font=("TkDefaultFont", 17, "bold"))
+        style.configure("Muted.TLabel", foreground="#64748b")
+        style.configure("Treeview", rowheight=27)
+        style.configure("Treeview.Heading", font=("TkDefaultFont", 9, "bold"))
+
+    def _build_shell(self) -> None:
+        shell = ttk.Frame(self.root, padding=16)
+        shell.pack(fill="both", expand=True)
+
+        header = ttk.Frame(shell)
+        header.pack(fill="x", pady=(0, 12))
+        title_area = ttk.Frame(header)
+        title_area.pack(side="left", fill="x", expand=True)
+        ttk.Label(
+            title_area, text="GLOBALBROKERAI KERNEL CORE", style="AppTitle.TLabel"
+        ).pack(anchor="w")
+        ttk.Label(
+            title_area,
+            text="CONTROL CENTER  /  LOCAL INSPECTION MODE",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(3, 0))
+
+        ttk.Button(header, text="Export report", command=self.export_report).pack(
+            side="right", padx=(8, 0)
         )
-        self.status_label.configure(text=summary)
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        details = {key: value for key, value in report.items() if key != "components"}
-        self.details.insert("1.0", json.dumps(details, indent=2))
-        self.details.configure(state="disabled")
+        ttk.Button(header, text="Copy status", command=self.copy_status).pack(
+            side="right", padx=(8, 0)
+        )
+        ttk.Button(header, text="Refresh", command=self.refresh).pack(side="right")
+
+        self.status_banner = ttk.Label(
+            shell, text="Loading kernel status…", style="Section.TLabel"
+        )
+        self.status_banner.pack(fill="x", pady=(0, 10))
+
+        self.tabs = ttk.Notebook(shell)
+        self.tabs.pack(fill="both", expand=True)
+        self.overview_tab = ttk.Frame(self.tabs, padding=14)
+        self.components_tab = ttk.Frame(self.tabs, padding=14)
+        self.security_tab = ttk.Frame(self.tabs, padding=14)
+        self.diagnostics_tab = ttk.Frame(self.tabs, padding=14)
+        self.audit_tab = ttk.Frame(self.tabs, padding=14)
+        self.configuration_tab = ttk.Frame(self.tabs, padding=14)
+
+        for frame, label in (
+            (self.overview_tab, "Overview"),
+            (self.components_tab, "Components"),
+            (self.security_tab, "Security"),
+            (self.diagnostics_tab, "Diagnostics"),
+            (self.audit_tab, "Audit & Events"),
+            (self.configuration_tab, "Configuration"),
+        ):
+            self.tabs.add(frame, text=label)
+
+        self._build_overview()
+        self._build_components()
+        self._build_security()
+        self._build_diagnostics()
+        self._build_audit()
+        self._build_configuration()
+
+        footer = ttk.Frame(shell)
+        footer.pack(fill="x", pady=(10, 0))
+        ttk.Label(
+            footer,
+            text="SAFE MODE · No module execution · No privilege changes · No remote access",
+            style="Muted.TLabel",
+        ).pack(side="left")
+        self.last_refresh = ttk.Label(footer, text="", style="Muted.TLabel")
+        self.last_refresh.pack(side="right")
+
+    def _build_overview(self) -> None:
+        frame = self.overview_tab
+        ttk.Label(frame, text="Kernel overview", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 10)
+        )
+        metrics = ttk.Frame(frame)
+        metrics.pack(fill="x", pady=(0, 14))
+        self.metric_values: dict[str, ttk.Label] = {}
+        for key, label in (
+            ("components", "COMPONENTS PRESENT"),
+            ("expected", "EXPECTED COMPONENTS"),
+            ("execution", "EXECUTION"),
+            ("sandbox", "SANDBOX"),
+        ):
+            card = ttk.LabelFrame(metrics, text=label, padding=12)
+            card.pack(side="left", fill="both", expand=True, padx=(0, 8))
+            value = ttk.Label(card, text="—", style="Metric.TLabel")
+            value.pack(anchor="w")
+            self.metric_values[key] = value
+
+        ttk.Label(frame, text="System summary", style="Section.TLabel").pack(
+            anchor="w", pady=(2, 6)
+        )
+        self.overview_text = self._text_panel(frame, height=13)
+
+    def _build_components(self) -> None:
+        frame = self.components_tab
+        toolbar = ttk.Frame(frame)
+        toolbar.pack(fill="x", pady=(0, 8))
+        ttk.Label(toolbar, text="Find component:").pack(side="left")
+        search = ttk.Entry(toolbar, textvariable=self.filter_var, width=34)
+        search.pack(side="left", padx=(8, 0))
+        self.filter_var.trace_add("write", lambda *_: self._populate_components())
+
+        split = ttk.Panedwindow(frame, orient="horizontal")
+        split.pack(fill="both", expand=True)
+        left = ttk.Frame(split, padding=(0, 0, 8, 0))
+        right = ttk.Frame(split, padding=(8, 0, 0, 0))
+        split.add(left, weight=2)
+        split.add(right, weight=3)
+
+        self.component_tree = ttk.Treeview(
+            left, columns=("state", "path"), show="tree headings", selectmode="browse"
+        )
+        self.component_tree.heading("#0", text="COMPONENT")
+        self.component_tree.heading("state", text="STATE")
+        self.component_tree.heading("path", text="SOURCE FILE")
+        self.component_tree.column("#0", width=190)
+        self.component_tree.column("state", width=85, anchor="center")
+        self.component_tree.column("path", width=190)
+        self.component_tree.pack(fill="both", expand=True)
+        self.component_tree.bind("<<TreeviewSelect>>", self._show_component_detail)
+
+        ttk.Label(right, text="Component details", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 6)
+        )
+        self.component_detail = self._text_panel(right, height=20)
+
+    def _build_security(self) -> None:
+        frame = self.security_tab
+        ttk.Label(frame, text="Security center", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        ttk.Label(
+            frame,
+            text=(
+                "The product currently reports security readiness; it does not certify "
+                "operating-system isolation or authorize execution."
+            ),
+            wraplength=900,
+        ).pack(anchor="w", pady=(0, 12))
+        self.security_text = self._text_panel(frame, height=16)
+        actions = ttk.LabelFrame(frame, text="Restricted controls", padding=12)
+        actions.pack(fill="x", pady=(12, 0))
+        ttk.Button(
+            actions, text="Start execution (locked)", state="disabled"
+        ).pack(side="left", padx=(0, 8))
+        ttk.Button(
+            actions, text="Change security policy (locked)", state="disabled"
+        ).pack(side="left")
+        ttk.Label(
+            actions,
+            text="Controls remain unavailable until identity, authorization, audit and sandbox gates pass.",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(8, 0))
+
+    def _build_diagnostics(self) -> None:
+        frame = self.diagnostics_tab
+        ttk.Label(frame, text="Environment diagnostics", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        self.diagnostics_text = self._text_panel(frame, height=22)
+
+    def _build_audit(self) -> None:
+        frame = self.audit_tab
+        ttk.Label(frame, text="Audit and events", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        self.audit_text = self._text_panel(frame, height=20)
+
+    def _build_configuration(self) -> None:
+        frame = self.configuration_tab
+        ttk.Label(frame, text="Configuration", style="Section.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        self.configuration_text = self._text_panel(frame, height=20)
+        ttk.Label(
+            frame,
+            text=(
+                "Configuration editing is intentionally unavailable in this release. "
+                "This screen is an inspection view, not a configuration writer."
+            ),
+            style="Muted.TLabel",
+            wraplength=900,
+        ).pack(anchor="w", pady=(8, 0))
+
+    @staticmethod
+    def _text_panel(parent: ttk.Widget, height: int = 12) -> tk.Text:
+        panel = tk.Text(parent, height=height, wrap="word", state="disabled")
+        panel.pack(fill="both", expand=True)
+        return panel
+
+    @staticmethod
+    def _set_text(widget: tk.Text, value: str) -> None:
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("1.0", value)
+        widget.configure(state="disabled")
+
+    def _populate_components(self) -> None:
+        if not self.report:
+            return
+        selected = self.filter_var.get().strip().casefold()
+        for item in self.component_tree.get_children():
+            self.component_tree.delete(item)
+        for index, component in enumerate(self.report["components"]):
+            searchable = " ".join(
+                (component["name"], component["path"], component["purpose"])
+            ).casefold()
+            if selected and selected not in searchable:
+                continue
+            self.component_tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                text=component["name"],
+                values=("PRESENT" if component["present"] else "MISSING", Path(component["path"]).name),
+            )
+
+    def _show_component_detail(self, _event: tk.Event | None = None) -> None:
+        selection = self.component_tree.selection()
+        if not selection:
+            return
+        component = self.report["components"][int(selection[0])]
+        path = Path(component["path"])
+        metadata = {
+            "name": component["name"],
+            "source": str(path),
+            "present": component["present"],
+            "purpose": component["purpose"],
+        }
+        if path.is_file():
+            stat = path.stat()
+            metadata.update(
+                {
+                    "size_bytes": stat.st_size,
+                    "modified_utc": datetime.fromtimestamp(
+                        stat.st_mtime, timezone.utc
+                    ).isoformat(),
+                }
+            )
+        self._set_text(self.component_detail, json.dumps(metadata, indent=2))
+
+    def refresh(self) -> None:
+        self.report = self.product.status()
+        components = self.report["components"]
+        present = self.report["components_present"]
+        expected = self.report["components_expected"]
+        self.status_banner.configure(
+            text=f'{self.report["status"].replace("_", " ").upper()}  ·  {present}/{expected} components detected'
+        )
+        self.metric_values["components"].configure(text=str(present))
+        self.metric_values["expected"].configure(text=str(expected))
+        self.metric_values["execution"].configure(text="DISABLED")
+        self.metric_values["sandbox"].configure(text="UNVERIFIED")
+
+        summary = {
+            key: value for key, value in self.report.items() if key != "components"
+        }
+        summary["platform"] = platform.platform()
+        summary["python"] = platform.python_version()
+        self._set_text(self.overview_text, json.dumps(summary, indent=2))
+        self._set_text(
+            self.security_text,
+            "\n".join(
+                [
+                    "Execution enabled: NO",
+                    "Sandbox verified: NO",
+                    "Remote control: NOT AVAILABLE",
+                    "Privilege changes: NOT AVAILABLE",
+                    "",
+                    "Security notes:",
+                    *[f"• {note}" for note in self.report["notes"]],
+                ]
+            ),
+        )
+        diagnostic_lines = [
+            f"Platform: {platform.platform()}",
+            f"Python: {platform.python_version()}",
+            f"Kernel source directory: {self.product.kernel_dir}",
+            f"Directory exists: {self.product.kernel_dir.is_dir()}",
+            "",
+            "Component file checks:",
+        ]
+        for item in components:
+            path = Path(item["path"])
+            detail = f"{path.stat().st_size} bytes" if path.is_file() else "missing"
+            diagnostic_lines.append(
+                f"{'OK' if path.is_file() else 'MISSING'}  {path.name}  ({detail})"
+            )
+        self._set_text(self.diagnostics_text, "\n".join(diagnostic_lines))
+        self._set_text(
+            self.audit_text,
+            "\n".join(
+                [
+                    "Audit backend: NOT CONNECTED",
+                    "Tamper-evident event chain: NOT VERIFIED",
+                    "Recent kernel events: NOT AVAILABLE",
+                    "",
+                    "The product does not fabricate audit events. A verified audit "
+                    "store and event source must be integrated before this panel can "
+                    "display authoritative activity.",
+                ]
+            ),
+        )
+        self._set_text(
+            self.configuration_text,
+            "\n".join(
+                [
+                    "Configuration mode: READ ONLY",
+                    "Kernel source: " + str(self.product.kernel_dir),
+                    "Runtime mutation: DISABLED",
+                    "Policy mutation: DISABLED",
+                    "Credential management: NOT IMPLEMENTED",
+                    "Remote administration: DISABLED",
+                    "",
+                    "No configuration file is modified by this application.",
+                ]
+            ),
+        )
+        self._populate_components()
+        self.last_refresh.configure(
+            text="Last refresh: " + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        )
+
+    def copy_status(self) -> None:
+        if not self.report:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(json.dumps(self.report, indent=2))
+        self.root.update()
+        messagebox.showinfo("Kernel Core", "Status report copied to clipboard.")
+
+    def export_report(self) -> None:
+        if not self.report:
+            return
+        filename = filedialog.asksaveasfilename(
+            title="Export Kernel Core status",
+            defaultextension=".json",
+            filetypes=(("JSON report", "*.json"), ("All files", "*.*")),
+            initialfile="worldcore-kernel-status.json",
+        )
+        if not filename:
+            return
+        try:
+            Path(filename).write_text(
+                json.dumps(self.report, indent=2), encoding="utf-8"
+            )
+        except OSError as exc:
+            messagebox.showerror("Export failed", str(exc))
+            return
+        messagebox.showinfo("Kernel Core", "Status report exported.")
 
 
 def main() -> None:
