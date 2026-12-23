@@ -54,6 +54,14 @@ execution. Cgroup configuration without a delegated root, a matching launcher
 placeholder, or usable controllers fails closed. Each limit can be omitted to
 use the corresponding `CgroupV2Limits` default.
 
+A reviewed seccomp-BPF policy is mandatory. Compile the policy for the host architecture with a reviewed toolchain and store it as a protected regular file (not group/world writable). Configure its path:
+
+```bash
+export WORLDCORE_PLUGIN_SECCOMP_BPF=/etc/worldcore/plugin-seccomp.bpf
+```
+
+The launcher validates the file type, size (1–4096 classic-BPF instructions), alignment and write permissions, passes its file descriptor to bubblewrap using `--seccomp`, and fails closed if the policy is absent or invalid. WORLDCORE deliberately does not ship a permissive generic syscall allowlist: the policy must be tested against the exact Python runtime, architecture and plugin protocol on the deployment host. A syntactically valid BPF file is not proof that its policy is safe.
+
 The review flag is an explicit operator attestation, not an automatic security
 certification. Keep the launcher opt-in. If bubblewrap, namespace support,
 runtime mounts or the entrypoint contract are unavailable, execution exits with
@@ -72,9 +80,6 @@ support required by bubblewrap. In those environments the correct result is
 `SandboxUnavailableError`, not weaker execution. Use a full Linux host with
 delegated user namespaces and a patched kernel for integration verification.
 
-This implementation provides namespace, filesystem, network and capability
-isolation. It does **not** yet install a dedicated seccomp syscall allowlist,
-does not automatically configure cgroup v2 quotas unless a cgroup manager is
-explicitly supplied, and has not undergone an independent security audit.
+This implementation requires a separately reviewed seccomp-BPF policy and provides namespace, filesystem, network and capability isolation when the host enforces bubblewrap correctly. It does not generate or certify the syscall policy. Cgroup v2 quotas are configured only when a delegated cgroup manager is explicitly supplied. Neither the sandbox nor the kernel has undergone an independent security audit.
 Do not describe it as production-certified until those controls and a real-host
 adversarial test suite have been completed.
