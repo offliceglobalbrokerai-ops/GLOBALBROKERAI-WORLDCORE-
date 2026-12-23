@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import sqlite3
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any, Awaitable, Callable
-import sqlite3
 
 from worldcore.agent_store import AgentTaskStore
 
