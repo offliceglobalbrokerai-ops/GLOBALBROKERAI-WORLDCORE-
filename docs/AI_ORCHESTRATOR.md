@@ -4,6 +4,20 @@ The orchestrator routes every generation request to the exact provider named by
 the caller. Provider selection is mandatory; there is no default provider,
 silent fallback, cloud dependency, or automatic paid-service selection.
 
+## Supported local providers
+
+- Ollama is registered by the standard API application at its local default
+  endpoint `http://127.0.0.1:11434`.
+- llama.cpp is registered only when the operator explicitly sets
+  `WORLDCORE_LLAMACPP_BASE_URL`, for example
+  `http://127.0.0.1:8080`. It uses the OpenAI-compatible
+  `/v1/chat/completions` endpoint with streaming disabled.
+- Requests must still name the provider exactly (`ollama` or `llama.cpp`).
+  Merely setting the URL does not select it as a default and no fallback occurs.
+- The adapter validates endpoint syntax, finite positive timeouts, response
+  shape and a 4 MiB response limit. The configured endpoint is an operator
+  trust boundary; do not point it at an untrusted host.
+
 ## Execution model
 
 - Synchronous calls use the provider-neutral `AIProvider` contract.
