@@ -203,7 +203,8 @@ class KernelProduct:
                         entry["payload"] = {"unreadable": True}
                 executions = rows(
                     "kernel_executions",
-                    "SELECT execution_id, module_id, status, created_at, updated_at "
+                    "SELECT execution_id, module_id, status, priority, created_at, updated_at, "
+                    "heartbeat_at, lease_expires_at, error_code "
                     "FROM kernel_executions ORDER BY created_at DESC LIMIT ?",
                     (event_limit,),
                 )
