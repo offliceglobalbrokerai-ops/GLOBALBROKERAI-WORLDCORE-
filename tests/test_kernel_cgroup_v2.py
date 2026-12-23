@@ -32,9 +32,44 @@ def test_cgroup_manager_requires_real_cgroup_interface(tmp_path):
         CgroupV2Manager(tmp_path)
 
 
+def _fake_cgroup_root(path):
+    (path / "cgroup.controllers").write_text("cpu memory pids")
+    (path / "cgroup.subtree_control").write_text("")
+    return path
+
+
 @pytest.mark.skipif(os.name != "posix", reason="Linux cgroup v2 is POSIX-specific")
-def test_cgroup_manager_accepts_delegated_controller_root(tmp_path):
+def test_cgroup_manager_enables_required_controllers_in_delegated_root(tmp_path, monkeypatch):
+    _fake_cgroup_root(tmp_path)
+    original_write_text = type(tmp_path).write_text
+
+    def emulate_kernel_control_file(path, data, *args, **kwargs):
+        if path.name == "cgroup.subtree_control":
+            # The real cgroupfs interprets +controller commands and reads
+            # back the enabled controller names without the plus prefix.
+            data = " ".join(token.removeprefix("+") for token in data.split())
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(type(tmp_path), "write_text", emulate_kernel_control_file)
+    manager = CgroupV2Manager(tmp_path)
+    assert manager.root == tmp_path.resolve()
+    assert set((tmp_path / "cgroup.subtree_control").read_text().split()) == {
+        "cpu", "memory", "pids"
+    }
+
+
+def test_cgroup_manager_fails_closed_when_subtree_controllers_cannot_be_enabled(tmp_path):
     (tmp_path / "cgroup.controllers").write_text("cpu memory pids")
+    with pytest.raises(CgroupV2UnavailableError, match="subtree controller interface"):
+        CgroupV2Manager(tmp_path)
+
+
+def test_cgroup_manager_preserves_already_enabled_controllers(tmp_path, monkeypatch):
+    _fake_cgroup_root(tmp_path)
+    (tmp_path / "cgroup.subtree_control").write_text("cpu memory pids")
+    def unexpected_write(*args, **kwargs):
+        raise AssertionError("no write should be needed")
+    monkeypatch.setattr(type(tmp_path), "write_text", unexpected_write)
     manager = CgroupV2Manager(tmp_path)
     assert manager.root == tmp_path.resolve()
 

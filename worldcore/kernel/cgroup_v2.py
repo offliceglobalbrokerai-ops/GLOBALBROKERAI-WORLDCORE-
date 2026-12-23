@@ -57,6 +57,34 @@ class CgroupV2Manager:
             raise CgroupV2UnavailableError(
                 "required cgroup v2 controllers are unavailable: " + ",".join(sorted(missing))
             )
+
+        # A controller listed in cgroup.controllers is available, but it is
+        # not exposed to child cgroups until enabled in subtree_control.
+        # Fail closed rather than creating a group whose resource files cannot
+        # actually enforce the requested limits.
+        subtree_control = root / "cgroup.subtree_control"
+        try:
+            enabled = frozenset(subtree_control.read_text(encoding="ascii").split())
+        except OSError as exc:
+            raise CgroupV2UnavailableError(
+                "cgroup v2 subtree controller interface is unavailable"
+            ) from exc
+        to_enable = self.REQUIRED_CONTROLLERS - enabled
+        if to_enable:
+            try:
+                subtree_control.write_text(
+                    " ".join(f"+{name}" for name in sorted(to_enable)),
+                    encoding="ascii",
+                )
+                enabled = frozenset(subtree_control.read_text(encoding="ascii").split())
+            except OSError as exc:
+                raise CgroupV2UnavailableError(
+                    "failed to enable delegated cgroup v2 controllers"
+                ) from exc
+        if not self.REQUIRED_CONTROLLERS.issubset(enabled):
+            raise CgroupV2UnavailableError(
+                "cgroup v2 did not enable all required child controllers"
+            )
         self.root = root
 
     @staticmethod
