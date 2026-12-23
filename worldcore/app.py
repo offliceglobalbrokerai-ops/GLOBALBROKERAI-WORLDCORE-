@@ -585,6 +585,7 @@ def create_app(
     omega = OMEGAControlPlane(
         ai_task_worker, orchestrator, workers=omega_workers
     )
+    application.state.task_worker = ai_task_worker
     application.state.omega_control_plane = omega
     application.add_event_handler("shutdown", lambda: omega.stop(timeout=65.0))
     if ai_orchestrator is None:
@@ -1801,7 +1802,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
-        worker = TaskWorker(store, application.state.ai_orchestrator)
+        worker = application.state.task_worker
         completed = worker.run_task(task_id, owner_id=owner_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
@@ -1891,7 +1892,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
-        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(
+        completed = application.state.task_worker.run_task(
             task_id, tenant_id=context.organization_id
         )
         if completed is None:
