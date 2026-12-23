@@ -25,3 +25,7 @@ A child is complete only when implementation exists, focused tests pass in a sup
 After acceptance, integrate key lifecycle, issuer proof and public-key uniqueness findings into one reviewed authority lifecycle report; do not create a new trust root.
 
 Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator review — BLOCKED
+Coordinator source inspection: the expected canonical files `worldcore/omega/authority.py`, `worldcore/kernel/authority.py`, and `worldcore/omega_authority.py` are absent on this branch. `worldcore/omega.py` contains the lifecycle control plane but no `ApprovalQuorum`, nonce handling or authority-key lifecycle implementation. This workstream is BLOCKED pending identification of an authoritative source revision or approval of a new architecture. No replacement authority/quorum code was fabricated. Tests were not run because the implementation source is absent.
