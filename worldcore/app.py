@@ -78,6 +78,20 @@ class AuthLogin(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class MFAChallengeVerify(BaseModel):
+    challenge_token: str = Field(min_length=20, max_length=256)
+    code: str = Field(min_length=6, max_length=32)
+
+
+class MFACode(BaseModel):
+    code: str = Field(min_length=6, max_length=32)
+
+
+class MFAReauthentication(BaseModel):
+    password: str = Field(min_length=12, max_length=1024)
+    code: str = Field(min_length=6, max_length=32)
+
+
 class AuthProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
 
@@ -2208,13 +2222,19 @@ def create_app(
     @application.post("/auth/login", tags=["account"])
     def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
         check_auth_rate(request)
-        logged_in = application.state.auth_service.login(**payload.model_dump())
+        logged_in = application.state.auth_service.login_start(**payload.model_dump())
         if logged_in is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")
-        user, token = logged_in
+        if logged_in["mfa_required"]:
+            return {
+                "mfa_required": True,
+                "challenge_token": logged_in["challenge_token"],
+                "expires_at": logged_in["expires_at"],
+            }
         return {
-            "user": user,
-            "access_token": token,
+            "mfa_required": False,
+            "user": logged_in["user"],
+            "access_token": logged_in["access_token"],
             "token_type": "bearer",
             "expires_in": application.state.auth_service.sessions.lifetime_seconds,
         }
@@ -2228,6 +2248,85 @@ def create_app(
     def logout_account(request: Request) -> dict[str, bool]:
         _, token = require_account(request)
         return {"logged_out": application.state.auth_service.logout(token)}
+
+    @application.get("/auth/mfa/status", tags=["account-mfa"])
+    def mfa_status(request: Request) -> dict[str, bool]:
+        user, _ = require_account(request)
+        return application.state.auth_service.mfa.status(str(user["user_id"]))
+
+    @application.post("/auth/mfa/enroll", tags=["account-mfa"])
+    def mfa_enroll(request: Request) -> dict[str, str]:
+        user, _ = require_account(request)
+        try:
+            return application.state.auth_service.mfa.begin_enrollment(
+                str(user["user_id"]), str(user["email"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except Exception as exc:
+            from worldcore.auth.mfa import MFAConfigurationError
+            if isinstance(exc, MFAConfigurationError):
+                raise HTTPException(status_code=503, detail="MFA encryption is not configured") from exc
+            raise
+
+    @application.post("/auth/mfa/confirm", tags=["account-mfa"])
+    def mfa_confirm(payload: MFACode, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        try:
+            codes = application.state.auth_service.mfa.confirm_enrollment(
+                str(user["user_id"]), payload.code
+            )
+            return {"enabled": True, "recovery_codes": codes}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            from worldcore.auth.mfa import MFAConfigurationError
+            if isinstance(exc, MFAConfigurationError):
+                raise HTTPException(status_code=503, detail="MFA encryption is not configured") from exc
+            raise
+
+    @application.post("/auth/mfa/verify", tags=["account-mfa"])
+    def mfa_verify(payload: MFAChallengeVerify, request: Request) -> dict[str, object]:
+        check_auth_rate(request)
+        completed = application.state.auth_service.complete_mfa_login(
+            payload.challenge_token, payload.code
+        )
+        if completed is None:
+            raise HTTPException(status_code=401, detail="Invalid or expired MFA challenge")
+        user, token = completed
+        return {
+            "user": user,
+            "access_token": token,
+            "token_type": "bearer",
+            "expires_in": application.state.auth_service.sessions.lifetime_seconds,
+        }
+
+    @application.post("/auth/mfa/recovery-codes/rotate", tags=["account-mfa"])
+    def mfa_rotate_recovery_codes(
+        payload: MFAReauthentication, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        if not application.state.auth_service.reauthenticate_with_mfa(
+            str(user["user_id"]), payload.password, payload.code
+        ):
+            raise HTTPException(status_code=401, detail="Recent password and MFA verification required")
+        try:
+            return {
+                "recovery_codes": application.state.auth_service.mfa.rotate_recovery_codes(
+                    str(user["user_id"])
+                )
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/auth/mfa/disable", tags=["account-mfa"])
+    def mfa_disable(payload: MFAReauthentication, request: Request) -> dict[str, bool]:
+        user, _ = require_account(request)
+        if not application.state.auth_service.reauthenticate_with_mfa(
+            str(user["user_id"]), payload.password, payload.code
+        ):
+            raise HTTPException(status_code=401, detail="Recent password and MFA verification required")
+        return {"disabled": application.state.auth_service.mfa.disable(str(user["user_id"]))}
 
     @application.patch("/auth/profile", tags=["account"])
     def update_account_profile(payload: AuthProfileUpdate, request: Request) -> dict[str, object]:
