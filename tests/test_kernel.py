@@ -322,3 +322,51 @@ def test_event_bus_dispatches_remaining_handlers_before_reraising_error():
     with pytest.raises(RuntimeError, match="first handler failed"):
         bus.publish(event)
     assert received == [event]
+
+
+
+def test_kernel_serializes_concurrent_capability_changes(tmp_path, monkeypatch):
+    from threading import Event, Thread
+
+    kernel = Kernel(tmp_path / "serialized-capabilities.sqlite3")
+    kernel.register_module("serialized", "1.0.0")
+    save_entered = Event()
+    allow_save = Event()
+    original_save = kernel.store.save_grant
+
+    def delayed_save(module_id, capability):
+        save_entered.set()
+        assert allow_save.wait(timeout=2)
+        original_save(module_id, capability)
+
+    monkeypatch.setattr(kernel.store, "save_grant", delayed_save)
+    grant_errors = []
+    revoke_errors = []
+
+    def grant():
+        try:
+            kernel.grant_capability("serialized", "storage.read")
+        except Exception as exc:
+            grant_errors.append(exc)
+
+    def revoke():
+        try:
+            kernel.revoke_capability("serialized", "storage.read")
+        except Exception as exc:
+            revoke_errors.append(exc)
+
+    grant_thread = Thread(target=grant)
+    grant_thread.start()
+    assert save_entered.wait(timeout=2)
+    revoke_thread = Thread(target=revoke)
+    revoke_thread.start()
+    allow_save.set()
+    grant_thread.join(timeout=2)
+    revoke_thread.join(timeout=2)
+
+    assert not grant_thread.is_alive()
+    assert not revoke_thread.is_alive()
+    assert grant_errors == []
+    assert revoke_errors == []
+    assert kernel.policy.is_allowed("serialized", "storage.read") is False
+    assert ("serialized", "storage.read") not in kernel.store.list_grants()
