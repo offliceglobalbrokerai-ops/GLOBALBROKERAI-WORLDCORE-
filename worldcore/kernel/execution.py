@@ -39,8 +39,16 @@ class KernelExecutionGateway:
         self.supervisor = supervisor
 
     def cancel(self, execution_id: str) -> bool:
-        """Request termination of an active external plugin process."""
+        """Latch cancellation even when the external process has not started yet."""
+        cancel_pending = getattr(self.supervisor, "cancel_pending", None)
+        if callable(cancel_pending):
+            return bool(cancel_pending(execution_id))
         return self.supervisor.cancel(execution_id)
+
+    def clear_cancelled(self, execution_id: str) -> None:
+        clear = getattr(self.supervisor, "clear_cancelled", None)
+        if callable(clear):
+            clear(execution_id)
 
     def execute(self, request: ExecutionRequest, *, execution_id: str | None = None) -> SandboxResult:
         if execution_id is not None and (
