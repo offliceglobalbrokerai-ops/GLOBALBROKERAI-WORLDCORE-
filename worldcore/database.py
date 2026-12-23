@@ -317,9 +317,10 @@ class TaskStore:
             isinstance(lease_seconds, bool)
             or not isinstance(lease_seconds, (int, float))
             or not _is_finite_number(lease_seconds)
-            or not 1 <= lease_seconds <= 2_592_000
+            or lease_seconds <= 0
+            or lease_seconds > 2_592_000
         ):
-            raise ValueError("lease_seconds must be finite and between 1 second and 30 days")
+            raise ValueError("lease_seconds must be finite and positive, up to 30 days")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = "CAST(strftime('%s','now') AS INTEGER)"
