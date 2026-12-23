@@ -40,6 +40,10 @@ class WorkerRuntime:
     supervisor: ExecutionSupervisor
     pool: KernelWorkerPool
 
+    def shutdown(self, *, wait: bool = True, cancel_pending: bool = True) -> None:
+        """Gracefully stop accepting work and release the bounded worker executor."""
+        self.pool.shutdown(wait=wait, cancel_pending=cancel_pending)
+
 
 def _positive_env_int(name: str, default: int) -> int:
     raw = os.environ.get(name)
