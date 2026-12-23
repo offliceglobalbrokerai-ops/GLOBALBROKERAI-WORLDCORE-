@@ -87,7 +87,10 @@ class KernelProduct:
             "sandbox_verified": False,
             "notes": [
                 "Inspection interface only; not a security certification.",
-                "Database access uses SQLite read-only mode and never initializes or migrates the store.",
+                (
+                    "Database access uses SQLite read-only mode and never initializes "
+                    "or migrates the store."
+                ),
                 (
                     "Execution controls remain disabled until an independently reviewed "
                     "sandbox is configured."
