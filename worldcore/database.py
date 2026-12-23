@@ -127,7 +127,7 @@ class TaskStore:
             cursor = connection.execute(
                 """UPDATE tasks SET status = 'queued', claimed_at = NULL, claim_token = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)""",
+                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
                 (cutoff,),
             )
         return cursor.rowcount
