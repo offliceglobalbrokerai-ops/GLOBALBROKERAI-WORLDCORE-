@@ -142,6 +142,7 @@ def test_omega_api_requires_platform_operator_and_exposes_worker_controls(
         user = client.app.state.auth_service.authenticate(token)
         assert user is not None
         assert client.get("/omega/status", headers=headers).status_code == 403
+        assert client.post("/omega/workers/start", headers=headers).status_code == 403
 
         monkeypatch.setenv("WORLDCORE_OMEGA_ADMINS", str(user["user_id"]))
         initial = client.get("/omega/status", headers=headers)
