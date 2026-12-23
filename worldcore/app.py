@@ -642,9 +642,18 @@ def create_app(
     )
     application.state.plugin_signature_required = signature_required
     application.state.plugin_process_supervisor = PluginProcessSupervisor.from_environment()
+    application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
+        application.state.tenant_plugin_store,
+        application.state.tenant_plugin_packages,
+        application.state.plugin_process_supervisor,
+    )
     application.state.kernel_execution_supervisor = ExecutionSupervisor(
         kernel,
-        KernelExecutionGateway(kernel, application.state.plugin_process_supervisor),
+        KernelExecutionGateway(
+            kernel,
+            application.state.plugin_process_supervisor,
+            runtime_policy=application.state.tenant_plugin_runtime_policy,
+        ),
         tenant_access=application.state.tenant_access,
     )
     application.state.kernel_worker_pool = KernelWorkerPool(
@@ -677,13 +686,6 @@ def create_app(
         )
     application.state.tenant_plugin_kernel_module_id = tenant_plugin_kernel_module_id
     application.state.tenant_plugin_kernel_capability = tenant_plugin_kernel_capability
-    application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
-        application.state.tenant_plugin_store,
-        application.state.tenant_plugin_packages,
-        application.state.plugin_process_supervisor,
-    )
-
-
     @application.post("/organizations/{organization_id}/jurisdiction/governance/proposals", status_code=201, tags=["organization-jurisdiction"])
     def propose_organization_jurisdiction_rule(organization_id: str, payload: JurisdictionRulePayload, request: Request):
         user, _ = require_account(request)
@@ -1273,6 +1275,7 @@ def create_app(
                 package_root=str(installed_root),
                 entrypoint=relative_entrypoint,
                 payload=payload.payload,
+                tenant_permission=payload.permission,
                 cpu_units=1,
                 memory_mb=64,
             )
