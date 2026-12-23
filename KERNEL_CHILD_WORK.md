@@ -86,3 +86,11 @@ Follow-up concurrency hardening: added a separate-connection race regression usi
 
 ## Coordinator follow-up — PARTIAL
 Additional lifecycle defect fixed: heartbeat shutdown previously joined for `heartbeat_interval + 1`, which could block task completion for up to multiple days when the configured lease was large (maximum seven days). Join is now capped at five seconds; if the heartbeat thread remains alive, completion fails closed as lease-lost. Added a deterministic test using a stuck heartbeat thread and the maximum lease value to verify the bound. Commits: `788afb5abae82daeb4efa9f94d5aca200679a573`, `8022053020e4d00c8ea68514c520078a9ab070b3`. Tests were NOT executed.
+
+## Lease-expiry completion gate — 2026-12-23
+
+- `TaskStore.set_task_state` now requires a valid bounded lease timeout and includes the live-lease expiry predicate in the same SQLite conditional UPDATE that commits the terminal state.
+- `TaskWorker` passes its configured lease timeout for both success and failure completion.
+- A worker holding the old claim token cannot complete after lease expiry, even before stale-task recovery clears/reissues the claim.
+- Added regression test `test_expired_claim_cannot_complete_before_stale_recovery`.
+- Implementation is committed on this branch. Tests have **not** been executed; no GitHub Actions, merge, or deployment was used.
