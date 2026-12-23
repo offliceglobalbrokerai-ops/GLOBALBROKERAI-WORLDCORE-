@@ -226,8 +226,16 @@ class AgentFleet:
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
             "queued_count": self.store.count_queued(),
+            "task_count": len(tasks),
             "tasks": [
-                asdict(self._from_record(task)) | {"state": str(task["state"])}
+                {
+                    "task_id": str(task["task_id"]),
+                    "agent_id": str(task["agent_id"]),
+                    "state": str(task["state"]),
+                    "created_at": str(task["created_at"]),
+                    "updated_at": str(task["updated_at"]),
+                    "error": task.get("error"),
+                }
                 for task in tasks
             ],
             "agents": [asdict(agent) for agent in AGENTS],
