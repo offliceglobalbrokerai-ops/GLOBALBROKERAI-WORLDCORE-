@@ -251,6 +251,7 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    application.state.task_worker = TaskWorker(application.state.task_store, orchestrator)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
@@ -306,6 +307,7 @@ def create_app(
         "tenant_access": application.state.tenant_access,
         "commerce_accounts": application.state.commerce_account_store,
         "task_store": application.state.task_store,
+        "task_worker": application.state.task_worker,
         "pico_store": application.state.pico_store,
         "intelligence_store": application.state.intelligence_store,
         "intelligence_io": application.state.intelligence_io,
@@ -848,8 +850,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
-        worker = TaskWorker(store, application.state.ai_orchestrator)
-        completed = worker.run_task(task_id)
+        completed = application.state.task_worker.run_task(task_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
@@ -921,7 +922,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
-        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(task_id)
+        completed = application.state.task_worker.run_task(task_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":

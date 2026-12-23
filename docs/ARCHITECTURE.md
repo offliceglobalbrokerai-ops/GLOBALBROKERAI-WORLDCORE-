@@ -27,7 +27,7 @@ The first API is a small FastAPI application. Its health endpoint has no databas
 The initial Plugin Engine validates and catalogs declarative manifests, supports register/enable/disable operations, and grants only permissions declared by a manifest after an explicit API request. It does not import, install, or execute third-party code. The capability policy is an application-level control, not an operating-system sandbox. The guarded `worldcore-serve` command binds to loopback by default. A non-loopback bind requires `WORLDCORE_API_TOKEN` with at least 32 characters. When configured, bearer authentication protects every route except `/health` using constant-time token comparison. `WORLDCORE_API_TOKEN` is the administrator credential; `WORLDCORE_READ_TOKEN` is restricted to safe read methods and cannot mutate state.
 
 ## Current limitation
-The IDE, background task worker, durable plugin storage, plugin package installation, process isolation, production deployment remains unimplemented.
+The IDE, durable plugin storage and package installation are implemented to varying degrees; task execution is explicitly invoked through a shared in-process worker, while OS-level isolation and production deployment still require further implementation and verification.
 
 
 ## Kernel runtime
