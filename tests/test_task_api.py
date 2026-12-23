@@ -164,8 +164,7 @@ def test_omega_api_requires_platform_operator_and_exposes_worker_controls(
 
 
 def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path, monkeypatch):
-    orchestrator = AIOrchestrator()
-    application = create_app(tmp_path / "omega-shutdown.sqlite3", orchestrator)
+    application = create_app(tmp_path / "omega-shutdown.sqlite3")
     with TestClient(application) as client:
         headers = authenticated_client(client)
         token = headers["Authorization"].split(" ", 1)[1]
@@ -179,8 +178,6 @@ def test_app_shutdown_stops_omega_before_owned_runtime_closes(tmp_path, monkeypa
     assert state["orchestration"]["closed"] is True
     assert state["workers"]["stopping"] is True
     assert state["workers"]["alive"] == 0
-    orchestrator.shutdown()
-
 
 
 def test_omega_capacity_is_configurable_and_validated(tmp_path, monkeypatch):
