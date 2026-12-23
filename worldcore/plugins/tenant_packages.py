@@ -185,11 +185,31 @@ class TenantPluginPackageManager:
         row = self._record(tenant_id, plugin_id, version)
         path = Path(row["install_path"]).resolve()
         tenant_root = self._tenant_root(tenant_id).resolve()
-        if tenant_root not in path.parents:
+        if tenant_root not in path.parents or not path.is_dir():
             raise ValueError("refusing to remove a package outside this organization's storage root")
-        shutil.rmtree(path)
-        with self._connect() as db:
-            db.execute("DELETE FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=? AND version=?",
-                       (tenant_id, plugin_id, version))
-            self._audit(db, tenant_id, plugin_id, version, "package_uninstalled", actor_id)
+        removal_root = tenant_root / ".removing"
+        removal_root.mkdir(parents=True, exist_ok=True)
+        staged_path = removal_root / str(uuid4())
+        path.rename(staged_path)
+        try:
+            with self._connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = db.execute(
+                    "SELECT install_path FROM tenant_plugin_packages "
+                    "WHERE tenant_id=? AND plugin_id=? AND version=?",
+                    (tenant_id, plugin_id, version),
+                ).fetchone()
+                if current is None or Path(current["install_path"]).resolve() != path:
+                    raise RuntimeError("package metadata changed during uninstall")
+                db.execute(
+                    "DELETE FROM tenant_plugin_packages WHERE tenant_id=? AND plugin_id=? AND version=?",
+                    (tenant_id, plugin_id, version),
+                )
+                self._audit(db, tenant_id, plugin_id, version, "package_uninstalled", actor_id)
+        except Exception:
+            if staged_path.exists() and not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                staged_path.rename(path)
+            raise
+        shutil.rmtree(staged_path)
         return True
