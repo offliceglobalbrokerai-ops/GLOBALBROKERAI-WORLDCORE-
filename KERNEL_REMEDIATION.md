@@ -17,9 +17,10 @@ required review and runtime tests have passed.
 - Adds a production-readiness evaluator separate from local control-plane
   health. `/kernel/status` now exposes `production_status`,
   `production_ready`, and `production_blockers`.
-- Adds ten explicit production gates. Missing evidence is reported as
-  `unverified`; a configured launcher is not accepted as proof of OS
-  isolation.
+- Adds ten explicit production gates. Each gate requires a `verified` status
+  plus an evidence reference, verifier identity, and verification timestamp.
+  Missing or merely configured evidence is reported as `unverified`; a
+  configured launcher is not accepted as proof of OS isolation.
 
 ## Required production gates
 
@@ -47,8 +48,10 @@ a security verifier. It does not mark any control verified automatically.
 - Cross-host worker coordination and distributed scheduling are not complete.
 - Approval quorum/key lifecycle and externally anchored audit integrity need
   separate security review and acceptance tests.
-- The integration branch has not yet reconciled every worker, authority,
-  audit, and release workstream.
+- The lease/heartbeat worker implementation and its expanded regression tests
+  have been copied into this integration branch. Other worker workstreams,
+  authority/quorum, audit anchoring, and release workstreams are not yet fully
+  reconciled.
 
 ## Verification status
 
