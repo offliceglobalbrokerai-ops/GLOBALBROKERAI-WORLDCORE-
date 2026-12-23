@@ -203,7 +203,7 @@ class KernelStore:
             if not integrity["ok"]:
                 raise RuntimeError("kernel audit integrity check failed; refusing event append")
             existing = connection.execute(
-                """SELECT e.event_name, e.payload, a.actor_id,
+                """SELECT e.event_name, e.payload, e.occurred_at, a.actor_id,
                           a.event_id AS audit_event_id
                    FROM kernel_events e
                    LEFT JOIN kernel_audit_log a ON a.event_id=e.event_id
@@ -213,8 +213,12 @@ class KernelStore:
             if existing is not None:
                 if existing["audit_event_id"] is None:
                     raise RuntimeError("event_id already exists without its audit record")
-                if (existing["event_name"] != event_name or existing["payload"] != encoded
-                        or existing["actor_id"] != actor_id):
+                if (
+                    existing["event_name"] != event_name
+                    or existing["payload"] != encoded
+                    or existing["occurred_at"] != occurred_at
+                    or existing["actor_id"] != actor_id
+                ):
                     raise ValueError("event_id already exists with different audit content")
                 return False
             connection.execute(
