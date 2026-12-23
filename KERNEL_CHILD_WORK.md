@@ -15,3 +15,7 @@ Implementation exists, focused tests pass locally on a supported environment, an
 After acceptance, integrate CPU/memory/process/output limits with the host-enforcement evidence and add boundary tests on a supported Linux host.
 
 Do not self-start the next stage. Coordinator review and explicit authorization are required. No merge, rebase, deployment, force-push or GitHub Actions.
+
+
+## Coordinator implementation update — PARTIAL
+Reviewed `worldcore/plugins/sandbox.py`, `tests/test_plugin_sandbox.py`, and `tests/test_plugin_sandbox_fail_closed.py`. The branch already contains finite-positive timeout validation, strict positive integer input/output limits, a serialized request cap, bounded streaming reads, a shared stdout+stderr byte budget, timeout termination and pipe-closure checks. Existing tests cover oversized input, combined output overflow and timeout. No additional code change was justified by this focused review. Tests were NOT executed; run `python -m pytest -q tests/test_plugin_sandbox.py tests/test_plugin_sandbox_fail_closed.py` locally. Residual risk: configured limits are process I/O controls, not OS-enforced CPU/memory/PID/cgroup limits; host enforcement remains BLOCKED until a trusted host implementation exists.
