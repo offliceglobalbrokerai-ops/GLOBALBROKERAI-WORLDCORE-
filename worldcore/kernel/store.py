@@ -18,6 +18,7 @@ class KernelStore:
         self.database_path = str(database_path)
         self._lock = RLock()
         self._memory_connection: sqlite3.Connection | None = None
+        self._closed = False
         if self.database_path == ":memory:":
             self._memory_connection = sqlite3.connect(
                 ":memory:", timeout=10, check_same_thread=False
@@ -29,6 +30,8 @@ class KernelStore:
     @contextmanager
     def _connect(self):
         """Yield a managed SQLite connection; keep one connection for in-memory stores."""
+        if self._closed:
+            raise RuntimeError("kernel store is closed")
         connection = self._memory_connection
         owns_connection = connection is None
         if connection is None:
@@ -172,7 +175,11 @@ class KernelStore:
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        if not isinstance(payload, dict):
+            raise ValueError("event payload must be a JSON object")
+        encoded = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             integrity = self._verify_audit_connection(connection)
@@ -362,9 +369,12 @@ class KernelStore:
     def close(self) -> None:
         """Close the long-lived in-memory connection, if one is configured."""
         with self._lock:
+            if self._closed:
+                return
             if self._memory_connection is not None:
                 self._memory_connection.close()
                 self._memory_connection = None
+            self._closed = True
 
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
