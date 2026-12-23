@@ -160,3 +160,15 @@ Versioned jurisdiction rules use evidence and review metadata with fail-safe dec
 ## ISO country catalogue
 
 The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
+
+
+## One-command local verification
+
+Run the Python lint, complete Python test suite and frontend production build
+without GitHub Actions:
+
+```bash
+bash scripts/verify_local.sh
+```
+
+See [docs/VERIFICATION.md](docs/VERIFICATION.md).
