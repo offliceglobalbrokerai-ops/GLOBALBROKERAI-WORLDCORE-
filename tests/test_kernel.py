@@ -563,3 +563,18 @@ def test_kernel_rejects_invalid_audit_actor_identity(tmp_path, actor_id):
     assert kernel.registry.get("invalid.actor.module") is None
     assert kernel.list_events() == []
     assert kernel.audit_integrity()["ok"] is True
+
+
+
+def test_kernel_health_never_reports_plugin_execution_as_available(tmp_path, monkeypatch):
+    from worldcore.kernel import Kernel
+
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", raising=False)
+    kernel = Kernel(tmp_path / "health-sandbox-readiness.sqlite3")
+    report = kernel.health.report()
+
+    execution = report["checks"]["execution"]
+    assert execution["availability"] == "unavailable"
+    assert execution["execution_enabled"] is False
+    assert execution["enforcement"] == "unverified"
+    assert report["status"] == "healthy"
