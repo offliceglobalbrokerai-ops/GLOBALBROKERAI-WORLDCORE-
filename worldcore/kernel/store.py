@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
@@ -377,6 +379,39 @@ class KernelStore:
                 self._memory_connection.close()
                 self._memory_connection = None
             self._closed = True
+
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create a consistent SQLite backup using SQLite's online backup API."""
+        target_path = Path(destination).expanduser()
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.database_path != ":memory:":
+            source_path = Path(self.database_path).expanduser().resolve()
+            if target_path.resolve() == source_path:
+                raise ValueError("backup destination must differ from the live database")
+
+        temporary_path: Path | None = None
+        with self._lock, self._connect() as source:
+            handle = tempfile.NamedTemporaryFile(
+                prefix=f".{target_path.name}.", suffix=".tmp",
+                dir=target_path.parent, delete=False,
+            )
+            temporary_path = Path(handle.name)
+            handle.close()
+            target = sqlite3.connect(str(temporary_path), timeout=10)
+            try:
+                source.backup(target)
+                check = str(target.execute("PRAGMA quick_check").fetchone()[0])
+                audit = self._verify_audit_connection(target)
+                if check != "ok" or not audit["ok"]:
+                    raise RuntimeError("kernel backup failed integrity verification")
+                target.commit()
+            finally:
+                target.close()
+            os.replace(temporary_path, target_path)
+            temporary_path = None
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        return target_path
 
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
