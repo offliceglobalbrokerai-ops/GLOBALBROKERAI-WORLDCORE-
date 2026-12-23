@@ -103,6 +103,9 @@ def test_plugin_execution_api_fails_closed_without_configured_sandbox(tmp_path):
     )
     assert response.status_code == 503
     assert "sandbox launcher" in response.json()["detail"]
+    quota = client.app.state.kernel.resources.snapshot()["tenant_modules"]
+    scope = quota[f"{organization_id}:worldcore.tenant-plugin-runtime"]
+    assert scope["limits"] == {"cpu_units": 2, "memory_mb": 128}
 
 
 def test_plugin_execution_api_uses_central_kernel_execution_lifecycle(tmp_path, monkeypatch):
