@@ -53,10 +53,13 @@ def fetch_worker_runtime(base_url: str, token: str, *, timeout: float = 1.5) -> 
             value = queue.get(key)
             if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                 safe_queue[key] = value
+        admission_state = payload.get("worker_pool_accepting")
+        if not isinstance(admission_state, bool):
+            admission_state = None
         return {
             "connected": payload.get("runtime_connected") is True,
             "worker_pool_open": payload.get("worker_pool_open") is True,
-            "worker_pool_accepting": payload.get("worker_pool_accepting") is True,
+            "worker_pool_accepting": admission_state,
             "sandbox_configured": payload.get("sandbox_configured") is True,
             "sandbox_verified": payload.get("sandbox_verified") is True,
             "queue": safe_queue,
@@ -88,7 +91,9 @@ def worker_dashboard_metrics(
             "CONNECTED" if runtime.get("worker_pool_open") else "CONNECTED / CLOSED"
         ) if live else "NOT CONNECTED",
         "admission_state": (
-            "ACCEPTING" if runtime.get("worker_pool_accepting") else "PAUSED"
+            "ACCEPTING" if runtime.get("worker_pool_accepting") is True
+            else "PAUSED" if runtime.get("worker_pool_accepting") is False
+            else "UNKNOWN"
         ) if live else "UNKNOWN",
         "worker_capacity": str(queue["max_workers"]) if "max_workers" in queue else "NOT AVAILABLE",
         "sandbox_state": (
