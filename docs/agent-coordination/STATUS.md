@@ -119,3 +119,13 @@ Two implementation chapters were added on integration/worldcore-unification-2026
 - GLOBAL CONFIGURATION & SECRETS BOUNDARY X: environment-only `WORLDCORE_SECRET_*` provider, strict secret-name validation, required/optional lookup and redacted secret wrapper. Secret values are not persisted by this provider.
 
 Focused tests were added but NOT RUN. Storage scans are not snapshot-isolated against concurrent writes and should be coordinated as maintenance. The environment provider is not a secrets vault; production should inject values from an OS secret manager. No GitHub Actions were added or invoked; main was not modified.
+
+
+## 2026-12-23 — migration governance and service readiness
+
+Two implementation chapters were added on `integration/worldcore-unification-20261222`:
+
+- DATABASE MIGRATION GOVERNANCE X: ordered SQL-only SQLite migrations, numeric version IDs, immutable SHA-256 checksums, transactional application under `BEGIN IMMEDIATE`, idempotent reruns, drift detection and refusal to run with an incomplete manifest.
+- SERVICE HEALTH & READINESS X: distinct `/live` and `/ready` endpoints; readiness checks SQLite integrity/foreign keys and required local service initialization, returning HTTP 503 when dependencies are unavailable. Existing `/health` behavior remains compatible.
+
+Focused tests were added but NOT RUN in this GitHub-only session. The migration runner is an explicit opt-in utility and is not yet wired to rewrite the schemas owned by existing stores; those stores retain their current initialization/migration paths until each schema is adopted deliberately. Readiness verifies the configured SQLite database and selected in-process components, not external provider reachability, filesystem durability, backup freshness or OS sandbox isolation. No GitHub Actions were added or invoked; `main` was not modified.

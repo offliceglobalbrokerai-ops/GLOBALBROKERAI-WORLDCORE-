@@ -23,6 +23,7 @@ from worldcore.personal.policy import PermissionContext
 from worldcore.auth.rate_limit import SQLiteAuthRateLimiter
 from worldcore.security.audit import SecurityAuditJournal
 from worldcore.api.governance import RequestGovernanceMiddleware
+from worldcore.readiness import readiness_report
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.core_one import AICoreOne, detect_device_profile
@@ -508,7 +509,7 @@ def create_app(
             request.state.actor_id = "service:read-token"
 
         public_paths = {
-            "/health", "/auth/register", "/auth/login",
+            "/health", "/live", "/ready", "/auth/register", "/auth/login",
             "/commerce/offerings",
         }
         is_public = request.url.path in public_paths or request.url.path.startswith(
@@ -973,6 +974,31 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/live", tags=["system"])
+    def liveness() -> dict[str, str]:
+        """Confirm that the HTTP process is alive; no dependency checks are run."""
+        return {"status": "alive", "service": "worldcore"}
+
+    @application.get("/ready", tags=["system"])
+    def readiness() -> dict[str, object]:
+        """Check required local services and SQLite before receiving traffic."""
+        required = (
+            "auth_service", "kernel", "task_store", "object_storage",
+            "ai_orchestrator",
+        )
+        available = tuple(
+            name for name in required
+            if getattr(application.state, name, None) is not None
+        )
+        report = readiness_report(
+            database_path,
+            required_components=required,
+            available_components=available,
+        )
+        if not report["ok"]:
+            raise HTTPException(status_code=503, detail=report)
+        return report
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
