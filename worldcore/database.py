@@ -489,26 +489,17 @@ class TaskStore:
             raise ValueError("limit must be an integer between 1 and 200")
         if (owner_id is None) == (tenant_id is None):
             raise ValueError("exactly one owner_id or tenant_id scope is required")
-        if not (owner_id or tenant_id):
-            raise ValueError("dead-letter scope must not be empty")
-        clauses: list[str] = []
-        values: list[object] = []
-        if tenant_id is not None:
-            clauses.append("t.tenant_id=?")
-            values.append(tenant_id)
-        elif owner_id is not None:
-            clauses.append("t.owner_id=? AND t.tenant_id IS NULL")
-            values.append(owner_id)
-        query = (
-            "SELECT d.task_id,d.scope_key,d.attempt_count,d.error_code,d.failed_at "
-            "FROM task_dead_letters d JOIN tasks t ON t.task_id=d.task_id"
+        scope_key = (
+            "tenant:" + tenant_id if tenant_id is not None
+            else "owner:" + str(owner_id)
         )
-        if clauses:
-            query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY d.failed_at DESC,d.task_id LIMIT ?"
-        values.append(limit)
         with self._lock, self._connect() as connection:
-            rows = connection.execute(query, values).fetchall()
+            rows = connection.execute(
+                "SELECT task_id,scope_key,attempt_count,error_code,failed_at "
+                "FROM task_dead_letters WHERE scope_key=? "
+                "ORDER BY failed_at DESC,task_id LIMIT ?",
+                (scope_key, limit),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def set_task_state(
