@@ -420,8 +420,9 @@ def test_worker_admission_api_denies_non_owner_and_fails_closed_on_audit(monkeyp
         def __init__(self):
             self.accepting = True
 
-        def set_accepting(self, accepting):
+        def set_accepting(self, accepting, *, tenant_id):
             self.accepting = accepting
+            self.tenant_id = tenant_id
 
     pool = FakePool()
     monkeypatch.setattr(server, "_worker_pool", pool)
