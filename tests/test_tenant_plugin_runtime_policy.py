@@ -9,11 +9,13 @@ from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 class Metadata:
     def __init__(self, declaration=None):
         self.declaration = declaration
+        self.last_revoke_actor = None
 
     def get(self, tenant_id, plugin_id):
         return self.declaration if tenant_id == "tenant-a" and plugin_id == "reporter" else None
 
     def revoke(self, tenant_id, plugin_id, permission, actor_id):
+        self.last_revoke_actor = actor_id
         if tenant_id != "tenant-a" or plugin_id != "reporter":
             raise KeyError("Plugin not found")
         self.declaration["granted_permissions"] = [
@@ -241,3 +243,4 @@ def test_runtime_permission_revoke_uses_authenticated_actor_for_audit():
         actor_id="authenticated-admin",
     )
     assert gate.metadata_store.declaration["granted_permissions"] == []
+    assert gate.metadata_store.last_revoke_actor == "authenticated-admin"
