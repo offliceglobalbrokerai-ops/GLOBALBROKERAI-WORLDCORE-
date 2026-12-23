@@ -92,6 +92,9 @@ class TenantPluginPackageManager:
                     original.parent.mkdir(parents=True, exist_ok=True)
                     staged.rename(original)
                     restored += 1
+                elif staged.exists() and original.exists():
+                    shutil.rmtree(staged)
+                    removed += 1
                 elif not original.exists():
                     raise RuntimeError("installed package and staged recovery directory are both missing")
             elif staged.exists():
@@ -266,7 +269,6 @@ class TenantPluginPackageManager:
                     (tenant_id, plugin_id, version),
                 )
                 self._audit(db, tenant_id, plugin_id, version, "package_uninstalled", actor_id)
-                db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
         except Exception:
             if staged_path.exists() and not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -275,4 +277,6 @@ class TenantPluginPackageManager:
                 db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
             raise
         shutil.rmtree(staged_path)
+        with self._connect() as db:
+            db.execute("DELETE FROM tenant_plugin_fs_ops WHERE op_id=?", (operation_id,))
         return True
