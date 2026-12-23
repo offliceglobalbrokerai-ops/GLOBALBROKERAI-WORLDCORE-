@@ -252,6 +252,7 @@ class TenantPluginStore:
         self, *, execution_id: str, tenant_id: str, plugin_id: str,
         pid: int, process_group: int, start_ticks: int, uid: int,
         machine_id: str, boot_id: str, permission: str, generation: int,
+        db: sqlite3.Connection | None = None,
     ) -> None:
         values = (execution_id, tenant_id, plugin_id, machine_id, boot_id, permission)
         if any(not isinstance(value, str) or not value.strip() for value in values):
@@ -264,26 +265,34 @@ class TenantPluginStore:
             or pid == 0 or process_group != pid
         ):
             raise ValueError("invalid operating-system process identity")
-        with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            epoch = db.execute(
+
+        def insert(connection: sqlite3.Connection) -> None:
+            epoch = connection.execute(
                 "SELECT generation FROM tenant_plugin_execution_epochs "
                 "WHERE tenant_id=? AND plugin_id=?", (tenant_id, plugin_id)
             ).fetchone()
             current = int(epoch["generation"]) if epoch is not None else 0
-            grant = db.execute(
+            grant = connection.execute(
                 "SELECT 1 FROM tenant_plugin_grants "
                 "WHERE tenant_id=? AND plugin_id=? AND permission=?",
                 (tenant_id, plugin_id, permission),
             ).fetchone()
             if current != generation or grant is None:
                 raise PermissionError("cannot register execution after authorization revocation")
-            db.execute(
+            connection.execute(
                 """INSERT INTO tenant_plugin_executions
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (execution_id, tenant_id, plugin_id, pid, process_group,
                  start_ticks, uid, machine_id, boot_id, generation, self._now()),
             )
+
+        if db is not None:
+            # The caller owns an active BEGIN IMMEDIATE launch transaction.
+            insert(db)
+        else:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                insert(connection)
 
     def list_host_executions(self, machine_id: str) -> list[dict[str, Any]]:
         if not isinstance(machine_id, str) or not machine_id.strip():
