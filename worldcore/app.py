@@ -574,6 +574,12 @@ def create_app(
     omega_max_running_per_scope = int(
         os.environ.get("WORLDCORE_OMEGA_MAX_RUNNING_PER_SCOPE", "2")
     )
+    retry_base_seconds = float(
+        os.environ.get("WORLDCORE_TASK_RETRY_BASE_SECONDS", "2")
+    )
+    retry_max_seconds = float(
+        os.environ.get("WORLDCORE_TASK_RETRY_MAX_SECONDS", "300")
+    )
     ai_task_worker = TaskWorker(
         application.state.task_store,
         orchestrator,
@@ -581,6 +587,8 @@ def create_app(
         lease_seconds=120.0,
         max_attempts=3,
         max_running_per_scope=omega_max_running_per_scope,
+        retry_base_seconds=retry_base_seconds,
+        retry_max_seconds=retry_max_seconds,
     )
     omega = OMEGAControlPlane(
         ai_task_worker, orchestrator, workers=omega_workers
