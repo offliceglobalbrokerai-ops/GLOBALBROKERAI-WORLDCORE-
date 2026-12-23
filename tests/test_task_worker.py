@@ -85,3 +85,35 @@ def test_worker_rejects_lease_not_longer_than_request_timeout(tmp_path):
             store, orchestrator, request_timeout=30, lease_seconds=30
         )
     orchestrator.shutdown()
+
+
+
+def test_worker_applies_configured_maximum_recovery_attempts(tmp_path):
+    store = TaskStore(tmp_path / "worker-retry-limit.db")
+    orchestrator = AIOrchestrator()
+    worker = TaskWorker(
+        store, orchestrator, request_timeout=5, lease_seconds=10,
+        max_attempts=1,
+    )
+    task = store.create_task(prompt="x", provider="missing", model="test")
+    first = store.claim_task(
+        task["task_id"], lease_seconds=10, max_attempts=1
+    )
+    assert first["attempt_count"] == 1
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at=0 WHERE task_id=?",
+            (task["task_id"],),
+        )
+
+    assert worker.run_task(task["task_id"]) is None
+    assert store.get_task(task["task_id"])["error"] == "LeaseExpiredMaxAttempts"
+    orchestrator.shutdown()
+
+
+def test_worker_rejects_invalid_max_attempts(tmp_path):
+    store = TaskStore(tmp_path / "worker-invalid-retries.db")
+    orchestrator = AIOrchestrator()
+    with pytest.raises(ValueError, match="max_attempts"):
+        TaskWorker(store, orchestrator, max_attempts=0)
+    orchestrator.shutdown()
