@@ -83,3 +83,29 @@ def test_database_snapshot_exposes_worker_heartbeat_without_sensitive_fields(tmp
     assert "request_hash" not in worker
     assert "result" not in worker
 
+def test_database_snapshot_supports_legacy_execution_schema(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy-workers.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """CREATE TABLE kernel_executions (
+                execution_id TEXT, module_id TEXT, status TEXT,
+                created_at TEXT, updated_at TEXT
+            )"""
+        )
+        connection.execute(
+            "INSERT INTO kernel_executions VALUES (?, ?, ?, ?, ?)",
+            ("legacy-1", "module-legacy", "queued", "2026-01-01T00:00:00Z",
+             "2026-01-01T00:00:00Z"),
+        )
+
+    snapshot = KernelProduct(tmp_path, database).database_snapshot()
+    worker = snapshot["executions"][0]
+    assert worker["execution_id"] == "legacy-1"
+    assert worker["status"] == "queued"
+    assert worker["priority"] == 0
+    assert worker["heartbeat_at"] is None
+    assert worker["lease_expires_at"] is None
+    assert worker["error_code"] is None
+
