@@ -38,3 +38,32 @@ def test_last_owner_protection_is_preserved(tmp_path):
     org=access.create("Acme",owner["user_id"]); oid=org["organization_id"]
     with pytest.raises(ValueError):
         access.change_role(oid,owner["user_id"],owner["user_id"],"member")
+
+
+@pytest.mark.parametrize("minimum", ["", "root", None, [], {}, 1])
+def test_require_rejects_malformed_minimum_role(tmp_path, minimum):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    with pytest.raises(PermissionError, match="valid organization"):
+        access.require(org["organization_id"], owner["user_id"], minimum)
+
+
+def test_require_rejects_missing_or_malformed_identity(tmp_path):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    for organization_id, user_id in [
+        ("", owner["user_id"]),
+        (org["organization_id"], ""),
+        (None, owner["user_id"]),
+        (org["organization_id"], None),
+    ]:
+        with pytest.raises(PermissionError):
+            access.require(organization_id, user_id)
+
+
+def test_require_fails_closed_for_invalid_membership_role(tmp_path, monkeypatch):
+    owner, member, store, access = fixture(tmp_path)
+    org = access.create("Acme", owner["user_id"])
+    monkeypatch.setattr(access, "role", lambda _org, _user: "global_admin")
+    with pytest.raises(PermissionError, match="missing or invalid"):
+        access.require(org["organization_id"], owner["user_id"], "viewer")
