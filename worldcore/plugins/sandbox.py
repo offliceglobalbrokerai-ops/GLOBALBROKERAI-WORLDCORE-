@@ -367,14 +367,14 @@ class PluginProcessSupervisor:
                     kill_group = getattr(self._cgroup_manager, "kill", None)
                     if not callable(kill_group):
                         raise SandboxExecutionError(
-                            "execution cgroup is populated and has no supported kill operation"
+                            "execution cgroup could not be removed: it is populated and has no supported kill operation"
                         ) from remove_error
                     try:
                         kill_group(group)
                         self._cgroup_manager.remove(group)
                     except Exception as kill_error:
                         raise SandboxExecutionError(
-                            "execution cgroup could not be emptied and removed"
+                            "execution cgroup could not be removed after forced cleanup"
                         ) from kill_error
                 cgroup_group = None
 
@@ -478,5 +478,3 @@ class PluginProcessSupervisor:
         except json.JSONDecodeError as exc:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
-            raise SandboxExecutionError("plugin process response must be a JSON object")
-        return SandboxResult(plugin_id, completed_return_code, output)
