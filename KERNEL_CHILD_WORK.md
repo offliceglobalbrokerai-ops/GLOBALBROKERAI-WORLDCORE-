@@ -20,3 +20,8 @@ Sandbox resource controls: harden timeout, aggregate output/input limits, pipe h
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, compare this limit work with the canonical resource-limit branch, resolve duplicated scope in a review note, and submit one non-conflicting handoff.
+
+Do not self-start the next stage. Coordinator review and explicit authorization are required. No merge, rebase, deployment, force-push or GitHub Actions.
