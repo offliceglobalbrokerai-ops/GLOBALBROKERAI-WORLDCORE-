@@ -53,3 +53,17 @@ def test_kernel_configuration_and_audit_roll_back_together(tmp_path):
     assert kernel.config.get("runtime.mode") is None
     assert not any(item["name"] == "kernel.config.updated" for item in kernel.list_events())
     assert kernel.audit_integrity()["ok"] is True
+
+
+
+def test_kernel_configuration_audit_preserves_explicit_actor(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-config-actor.sqlite3")
+    kernel.config.set("runtime.mode", "local", actor_id="operator-42")
+    kernel.config.delete("runtime.mode", actor_id="operator-42")
+
+    entries = [
+        item for item in kernel.list_audit()
+        if item["action"] in {"kernel.config.updated", "kernel.config.deleted"}
+    ]
+    assert [item["actor_id"] for item in entries] == ["operator-42", "operator-42"]
+    assert kernel.audit_integrity()["ok"] is True
