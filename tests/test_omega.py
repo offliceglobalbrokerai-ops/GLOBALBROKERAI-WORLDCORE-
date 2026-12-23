@@ -341,3 +341,20 @@ def test_omega_submits_and_runs_persistent_agent_tasks(tmp_path):
 
     import asyncio
     asyncio.run(scenario())
+
+
+def test_omega_lifecycle_audit_records_control_plane_actor(tmp_path):
+    kernel = Kernel(tmp_path / "omega-actor-audit.sqlite3")
+    omega = OmegaControlPlane(kernel)
+    omega.register_module("worldcore.actor-test", "1.0.0")
+    omega.enable_module("worldcore.actor-test")
+    omega.grant_capability("worldcore.actor-test", "audit.read")
+
+    entries = {
+        item["action"]: item
+        for item in kernel.list_audit(50)
+        if item["payload"].get("module_id") == "worldcore.actor-test"
+    }
+    assert entries["kernel.module.registered"]["actor_id"] == "omega"
+    assert entries["kernel.module.enabled"]["actor_id"] == "omega"
+    assert entries["kernel.capability.granted"]["actor_id"] == "omega"
