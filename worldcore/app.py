@@ -26,7 +26,7 @@ from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxExecutionError
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
@@ -617,6 +617,11 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except SandboxExecutionError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="permission revoked, but plugin process termination could not be confirmed",
+            ) from exc
 
     @application.delete("/organizations/{organization_id}/plugins/{plugin_id}", tags=["tenant-plugins"])
     def delete_tenant_plugin(organization_id: str, plugin_id: str, request: Request):
