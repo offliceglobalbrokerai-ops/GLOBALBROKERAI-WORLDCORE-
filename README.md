@@ -230,4 +230,4 @@ The provider-neutral orchestrator supports bounded asynchronous local submission
 
 ## Global account localization
 
-Accounts can save a language tag, ISO country preference, display currency, IANA timezone and customer entry type. The bundled 249-entry ISO 3166-1 reference catalogue is presented as unverified reference data; choosing a country or currency does not activate a market, enable payments, or establish legal/tax support. See [docs/GLOBAL_ACCOUNT_LOCALIZATION.md](docs/GLOBAL_ACCOUNT_LOCALIZATION.md).
+Accounts can set a language tag, ISO country preference, display currency, IANA timezone and customer entry type during registration or later in account preferences. The bundled 249-entry ISO 3166-1 reference catalogue is presented as unverified reference data; choosing a country or currency does not activate a market, enable payments, or establish legal/tax support. See [docs/GLOBAL_ACCOUNT_LOCALIZATION.md](docs/GLOBAL_ACCOUNT_LOCALIZATION.md).
