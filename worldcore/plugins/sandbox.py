@@ -361,8 +361,21 @@ class PluginProcessSupervisor:
                 group = cgroup_group
                 try:
                     self._cgroup_manager.remove(group)
-                except Exception as exc:
-                    raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
+                except Exception as remove_error:
+                    # A launcher may exit while daemonized descendants remain in
+                    # the cgroup. Kill the complete cgroup before retrying removal.
+                    kill_group = getattr(self._cgroup_manager, "kill", None)
+                    if not callable(kill_group):
+                        raise SandboxExecutionError(
+                            "execution cgroup is populated and has no supported kill operation"
+                        ) from remove_error
+                    try:
+                        kill_group(group)
+                        self._cgroup_manager.remove(group)
+                    except Exception as kill_error:
+                        raise SandboxExecutionError(
+                            "execution cgroup could not be emptied and removed"
+                        ) from kill_error
                 cgroup_group = None
 
         def unregister_process() -> None:
