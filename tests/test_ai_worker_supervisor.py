@@ -149,3 +149,11 @@ def test_supervisor_handles_thread_start_failure_without_unjoinable_threads(monk
     assert supervisor.stop(timeout=0) is True
     with pytest.raises(RuntimeError, match="current state"):
         supervisor.start()
+
+
+
+@pytest.mark.parametrize("timeout", [-1, float("inf"), float("nan"), True, 86_401, 10**10000])
+def test_supervisor_rejects_invalid_shutdown_timeout(timeout):
+    supervisor = TaskWorkerSupervisor(QueueWorker())
+    with pytest.raises(ValueError, match="timeout"):
+        supervisor.stop(timeout=timeout)
