@@ -192,7 +192,11 @@ class AgentTaskStore:
     ) -> list[dict[str, Any]]:
         if not task_id or not tenant_id or not owner_id:
             raise ValueError("task_id, tenant_id and owner_id are required")
-        if not isinstance(limit, int) or not 1 <= limit <= 500:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or not 1 <= limit <= 500
+        ):
             raise ValueError("limit must be between 1 and 500")
         with self._lock:
             rows = self._connection.execute(
@@ -212,10 +216,20 @@ class AgentTaskStore:
         tenant_id: str = "default", owner_id: str = "system",
         max_attempts: int = 3,
     ) -> dict[str, Any]:
-        if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 128:
+        if (
+            not isinstance(task_id, str)
+            or not task_id.strip()
+            or len(task_id.strip()) > 128
+        ):
             raise ValueError("task_id must be a non-empty string of at most 128 characters")
-        if not isinstance(agent_id, str) or not agent_id:
-            raise ValueError("agent_id must be non-empty")
+        task_id = task_id.strip()
+        if (
+            not isinstance(agent_id, str)
+            or not agent_id.strip()
+            or len(agent_id.strip()) > 128
+        ):
+            raise ValueError("agent_id must be a non-empty string of at most 128 characters")
+        agent_id = agent_id.strip()
         if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
             raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         if not isinstance(owner_id, str) or not owner_id.strip() or len(owner_id) > 128:
@@ -242,15 +256,19 @@ class AgentTaskStore:
             ).fetchone()[0]
             if int(tenant_queued) >= _MAX_QUEUED_TASKS_PER_TENANT:
                 raise ValueError("tenant agent task queue is full")
-            self._connection.execute(
-                """INSERT INTO omega_agent_tasks(
-                       task_id, agent_id, tenant_id, owner_id, objective, state, max_attempts
-                   ) VALUES (?, ?, ?, ?, ?, 'queued', ?)""",
-                (
-                    task_id, agent_id, tenant_id.strip(), owner_id.strip(),
-                    objective.strip(), max_attempts,
-                ),
-            )
+            try:
+                self._connection.execute(
+                    """INSERT INTO omega_agent_tasks(
+                           task_id, agent_id, tenant_id, owner_id, objective, state,
+                           max_attempts
+                       ) VALUES (?, ?, ?, ?, ?, 'queued', ?)""",
+                    (
+                        task_id, agent_id, tenant_id.strip(), owner_id.strip(),
+                        objective.strip(), max_attempts,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("task_id already exists") from exc
             row = self._connection.execute(
                 "SELECT * FROM omega_agent_tasks WHERE task_id=?", (task_id,)
             ).fetchone()
