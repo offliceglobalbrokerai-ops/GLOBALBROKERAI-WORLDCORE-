@@ -205,11 +205,17 @@ class Kernel:
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
-    def _commit_mutation(self, event: Event, operation: tuple) -> bool:
+    def commit_lifecycle_mutation(
+        self, event: Event, operation: tuple, *, actor_id: str = "system"
+    ) -> bool:
+        """Atomically persist lifecycle state and its attributed audit event."""
         return persist_mutation(
             self.store, operation, event.event_id, event.name,
-            event.payload, event.occurred_at.isoformat(),
+            event.payload, event.occurred_at.isoformat(), actor_id,
         )
+
+    def _commit_mutation(self, event: Event, operation: tuple) -> bool:
+        return self.commit_lifecycle_mutation(event, operation)
 
     def _publish_committed(self, event: Event, committed: bool) -> None:
         if committed:
