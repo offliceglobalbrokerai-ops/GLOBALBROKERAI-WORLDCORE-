@@ -187,7 +187,9 @@ class KernelDashboard:
         try:
             try:
                 result = self.identity.login(email, password)
-            except IdentityError:
+            except IdentityError as exc:
+                if "MFA code required" not in str(exc):
+                    raise
                 code = simpledialog.askstring("MFA", "Authenticator code:", parent=self.root)
                 if not code:
                     return
