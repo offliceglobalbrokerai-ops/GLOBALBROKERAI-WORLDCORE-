@@ -20,3 +20,8 @@ Runtime revocation: ensure revoked authorization blocks the next protected opera
 
 ## Completion criteria
 A child is complete only when implementation exists, focused tests pass in a supported local environment, and limitations are documented.
+
+## Prepared next stage — after acceptance
+After acceptance, test the revocation gates against capability and session expiry paths; document any direct-call bypass or unsupported in-flight cancellation.
+
+Do not start this stage automatically. Wait for coordinator review and explicit authorization. No merge, rebase, deployment, force-push or GitHub Actions.
