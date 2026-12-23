@@ -32,8 +32,16 @@ class OrganizationAccessService:
     def role(self,org,user):
         return next((m["role"] for m in self.store.list_members(org) if m["user_id"]==user),None)
     def require(self,org,user,minimum="viewer"):
+        if (
+            not isinstance(org, str) or not org.strip()
+            or not isinstance(user, str) or not user.strip()
+            or not isinstance(minimum, str) or minimum not in LEVEL
+        ):
+            raise PermissionError("A valid organization, user and minimum role are required")
         role=self.role(org,user)
-        if minimum not in LEVEL or role is None or LEVEL[role]<LEVEL[minimum]:
+        if not isinstance(role, str) or role not in LEVEL:
+            raise PermissionError("Organization membership is missing or invalid")
+        if LEVEL[role] < LEVEL[minimum]:
             raise PermissionError("Insufficient organization permissions")
         return role
     def create(self,name,actor):
