@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from uuid import uuid4
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
@@ -161,6 +162,43 @@ class TenantPluginStore:
                 )
                 self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
+
+    @contextmanager
+    def execution_launch_guard(
+        self, tenant_id: str, plugin_id: str, permission: str,
+        expected_generation: int,
+    ) -> Iterator[None]:
+        """Serialize the OS process creation point against permission revocation.
+
+        The SQLite write reservation is held only across the process-launch
+        callback. Revocation therefore linearizes either before launch (DENY)
+        or after the process has been registered by the local supervisor.
+        """
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+            or not isinstance(permission, str) or not _IDENTIFIER.fullmatch(permission)
+            or isinstance(expected_generation, bool)
+            or not isinstance(expected_generation, int) or expected_generation < 0
+        ):
+            raise ValueError("invalid execution launch guard identity or generation")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            epoch = db.execute(
+                "SELECT generation FROM tenant_plugin_execution_epochs "
+                "WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
+            current_generation = int(epoch["generation"]) if epoch is not None else 0
+            grant = db.execute(
+                "SELECT 1 FROM tenant_plugin_grants "
+                "WHERE tenant_id=? AND plugin_id=? AND permission=?",
+                (tenant_id, plugin_id, permission),
+            ).fetchone()
+            if current_generation != expected_generation or grant is None:
+                raise PermissionError("plugin launch authorization was revoked or superseded")
+            yield
+
 
     def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int:
         if (
