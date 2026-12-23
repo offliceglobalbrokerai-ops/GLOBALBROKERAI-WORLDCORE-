@@ -517,8 +517,19 @@ def create_app(
             # as remote; real TCP connections provide a parsed IP address.
             remote_client = False
 
-        account_managed = request.url.path == "/organizations" or request.url.path.startswith(
-            ("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/omega/")
+        account_managed = (
+            request.url.path == "/organizations"
+            or request.url.path.startswith(
+                (
+                    "/auth/",
+                    "/organizations/",
+                    "/commerce/",
+                    "/jurisdiction/",
+                    "/omega/",
+                    "/tasks",
+                    "/pico/",
+                )
+            )
         )
         token_required = bool(admin_token or read_token) or remote_client
         if token_required and request.url.path != "/health" and not account_managed:
