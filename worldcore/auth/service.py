@@ -79,6 +79,9 @@ class AuthService:
             return False
         return self.mfa.verify_reauthentication(user_id, code)
 
+    def mark_session_mfa_verified(self, session_token: str) -> bool:
+        return self.sessions.mark_mfa_verified(session_token)
+
     def authenticate(self,session_token: str) -> dict[str,Any]|None: return self.sessions.resolve(session_token)
     def logout(self,session_token: str) -> bool: return self.sessions.revoke(session_token)
     def update_display_name(self,user_id: str,display_name: str) -> dict[str,Any]|None:
