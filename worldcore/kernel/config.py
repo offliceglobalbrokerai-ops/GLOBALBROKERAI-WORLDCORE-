@@ -15,7 +15,7 @@ class KernelConfigManager:
 
     def __init__(
         self, store: Any,
-        mutation_commit: Callable[[tuple, str, dict[str, object]], bool] | None = None,
+        mutation_commit: Callable[[tuple, str, dict[str, object], str], bool] | None = None,
     ) -> None:
         self.store = store
         self.mutation_commit = mutation_commit
