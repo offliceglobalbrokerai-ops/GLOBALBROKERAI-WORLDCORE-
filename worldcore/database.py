@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from contextlib import contextmanager
 from threading import RLock
 from typing import Any
 from uuid import uuid4
@@ -15,14 +16,33 @@ class TaskStore:
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_connection: sqlite3.Connection | None = None
+        if self.database_path == ":memory:":
+            self._memory_connection = sqlite3.connect(
+                ":memory:", timeout=10, check_same_thread=False
+            )
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+    @contextmanager
+    def _connect(self):
+        """Reuse one in-memory database and close file-backed connections reliably."""
+        connection = self._memory_connection
+        owns_connection = connection is None
+        if connection is None:
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        connection.execute("PRAGMA busy_timeout = 10000")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            if owns_connection:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
