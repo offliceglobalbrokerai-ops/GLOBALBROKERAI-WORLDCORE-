@@ -64,7 +64,7 @@ def test_worker_passes_configured_timeout_to_provider(tmp_path):
     assert provider.last_timeout == 17.5
 
 
-@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan"), True])
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan"), True, 10**10000])
 def test_worker_rejects_invalid_request_timeout(tmp_path, timeout):
     store = TaskStore(tmp_path / "invalid-timeout.db")
     orchestrator = AIOrchestrator()
