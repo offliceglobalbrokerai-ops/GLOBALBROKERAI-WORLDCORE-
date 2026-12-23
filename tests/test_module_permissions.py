@@ -79,3 +79,18 @@ def test_audit_limit_is_bounded(tmp_path):
     _, policy = service(tmp_path / "permissions.sqlite3")
     with pytest.raises(ValueError):
         policy.audit("module.ai", 0)
+
+
+
+def test_uuid_principal_tenant_and_actor_ids_are_supported(tmp_path):
+    _, policy = service(tmp_path / "uuid-permissions.sqlite3")
+    scope = dict(
+        module_id="module.files",
+        principal_id="123e4567-e89b-12d3-a456-426614174000",
+        capability="files.read",
+        tenant_id="123e4567-e89b-12d3-a456-426614174001",
+    )
+    grant_id = policy.grant(**scope, actor_id="123e4567-e89b-12d3-a456-426614174002")
+    assert policy.is_allowed(**scope)
+    assert policy.revoke(grant_id, "123e4567-e89b-12d3-a456-426614174002")
+    assert not policy.is_allowed(**scope)
