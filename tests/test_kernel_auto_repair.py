@@ -8,6 +8,7 @@ def test_auto_repair_removes_only_orphaned_persisted_capability_grants(tmp_path)
     kernel.store.save_grant("missing.module", "data.read")
 
     plan = kernel.auto_repair.plan()
+    assert plan["health"]["checks"]["capability_grants"]["orphaned_modules"] == ["missing.module"]
     assert plan["status"] == "repairable"
     assert plan["candidates"] == [
         {"action": "remove_orphaned_capability_grants", "module_id": "missing.module"}
