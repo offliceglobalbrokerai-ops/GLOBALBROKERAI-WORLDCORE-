@@ -260,3 +260,22 @@ def test_startup_rejects_recovery_journal_not_matching_package_record(tmp_path):
         TenantPluginPackageManager(manager.database_path, metadata)
     assert original.is_dir()
     assert decoy.is_dir()
+
+
+def test_startup_orphan_cleanup_does_not_follow_package_symlinks(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    outside = tmp_path / "outside-package"
+    outside.mkdir()
+    marker = outside / "keep.txt"
+    marker.write_text("must remain", encoding="utf-8")
+    plugin_root = manager._tenant_root("org-a") / "installed" / "crm.connector"
+    plugin_root.mkdir(parents=True)
+    link = plugin_root / "orphan-version"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (NotImplementedError, OSError):
+        pytest.skip("directory symlinks are unavailable on this platform")
+
+    TenantPluginPackageManager(manager.database_path, metadata)
+    assert marker.read_text(encoding="utf-8") == "must remain"
+    assert link.is_symlink()
