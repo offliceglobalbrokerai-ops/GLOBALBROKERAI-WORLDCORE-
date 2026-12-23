@@ -503,7 +503,7 @@ def test_cgroup_enforcement_cleans_group_when_process_start_fails(tmp_path, monk
     group = tmp_path / "worldcore-failed-start"
     calls = []
     monkeypatch.setattr(manager, "create", lambda execution_id, limits: group)
-    monkeypatch.setattr(manager, "remove", lambda path: calls.append(path))
+    monkeypatch.setattr(manager, "terminate_and_remove", lambda path: calls.append(path))
     monkeypatch.setattr(
         "worldcore.plugins.sandbox.subprocess.Popen",
         lambda *args, **kwargs: (_ for _ in ()).throw(OSError("launch denied")),
@@ -535,7 +535,7 @@ def test_cgroup_cleanup_failure_is_reported_after_process_exit(tmp_path, monkeyp
     monkeypatch.setattr(manager, "create", lambda execution_id, limits: group)
     def fail_remove(_path):
         raise RuntimeError("group remains populated")
-    monkeypatch.setattr(manager, "remove", fail_remove)
+    monkeypatch.setattr(manager, "terminate_and_remove", fail_remove)
     supervisor = PluginProcessSupervisor(
         [sys.executable, "-c", "print('{}')", "{cgroup_path}"],
         cgroup_manager=manager,
