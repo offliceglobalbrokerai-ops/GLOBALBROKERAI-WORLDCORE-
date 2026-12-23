@@ -106,6 +106,7 @@ class AgentFleet:
         max_task_attempts: int = 3,
         retry_base_seconds: float = 2.0,
         retry_max_seconds: float = 300.0,
+        max_running_per_tenant: int = 2,
     ) -> None:
         if not isinstance(max_concurrency, int) or max_concurrency < 1:
             raise ValueError("max_concurrency must be a positive integer")
@@ -117,7 +118,10 @@ class AgentFleet:
             raise ValueError("max_task_attempts must be between 1 and 10")
         if retry_base_seconds < 0 or retry_max_seconds < retry_base_seconds:
             raise ValueError("invalid retry backoff bounds")
+        if not isinstance(max_running_per_tenant, int) or max_running_per_tenant < 1:
+            raise ValueError("max_running_per_tenant must be a positive integer")
         self.max_concurrency = max_concurrency
+        self.max_running_per_tenant = max_running_per_tenant
         self.lease_timeout_seconds = lease_timeout_seconds
         self.handler_timeout_seconds = handler_timeout_seconds
         self.max_task_attempts = max_task_attempts
@@ -155,7 +159,10 @@ class AgentFleet:
         return self._from_record(row)
 
     async def run_one(self) -> AgentTask | None:
-        claimed = self.store.claim_next()
+        claimed = self.store.claim_next(
+            max_running=self.max_concurrency,
+            max_running_per_tenant=self.max_running_per_tenant,
+        )
         if claimed is None:
             return None
         task_id = str(claimed["task_id"])
@@ -268,6 +275,7 @@ class AgentFleet:
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
             "max_concurrency": self.max_concurrency,
+            "max_running_per_tenant": self.max_running_per_tenant,
             "queued_count": counts.get("queued", 0),
             "running_count": counts.get("running", 0),
             "succeeded_count": counts.get("succeeded", 0),
