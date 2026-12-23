@@ -88,7 +88,7 @@ class PersonalIntegrationStore:
                 (timestamp, user_id, provider_id),
             )
             db.execute(
-                "UPDATE personal_action_confirmations SET consumed_at=? "
+                "UPDATE personal_action_confirmations SET consumed_at=?,command_text='',plan_json='{}' "
                 "WHERE user_id=? AND provider_id=? AND consumed_at IS NULL",
                 (timestamp, user_id, provider_id),
             )
@@ -111,6 +111,11 @@ class PersonalIntegrationStore:
         command_hash = hashlib.sha256(command_text.encode("utf-8")).hexdigest()
         expires_at = current + lifetime_seconds
         with self._connect() as db:
+            db.execute(
+                "DELETE FROM personal_action_confirmations WHERE expires_at<=? "
+                "OR (consumed_at IS NOT NULL AND consumed_at<?)",
+                (current, current - 86400),
+            )
             db.execute(
                 "INSERT INTO personal_action_confirmations("
                 "confirmation_id,user_id,provider_id,command_text,command_hash,plan_json,expires_at"
@@ -139,7 +144,7 @@ class PersonalIntegrationStore:
             if row is None:
                 return None
             cur = db.execute(
-                "UPDATE personal_action_confirmations SET consumed_at=? "
+                "UPDATE personal_action_confirmations SET consumed_at=?,command_text='',plan_json='{}' "
                 "WHERE confirmation_id=? AND user_id=? AND consumed_at IS NULL",
                 (current, confirmation_id, user_id),
             )
