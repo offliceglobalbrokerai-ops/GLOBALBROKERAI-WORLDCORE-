@@ -1,4 +1,4 @@
-from threading import Lock
+from threading import Event, Lock
 import time
 
 import pytest
@@ -106,3 +106,27 @@ def test_supervisor_reports_task_outcomes_separately():
     assert snapshot["processed"] == 2
     assert snapshot["succeeded"] == 1
     assert snapshot["failed"] == 1
+
+
+
+def test_supervisor_reports_incomplete_shutdown_until_worker_exits():
+    started = Event()
+    release = Event()
+
+    class BlockingWorker:
+        def run_once(self):
+            started.set()
+            release.wait(timeout=2)
+            return None
+
+    supervisor = TaskWorkerSupervisor(
+        BlockingWorker(), workers=1, poll_interval=0.01
+    )
+    supervisor.start()
+    assert started.wait(timeout=2)
+    assert supervisor.stop(timeout=0) is False
+    assert supervisor.snapshot()["alive"] == 1
+
+    release.set()
+    assert supervisor.stop(timeout=2) is True
+    assert supervisor.snapshot()["alive"] == 0
