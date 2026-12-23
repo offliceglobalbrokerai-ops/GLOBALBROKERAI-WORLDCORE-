@@ -189,3 +189,9 @@ Follow-up input hardening: role validation now checks type before set membership
 - Added regressions for denied process signals and denied process-group status probes.
 - Commits: archive validation 56c3934979e0337d9af46588d0c283284b64def8; archive regressions 73bf55fc2d3852d8071ba727af04ad9b24a3508e; process signal failure handling 16febf546d0b6af0baa7dcb50966da67c0a5009a; exception cleanup 420c4c4b43b3be794221e725201ac28577bbeeb3; signal failure regression c6f46b8fbc29bdde6314e91b17df0b19ebc0fb15; runner inclusion b07a09b68f4aa30997097be1d76f161f6ebe0c12; process-group probe regression b9c6779f6b2620f7c0682c30fbf5d758e6e62bb3.
 - Static source review only. Runtime tests and host OS enforcement checks have not been run.
+## Cross-platform package entrypoint validation — 2026-12-23
+
+- `PackageManifest.from_dict()` now validates entrypoints as canonical relative POSIX paths and rejects backslashes, drive-qualified/UNC paths, colons, absolute paths, empty paths, dot components, parent traversal and repeated-separator aliases. This avoids host-platform differences when the same package is inspected on Linux, Android/PRoot or Windows.
+- Added positive and negative manifest path cases to `tests/test_plugin_archive_security.py`; this suite is already part of `run_kernel_tests.sh`.
+- Commits: manifest validation 5b063cebef6c43e38574e603ba46faa3d73c6e08; tests 229467576a8c7b4c8e2cdc369cf211378c8de446; sandbox formatting b49ffd5cb84acf04d978ce81a9b5f940ccc53b61 and 780da524defe30ef11b295597d4a666a0d6699dd.
+- Static review confirms the new files and tests stay within the configured 100-character line limit. Runtime tests remain NOT RUN.
