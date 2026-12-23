@@ -56,6 +56,9 @@ class KernelDashboard:
         ttk.Button(header, text="Export report", command=self.export_report).pack(
             side="right", padx=(8, 0)
         )
+        ttk.Button(header, text="Select database", command=self.select_database).pack(
+            side="right", padx=(8, 0)
+        )
         ttk.Button(header, text="Copy status", command=self.copy_status).pack(
             side="right", padx=(8, 0)
         )
@@ -383,6 +386,21 @@ class KernelDashboard:
         self.last_refresh.configure(
             text="Last refresh: " + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
         )
+
+    def select_database(self) -> None:
+        """Select an existing SQLite database for read-only inspection."""
+        filename = filedialog.askopenfilename(
+            title="Select existing Kernel Core database",
+            filetypes=(("SQLite databases", "*.db *.sqlite *.sqlite3"), ("All files", "*.*")),
+        )
+        if not filename:
+            return
+        selected = Path(filename).expanduser()
+        if not selected.is_file():
+            messagebox.showerror("Database unavailable", "Select an existing database file.")
+            return
+        self.product.database_path = selected.resolve()
+        self.refresh()
 
     def copy_status(self) -> None:
         if not self.report:
