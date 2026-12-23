@@ -390,3 +390,27 @@ def test_claim_rejects_invalid_per_scope_concurrency_limit(tmp_path, limit):
     store = TaskStore(tmp_path / "invalid-scope-limit.db")
     with pytest.raises(ValueError, match="max_running_per_scope"):
         store.claim_task(max_running_per_scope=limit)
+
+
+
+def test_task_scheduler_shares_concurrency_cap_across_organization_members(tmp_path):
+    store = TaskStore(tmp_path / "tenant-concurrency.db")
+    first = store.create_task(
+        prompt="member-a", provider="local", model="test",
+        tenant_id="organization-x", owner_id="user-a",
+    )
+    second = store.create_task(
+        prompt="member-b", provider="local", model="test",
+        tenant_id="organization-x", owner_id="user-b",
+    )
+    separate = store.create_task(
+        prompt="separate", provider="local", model="test",
+        tenant_id="organization-y", owner_id="user-c",
+    )
+
+    claimed = store.claim_task(max_running_per_scope=1)
+    assert claimed["task_id"] == first["task_id"]
+    assert store.claim_task(
+        second["task_id"], tenant_id="organization-x", max_running_per_scope=1
+    ) is None
+    assert store.claim_task(max_running_per_scope=1)["task_id"] == separate["task_id"]
