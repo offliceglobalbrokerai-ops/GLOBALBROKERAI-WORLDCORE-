@@ -66,13 +66,29 @@ def extract_archive(archive: zipfile.ZipFile, destination: Path) -> None:
     entries = inspect_archive(archive)
     destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
+    extracted_bytes = 0
     for entry in entries:
         target = (destination / entry.filename).resolve()
         if root not in target.parents and target != root:
             raise UnsafeArchiveError("archive entry escapes installation directory")
         if entry.is_dir():
+            if entry.file_size != 0:
+                raise UnsafeArchiveError("archive directory entry contains file data")
             target.mkdir(parents=True, exist_ok=True)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
+        entry_bytes = 0
         with archive.open(entry) as source, target.open("xb") as output:
-            output.write(source.read(MAX_UNCOMPRESSED_BYTES + 1))
+            while True:
+                chunk = source.read(64 * 1024)
+                if not chunk:
+                    break
+                entry_bytes += len(chunk)
+                extracted_bytes += len(chunk)
+                if entry_bytes > entry.file_size:
+                    raise UnsafeArchiveError("archive entry expanded beyond its declared size")
+                if extracted_bytes > MAX_UNCOMPRESSED_BYTES:
+                    raise UnsafeArchiveError("package expands beyond the configured size limit")
+                output.write(chunk)
+        if entry_bytes != entry.file_size:
+            raise UnsafeArchiveError("archive entry size does not match its directory metadata")
