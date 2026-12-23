@@ -69,3 +69,13 @@ Complete implementation work packages were committed to each agent's own branch 
 Execution status remains `NOT STARTED` for all agents. The GitHub API connection used here can commit task specifications and manage issues, but it does not provide a process runner for launching independent coding agents. An attempt to assign the issues to the GitHub account `copilot` was rejected by GitHub as an invalid assignee. No GitHub Actions workflow was triggered. Do not interpret the assignment commits as implementation commits or test evidence.
 
 Next execution requirement: launch the repository's local agent fleet from an environment with the supported coding-agent runtime and repository checkout; use `--max-parallel 1` on the constrained Android device, then verify each worker's commits and tests.
+
+
+## 2026-12-23 — selected chapter implementation handoff
+
+Two cohesive work packages were implemented on integration/worldcore-unification-20261222:
+
+- PRE-EXECUTION TRUST GATE X: runtime re-verification now enforces publisher key revocation for signed packages regardless of whether signature-required mode is currently enabled; malformed Ed25519 signature lengths are rejected. Focused regression tests were added.
+- GLOBAL TENANT ISOLATION X (plugin data boundary): in-memory SQLite connections persist across store operations for tenant metadata and package inventory; tenant mutation methods validate actor/scope inputs; tenant isolation regression tests were added.
+
+Tests in this GitHub-only write session were NOT RUN. The Linux external sandbox launcher and OS-level isolation remain NOT VERIFIED. No GitHub Actions were added or invoked; main was not modified.

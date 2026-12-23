@@ -70,3 +70,10 @@ The tenant runtime authorization policy now binds the execution directory to the
 The package integrity verifier rejects symbolic links and non-regular files in the installed tree. It opens regular files without following symlinks where the platform supports `O_NOFOLLOW`, checks file identity and metadata around reads, and fails closed if a file changes during hashing.
 
 The application currently constructs the tenant runtime policy, but this audit did not find a customer-facing route that invokes it. Package upload remains metadata-only and does not execute plugin code. These checks reduce filesystem path-substitution risks but are not a substitute for OS-level sandbox isolation, protection against every concurrent directory mutation, or an independent security review.
+
+
+## Tenant isolation hardening — 2026-12-23
+
+The tenant plugin metadata and package stores now preserve SQLite in-memory state across operations instead of opening a fresh empty database connection for each call. This makes in-memory use deterministic for tests and embedded local deployments. Tenant plugin grant, revoke and delete mutations require non-empty tenant and actor identities; revoke also validates the capability identifier before issuing SQL. Package inventory, archive paths and runtime lookups remain keyed by the authenticated tenant ID, and package files remain stored below a tenant-derived storage root.
+
+Isolation acceptance remains NOT VERIFIED until the focused tenant/API suite and cross-tenant adversarial tests are executed. This chapter does not claim isolation of every platform subsystem, shared-host process isolation or production readiness.

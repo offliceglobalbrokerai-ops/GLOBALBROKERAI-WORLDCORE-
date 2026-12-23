@@ -23,6 +23,10 @@ MAX_PACKAGE_BYTES = 5 * 1024 * 1024
 class TenantPluginPackageManager:
     def __init__(self, database_path: str | Path, metadata_store: Any, trust_registry: PublisherTrustRegistry | None = None, signature_required: bool = False) -> None:
         self.database_path = str(database_path)
+        self._memory_db = (
+            sqlite3.connect(":memory:", timeout=10, check_same_thread=False)
+            if self.database_path == ":memory:" else None
+        )
         self.trust_registry = trust_registry
         self.signature_required = bool(signature_required)
         if self.signature_required and self.trust_registry is None:
@@ -55,7 +59,7 @@ class TenantPluginPackageManager:
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_packages ON tenant_plugin_packages(tenant_id, plugin_id)")
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        db = self._memory_db or sqlite3.connect(self.database_path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
 
@@ -242,13 +246,19 @@ class TenantPluginPackageManager:
         if hashlib.sha256(package_bytes).hexdigest() != row["sha256"]:
             raise PermissionError("runtime denied: retained package archive was modified")
 
-        if self.signature_required:
-            if not row["signature_verified"] or not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
-                raise PermissionError("runtime denied: installed package has no verified publisher signature")
+        # A package signed at installation remains bound to that publisher key
+        # even when signature-required mode is later disabled. Revocation must
+        # therefore be enforced for every package whose record says it was signed.
+        if self.signature_required and not row["signature_verified"]:
+            raise PermissionError("runtime denied: installed package has no verified publisher signature")
+        if row["signature_verified"]:
+            if not row["publisher_id"] or not row["publisher_key_id"] or not row["signature_b64"]:
+                raise PermissionError("runtime denied: signed package trust metadata is incomplete")
             if self.trust_registry is None:
                 raise PermissionError("runtime denied: publisher trust registry is unavailable")
-            self.trust_registry.verify_package(row["publisher_id"], row["publisher_key_id"],
-                                               package_bytes, row["signature_b64"])
+            self.trust_registry.verify_package(
+                row["publisher_id"], row["publisher_key_id"], package_bytes, row["signature_b64"]
+            )
 
         installed_root = Path(row["install_path"]).resolve()
         if tenant_root not in installed_root.parents or not installed_root.is_dir():

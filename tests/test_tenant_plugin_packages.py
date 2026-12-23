@@ -32,6 +32,18 @@ def setup_manager(tmp_path):
     return metadata, manager
 
 
+def test_in_memory_tenant_package_and_metadata_stores_persist_operations(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    metadata = TenantPluginStore(":memory:")
+    manager = TenantPluginPackageManager(":memory:", metadata)
+    metadata.register("org-memory", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-memory", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    assert metadata.get("org-memory", "crm.connector")["permissions"] == ["crm.read"]
+    assert len(manager.list_versions("org-memory", "crm.connector")) == 1
+    assert manager.verify_for_runtime("org-memory", "crm.connector", "1.0.0")["verified"] is True
+
+
 def test_tenant_package_install_and_health_are_scoped(tmp_path):
     metadata, manager = setup_manager(tmp_path)
     metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
@@ -227,6 +239,32 @@ def test_runtime_rejects_modified_unsigned_install_tree(tmp_path):
     result = manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
     (Path(result["path"]) / "README.md").write_text("tampered")
     with pytest.raises(PermissionError, match="installed package files were modified"):
+        manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
+
+
+def test_optional_signed_package_keeps_revocation_enforced_at_runtime(tmp_path):
+    db = tmp_path / "optional-signed.sqlite"
+    metadata = TenantPluginStore(db)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    trust = PublisherTrustRegistry(tmp_path / "optional-trust.sqlite")
+    trust.register_publisher("acme", "Acme Publisher", "platform-admin")
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    trust.register_key("acme", "release-1", base64.b64encode(public).decode(), "platform-admin")
+    trust.activate_key("acme", "release-1", "security-reviewer")
+    manager = TenantPluginPackageManager(db, metadata, trust_registry=trust, signature_required=False)
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    signature = base64.b64encode(private.sign(data)).decode()
+    manager.install(
+        "org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a",
+        publisher_id="acme", key_id="release-1", signature_b64=signature,
+    )
+    assert manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")["verified"] is True
+    trust.revoke_key("acme", "release-1", "security-admin")
+    with pytest.raises(PermissionError, match="not active"):
         manager.verify_for_runtime("org-a", "crm.connector", "1.0.0")
 
 

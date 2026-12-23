@@ -11,6 +11,19 @@ def setup(path):
     tenants = TenantAccessService(access)
     return organizations, access, tenants
 
+def test_in_memory_tenant_plugin_store_keeps_tenants_separate():
+    from worldcore.plugins.tenant_store import TenantPluginStore
+
+    store = TenantPluginStore(":memory:")
+    store.register("tenant-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "actor-a")
+    store.register("tenant-b", "crm.connector", "2.0.0", "CRM", ["crm.write"], "actor-b")
+    store.grant("tenant-a", "crm.connector", "crm.read", "actor-a")
+    assert store.get("tenant-a", "crm.connector")["version"] == "1.0.0"
+    assert store.get("tenant-b", "crm.connector")["version"] == "2.0.0"
+    assert store.get("tenant-b", "crm.connector")["granted_permissions"] == []
+    assert [item["plugin_id"] for item in store.list_plugins("tenant-a")] == ["crm.connector"]
+
+
 def test_tenant_task_queries_never_cross_organization(tmp_path):
     path = tmp_path / "tenant.sqlite3"
     orgs, access, tenants = setup(path)

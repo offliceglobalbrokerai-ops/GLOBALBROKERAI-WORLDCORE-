@@ -185,8 +185,14 @@ class PublisherTrustRegistry:
         if key["status"] != "active":
             raise PermissionError("publisher key is not active")
         try:
+            if not isinstance(signature_b64, str) or not signature_b64:
+                raise ValueError("signature must be a non-empty base64 string")
             signature = base64.b64decode(signature_b64, validate=True)
-            public_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(key["public_key_b64"], validate=True))
+            if len(signature) != 64:
+                raise ValueError("Ed25519 signatures must be exactly 64 bytes")
+            public_key = Ed25519PublicKey.from_public_bytes(
+                base64.b64decode(key["public_key_b64"], validate=True)
+            )
             public_key.verify(signature, package_bytes)
         except (InvalidSignature, ValueError, TypeError) as exc:
             raise PermissionError("plugin package signature verification failed") from exc
