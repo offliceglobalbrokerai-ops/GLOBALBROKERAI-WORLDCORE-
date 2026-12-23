@@ -44,6 +44,10 @@ class TenantPluginStore:
                 event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
                 action TEXT NOT NULL, permission TEXT, actor_id TEXT NOT NULL, occurred_at TEXT NOT NULL)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_tenant_plugin_audit ON tenant_plugin_audit(tenant_id, occurred_at)")
+            db.execute("""CREATE TABLE IF NOT EXISTS tenant_plugin_execution_epochs (
+                tenant_id TEXT NOT NULL, plugin_id TEXT NOT NULL,
+                generation INTEGER NOT NULL CHECK (generation >= 0),
+                PRIMARY KEY (tenant_id, plugin_id))""")
 
     @staticmethod
     def _now() -> str:
@@ -148,8 +152,29 @@ class TenantPluginStore:
                 (tenant_id, plugin_id, permission),
             )
             if cursor.rowcount:
+                db.execute(
+                    """INSERT INTO tenant_plugin_execution_epochs
+                       (tenant_id, plugin_id, generation) VALUES (?, ?, 1)
+                       ON CONFLICT(tenant_id, plugin_id)
+                       DO UPDATE SET generation = generation + 1""",
+                    (tenant_id, plugin_id),
+                )
                 self._audit(db, tenant_id, plugin_id, "permission_revoked", permission, actor_id)
         return self.get(tenant_id, plugin_id)  # type: ignore[return-value]
+
+    def get_execution_generation(self, tenant_id: str, plugin_id: str) -> int:
+        if (
+            not isinstance(tenant_id, str) or not tenant_id.strip()
+            or not isinstance(plugin_id, str) or not _IDENTIFIER.fullmatch(plugin_id)
+        ):
+            raise ValueError("valid tenant and plugin identifiers are required")
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT generation FROM tenant_plugin_execution_epochs "
+                "WHERE tenant_id=? AND plugin_id=?",
+                (tenant_id, plugin_id),
+            ).fetchone()
+        return int(row["generation"]) if row is not None else 0
 
     def delete(self, tenant_id: str, plugin_id: str, actor_id: str) -> bool:
         if (
