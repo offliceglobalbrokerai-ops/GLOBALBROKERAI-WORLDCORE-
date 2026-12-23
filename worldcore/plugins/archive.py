@@ -18,19 +18,40 @@ def inspect_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         raise UnsafeArchiveError("package contains too many files")
     total = 0
     seen: set[str] = set()
+    entry_kinds: dict[str, str] = {}
     for entry in entries:
         name = entry.filename
         path = PurePosixPath(name)
         mode = entry.external_attr >> 16
-        if not name or path.is_absolute() or "\\" in name or any(part in {"", ".", ".."} for part in path.parts):
+        if (
+            not name
+            or path.is_absolute()
+            or "\\" in name
+            or not path.parts
+            or any(part in {"", ".", ".."} for part in path.parts)
+        ):
             raise UnsafeArchiveError(f"unsafe archive path: {name!r}")
         if path.parts[0].endswith(":"):
             raise UnsafeArchiveError("drive-qualified paths are not allowed")
         if stat.S_ISLNK(mode):
             raise UnsafeArchiveError("symbolic links are not allowed in plugin packages")
-        if name in seen:
+        normalized = path.as_posix()
+        raw_path = name[:-1] if name.endswith("/") else name
+        if raw_path != normalized or name.endswith("//"):
+            raise UnsafeArchiveError(f"non-canonical archive path: {name!r}")
+        if normalized in seen:
             raise UnsafeArchiveError(f"duplicate archive entry: {name}")
-        seen.add(name)
+        kind = "directory" if entry.is_dir() else "file"
+        parents = [PurePosixPath(*path.parts[:index]).as_posix()
+                   for index in range(1, len(path.parts))]
+        if any(entry_kinds.get(parent) == "file" for parent in parents):
+            raise UnsafeArchiveError("archive file entry is used as a parent directory")
+        if kind == "file" and any(
+            existing.startswith(normalized + "/") for existing in seen
+        ):
+            raise UnsafeArchiveError("archive directory entry conflicts with a file")
+        seen.add(normalized)
+        entry_kinds[normalized] = kind
         total += entry.file_size
         if total > MAX_UNCOMPRESSED_BYTES:
             raise UnsafeArchiveError("package expands beyond the configured size limit")
