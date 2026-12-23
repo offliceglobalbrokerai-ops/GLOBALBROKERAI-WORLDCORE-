@@ -19,6 +19,10 @@ def _is_finite_number(value: int | float) -> bool:
         return False
 
 
+class TaskQueueFull(RuntimeError):
+    """Raised when an account or organization reaches its pending-task quota."""
+
+
 class TaskStore:
     """Small SQLite repository. No network connection or external database is required."""
 
@@ -58,6 +62,7 @@ class TaskStore:
         self, *, prompt: str, provider: str, model: str,
         tenant_id: str | None = None, owner_id: str | None = None,
         priority: int = 0,
+        max_pending_per_scope: int = 100,
     ) -> dict[str, Any]:
         if (
             isinstance(priority, bool)
@@ -65,8 +70,33 @@ class TaskStore:
             or not -1000 <= priority <= 1000
         ):
             raise ValueError("priority must be an integer between -1000 and 1000")
+        if (
+            isinstance(max_pending_per_scope, bool)
+            or not isinstance(max_pending_per_scope, int)
+            or not 1 <= max_pending_per_scope <= 10_000
+        ):
+            raise ValueError(
+                "max_pending_per_scope must be an integer between 1 and 10000"
+            )
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if tenant_id is not None:
+                scope_sql = "tenant_id = ?"
+                scope_values: tuple[object, ...] = (tenant_id,)
+            elif owner_id is not None:
+                scope_sql = "owner_id = ? AND tenant_id IS NULL"
+                scope_values = (owner_id,)
+            else:
+                scope_sql = "owner_id IS NULL AND tenant_id IS NULL"
+                scope_values = ()
+            pending = connection.execute(
+                "SELECT COUNT(*) FROM tasks WHERE " + scope_sql +
+                " AND status IN ('queued','running')",
+                scope_values,
+            ).fetchone()[0]
+            if pending >= max_pending_per_scope:
+                raise TaskQueueFull("Pending task quota reached for this scope")
             connection.execute(
                 "INSERT INTO tasks(task_id, prompt, provider, model, status, "
                 "tenant_id, owner_id, priority) "
