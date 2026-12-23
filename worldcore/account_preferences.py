@@ -175,6 +175,9 @@ class AccountPreferences:
                 for code, name in sorted(self._countries.items())
             ],
             "customer_types": sorted(_CUSTOMER_TYPES),
+            "language_preference_note": (
+                "Language selection stores a BCP 47 preference; translation coverage is not guaranteed."
+            ),
             "currency_preference_note": (
                 "Display preference only; it does not enable payments or confirm market support."
             ),
