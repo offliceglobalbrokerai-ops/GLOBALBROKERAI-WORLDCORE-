@@ -231,13 +231,30 @@ def test_existing_owner_database_migration_marks_bootstrap_consumed(store, monke
         )
 
 
-def test_worker_security_event_requires_live_session_and_preserves_audit_chain(store):
-    store.register("worker-audit@example.com", "a sufficiently long password")
+def test_worker_security_event_requires_live_authorized_session_and_preserves_audit_chain(
+    store, monkeypatch
+):
+    secret = "worker-audit-bootstrap-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner("worker-audit-owner@example.com", "owner password sufficiently long", secret)
+    member = store.register("worker-audit@example.com", "a sufficiently long password")
+    owner_token = store.login(
+        "worker-audit-owner@example.com", "owner password sufficiently long"
+    )["access_token"]
+    workspace = store.create_tenant(owner_token, "Worker Audit Workspace")
+    store.assign_user_tenant(owner_token, member["user_id"], workspace["tenant_id"])
+    store.set_role(owner_token, member["user_id"], "operator")
+    store.grant_module_access(
+        owner_token, member["user_id"], "module.alpha", "operate"
+    )
     session = store.login("worker-audit@example.com", "a sufficiently long password")
+    detail = {
+        "execution_id": "exec-audit-1",
+        "tenant_id": workspace["tenant_id"],
+        "module_id": "module.alpha",
+    }
     store.record_security_event(
-        session["access_token"],
-        "kernel.worker.cancel_requested",
-        {"execution_id": "exec-audit-1", "tenant_id": "tenant-a"},
+        session["access_token"], "kernel.worker.cancel_requested", detail
     )
     audit = store.audit_events()
     assert audit["integrity"] == "valid"
@@ -251,7 +268,29 @@ def test_worker_security_event_requires_live_session_and_preserves_audit_chain(s
     store.logout(session["access_token"])
     with pytest.raises(IdentityError, match="live session"):
         store.record_security_event(
+            session["access_token"], "kernel.worker.cancel_requested", detail
+        )
+
+
+def test_worker_cancellation_audit_rejects_missing_module_operate_grant(store, monkeypatch):
+    secret = "worker-audit-deny-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner("worker-deny-owner@example.com", "owner password sufficiently long", secret)
+    member = store.register("worker-deny@example.com", "a sufficiently long password")
+    owner_token = store.login(
+        "worker-deny-owner@example.com", "owner password sufficiently long"
+    )["access_token"]
+    workspace = store.create_tenant(owner_token, "Worker Deny Workspace")
+    store.assign_user_tenant(owner_token, member["user_id"], workspace["tenant_id"])
+    store.set_role(owner_token, member["user_id"], "operator")
+    session = store.login("worker-deny@example.com", "a sufficiently long password")
+    with pytest.raises(IdentityError, match="module operate"):
+        store.record_security_event(
             session["access_token"],
             "kernel.worker.cancel_requested",
-            {"execution_id": "exec-audit-2"},
+            {
+                "execution_id": "exec-denied",
+                "tenant_id": workspace["tenant_id"],
+                "module_id": "module.alpha",
+            },
         )
