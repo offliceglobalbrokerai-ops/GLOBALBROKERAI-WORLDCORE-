@@ -93,3 +93,24 @@ def test_agent_task_endpoints_reject_missing_or_invalid_account_sessions(tmp_pat
     }
     assert client.post("/omega/agent-tasks", json=payload).status_code == 401
     assert client.get("/omega/agent-tasks").status_code == 401
+
+
+def test_personal_task_audit_is_owner_scoped(tmp_path):
+    client = TestClient(create_app(tmp_path / "agent-audit-api.sqlite3"))
+    first = _account(client, "audit-first@example.com")
+    second = _account(client, "audit-second@example.com")
+    created = client.post("/omega/agent-tasks", headers=first, json={
+        "task_id": "audit-personal",
+        "agent_id": "agent-15",
+        "objective": "Audit my task",
+    })
+    assert created.status_code == 201
+
+    events = client.get(
+        "/omega/agent-tasks/audit-personal/events", headers=first
+    )
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()["events"]] == ["created"]
+    assert client.get(
+        "/omega/agent-tasks/audit-personal/events", headers=second
+    ).status_code == 404
