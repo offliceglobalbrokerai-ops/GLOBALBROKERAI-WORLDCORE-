@@ -961,6 +961,14 @@ def create_app(
             )
             return state
         except RuntimeError as exc:
+            kernel.record_event(
+                "omega.workers.start_failed",
+                {
+                    "operator_id": str(operator["user_id"]),
+                    "error_type": type(exc).__name__,
+                },
+                actor_id=str(operator["user_id"]),
+            )
             raise HTTPException(
                 status_code=409,
                 detail="OMEGA worker fleet cannot start in its current state",
