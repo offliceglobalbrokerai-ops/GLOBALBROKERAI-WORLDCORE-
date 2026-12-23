@@ -32,6 +32,10 @@ def main() -> int:
         "--lease-seconds", type=float, default=120.0,
         help="task lease duration; must exceed request timeout",
     )
+    parser.add_argument(
+        "--max-attempts", type=int, default=3,
+        help="maximum claims before an expired task is failed (1-100)",
+    )
     args = parser.parse_args()
     if isinstance(args.workers, bool) or not 1 <= args.workers <= 64:
         parser.error("--workers must be between 1 and 64")
@@ -39,6 +43,8 @@ def main() -> int:
         parser.error("--interval must be finite and between 0 and 3600 seconds")
     if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
         parser.error("--request-timeout must be a finite number greater than zero")
+    if not 1 <= args.max_attempts <= 100:
+        parser.error("--max-attempts must be between 1 and 100")
     if (
         not math.isfinite(args.lease_seconds)
         or args.lease_seconds <= args.request_timeout
@@ -54,6 +60,7 @@ def main() -> int:
         application.state.ai_orchestrator,
         request_timeout=args.request_timeout,
         lease_seconds=args.lease_seconds,
+        max_attempts=args.max_attempts,
     )
     supervisor = TaskWorkerSupervisor(
         worker,
