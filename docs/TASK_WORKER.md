@@ -12,8 +12,9 @@ and passes it to the provider for each generation; providers must enforce that
 timeout at their I/O boundary.
 
 The command-line supervisor rejects zero, negative, NaN and infinite polling
-intervals. Its default idle polling interval is two seconds. The worker timeout
-is deliberately separate from the idle polling interval.
+intervals and request timeouts. Its default idle polling interval is two
+seconds; its default provider request timeout is 60 seconds. Configure these
+independently with `--interval` and `--request-timeout`.
 
 The worker can be embedded by a local supervisor:
 
