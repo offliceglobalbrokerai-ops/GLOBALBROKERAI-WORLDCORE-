@@ -69,3 +69,53 @@ def test_installer_rejects_version_target_symlink(tmp_path):
 
     assert list(outside.iterdir()) == []
 
+
+
+def test_concurrent_manager_installs_are_serialized(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from worldcore.plugins.errors import PluginAlreadyInstalledError
+
+    package = make_package(tmp_path)
+    root = tmp_path / "manager"
+    managers = [PluginManager(root), PluginManager(root)]
+
+    def install(manager):
+        try:
+            return manager.install(package)
+        except PluginAlreadyInstalledError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(install, managers))
+
+    assert sum(result is not None for result in results) == 1
+    assert len(managers[0].list_installed()) == 1
+    assert managers[0].health("hello-plugin")["healthy"] is True
+
+
+def test_uninstall_refuses_symlinked_record_path(tmp_path):
+    package = make_package(tmp_path)
+    root = tmp_path / "manager"
+    manager = PluginManager(root)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = manager.paths.installed / "hello-plugin"
+    link.symlink_to(outside, target_is_directory=True)
+    manager.store.save(
+        {
+            "hello-plugin": {
+                "plugin_id": "hello-plugin",
+                "version": "1.0.0",
+                "path": str(link),
+                "sha256": "0" * 64,
+                "manifest": {},
+            }
+        }
+    )
+
+    with pytest.raises(ValueError, match="symlinked"):
+        manager.uninstall("hello-plugin")
+
+    assert outside.exists()
+    assert manager.store.load()["hello-plugin"]["plugin_id"] == "hello-plugin"
