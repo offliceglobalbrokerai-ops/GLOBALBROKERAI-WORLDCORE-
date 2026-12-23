@@ -69,3 +69,19 @@ def test_append_event_rejects_existing_event_without_audit_record(tmp_path):
         kernel.record_event(
             "kernel.test", {}, event_id="orphan-event"
         )
+
+
+
+def test_audit_corruption_blocks_future_event_writes(tmp_path):
+    kernel = Kernel(tmp_path / "audit-write-fail-closed.sqlite3")
+    kernel.record_event("kernel.test.recorded", {"value": "original"})
+    event = kernel.list_events()[0]
+
+    with kernel.store._lock, kernel.store._connect() as connection:
+        connection.execute(
+            "UPDATE kernel_events SET payload = ? WHERE event_id = ?",
+            ('{"value":"tampered"}', event["event_id"]),
+        )
+
+    with pytest.raises(RuntimeError, match="integrity check failed"):
+        kernel.record_event("kernel.test.next", {"value": "new"})
