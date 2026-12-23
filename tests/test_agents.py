@@ -121,3 +121,26 @@ def test_agent_fleet_status_does_not_expose_task_objectives_or_results(tmp_path)
         assert "result" not in status["tasks"][0]
 
     asyncio.run(scenario())
+
+
+def test_agent_handlers_must_be_async_callables():
+    fleet = AgentFleet()
+    with pytest.raises(TypeError, match="async callable"):
+        fleet.register_handler("agent-15", lambda task, agent: {"done": True})
+
+
+def test_agent_task_store_bounds_queue_and_result_payloads(tmp_path, monkeypatch):
+    from worldcore import agent_store
+
+    store = agent_store.AgentTaskStore(tmp_path / "agent-bounds.sqlite3")
+    monkeypatch.setattr(agent_store, "_MAX_QUEUED_TASKS", 1)
+    store.create_task("bounded-1", "agent-03", "First")
+    with pytest.raises(ValueError, match="queue is full"):
+        store.create_task("bounded-2", "agent-03", "Second")
+
+    claim = store.claim_next()
+    with pytest.raises(ValueError, match="exceeds 1 MiB"):
+        store.finish_task(
+            "bounded-1", claim["claim_token"], "succeeded",
+            result={"payload": "x" * (1024 * 1024)},
+        )
