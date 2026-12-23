@@ -13,6 +13,14 @@ class Metadata:
     def get(self, tenant_id, plugin_id):
         return self.declaration if tenant_id == "tenant-a" and plugin_id == "reporter" else None
 
+    def revoke(self, tenant_id, plugin_id, permission, actor_id):
+        if tenant_id != "tenant-a" or plugin_id != "reporter":
+            raise KeyError("Plugin not found")
+        self.declaration["granted_permissions"] = [
+            item for item in self.declaration["granted_permissions"] if item != permission
+        ]
+        return self.declaration
+
 
 class Packages:
     def get_install_path(self, tenant_id, plugin_id, version):
@@ -37,6 +45,7 @@ def declaration(grants=("reports.read",)):
 def policy(grants=("reports.read",), enabled=True):
     supervisor = Mock()
     supervisor.enabled = enabled
+    supervisor.execution_generation.return_value = 0
     supervisor.execute.return_value = SandboxResult("reporter", 0, {"ok": True})
     return TenantPluginRuntimePolicy(
         Metadata(declaration(grants)),
@@ -111,6 +120,8 @@ def test_tenant_runtime_passes_tenant_context_to_sandbox():
     assert supervisor.execute.call_args.kwargs["package_root"] == (
         "/trusted/tenant-package/reporter/1.2.0"
     )
+    assert supervisor.execute.call_args.kwargs["expected_generation"] == 0
+    supervisor.execution_generation.assert_called_once_with("tenant-a", "reporter")
 
 
 def test_application_wires_tenant_runtime_gate_without_enabling_execution(tmp_path):
@@ -197,3 +208,36 @@ def test_runtime_policy_forwards_tenant_plugin_termination():
 
     assert gate.terminate_plugin(tenant_id="tenant-a", plugin_id="reporter") == 2
     supervisor.terminate_plugin.assert_called_once_with("tenant-a", "reporter")
+
+
+def test_runtime_permission_revoke_persists_then_terminates_plugin():
+    gate, supervisor = policy()
+    supervisor.terminate_plugin.return_value = 1
+
+    updated = gate.revoke_permission(
+        tenant_id="tenant-a",
+        plugin_id="reporter",
+        permission="reports.read",
+        actor_id="admin-a",
+    )
+
+    assert updated["granted_permissions"] == []
+    supervisor.terminate_plugin.assert_called_once_with("tenant-a", "reporter")
+    with pytest.raises(PermissionError, match="not been granted"):
+        gate.authorize(
+            tenant_id="tenant-a",
+            plugin_id="reporter",
+            version="1.2.0",
+            permission="reports.read",
+        )
+
+
+def test_runtime_permission_revoke_uses_authenticated_actor_for_audit():
+    gate, _ = policy()
+    gate.revoke_permission(
+        tenant_id="tenant-a",
+        plugin_id="reporter",
+        permission="reports.read",
+        actor_id="authenticated-admin",
+    )
+    assert gate.metadata_store.declaration["granted_permissions"] == []
