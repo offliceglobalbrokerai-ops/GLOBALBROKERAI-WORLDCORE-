@@ -322,3 +322,24 @@ def test_worker_bounds_heartbeat_join_for_long_lease(tmp_path, monkeypatch):
 
     assert len(instances) == 1
     assert joined_with[0] <= 5.0
+
+def test_expired_claim_cannot_complete_before_stale_recovery(tmp_path):
+    store = TaskStore(tmp_path / "expired-completion.db")
+    task = store.create_task(prompt="late", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="stale result",
+        claim_token=claim["claim_token"], lease_timeout_seconds=60,
+    )
+    assert completed is None
+    persisted = store.get_task(task["task_id"])
+    assert persisted["status"] == "running"
+    assert persisted["result"] is None
+    assert store.recover_stale_tasks(stale_after_seconds=60) == 1
+
