@@ -39,3 +39,21 @@ def test_tenant_resource_must_match_resolved_organization():
         TenantAccessService.assert_resource_tenant(
             {"tenant_id": "org-b"}, context
         )
+
+
+@pytest.mark.parametrize("minimum_role", ["", "superuser", "GLOBAL_ADMIN", None])
+def test_tenant_resolution_rejects_unknown_minimum_role(minimum_role):
+    service = TenantAccessService(FakeOrganizations())
+
+    with pytest.raises(PermissionError, match="valid organization role"):
+        service.resolve("org-1", "user-1", minimum_role)
+
+
+def test_tenant_resolution_rejects_invalid_role_returned_by_membership_service():
+    class InvalidRoleOrganizations:
+        def require(self, organization_id, user_id, minimum_role):
+            return "global_admin"
+
+    service = TenantAccessService(InvalidRoleOrganizations())
+    with pytest.raises(PermissionError, match="invalid role"):
+        service.resolve("org-1", "user-1")
