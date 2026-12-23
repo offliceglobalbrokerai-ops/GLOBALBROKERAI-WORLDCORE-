@@ -121,20 +121,6 @@ class KernelStore:
             if schema_version < 1:
                 connection.execute("PRAGMA user_version = 1")
 
-    def save_module(
-        self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
-    ) -> None:
-        encoded = json.dumps(dependencies, separators=(",", ":"))
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_modules(module_id, version, state, dependencies)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(module_id) DO UPDATE SET
-                   version=excluded.version, state=excluded.state,
-                   dependencies=excluded.dependencies""",
-                (module_id, version, state, encoded),
-            )
-
     def list_modules(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
@@ -150,35 +136,12 @@ class KernelStore:
             for row in rows
         ]
 
-    def save_grant(self, module_id: str, capability: str) -> None:
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                "INSERT OR IGNORE INTO kernel_grants(module_id, capability) VALUES (?, ?)",
-                (module_id, capability),
-            )
-
-    def delete_grant(self, module_id: str, capability: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute(
-                "DELETE FROM kernel_grants WHERE module_id = ? AND capability = ?",
-                (module_id, capability),
-            )
-        return cursor.rowcount == 1
-
     def list_grants(self) -> list[tuple[str, str]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 "SELECT module_id, capability FROM kernel_grants ORDER BY module_id, capability"
             ).fetchall()
         return [(row["module_id"], row["capability"]) for row in rows]
-
-    def delete_module(self, module_id: str) -> bool:
-        with self._lock, self._connect() as connection:
-            connection.execute("DELETE FROM kernel_grants WHERE module_id = ?", (module_id,))
-            cursor = connection.execute(
-                "DELETE FROM kernel_modules WHERE module_id = ?", (module_id,)
-            )
-        return cursor.rowcount == 1
 
     def append_event(
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
@@ -359,17 +322,6 @@ class KernelStore:
             for row in rows
         ]
 
-    def save_config(self, key: str, value: object, updated_at: str) -> None:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_config(config_key, config_value, updated_at)
-                   VALUES (?, ?, ?)
-                   ON CONFLICT(config_key) DO UPDATE SET
-                   config_value=excluded.config_value, updated_at=excluded.updated_at""",
-                (key, encoded, updated_at),
-            )
-
     def get_config(self, key: str) -> dict[str, object] | None:
         with self._lock, self._connect() as connection:
             row = connection.execute(
@@ -389,11 +341,6 @@ class KernelStore:
             {"key": row["config_key"], "value": json.loads(row["config_value"]), "updated_at": row["updated_at"]}
             for row in rows
         ]
-
-    def delete_config(self, key: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute("DELETE FROM kernel_config WHERE config_key = ?", (key,))
-        return cursor.rowcount == 1
 
     def close(self) -> None:
         """Close the long-lived in-memory connection, if one is configured."""
