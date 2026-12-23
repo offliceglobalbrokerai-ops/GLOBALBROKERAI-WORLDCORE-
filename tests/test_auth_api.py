@@ -217,3 +217,69 @@ def test_invalid_registration_preferences_do_not_create_account(tmp_path):
         "password": "a-long-secure-password",
     })
     assert login.status_code == 401
+
+
+def test_session_inventory_api_and_cross_account_revocation_is_denied(tmp_path):
+    client = TestClient(create_app(tmp_path / "session-inventory-api.sqlite3"))
+    first = client.post("/auth/register", json={
+        "email": "first@example.com", "display_name": "First",
+        "password": "a-long-secure-password",
+    })
+    second = client.post("/auth/register", json={
+        "email": "second@example.com", "display_name": "Second",
+        "password": "another-long-secure-password",
+    })
+    first_token = client.post("/auth/login", json={
+        "email": "first@example.com", "password": "a-long-secure-password",
+    }).json()["access_token"]
+    second_token = client.post("/auth/login", json={
+        "email": "second@example.com", "password": "another-long-secure-password",
+    }).json()["access_token"]
+    first_headers = {"Authorization": f"Bearer {first_token}"}
+    second_headers = {"Authorization": f"Bearer {second_token}"}
+
+    inventory = client.get("/auth/sessions", headers=first_headers)
+    assert inventory.status_code == 200
+    assert len(inventory.json()["sessions"]) == 1
+    assert inventory.json()["current_session_id"]
+    assert "token_hash" not in inventory.json()["sessions"][0]
+    assert "access_token" not in inventory.json()["sessions"][0]
+
+    foreign_session = client.get("/auth/sessions", headers=second_headers).json()
+    foreign_id = foreign_session["current_session_id"]
+    denied = client.delete(
+        f"/auth/sessions/{foreign_id}", headers=first_headers
+    )
+    assert denied.status_code == 404
+    assert client.get("/auth/me", headers=second_headers).status_code == 200
+
+    own_id = inventory.json()["current_session_id"]
+    revoked = client.delete(f"/auth/sessions/{own_id}", headers=first_headers)
+    assert revoked.status_code == 200
+    assert client.get("/auth/me", headers=first_headers).status_code == 401
+
+
+def test_revoke_all_sessions_api_invalidates_current_and_other_sessions(tmp_path):
+    client = TestClient(create_app(tmp_path / "session-revoke-all-api.sqlite3"))
+    client.post("/auth/register", json={
+        "email": "all@example.com", "display_name": "All",
+        "password": "a-long-secure-password",
+    })
+    one = client.post("/auth/login", json={
+        "email": "all@example.com", "password": "a-long-secure-password",
+    }).json()["access_token"]
+    two = client.post("/auth/login", json={
+        "email": "all@example.com", "password": "a-long-secure-password",
+    }).json()["access_token"]
+    result = client.post(
+        "/auth/sessions/revoke-all",
+        headers={"Authorization": f"Bearer {one}"},
+    )
+    assert result.status_code == 200
+    assert result.json()["revoked_count"] == 2
+    assert client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {one}"}
+    ).status_code == 401
+    assert client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {two}"}
+    ).status_code == 401
