@@ -444,7 +444,12 @@ class KernelStore:
                           previous_hash, entry_hash
                    FROM kernel_audit_log ORDER BY audit_seq ASC"""
             ).fetchall()
+            events = connection.execute(
+                """SELECT event_id, event_name, payload, occurred_at
+                   FROM kernel_events"""
+            ).fetchall()
         expected_previous = "0" * 64
+        audited_ids: set[str] = set()
         for row in rows:
             body = {
                 "event_id": row["event_id"], "actor_id": row["actor_id"],
@@ -455,7 +460,20 @@ class KernelStore:
             calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
                 return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
+            audited_ids.add(row["event_id"])
             expected_previous = row["entry_hash"]
+
+        event_by_id = {row["event_id"]: row for row in events}
+        for row in rows:
+            event = event_by_id.get(row["event_id"])
+            if event is None or (
+                event["event_name"] != row["action"]
+                or event["payload"] != row["payload"]
+                or event["occurred_at"] != row["occurred_at"]
+            ):
+                return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
+        if any(event_id not in audited_ids for event_id in event_by_id):
+            return {"ok": False, "entries": len(rows), "invalid_sequence": -1}
         return {"ok": True, "entries": len(rows), "invalid_sequence": None}
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:

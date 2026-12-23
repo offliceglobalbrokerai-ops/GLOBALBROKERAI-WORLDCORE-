@@ -106,3 +106,24 @@ def test_kernel_audit_api_and_config_get(tmp_path):
     assert client.get("/kernel/config/runtime.workers").json()["value"] == 2
     assert client.get("/kernel/audit").status_code == 200
     assert client.get("/kernel/audit/integrity").json()["ok"] is True
+
+
+
+def test_kernel_audit_integrity_detects_missing_event_projection(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-audit-event-missing.sqlite3")
+    kernel.register_module("audit.event", "1.0.0")
+    with kernel.store._connect() as connection:
+        connection.execute("DELETE FROM kernel_events")
+    report = kernel.audit_integrity()
+    assert report == {"ok": False, "entries": 1, "invalid_sequence": 1}
+
+
+def test_kernel_audit_integrity_detects_orphan_event_without_audit(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-audit-orphan-event.sqlite3")
+    with kernel.store._connect() as connection:
+        connection.execute(
+            """INSERT INTO kernel_events(event_id,event_name,payload,occurred_at)
+               VALUES ('orphan-event','kernel.test.orphan','{}','2026-12-23T00:00:00+00:00')"""
+        )
+    report = kernel.audit_integrity()
+    assert report == {"ok": False, "entries": 0, "invalid_sequence": -1}
