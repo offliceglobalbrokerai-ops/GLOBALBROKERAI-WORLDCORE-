@@ -8,7 +8,10 @@ provider, or lease logic.
 ## Responsibilities
 
 - Explicitly start and gracefully stop the configured bounded worker fleet.
-- Report worker lifecycle, processed/succeeded/failed counts and worker errors.
+- Report worker lifecycle, processed/succeeded/failed counts, lifetime worker
+  errors and consecutive errors.
+- Return to healthy `running` status after a worker completes a successful
+  poll following a transient exception.
 - Report orchestrator capacity counters and explicitly registered provider names.
 - Apply durable round-robin scheduling between personal accounts and organizations.
 - Enforce a configurable maximum number of active claims per account or
