@@ -409,6 +409,7 @@ def kernel_tenant_worker_runtime(
     return {
         "runtime_connected": runtime is not None,
         "worker_pool_open": not bool(queue.get("closed", False)),
+        "worker_pool_accepting": bool(queue.get("accepting", False)),
         "queue": queue,
         "sandbox_configured": sandbox_configured,
         "sandbox_verified": False,
