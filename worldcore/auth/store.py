@@ -142,6 +142,28 @@ class AuthStore:
             cur=db.execute("UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_hash=? AND revoked_at IS NULL",(token_hash,))
         return cur.rowcount == 1
 
+    def list_user_sessions(self, user_id: str) -> list[dict[str, Any]]:
+        """Return a user's session inventory without exposing bearer-token material."""
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                """SELECT session_id, created_at, expires_at, revoked_at, mfa_verified
+                   FROM auth_sessions WHERE user_id=?
+                   ORDER BY created_at DESC, session_id DESC""",
+                (user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def revoke_user_session(self, user_id: str, session_id: str) -> bool:
+        """Revoke one session only when it belongs to the authenticated user."""
+        with self._lock, self._connect() as db:
+            cur = db.execute(
+                """UPDATE auth_sessions
+                   SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE user_id=? AND session_id=? AND revoked_at IS NULL""",
+                (user_id, session_id),
+            )
+        return cur.rowcount == 1
+
     def revoke_user_sessions(self, user_id: str) -> int:
         with self._lock, self._connect() as db:
             cur=db.execute("UPDATE auth_sessions SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=? AND revoked_at IS NULL",(user_id,))
