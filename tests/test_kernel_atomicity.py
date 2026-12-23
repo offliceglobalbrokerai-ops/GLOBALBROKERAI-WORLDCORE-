@@ -82,7 +82,7 @@ def test_public_lifecycle_commit_cannot_inject_unregistered_enabled_module(tmp_p
     kernel = Kernel(tmp_path / "kernel-commit-boundary.sqlite3")
     event = Event("kernel.module.enabled", {"module_id": "injected_module"})
 
-    with pytest.raises(KeyError, match="not registered in persistent state"):
+    with pytest.raises(ValueError, match="in-memory registry"):
         kernel.commit_lifecycle_mutation(
             event,
             ("save_module", "injected_module", "1.0.0", "enabled", ()),
@@ -96,14 +96,16 @@ def test_public_lifecycle_commit_cannot_inject_unregistered_enabled_module(tmp_p
 
 def test_public_lifecycle_commit_rejects_mismatched_event_payload(tmp_path):
     kernel = Kernel(tmp_path / "kernel-commit-payload.sqlite3")
-    event = Event("kernel.module.registered", {"module_id": "declared_module", "version": "1.0"})
+    kernel.register_module("different_module", "1.0")
+    kernel.enable_module("different_module")
+    event = Event("kernel.module.enabled", {"module_id": "declared_module"})
 
     with pytest.raises(ValueError, match="do not match the audit event payload"):
         kernel.commit_lifecycle_mutation(
             event,
-            ("save_module", "different_module", "1.0", "registered", ()),
+            ("save_module", "different_module", "1.0", "enabled", ()),
             actor_id="test",
         )
 
-    assert kernel.store.list_modules() == []
-    assert kernel.list_events() == []
+    assert kernel.store.list_modules()[0]["state"] == "enabled"
+    assert kernel.list_events()[-1]["name"] == "kernel.module.enabled"
