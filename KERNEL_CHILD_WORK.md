@@ -20,3 +20,7 @@ Then add startup validation tests for missing, malformed and conflicting configu
 
 ## Handoff
 Files inspected/changed; evidence; tests/results; commit IDs; conflicts/risks; COMPLETE/PARTIAL/BLOCKED.
+
+
+## Coordinator review — PARTIAL
+Reviewed `worldcore/config.py`, `worldcore/server.py`, `tests/test_config.py`, and `pyproject.toml`. Provider selection is allowlisted to `none` or `ollama`; unsupported/paid provider names are rejected. Remote server binding requires a literal IP and an API token of at least 32 characters. `WORLDCORE_ENV` is accepted as an unvalidated string, but no authoritative environment enum/consumer contract was found in the inspected files, so no enum was invented. No source changes made. Tests were NOT executed. Run `python -m pytest -q tests/test_config.py tests/test_server_security.py` locally; complete the environment contract review before COMPLETE.
