@@ -135,3 +135,39 @@ def test_organization_owner_must_complete_mfa_before_using_account_api(
     confirmed = client.post("/auth/mfa/confirm", headers=headers, json={"code": code})
     assert confirmed.status_code == 200
     assert client.get("/auth/me", headers=headers).status_code == 200
+
+
+def test_account_locale_and_market_preferences_api(tmp_path):
+    client = TestClient(create_app(tmp_path / "account-preferences-api.sqlite3"))
+    client.post("/auth/register", json={
+        "email": "locale@example.com", "display_name": "Locale",
+        "password": "a-long-secure-password",
+    })
+    login = client.post("/auth/login", json={
+        "email": "locale@example.com", "password": "a-long-secure-password",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    default = client.get("/auth/preferences", headers=headers)
+    assert default.status_code == 200
+    assert default.json()["language"] == "en"
+    assert default.json()["country_code"] is None
+
+    updated = client.patch("/auth/preferences", headers=headers, json={
+        "language": "cs-CZ",
+        "country_code": "CZ",
+        "currency_code": "CZK",
+        "time_zone": "Europe/Prague",
+        "customer_type": "entrepreneur",
+    })
+    assert updated.status_code == 200
+    assert updated.json()["country_name"] == "Czechia"
+    assert updated.json()["market"]["status"] == "unverified"
+    assert updated.json()["market"]["payment_status"] == "unknown"
+
+    options = client.get("/auth/preferences/options", headers=headers)
+    assert options.status_code == 200
+    assert len(options.json()["countries"]) == 249
+    assert client.patch(
+        "/auth/preferences", headers=headers, json={"time_zone": "Not/A_Zone"}
+    ).status_code == 422
