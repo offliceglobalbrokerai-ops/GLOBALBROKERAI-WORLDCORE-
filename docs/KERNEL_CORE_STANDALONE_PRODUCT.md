@@ -112,8 +112,8 @@ The HTTP service remains loopback-only. The `/api/kernel/status` endpoint accept
 
 This desktop application remains an inspection and reporting interface, not a privileged kernel administrator. The HTTP API exposes a narrow, audited cancellation operation for already-dispatched tasks; it does not expose general worker or kernel administration. The following capabilities remain unavailable:
 
-- Submitting new plugin executions, starting or shutting down the worker pool, or changing worker capacity; the Workers desktop panel remains observational.
-- Worker API control is unavailable until trusted startup code injects the existing sandbox-backed `KernelWorkerPool` using `configure_worker_pool`. The API does not construct a gateway, enable a sandbox, or claim that sandbox isolation has been verified.
+- Submitting new plugin executions through a public API, administratively starting/stopping workers, or changing worker capacity; the Workers desktop panel remains observational. The server closes its own bounded worker pool during graceful process shutdown and cancels work that has not started.
+- The standalone server CLI composes the existing Kernel, gateway, durable supervisor, identity membership adapter, and bounded worker pool at startup. Embedded ASGI deployments must inject the same runtime with `configure_worker_runtime` or the existing pool with `configure_worker_pool`; worker control routes return 503 until configured. The API does not construct or certify an OS sandbox.
 - Installing, enabling, disabling, or mutating modules.
 - Changing security policy, permissions, credentials, or runtime configuration.
 - Remote administration or network exposure.
@@ -157,7 +157,7 @@ The control center is an expanded functional inspection GUI, not a finished comm
 1. Verify the GUI and backend tests on supported Windows and Linux versions.
 2. Harden the initial local identity service with email verification, password-change and MFA recovery workflows, invitations/multiple workspace memberships, and independent authentication/security review.
 3. Extend tenant authorization to future event and resource endpoints; current worker reads are tenant-key filtered, while audit reads require a tenant key in the row or signed payload.
-4. Validate the server CLI composition against supported Windows/Linux deployments and the operator-supplied sandbox launcher. Embedded ASGI deployments must call `configure_worker_runtime` or inject the existing pool with `configure_worker_pool`; otherwise queue and cancellation API routes return 503. The desktop Workers panel remains read-only. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
+4. Validate server startup and graceful worker-pool shutdown against supported Windows/Linux deployments and the operator-supplied sandbox launcher. Embedded ASGI deployments must call `configure_worker_runtime` or inject the existing pool with `configure_worker_pool`; otherwise queue and cancellation API routes return 503. The desktop Workers panel remains read-only. Legacy execution tables without newer priority/heartbeat columns are displayed with explicit empty/default values.
 5. Extend transactional configuration and remaining lifecycle operations with durable audit and recovery. The current HTTP control surface is intentionally limited to cancellation requests; it does not start executions, stop the pool, or prove that an external process has exited.
 6. Prove sandbox isolation independently before enabling execution.
 7. Build, test, sign, and document platform-specific installers and upgrade/rollback.
