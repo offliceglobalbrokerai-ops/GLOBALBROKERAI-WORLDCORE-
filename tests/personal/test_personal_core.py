@@ -19,6 +19,18 @@ def test_czech_command_normalization_and_open_app():
     assert command.target == "google_calendar"
 
 
+def test_calendar_display_phrases_are_recognized():
+    command = parse_command("Ukaž kalendář")
+    assert command.intent == CommandIntent.SHOW_CALENDAR
+    assert command.target == "google_calendar"
+
+
+def test_calendar_overview_phrase_is_recognized():
+    command = parse_command("Otevři přehled schůzek")
+    assert command.intent == CommandIntent.SHOW_CALENDAR
+    assert command.target == "google_calendar"
+
+
 def test_full_provider_name_is_recognized():
     command = parse_command("Otevři Google Calendar")
     assert command.intent == CommandIntent.OPEN_APP
