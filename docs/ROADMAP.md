@@ -8,10 +8,10 @@ Percentages below are engineering estimates from the code currently present in t
 |---|---:|---|
 | Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
-| WORLDCORE Kernel | 99% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, hash-linked audit journal, plugin manifests, safe removal, bearer-token middleware and guarded launcher; external OS sandbox enforcement and independent security review remain. |
+| WORLDCORE Kernel | 99% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, hash-linked audit journal, plugin manifests, safe removal, durable execution supervisor, bounded tenant worker pool and revocation cancellation; external OS sandbox enforcement and independent security review remain. |
 | AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, bounded asynchronous local scheduler, overload rejection, queued-future cancellation, shutdown lifecycle, atomic task claims, reusable worker and local worker CLI exist; durable crash leases, streaming, retry policy and live Ollama tests remain. |
-| Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
-| Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
+| Database and API | 70% | SQLite task persistence, atomic owner/tenant-scoped task access, versioned checksummed additive migrations, atomic queue claims, strict task lifecycle and guarded server launcher exist; remaining stores still have local schema upgrades, broader authorization review and optional PostgreSQL remain. |
+| Plugin Engine | 60% | Manifest validation, local ZIP builder/installer, SHA-256 archive/tree/manifest/entrypoint verification, tenant grants, durable Kernel Worker Pool execution API, execution leases and revocation cancellation exist; signed publisher enforcement, safe upgrades and independently evidenced OS sandbox remain. |
 | WORLDCORE IDE | 35% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
 | PICO Intelligence | 70% | Deterministic descriptive analytics, provenance tracking, SQLite observation persistence, bounded history API, tenant-scoped organization ingestion/history/catalogue/deletion and tenant isolation tests are committed; streaming ingestion, retention, alerting and visualization remain. |
 | Termux installer and packaging | 20% | Safe local installer, isolated Python environment and loopback launcher exist; Android device validation, background service, backups and APK packaging remain. |
@@ -41,13 +41,16 @@ Percentages below are engineering estimates from the code currently present in t
 ## Milestone 2 — persistence and API
 - [x] Implement local SQLite task storage
 - [x] Add task create, list and read endpoints
-- [ ] Add schema migrations
+- [x] Require authenticated owner scope for personal task creation, listing, reading and execution
+- [x] Add shared versioned, checksummed additive SQLite migrations for task and account session schemas
+- [ ] Move remaining store-local schema upgrades into the shared migration registry
 - [x] Add bearer-token authentication and reject remote binds without a strong token in the supported server launcher
 - [ ] Add fine-grained role-based authorization
 - [ ] Add optional PostgreSQL adapter
 - [x] Add synchronous task execution and lifecycle transitions
 - [x] Add atomic task claims and explicit local worker
-- [ ] Add crash-recovery leases and durable retry policy
+- [x] Add durable kernel execution leases, startup recovery and explicit no-replay behavior
+- [ ] Add durable AI task crash-recovery leases and provider-aware retry policy
 
 ## Milestone 3 — AI orchestration
 - [x] Define provider-neutral model interface
@@ -69,8 +72,11 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add local package build, install, uninstall and health operations
 - [x] Add package integrity checks, dependency validation, audit log and CLI
 - [x] Add plugin runtime permission enforcement gate
+- [x] Add tenant plugin execution API through the durable Kernel Worker Pool and Execution Supervisor
+- [x] Connect tenant permission revocation and plugin removal to active process cancellation
+- [x] Require explicit operator review attestation before environment-configured sandbox execution
 - [ ] Add signed publisher identities and safe upgrades
-- [ ] Integrate and independently validate OS-level plugin sandbox
+- [ ] Independently validate OS-level plugin sandbox, CPU/memory enforcement and process-tree containment
 
 ## Milestone 5 — WORLDCORE IDE
 - [x] Establish React + TypeScript + Vite application
@@ -267,3 +273,18 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Run the test suite and independent security review before production claims.
 
 This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
+
+
+## Recent identity and tenant-security source work
+
+- [x] Add encrypted TOTP enrollment, replay prevention, one-time login challenges and salted recovery-code hashes
+- [x] Require MFA for organization owner/admin account access, with restricted enrollment endpoints
+- [x] Require password plus fresh TOTP for recovery-code rotation and MFA disablement
+- [x] Invalidate outstanding MFA challenges when MFA is confirmed or disabled
+- [x] Add owner-scoped personal task APIs and cross-account isolation regression coverage
+- [x] Add durable tenant plugin execution dispatch, tenant-specific kernel capabilities and sanitized execution status APIs
+- [x] Add regression tests for migration upgrades, MFA, worker cancellation and revocation races
+- [ ] Run the complete local pytest and Ruff suites on the target Termux/Ubuntu environment
+- [ ] Independently review and validate the configured OS sandbox before enabling real plugin execution
+
+These source changes are committed to `feature/asia-world-core-x`. Test additions are not evidence of passing tests; no local pytest/Ruff run has yet been performed for this batch.
