@@ -262,3 +262,6 @@ Follow-up input hardening: role validation now checks type before set membership
 
 
 - Additional recovery boundary: process-group signaling cannot guarantee termination of descendants that deliberately escape the process group. A production sandbox must additionally enforce cgroup/process-tree containment; that OS enforcement remains unverified. There is also an unavoidable small crash window between OS process creation and durable row insertion, which requires a host-level supervisor/cgroup for stronger guarantees.
+
+
+- Recovery does not discard an execution row when the recorded leader PID is gone but the recorded process group still exists, or when PID reuse makes the group identity ambiguous. It reports the row as unresolved for operator review rather than risking a signal to an unrelated process.
