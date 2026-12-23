@@ -71,8 +71,16 @@ class TaskWorkerSupervisor:
                 )
                 for index in range(self.workers)
             ]
-            for thread in self._threads:
-                thread.start()
+            try:
+                for thread in self._threads:
+                    thread.start()
+            except BaseException:
+                self._stopped = True
+                self._stop.set()
+                self._threads = [
+                    thread for thread in self._threads if thread.ident is not None
+                ]
+                raise
 
     def _run(self) -> None:
         while not self._stop.is_set():
