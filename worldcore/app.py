@@ -387,6 +387,18 @@ def create_app(
             raise HTTPException(status_code=404, detail="Task not found")
         return task
 
+    @application.delete(
+        "/omega/agent-tasks/{task_id}", tags=["omega-agents"]
+    )
+    async def cancel_personal_agent_task(task_id: str, request: Request):
+        user, _ = require_account(request)
+        task = await omega.cancel_agent_task(
+            task_id, tenant_id="personal", owner_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Active task not found")
+        return {"task_id": task.task_id, "state": task.state.value}
+
     @application.post(
         "/organizations/{organization_id}/omega/agent-tasks",
         status_code=201, tags=["tenant-omega-agents"],
@@ -412,6 +424,28 @@ def create_app(
             "tenant_id": task.tenant_id, "owner_id": task.owner_id,
             "state": task.state.value,
         }
+
+    @application.delete(
+        "/organizations/{organization_id}/omega/agent-tasks/{task_id}",
+        tags=["tenant-omega-agents"],
+    )
+    async def cancel_tenant_agent_task(
+        organization_id: str, task_id: str, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = await omega.cancel_agent_task(
+            task_id, tenant_id=context.organization_id,
+            owner_id=str(user["user_id"]),
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Active task not found")
+        return {"task_id": task.task_id, "state": task.state.value}
 
     @application.get(
         "/organizations/{organization_id}/omega/agent-tasks",
