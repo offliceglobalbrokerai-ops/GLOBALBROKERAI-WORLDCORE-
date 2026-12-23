@@ -32,7 +32,7 @@ def test_omega_status_reports_modules_and_does_not_claim_production_readiness(tm
     assert report["enabled_count"] == 1
     assert report["production_ready"] is False
     assert report["agent_count"] == 40
-    assert report["agent_fleet"]["execution_mode"] == "explicit_handler_adapter_required"
+    assert report["agent_fleet"]["execution_mode"] == "sqlite_durable_explicit_handler_adapter_required"
     assert report["readiness"] == "development"
     assert report["module_execution_mode"] == "declarative_metadata_only"
 
@@ -310,3 +310,46 @@ def test_omega_plugin_enable_rolls_back_if_audit_commit_fails(tmp_path):
 
     assert plugins.get("atomic.plugin")["state"] == "registered"
     assert kernel.store.list_modules()[-1]["state"] == "registered"
+
+
+def test_omega_agent_api_requires_account_and_persists_task(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "separate-admin-token")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    application = create_app(tmp_path / "omega-agent-api.sqlite3")
+    client = TestClient(application)
+
+    assert client.get("/omega/agents").status_code == 401
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": "omega-agent@example.test",
+            "display_name": "Agent Operator",
+            "password": "a-secure-test-password-123",
+        },
+    )
+    assert registered.status_code == 201
+    logged_in = client.post(
+        "/auth/login",
+        json={
+            "email": "omega-agent@example.test",
+            "password": "a-secure-test-password-123",
+        },
+    )
+    assert logged_in.status_code == 200
+    token = logged_in.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    roles = client.get("/omega/agents", headers=headers)
+    assert roles.status_code == 200
+    assert len(roles.json()["agents"]) == 40
+
+    submitted = client.post(
+        "/omega/agents/tasks",
+        headers=headers,
+        json={"agent_id": "agent-15", "objective": "Review regression evidence"},
+    )
+    assert submitted.status_code == 202
+    task_id = submitted.json()["task_id"]
+    assert submitted.json()["state"] == "queued"
+    tasks = client.get("/omega/agents", headers=headers).json()["fleet"]["tasks"]
+    assert any(task["task_id"] == task_id and task["actor_id"] for task in tasks)
