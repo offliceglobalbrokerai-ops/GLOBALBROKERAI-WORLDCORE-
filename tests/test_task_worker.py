@@ -117,3 +117,27 @@ def test_worker_heartbeat_prevents_active_long_task_from_being_reclaimed(tmp_pat
     assert outcomes[0]["status"] == "succeeded"
 
 
+
+
+def test_active_worker_heartbeat_prevents_stale_recovery(tmp_path):
+    import time
+    from threading import Thread
+
+    class SlowProvider(FakeProvider):
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            time.sleep(1.5)
+            return super().generate(prompt, model=model, timeout=timeout)
+
+    store = TaskStore(tmp_path / "tasks-heartbeat-active.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(SlowProvider())
+    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=1)
+    task = store.create_task(prompt="long call", provider="fake", model="test-model")
+    completed = []
+    thread = Thread(target=lambda: completed.append(worker.run_task(task["task_id"])))
+    thread.start()
+    time.sleep(1.2)
+    assert store.recover_stale_tasks(stale_after_seconds=1) == 0
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert completed[0]["status"] == "succeeded"
