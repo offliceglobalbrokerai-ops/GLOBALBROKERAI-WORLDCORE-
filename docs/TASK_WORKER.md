@@ -57,9 +57,10 @@ exposing prompts or generated content. Worker exceptions are counted by class
 only; a claimed task whose execution cannot be durably finalized is left for
 lease recovery.
 
-The supervisor is process-local. Multiple processes may safely compete for
-SQLite claims, but they must each be configured with appropriate local
-resource limits. There is no distributed scheduler or remote control plane.
+The supervisor is process-local. Multiple processes sharing the same SQLite
+database also share its durable round-robin cursor and atomic claim boundary,
+but each process must be configured with appropriate local resource limits.
+There is no cross-host distributed scheduler or remote control plane.
 
 The worker can be embedded by a local supervisor:
 
