@@ -146,8 +146,12 @@ class CgroupV2Manager:
 
     def terminate_and_remove(self, group: Path, *, timeout_seconds: float = 2.0) -> None:
         """Kill residual members and remove only after kernel confirms emptiness."""
-        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds)
-            or timeout_seconds <= 0:
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
             raise ValueError("timeout_seconds must be a positive number")
         self._validate_group(group)
         kill_file = group / "cgroup.kill"
