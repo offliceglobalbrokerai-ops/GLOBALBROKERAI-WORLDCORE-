@@ -38,6 +38,7 @@ operating-system sandbox.
 - Audit verification currently scans the full local journal on each append; this is intentionally conservative for the current local kernel, but should be replaced by a separately anchored/checkpointed audit design before high-volume production use.
 - Kernel startup refuses to load a database whose event/audit history fails integrity verification; orphaned or mismatched plugin manifests also fail closed.
 - Event names, actor IDs and event payloads are validated; event payloads must be finite JSON objects no larger than 64 KiB and reject common credential/secret field names.
+- Audit verification revalidates persisted payload shape, finite JSON encoding, actor identity and the 64 KiB event bound; malformed, non-object, non-finite or oversized persisted payloads fail closed with a bounded integrity result.
 - A successful local integrity check does not prove protection against an attacker who can rewrite the database and recompute the entire chain. Production deployments need external/remote audit anchoring and protected backups.
 
 ## Configuration boundary
