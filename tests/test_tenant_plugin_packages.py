@@ -163,8 +163,6 @@ def test_uninstall_restores_package_directory_when_database_transaction_fails(tm
     data = package("crm.connector", "1.0.0", ["crm.read"])
     manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
     original_path = Path(manager._record("org-a", "crm.connector", "1.0.0")["install_path"])
-    original_audit = manager._audit
-
     def fail_audit(*args, **kwargs):
         raise RuntimeError("simulated audit write failure")
 
