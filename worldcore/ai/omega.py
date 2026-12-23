@@ -55,7 +55,7 @@ class OMEGAControlPlane:
             or (
                 workers["started"]
                 and not workers["stopping"]
-                and workers["alive"] == 0
+                and workers["alive"] < workers["workers"]
             )
         ):
             status = "degraded"
