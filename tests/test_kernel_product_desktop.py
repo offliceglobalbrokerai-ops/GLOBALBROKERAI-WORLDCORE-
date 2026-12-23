@@ -1,6 +1,7 @@
 from worldcore.kernel_product.worker_metrics import (
     fetch_worker_runtime,
     request_worker_cancellation,
+    set_worker_admission,
     worker_dashboard_metrics,
 )
 
@@ -208,3 +209,63 @@ def test_request_worker_cancellation_reports_server_authorization_failure(monkey
     assert request_worker_cancellation(
         "http://127.0.0.1:8765", "session", "execution-1"
     ) == {"requested": False, "reason": "http_403"}
+
+
+
+def test_set_worker_admission_uses_authenticated_owner_api(monkeypatch):
+    import json
+    from worldcore.kernel_product import worker_metrics
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size=-1):
+            return json.dumps({
+                "accepting": False,
+                "status": "paused",
+                "existing_work_affected": False,
+            }).encode("utf-8")
+
+    captured = {}
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["url"] = request.full_url
+            captured["authorization"] = request.get_header("Authorization")
+            captured["method"] = request.get_method()
+            captured["body"] = request.data
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+    def fake_build_opener(handler):
+        captured["redirect_handler"] = type(handler).__name__
+        return FakeOpener()
+
+    monkeypatch.setattr(worker_metrics, "build_opener", fake_build_opener)
+    result = set_worker_admission(
+        "http://127.0.0.1:8765", "owner-session", False
+    )
+
+    assert result == {"updated": True, "status": "paused"}
+    assert json.loads(captured["body"]) == {"accepting": False}
+    assert captured["url"] == "http://127.0.0.1:8765/api/kernel/workers/admission"
+    assert captured["authorization"] == "Bearer owner-session"
+    assert captured["method"] == "PUT"
+    assert captured["timeout"] == 3.0
+    assert captured["redirect_handler"] == "RejectRedirects"
+
+
+def test_set_worker_admission_rejects_non_loopback_and_missing_session():
+    assert set_worker_admission(
+        "https://127.0.0.1:8765", "session", False
+    ) == {"updated": False, "reason": "loopback_url_required"}
+    assert set_worker_admission(
+        "http://example.com:8765", "session", False
+    ) == {"updated": False, "reason": "loopback_url_required"}
+    assert set_worker_admission(
+        "http://127.0.0.1:8765", "", False
+    ) == {"updated": False, "reason": "missing_session"}
