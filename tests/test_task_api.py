@@ -236,3 +236,39 @@ def test_personal_task_api_reports_capacity_limit_as_http_429(tmp_path, monkeypa
     )
     assert response.status_code == 429
     assert "capacity" in response.json()["detail"].lower()
+
+
+
+def test_personal_task_cancellation_and_dead_letter_api_are_account_scoped(tmp_path):
+    client = TestClient(create_app(tmp_path / "task-reliability-api.sqlite3"))
+    headers = authenticated_client(client)
+    created = client.post(
+        "/tasks", headers=headers,
+        json={"prompt": "cancel", "provider": "ollama", "model": "qwen"},
+    ).json()
+    cancelled = client.post(
+        f"/tasks/{created['task_id']}/cancel", headers=headers
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "failed"
+    assert cancelled.json()["error"] == "TaskCancelled"
+
+    permanent = client.post(
+        "/tasks", headers=headers,
+        json={"prompt": "permanent", "provider": "not-configured", "model": "test"},
+    ).json()
+    failed = client.post(
+        f"/tasks/{permanent['task_id']}/run", headers=headers
+    )
+    assert failed.status_code == 502
+    dead = client.get("/tasks/dead-letters/list", headers=headers)
+    assert dead.status_code == 200
+    assert any(
+        item["task_id"] == permanent["task_id"]
+        and item["error_code"] == "NoProviderConfigured"
+        for item in dead.json()["dead_letters"]
+    )
+    assert all(
+        item["task_id"] != created["task_id"]
+        for item in dead.json()["dead_letters"]
+    )
