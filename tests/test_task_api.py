@@ -1,10 +1,25 @@
 from dataclasses import dataclass
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse
 from worldcore.app import create_app
+
+
+API_TOKEN = "test-administrator-token-with-more-than-32-characters"
+
+
+@pytest.fixture(autouse=True)
+def configure_task_api_authentication(monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", API_TOKEN)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+
+
+def authorized_client(app):
+    return TestClient(app, headers={"Authorization": f"Bearer {API_TOKEN}"})
 
 
 @dataclass
@@ -16,7 +31,7 @@ class FakeProvider:
 
 
 def test_task_api_creates_lists_and_reads_task(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "api.sqlite3"))
+    client = authorized_client(create_app(tmp_path / "api.sqlite3"))
     response = client.post(
         "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
     )
@@ -42,7 +57,7 @@ def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
 def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
-    client = TestClient(create_app(tmp_path / "api.sqlite3", orchestrator))
+    client = authorized_client(create_app(tmp_path / "api.sqlite3", orchestrator))
     created = client.post(
         "/tasks", json={"prompt": "hello", "provider": "local-test", "model": "fake-model"}
     ).json()
@@ -54,7 +69,7 @@ def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
 
 
 def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "api.sqlite3", AIOrchestrator()))
+    client = authorized_client(create_app(tmp_path / "api.sqlite3", AIOrchestrator()))
     created = client.post(
         "/tasks", json={"prompt": "hello", "provider": "paid-cloud", "model": "model"}
     ).json()
@@ -64,7 +79,7 @@ def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
 
 
 def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "pico.sqlite3"))
+    client = authorized_client(create_app(tmp_path / "pico.sqlite3"))
     response = client.post(
         "/pico/analyze",
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, 2, 3]},
@@ -84,7 +99,7 @@ def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
     assert response.status_code == 422
 
 def test_task_creation_does_not_expose_internal_claim_token(tmp_path):
-    client = TestClient(create_app(tmp_path / "task-create-token.sqlite3"))
+    client = authorized_client(create_app(tmp_path / "task-create-token.sqlite3"))
     response = client.post(
         "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
     )
