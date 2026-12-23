@@ -53,6 +53,7 @@ from worldcore.project_work import ProjectWorkStore
 from worldcore.commerce_accounts import CommerceAccountStore
 from worldcore.commerce_catalog import list_offerings
 from worldcore.commerce_enquiries import CommerceEnquiryStore
+from worldcore.notifications import NotificationStore
 from worldcore.commerce_pricing import CommercePricingStore, evaluate_commerce_region
 from worldcore.currency_registry import CurrencyRegistry
 from worldcore.organization_access import OrganizationAccessService
@@ -182,6 +183,20 @@ class CommerceEnquiryCreate(BaseModel):
 
 class CommerceEnquiryStatusUpdate(BaseModel):
     status: str = Field(pattern="^(open|qualified|closed|withdrawn)$")
+
+
+class NotificationCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    event_type: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(default="", max_length=4000)
+    payload: dict = Field(default_factory=dict)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class NotificationPreferencesUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    in_app_enabled: bool
 
 
 class CommerceAccountUpdate(BaseModel):
@@ -543,6 +558,7 @@ def create_app(
     application.state.project_work_store = ProjectWorkStore(database_path)
     application.state.commerce_account_store = CommerceAccountStore(database_path)
     application.state.commerce_enquiry_store = CommerceEnquiryStore(database_path)
+    application.state.notification_store = NotificationStore(database_path)
     application.state.commerce_pricing_store = CommercePricingStore(database_path)
     application.state.currency_registry = CurrencyRegistry(database_path)
     application.state.organization_access = OrganizationAccessService(database_path, application.state.organization_store)
@@ -3709,6 +3725,47 @@ def create_app(
         if event is None:
             raise HTTPException(status_code=404, detail="Calendar event not found")
         return event
+
+
+    @application.get("/notifications", tags=["notifications"])
+    def list_notifications(request: Request, unread_only: bool = False, limit: int = Query(default=50, ge=1, le=100)):
+        user, _ = require_account(request)
+        return {"notifications": application.state.notification_store.list_for_user(tenant_id="personal", user_id=str(user["user_id"]), unread_only=unread_only, limit=limit)}
+
+    @application.post("/notifications", status_code=201, tags=["notifications"])
+    def create_personal_notification(payload: NotificationCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            result = application.state.notification_store.create(tenant_id="personal", user_id=str(user["user_id"]), **payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=409, detail="In-app notifications are disabled")
+        return result
+
+    @application.patch("/notifications/{notification_id}/read", tags=["notifications"])
+    def mark_notification_read(notification_id: str, request: Request):
+        user, _ = require_account(request)
+        result = application.state.notification_store.mark_read(notification_id, tenant_id="personal", user_id=str(user["user_id"]))
+        if result is None:
+            raise HTTPException(status_code=404, detail="Notification not found")
+        return result
+
+    @application.post("/notifications/read-all", tags=["notifications"])
+    def mark_all_notifications_read(request: Request):
+        user, _ = require_account(request)
+        count = application.state.notification_store.mark_all_read(tenant_id="personal", user_id=str(user["user_id"]))
+        return {"updated": count}
+
+    @application.get("/notifications/preferences", tags=["notifications"])
+    def get_notification_preferences(request: Request):
+        user, _ = require_account(request)
+        return application.state.notification_store.get_preferences(tenant_id="personal", user_id=str(user["user_id"]))
+
+    @application.put("/notifications/preferences", tags=["notifications"])
+    def update_notification_preferences(payload: NotificationPreferencesUpdate, request: Request):
+        user, _ = require_account(request)
+        return application.state.notification_store.set_preferences(tenant_id="personal", user_id=str(user["user_id"]), in_app_enabled=payload.in_app_enabled)
 
     return application
 
