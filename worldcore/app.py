@@ -515,7 +515,7 @@ def create_app(
             remote_client = False
 
         account_managed = request.url.path == "/organizations" or request.url.path.startswith(
-            ("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")
+            ("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/omega/")
         )
         token_required = bool(admin_token or read_token) or remote_client
         if token_required and request.url.path != "/health" and not account_managed:
@@ -927,13 +927,15 @@ def create_app(
         return {"status": "ok", "service": "worldcore"}
 
     @application.get("/omega/status", tags=["omega"])
-    def omega_status() -> dict[str, object]:
+    def omega_status(request: Request) -> dict[str, object]:
         """Return OMEGA's privacy-safe local workforce and orchestration status."""
+        require_omega_operator(request)
         return omega.snapshot()
 
     @application.post("/omega/workers/start", tags=["omega"])
-    def omega_start_workers() -> dict[str, object]:
+    def omega_start_workers(request: Request) -> dict[str, object]:
         """Explicitly start the bounded local AI worker fleet."""
+        require_omega_operator(request)
         try:
             return omega.start()
         except RuntimeError as exc:
@@ -943,8 +945,9 @@ def create_app(
             ) from exc
 
     @application.post("/omega/workers/stop", tags=["omega"])
-    def omega_stop_workers() -> dict[str, object]:
+    def omega_stop_workers(request: Request) -> dict[str, object]:
         """Request graceful shutdown of the local AI worker fleet."""
+        require_omega_operator(request)
         return omega.stop(timeout=5.0)
 
     @application.get("/kernel/health", tags=["kernel"])
@@ -2372,6 +2375,22 @@ def create_app(
                     detail="Organization owners and administrators must complete MFA",
                 )
         return user, token.strip()
+
+
+    def require_omega_operator(request: Request) -> dict[str, object]:
+        """Require an explicitly configured platform-level OMEGA operator."""
+        user, _ = require_account(request)
+        configured = {
+            value.strip()
+            for value in os.environ.get("WORLDCORE_OMEGA_ADMINS", "").split(",")
+            if value.strip()
+        }
+        if str(user["user_id"]) not in configured:
+            raise HTTPException(
+                status_code=403,
+                detail="Platform OMEGA operator permission required",
+            )
+        return user
 
 
     def tenant_plugin_module_id(tenant_id: str, plugin_id: str) -> str:
