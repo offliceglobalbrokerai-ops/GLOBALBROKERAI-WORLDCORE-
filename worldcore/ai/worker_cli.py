@@ -36,6 +36,8 @@ def main() -> int:
                 time.sleep(args.interval)
     except KeyboardInterrupt:
         return 0
+    finally:
+        worker.orchestrator.shutdown()
 
 
 if __name__ == "__main__":
