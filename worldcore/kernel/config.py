@@ -16,10 +16,12 @@ class KernelConfigManager:
 
     def __init__(
         self, store: Any,
-        mutation_commit: Callable[[tuple, str, dict[str, object]], bool] | None = None,
+        mutation_commit: Callable[[tuple, str, dict[str, object]], bool],
         access_lock: Any | None = None,
     ) -> None:
         self.store = store
+        if not callable(mutation_commit):
+            raise TypeError("kernel configuration requires an audited mutation callback")
         self.mutation_commit = mutation_commit
         self.access_lock = access_lock
 
@@ -60,14 +62,11 @@ class KernelConfigManager:
             self._validate_key(key)
             self._validate_value(value)
             updated_at = datetime.now(UTC).isoformat()
-            if self.mutation_commit is None:
-                self.store.save_config(key, value, updated_at)
-            else:
-                self.mutation_commit(
-                    ("save_config", key, value, updated_at),
-                    "kernel.config.updated",
-                    {"key": key},
-                )
+            self.mutation_commit(
+                ("save_config", key, value, updated_at),
+                "kernel.config.updated",
+                {"key": key},
+            )
             result = self.store.get_config(key)
             if result is None:
                 raise RuntimeError("configuration write could not be read back")
@@ -85,8 +84,6 @@ class KernelConfigManager:
     def delete(self, key: str) -> bool:
         with self.access_lock if self.access_lock is not None else nullcontext():
             self._validate_key(key)
-            if self.mutation_commit is None:
-                return self.store.delete_config(key)
             return self.mutation_commit(
                 ("delete_config", key),
                 "kernel.config.deleted",
