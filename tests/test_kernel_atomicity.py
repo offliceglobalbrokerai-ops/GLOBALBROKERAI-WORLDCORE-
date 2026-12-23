@@ -109,3 +109,35 @@ def test_public_lifecycle_commit_rejects_mismatched_event_payload(tmp_path):
 
     assert kernel.store.list_modules()[0]["state"] == "enabled"
     assert any(item["name"] == "kernel.module.enabled" for item in kernel.list_events())
+
+
+
+def test_public_lifecycle_commit_cannot_grant_without_policy_transition(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-commit-grant.sqlite3")
+    kernel.register_module("grant_module", "1.0")
+    event = Event(
+        "kernel.capability.granted",
+        {"module_id": "grant_module", "capability": "files.read"},
+    )
+
+    with pytest.raises(ValueError, match="in-memory policy"):
+        kernel.commit_lifecycle_mutation(
+            event, ("save_grant", "grant_module", "files.read"), actor_id="test"
+        )
+
+    assert not kernel.policy.is_allowed("grant_module", "files.read")
+    assert kernel.store.list_grants() == []
+
+
+def test_public_lifecycle_commit_cannot_remove_registered_module_outside_registry(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-commit-remove.sqlite3")
+    kernel.register_module("retained_module", "1.0")
+    event = Event("kernel.module.unregistered", {"module_id": "retained_module"})
+
+    with pytest.raises(ValueError, match="in-memory registry"):
+        kernel.commit_lifecycle_mutation(
+            event, ("delete_module", "retained_module"), actor_id="test"
+        )
+
+    assert kernel.registry.get("retained_module") is not None
+    assert len(kernel.store.list_modules()) == 1
