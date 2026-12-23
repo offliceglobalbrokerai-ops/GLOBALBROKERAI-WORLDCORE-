@@ -19,7 +19,15 @@ def test_missing_security_evidence_never_reports_production_ready():
 
 
 def test_every_required_gate_needs_explicit_verified_evidence():
-    evidence = {name: {"status": "verified"} for name in REQUIRED_PRODUCTION_GATES}
+    evidence = {
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "independent-reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
+        for name in REQUIRED_PRODUCTION_GATES
+    }
     report = evaluate_production_readiness(evidence)
 
     assert report["status"] == "ready"
@@ -29,7 +37,12 @@ def test_every_required_gate_needs_explicit_verified_evidence():
 
 def test_configured_or_claimed_but_unverified_controls_do_not_pass():
     evidence = {
-        name: {"status": "verified"}
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "independent-reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
         for name in REQUIRED_PRODUCTION_GATES
     }
     evidence["host_os_sandbox"] = {"status": "configured"}
@@ -42,3 +55,22 @@ def test_configured_or_claimed_but_unverified_controls_do_not_pass():
         "host_os_sandbox",
         "seccomp_enforcement",
     }
+
+
+def test_verified_label_without_traceable_evidence_is_not_accepted():
+    evidence = {
+        name: {
+            "status": "verified",
+            "evidence_ref": f"review://{name}",
+            "verified_by": "reviewer",
+            "verified_at": "2026-12-23T00:00:00Z",
+        }
+        for name in REQUIRED_PRODUCTION_GATES
+    }
+    evidence["host_os_sandbox"] = {"status": "verified"}
+
+    report = evaluate_production_readiness(evidence)
+
+    assert report["ready"] is False
+    assert report["blockers"] == ["host_os_sandbox"]
+    assert report["gates"]["host_os_sandbox"]["reason"] == "missing_traceable_evidence"
