@@ -23,6 +23,7 @@ from worldcore.auth import AuthService
 from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.omega import OMEGAControlPlane
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import LlamaCppProvider, OllamaProvider
 from worldcore.ai.worker import TaskWorker
@@ -543,7 +544,6 @@ def create_app(
         llama_cpp_url = os.environ.get("WORLDCORE_LLAMACPP_BASE_URL")
         if llama_cpp_url is not None:
             orchestrator.register_provider(LlamaCppProvider(llama_cpp_url))
-        application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.auth_service = AuthService(str(database_path))
     application.state.account_preferences = AccountPreferences(database_path)
     application.state.personal_integration_store = PersonalIntegrationStore(database_path)
@@ -570,6 +570,18 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    ai_task_worker = TaskWorker(
+        application.state.task_store,
+        orchestrator,
+        request_timeout=60.0,
+        lease_seconds=120.0,
+        max_attempts=3,
+    )
+    omega = OMEGAControlPlane(ai_task_worker, orchestrator, workers=1)
+    application.state.omega_control_plane = omega
+    application.add_event_handler("shutdown", lambda: omega.stop(timeout=65.0))
+    if ai_orchestrator is None:
+        application.add_event_handler("shutdown", orchestrator.shutdown)
     application.state.workforce_store = WorkforceStore(database_path)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
@@ -913,6 +925,24 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/omega/status", tags=["omega"])
+    def omega_status() -> dict[str, object]:
+        """Return OMEGA's privacy-safe local workforce and orchestration status."""
+        return omega.snapshot()
+
+    @application.post("/omega/workers/start", tags=["omega"])
+    def omega_start_workers() -> dict[str, object]:
+        """Explicitly start the bounded local AI worker fleet."""
+        try:
+            return omega.start()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail="OMEGA worker fleet cannot start in its current state") from exc
+
+    @application.post("/omega/workers/stop", tags=["omega"])
+    def omega_stop_workers() -> dict[str, object]:
+        """Request graceful shutdown of the local AI worker fleet."""
+        return omega.stop(timeout=5.0)
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
