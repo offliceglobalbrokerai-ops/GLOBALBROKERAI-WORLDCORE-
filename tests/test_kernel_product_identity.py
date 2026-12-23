@@ -302,3 +302,35 @@ def test_worker_cancellation_audit_rejects_missing_module_operate_grant(store, m
                 "module_id": "module.alpha",
             },
         )
+
+
+
+def test_worker_admission_audit_requires_current_workspace_owner(store, monkeypatch):
+    secret = "worker-admission-owner-" + "x" * 40
+    monkeypatch.setenv("WORLDCORE_IDENTITY_BOOTSTRAP_TOKEN", secret)
+    store.bootstrap_owner(
+        "admission-owner@example.com",
+        "a sufficiently long owner password",
+        secret,
+    )
+    owner_token = store.login(
+        "admission-owner@example.com", "a sufficiently long owner password"
+    )["access_token"]
+    workspace = store.create_tenant(owner_token, "Admission Workspace")
+    detail = {"tenant_id": workspace["tenant_id"], "accepting": False}
+
+    store.record_security_event(
+        owner_token, "kernel.worker.admission_changed", detail
+    )
+    event = next(
+        item for item in store.audit_events()["entries"]
+        if item["action"] == "kernel.worker.admission_changed"
+    )
+    assert event["detail"] == detail
+
+    store.set_role(owner_token, store.authenticate(owner_token)["user_id"], "operator")
+    with pytest.raises(IdentityError, match="workspace owner"):
+        store.record_security_event(
+            owner_token, "kernel.worker.admission_changed",
+            {"tenant_id": workspace["tenant_id"], "accepting": True},
+        )
