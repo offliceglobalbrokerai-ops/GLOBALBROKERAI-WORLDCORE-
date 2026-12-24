@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
@@ -246,7 +247,7 @@ class KernelLicenseManager:
         """Accept only a currently valid signed document."""
         result = self._verifier.verify(document, tenant_id=tenant_id, now=now)
         if result.valid:
-            self._document = document
+            self._document = deepcopy(document)
         return result
 
     def verify_feature(
@@ -270,4 +271,4 @@ class KernelLicenseManager:
         """Return a shallow copy suitable for persistence; never expose keys."""
         if not isinstance(self._document, dict):
             return None
-        return dict(self._document)
+        return deepcopy(self._document)
