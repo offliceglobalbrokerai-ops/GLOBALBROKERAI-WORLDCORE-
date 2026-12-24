@@ -460,6 +460,11 @@ class KernelConfigUpdate(BaseModel):
     value: object
 
 
+class KernelRepairApproval(BaseModel):
+    model_config = {"extra": "forbid"}
+    plan_digest: str = Field(min_length=64, max_length=64, pattern="^[a-f0-9]{64}$")
+
+
 class JurisdictionRulePayload(BaseModel):
     country_code: str = Field(min_length=2, max_length=2)
     jurisdiction_code: str = Field(min_length=1, max_length=20)
@@ -1050,6 +1055,69 @@ def create_app(
     def kernel_self_doctor() -> dict[str, object]:
         """Return a read-only diagnosis with prioritized, actionable findings."""
         return kernel.self_doctor.diagnose()
+
+    @application.post("/kernel/repair-plans", tags=["kernel"])
+    def create_kernel_repair_plan(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        try:
+            return kernel.repair_planner.create_plan()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/kernel/repair-plans/{plan_id}", tags=["kernel"])
+    def get_kernel_repair_plan(plan_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
+        plan = kernel.repair_planner.get_plan(plan_id)
+        if plan is None:
+            raise HTTPException(status_code=404, detail="Repair plan not found in this process")
+        return plan
+
+    @application.post("/kernel/repair-plans/{plan_id}/approve", tags=["kernel"])
+    def approve_kernel_repair_plan(
+        plan_id: str, payload: KernelRepairApproval, request: Request,
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        try:
+            return kernel.repair_planner.approve(
+                plan_id, approver_id=str(user["user_id"]), plan_digest=payload.plan_digest,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Repair plan not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/kernel/repair-plans/{plan_id}/execute", tags=["kernel"])
+    def execute_kernel_repair_plan(plan_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            return kernel.repair_planner.execute(
+                plan_id, approver_id=str(user["user_id"]),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Repair plan not found") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/kernel/repair-plans/{plan_id}/rollback", tags=["kernel"])
+    def rollback_kernel_repair_plan(plan_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            return kernel.repair_planner.rollback(
+                plan_id, approver_id=str(user["user_id"]),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Repair plan not found") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
