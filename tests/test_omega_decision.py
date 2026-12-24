@@ -97,3 +97,53 @@ def test_decision_api_persists_result_and_never_authorizes_execution(tmp_path, m
     assert result["human_decision_required"] is True
     assert result["stored_decision_id"]
     assert client.get("/omega/context/decisions").json()["decisions"][0]["decision"] == "gradual"
+
+
+def test_prioritization_selects_highest_scoring_actionable_task_and_never_blocked():
+    result = OmegaDecisionEngine().prioritize_tasks([
+        {"task_id": "blocked-critical", "title": "Blocked critical", "state": "blocked",
+         "impact": 5, "urgency": 5, "risk": 5, "blocking_others": True},
+        {"task_id": "ready-normal", "title": "Ready normal", "state": "ready",
+         "impact": 3, "urgency": 3, "risk": 2},
+        {"task_id": "ready-urgent", "title": "Ready urgent", "state": "queued",
+         "impact": 5, "urgency": 5, "risk": 4, "blocking_others": True},
+    ])
+    assert result["recommended_next_task_id"] == "ready-urgent"
+    assert result["ranked_tasks"][0]["task_id"] == "ready-urgent"
+    assert result["ranked_tasks"][-1]["task_id"] == "blocked-critical"
+    assert result["execution_authorized"] is False
+    assert result["human_review_required"] is True
+
+
+def test_prioritization_returns_no_next_task_when_everything_is_blocked():
+    result = OmegaDecisionEngine().prioritize_tasks([
+        {"task_id": "b1", "title": "Blocked 1", "state": "blocked",
+         "impact": 5, "urgency": 5, "risk": 5},
+    ])
+    assert result["status"] == "no_actionable_tasks"
+    assert result["recommended_next_task_id"] is None
+
+
+def test_prioritization_rejects_duplicate_ids_and_invalid_states():
+    engine = OmegaDecisionEngine()
+    task = {"task_id": "same", "title": "Task", "impact": 1, "urgency": 1, "risk": 1}
+    with pytest.raises(ValueError, match="unique"):
+        engine.prioritize_tasks([task, task])
+    with pytest.raises(ValueError, match="state"):
+        engine.prioritize_tasks([{**task, "task_id": "x", "state": "finished"}])
+
+
+def test_prioritization_api_returns_order_without_executing(tmp_path):
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(tmp_path / "priority-api.sqlite3"))
+    response = client.post("/omega/decisions/prioritize", json={"tasks": [
+        {"task_id": "later", "title": "Later task", "impact": 2, "urgency": 1, "risk": 1},
+        {"task_id": "urgent", "title": "Urgent task", "impact": 5, "urgency": 5, "risk": 4,
+         "blocking_others": True},
+    ]})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["recommended_next_task_id"] == "urgent"
+    assert payload["execution_authorized"] is False
