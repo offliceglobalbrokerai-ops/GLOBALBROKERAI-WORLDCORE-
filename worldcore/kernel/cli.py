@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -85,10 +86,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                     directory.chmod(0o700)
             if sys.platform != "win32" and parent.stat().st_mode & 0o077:
                 raise PermissionError("installation directory permissions are too broad")
+            # Reserve the database path exclusively and apply its private
+            # mode before SQLite opens it or writes any page/journal data.
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            flags |= getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(database, flags, 0o600)
+            try:
+                if sys.platform != "win32":
+                    os.fchmod(descriptor, 0o600)
+            finally:
+                os.close(descriptor)
             with KernelStore(database) as store:
                 report = store.integrity_check()
-            if sys.platform != "win32":
-                database.chmod(0o600)
             _emit({
                 "installed": bool(report["ok"]),
                 "database": str(database),
