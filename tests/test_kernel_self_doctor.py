@@ -226,3 +226,52 @@ def test_failed_plan_reports_irreversible_operations_as_partial():
     assert state == ["committed"]
     assert result["status"] == "partially_rolled_back"
     assert result["not_rolled_back"] == 1
+
+
+def test_rollback_failure_is_recorded_and_can_be_retried():
+    state = []
+    fail_once = {"enabled": True}
+
+    def rollback_second(result):
+        if fail_once["enabled"]:
+            fail_once["enabled"] = False
+            raise OSError("temporary rollback failure")
+        state.remove(result)
+
+    first = RepairOperation(
+        "first", "low", True,
+        lambda _p: (state.append("first") or "first"),
+        lambda result: state.remove(result),
+        lambda _result: True,
+    )
+    second = RepairOperation(
+        "second", "low", True,
+        lambda _p: (state.append("second") or "second"),
+        rollback_second,
+        lambda _result: True,
+    )
+    third = RepairOperation(
+        "third", "low", True,
+        lambda _p: (_ for _ in ()).throw(RuntimeError("trigger rollback")),
+        lambda _result: None,
+        lambda _result: True,
+    )
+    operations = {item.name: item for item in (first, second, third)}
+    planner = RepairPlanner(operations)
+    plan = planner.build_plan(
+        [{"finding_id": key} for key in ("a", "b", "c")],
+        [
+            RepairProposal("a", "first", "first", "low", True),
+            RepairProposal("b", "second", "second", "low", True),
+            RepairProposal("c", "third", "third", "low", True),
+        ],
+    )
+    executor = RepairExecutor(operations)
+    token = executor.stage(plan)
+    executor.approve(plan.plan_id, token, approved_by="operator")
+    with pytest.raises(RepairOperationError, match="rollback handler"):
+        executor.execute(plan.plan_id)
+    assert state == ["first", "second"]
+    result = executor.rollback(plan.plan_id)
+    assert result["status"] == "rolled_back"
+    assert state == []
