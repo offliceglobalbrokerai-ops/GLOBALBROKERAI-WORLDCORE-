@@ -255,6 +255,13 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_repair_plans (
+                    plan_id TEXT PRIMARY KEY,
+                    plan_payload TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_plugin_manifests (
                     plugin_id TEXT PRIMARY KEY,
                     version TEXT NOT NULL,
@@ -1154,6 +1161,42 @@ class KernelStore:
                 )
                 recovered += 1
             return recovered
+
+
+    def save_repair_plan(
+        self, plan_id: str, plan: dict[str, object], updated_at: str,
+    ) -> None:
+        """Persist a JSON-safe repair plan; recovery snapshots are never stored here."""
+        if not isinstance(plan_id, str) or not plan_id.strip():
+            raise ValueError("plan_id must be a non-empty string")
+        if not isinstance(plan, dict) or plan.get("plan_id") != plan_id:
+            raise ValueError("repair plan identity does not match its key")
+        encoded = json.dumps(
+            plan, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        )
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                """INSERT INTO kernel_repair_plans(plan_id, plan_payload, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(plan_id) DO UPDATE SET
+                   plan_payload=excluded.plan_payload,
+                   updated_at=excluded.updated_at""",
+                (plan_id, encoded, updated_at),
+            )
+
+    def list_repair_plans(self) -> list[dict[str, object]]:
+        """Load persisted plan metadata in stable update order."""
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT plan_payload FROM kernel_repair_plans
+                   ORDER BY updated_at, plan_id"""
+            ).fetchall()
+        plans = []
+        for row in rows:
+            payload = json.loads(row["plan_payload"])
+            if isinstance(payload, dict):
+                plans.append(payload)
+        return plans
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
