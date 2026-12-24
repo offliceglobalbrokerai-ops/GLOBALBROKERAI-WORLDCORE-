@@ -50,6 +50,7 @@ export type Task = {
   error?: string | null;
   created_at?: string;
   mission_contract_id?: string | null;
+  impact_approval_id?: string | null;
 };
 
 export type MissionContract = {
@@ -84,6 +85,9 @@ export type ImpactPreviewResult = {
   budget_consumed: false;
   execution_started: false;
   model: string;
+  preview_id: string;
+  approval_status: "pending" | "approved" | "rejected" | "not_required" | "expired" | string;
+  expires_at: string;
 };
 
 export type Plugin = {
@@ -134,12 +138,14 @@ export const api = {
     request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/revoke`, { method: "POST", body: JSON.stringify({ permission }) }),
   unregisterPlugin: (pluginId: string) =>
     request<{ plugin_id: string; unregistered: boolean }>(`/plugins/${encodeURIComponent(pluginId)}`, { method: "DELETE" }),
-  createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string }) =>
+  createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string; impact_approval_id?: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}/run`, { method: "POST" }),
   previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted" }) =>
     request<ImpactPreviewResult>("/omniogen/impact-preview", { method: "POST", body: JSON.stringify(payload) }),
+  decideImpactPreview: (previewId: string, decision: "approved" | "rejected") =>
+    request<{ preview_id: string; approval_status: string; decided_by: string }>(`/omniogen/impact-preview/${encodeURIComponent(previewId)}/decision`, { method: "POST", body: JSON.stringify({ decision }) }),
   missions: () => request<{ missions: MissionContract[] }>("/omniogen/missions"),
   createMission: (payload: { module_id: string; purpose: string; capabilities: string[]; forbidden_actions: string[]; expires_at: string; max_steps: number; max_cost_units: number; max_impact_units: number }) =>
     request<MissionContract>("/omniogen/missions", { method: "POST", body: JSON.stringify(payload) }),
