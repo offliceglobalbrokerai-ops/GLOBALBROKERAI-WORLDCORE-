@@ -187,3 +187,34 @@ def test_repair_approval_fails_closed_when_audit_write_fails():
         executor.approve(plan.plan_id, token, approved_by="operator")
     with pytest.raises(RepairApprovalError):
         executor.execute(plan.plan_id)
+
+
+def test_failed_plan_reports_irreversible_operations_as_partial():
+    state = []
+    irreversible = RepairOperation(
+        "irreversible", "low", False,
+        lambda _p: (state.append("committed") or "committed"),
+        None, lambda _result: True,
+    )
+    failing = RepairOperation(
+        "failing", "low", True,
+        lambda _p: (_ for _ in ()).throw(RuntimeError("apply failed")),
+        lambda _result: None, lambda _result: True,
+    )
+    planner = RepairPlanner({"irreversible": irreversible, "failing": failing})
+    plan = planner.build_plan(
+        [{"finding_id": "a"}, {"finding_id": "b"}],
+        [
+            RepairProposal("a", "irreversible", "external action", "low", False),
+            RepairProposal("b", "failing", "failure", "low", True),
+        ],
+    )
+    executor = RepairExecutor({"irreversible": irreversible, "failing": failing})
+    token = executor.stage(plan)
+    executor.approve(plan.plan_id, token, approved_by="operator")
+    with pytest.raises(RuntimeError, match="apply failed"):
+        executor.execute(plan.plan_id)
+    result = executor.rollback(plan.plan_id)
+    assert state == ["committed"]
+    assert result["status"] == "partially_rolled_back"
+    assert result["not_rolled_back"] == 1
