@@ -221,6 +221,13 @@ class AgentTaskStore:
         return cursor.rowcount
 
 
+    def queued_agent_ids(self) -> set[str]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT DISTINCT agent_id FROM omega_agent_tasks WHERE state='queued'"
+            ).fetchall()
+        return {str(row["agent_id"]) for row in rows}
+
     def count_queued(self) -> int:
         with self._lock:
             row = self._connection.execute(
