@@ -36,6 +36,7 @@ def _plan(mission_id, **overrides):
         "reversibility": "reversible",
         "external_side_effect": False,
         "data_sensitivity": "internal",
+        "context": {"task_prompt": "approved task"},
     }
     payload.update(overrides)
     return payload
@@ -233,8 +234,8 @@ def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
     assert approved.json()["approval_status"] == "approved"
 
     mismatched = client.post("/tasks", json={
-        "prompt": "must not run under a different model",
-        "provider": "remote-provider", "model": "different",
+        "prompt": "must not run under a different prompt",
+        "provider": "remote-provider", "model": "small",
         "mission_contract_id": mission["mission_id"], "impact_approval_id": preview_id,
     })
     assert mismatched.status_code == 201
