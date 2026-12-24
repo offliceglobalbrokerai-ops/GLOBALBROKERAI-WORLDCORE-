@@ -94,8 +94,8 @@ is safely isolated. Plugin execution remains fail-closed unless the required
 host OS sandbox controls are configured and independently verified.
 
 Offline Ed25519 license verification and issuance, signed versioned revocation
-snapshots, local persistence and runtime revocation enforcement are implemented
-as source foundations. They remain unverified by local test execution and do
+snapshots, local persistence, admin-only license API endpoints and a Control
+Center License Manager are implemented as source foundations. They remain unverified by local test execution and do
 not provide protected full-database rollback resistance, anti-clock-rollback,
 online activation, machine binding, payment integration, or complete enforcement
 across every paid service. No global legal approval or commercial release is
