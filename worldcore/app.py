@@ -15,6 +15,7 @@ from worldcore.auth.rate_limit import AuthRateLimiter
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
+from worldcore.agent_adapter import register_ai_agent_handlers
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
@@ -318,6 +319,19 @@ def create_app(
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
     omega = OmegaControlPlane(kernel)
+    agent_provider = os.environ.get("WORLDCORE_AGENT_PROVIDER", "").strip()
+    agent_model = os.environ.get("WORLDCORE_AGENT_MODEL", "").strip()
+    if bool(agent_provider) != bool(agent_model):
+        raise RuntimeError(
+            "Configure both WORLDCORE_AGENT_PROVIDER and WORLDCORE_AGENT_MODEL, or neither"
+        )
+    if agent_provider and agent_model:
+        register_ai_agent_handlers(
+            omega.agent_fleet,
+            orchestrator,
+            provider=agent_provider,
+            model=agent_model,
+        )
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
     if kernel.registry.get(runtime_module_id) is None:
