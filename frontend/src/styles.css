@@ -121,3 +121,14 @@
 .kernel-operational-checks{margin:18px 0;padding:16px;border:1px solid var(--border,#d9e2ec);border-radius:14px}.kernel-check-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-top:12px}.kernel-check-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px;border-radius:9px;background:var(--surface-soft,#f5f8fb)}.kernel-check-row small{grid-column:1/-1;color:var(--muted,#667085);overflow-wrap:anywhere;font-size:11px}.kernel-check-row strong{text-transform:capitalize;font-size:12px}
 
 .kernel-installation-form{grid-template-columns:1.4fr 1fr auto}
+
+
+/* KERNEL RED THEME — user-selected background */
+body{background:radial-gradient(ellipse at 18% -10%,#9b2636 0,transparent 42%),#4a0b12}
+.metric,.panel{background:#651521;border-color:#a13a47}
+.kernel-center{background:linear-gradient(145deg,#8e1b2b,#5a101a);border-color:#c94b5a}
+.kernel-overview article,.kernel-health-card,.kernel-form,.kernel-module,.kernel-config-item,.kernel-detail,.kernel-login-form{background:#4b1019;border-color:#9c3442}
+.kernel-tabs{border-bottom-color:#a13a47}
+.kernel-tabs button.active{border-bottom-color:#ff9aa5;color:#fff0f1}
+.kernel-tab-content input,.kernel-tab-content select,.kernel-tab-content textarea{background:#350a11;border-color:#a13a47;color:#fff0f1}
+.kernel-notice{border-color:#d16b79;background:#57131e;color:#ffe1e4}
