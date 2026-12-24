@@ -491,14 +491,14 @@ class PluginProcessSupervisor:
 
         def finish_process() -> bool:
             """Atomically close cancellation registration and consume its outcome."""
-            if execution_id is None:
-                return False
-            with self._active_lock:
-                was_cancelled = execution_id in self._cancelled_ids
-                self._active_processes.pop(execution_id, None)
-                self._active_jobs.pop(execution_id, None)
-                self._starting_ids.discard(execution_id)
-                self._cancelled_ids.discard(execution_id)
+            was_cancelled = False
+            if execution_id is not None:
+                with self._active_lock:
+                    was_cancelled = execution_id in self._cancelled_ids
+                    self._active_processes.pop(execution_id, None)
+                    self._active_jobs.pop(execution_id, None)
+                    self._starting_ids.discard(execution_id)
+                    self._cancelled_ids.discard(execution_id)
             cleanup_cgroup()
             cleanup_windows_job()
             return was_cancelled
