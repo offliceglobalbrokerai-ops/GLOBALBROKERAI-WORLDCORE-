@@ -225,3 +225,41 @@ def test_execution_evidence_limit_does_not_limit_integrity_verification(tmp_path
     assert len(payload["receipts"]) == 1
     assert payload["verification"]["checked"] == 3
     assert payload["verification"]["valid"] is True
+
+def test_impact_preview_rejects_oversized_context_before_persistence(tmp_path):
+    app = create_app(tmp_path / "impact-context-size.sqlite3")
+    client = TestClient(app)
+    response = client.post("/omniogen/impact-preview", json={
+        "mission_id": "missing-mission",
+        "action": "files.read",
+        "target": "workspace",
+        "capability": "files.read",
+        "context": {"payload": "x" * 70_000},
+    })
+    assert response.status_code == 422
+    with app.state.impact_approval_store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM omniogen_impact_previews").fetchone()[0] == 0
+
+
+def test_impact_preview_rejects_deep_and_excessive_context(tmp_path):
+    app = create_app(tmp_path / "impact-context-shape.sqlite3")
+    client = TestClient(app)
+    deeply_nested = "leaf"
+    for _ in range(14):
+        deeply_nested = {"nested": deeply_nested}
+    cases = [
+        {"nested": deeply_nested},
+        {f"key_{index}": index for index in range(31)},
+    ]
+    for context in cases:
+        response = client.post("/omniogen/impact-preview", json={
+            "mission_id": "missing-mission",
+            "action": "files.read",
+            "target": "workspace",
+            "capability": "files.read",
+            "context": context,
+        })
+        assert response.status_code == 422
+    with app.state.impact_approval_store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM omniogen_impact_previews").fetchone()[0] == 0
+
