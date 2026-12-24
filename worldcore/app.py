@@ -40,6 +40,40 @@ from worldcore.jurisdiction_access import JurisdictionAccessControl
 class OmegaBrainPlanRequest(BaseModel):
     objective: str = Field(min_length=1, max_length=4000)
 
+class OmegaDecisionRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    decision: str = Field(min_length=1, max_length=2000)
+    rationale: str = Field(default="", max_length=4000)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    actor: str = Field(default="operator", min_length=1, max_length=200)
+
+
+class OmegaModuleRelationRequest(BaseModel):
+    source_module: str = Field(min_length=1, max_length=200)
+    target_module: str = Field(min_length=1, max_length=200)
+    relation: str = Field(min_length=1, max_length=100)
+    rationale: str = Field(default="", max_length=2000)
+
+
+class OmegaAgentReviewRequest(BaseModel):
+    outcome: str = Field(pattern="^(accepted|rejected|needs_revision|pending)$")
+    findings: str = Field(default="", max_length=5000)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    reviewer: str = Field(default="operator", min_length=1, max_length=200)
+
+
+class OmegaConflictRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    description: str = Field(min_length=1, max_length=5000)
+    severity: str = Field(default="medium", pattern="^(low|medium|high|critical)$")
+    source_type: str = Field(default="manual", min_length=1, max_length=100)
+    source_id: str = Field(default="operator", min_length=1, max_length=200)
+
+
+class OmegaConflictResolution(BaseModel):
+    resolution: str = Field(min_length=1, max_length=5000)
+    status: str = Field(default="resolved", pattern="^(resolved|dismissed)$")
+
 
 class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
@@ -352,6 +386,64 @@ def create_app(
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/context/decisions", status_code=201, tags=["omega"])
+    def omega_record_decision(payload: OmegaDecisionRequest):
+        try:
+            return omega.record_decision(**payload.model_dump())
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/decisions", tags=["omega"])
+    def omega_list_decisions(subject: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"decisions": omega.list_decisions(subject, limit)}
+
+    @application.post("/omega/context/module-relations", status_code=201, tags=["omega"])
+    def omega_link_modules(payload: OmegaModuleRelationRequest):
+        try:
+            return omega.link_modules(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/module-relations", tags=["omega"])
+    def omega_list_module_relations(module_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"relations": omega.list_module_relations(module_id, limit)}
+
+    @application.post("/omega/context/agent-tasks/{task_id}/review", tags=["omega"])
+    def omega_review_agent_task(task_id: str, payload: OmegaAgentReviewRequest):
+        try:
+            return omega.review_agent_task(task_id, **payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/omega/context/agent-reviews", tags=["omega"])
+    def omega_list_agent_reviews(task_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"reviews": omega.list_agent_reviews(task_id, limit)}
+
+    @application.post("/omega/context/conflicts", status_code=201, tags=["omega"])
+    def omega_create_context_conflict(payload: OmegaConflictRequest):
+        try:
+            return omega.create_context_conflict(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/conflicts", tags=["omega"])
+    def omega_list_context_conflicts(status: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        try:
+            return {"conflicts": omega.list_context_conflicts(status, limit)}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/omega/context/conflicts/{conflict_id}/resolve", tags=["omega"])
+    def omega_resolve_context_conflict(conflict_id: str, payload: OmegaConflictResolution):
+        try:
+            return omega.resolve_context_conflict(conflict_id, **payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/omega/status", tags=["omega"])
