@@ -612,3 +612,33 @@ def test_kernel_context_manager_closes_and_rejects_reuse() -> None:
     kernel.close()
     with pytest.raises(RuntimeError, match="kernel is closed"):
         kernel.list_modules()
+
+
+def test_kernel_api_compatibility_blocks_activation_without_mutating_registration(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-api-compat.sqlite3")
+    kernel.register_module("future-module", "2.0.0", kernel_api_constraint=">=2.0.0,<3.0.0")
+
+    before = kernel.registry.get("future-module")
+    with pytest.raises(ValueError, match="requires Kernel API"):
+        kernel.enable_module("future-module")
+
+    after = kernel.registry.get("future-module")
+    assert after == before
+    persisted = {item["module_id"]: item for item in kernel.store.list_modules()}
+    assert persisted["future-module"]["state"] == "registered"
+    assert persisted["future-module"]["kernel_api_constraint"] == ">=2.0.0,<3.0.0"
+
+
+def test_kernel_api_compatibility_survives_restart_and_legacy_modules_default_to_any(tmp_path):
+    database = tmp_path / "kernel-api-restart.sqlite3"
+    kernel = Kernel(database)
+    kernel.register_module("legacy-module", "1.0.0")
+    kernel.register_module("future-module", "2.0.0", kernel_api_constraint=">=2.0.0")
+    kernel.enable_module("future-module")
+
+    restored = Kernel(database)
+    modules = {item.module_id: item for item in restored.list_modules()}
+    assert modules["legacy-module"].kernel_api_constraint == "*"
+    assert modules["future-module"].kernel_api_constraint == ">=2.0.0"
+    assert modules["future-module"].state is ModuleState.REGISTERED
+    assert restored.store.list_modules()[1]["state"] == "enabled"
