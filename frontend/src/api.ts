@@ -141,6 +141,8 @@ export const api = {
     request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }),
   organizations: () =>
     request<{ organizations: Array<{ organization_id: string; name: string; role?: string }> }>("/organizations"),
+  organizationMembers: (organizationId: string) =>
+    request<{ members: Array<{ user_id: string; role: "owner" | "admin" | "member" | "viewer" }> }>(`/organizations/${encodeURIComponent(organizationId)}/members`),
   createOrganization: (name: string) =>
     request<{ organization_id: string; name: string }>("/organizations", { method: "POST", body: JSON.stringify({ name }) }),
   tenantPlugins: (organizationId: string) =>
