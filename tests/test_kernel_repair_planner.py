@@ -1,4 +1,7 @@
 """Approval, risk-gating and rollback tests for Kernel Repair Planner."""
+import json
+import sqlite3
+
 import pytest
 
 from worldcore.kernel import Kernel, RepairHandler
@@ -282,5 +285,34 @@ def test_applied_plan_after_restart_requires_manual_recovery(tmp_path):
     with pytest.raises(ValueError, match="only an applied plan"):
         restarted_kernel.repair_planner.rollback(
             plan["plan_id"], approver_id="operator-1"
+        )
+
+def test_tampered_persisted_plan_is_quarantined_after_restart(tmp_path):
+    database = tmp_path / "repair-plan-tamper.sqlite3"
+    kernel = Kernel(database)
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT plan_payload FROM kernel_repair_plans WHERE plan_id = ?",
+            (plan["plan_id"],),
+        ).fetchone()
+        payload = json.loads(row[0])
+        payload["proposals"][0]["recommendation"] = "tampered recommendation"
+        connection.execute(
+            "UPDATE kernel_repair_plans SET plan_payload = ? WHERE plan_id = ?",
+            (json.dumps(payload), plan["plan_id"]),
+        )
+
+    restarted_kernel = Kernel(database)
+    restored = restarted_kernel.repair_planner.get_plan(plan["plan_id"])
+
+    assert restored["status"] == "integrity_error"
+    assert "All plan actions are blocked." in restored["execution"]["recovery_note"]
+    with pytest.raises(ValueError, match="only a pending plan"):
+        restarted_kernel.repair_planner.approve(
+            plan["plan_id"],
+            approver_id="operator-1",
+            plan_digest=plan["plan_digest"],
         )
 
