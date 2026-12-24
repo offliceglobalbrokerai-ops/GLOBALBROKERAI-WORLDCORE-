@@ -14,6 +14,8 @@ from threading import RLock
 from uuid import uuid4
 from typing import Any, Callable
 
+from worldcore.kernel.prioritization import KernelFindingPrioritizer
+
 
 @dataclass(frozen=True)
 class RepairHandler:
@@ -38,6 +40,7 @@ class KernelRepairPlanner:
 
     def __init__(self, kernel: Any) -> None:
         self._kernel = kernel
+        self._prioritizer = KernelFindingPrioritizer()
         self._handlers: dict[str, RepairHandler] = {}
         self._plans: dict[str, dict[str, object]] = {}
         self._snapshots: dict[str, object] = {}
@@ -57,10 +60,10 @@ class KernelRepairPlanner:
         report = diagnostic if diagnostic is not None else self._kernel.self_doctor.diagnose()
         if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
             raise ValueError("diagnostic report must contain a findings list")
+        findings = [item for item in report["findings"] if isinstance(item, dict)]
+        ranked_findings = self._prioritizer.prioritize(findings)
         proposals = []
-        for finding in report["findings"]:
-            if not isinstance(finding, dict):
-                continue
+        for finding in ranked_findings:
             check = finding.get("check")
             proposal = self._PROPOSALS.get(str(check))
             if proposal is None:
@@ -69,6 +72,11 @@ class KernelRepairPlanner:
             proposals.append({
                 "finding": str(check),
                 "severity": str(finding.get("severity", "unknown")),
+                "priority": str(finding.get("priority", "P1")),
+                "priority_score": int(finding.get("priority_score", 80)),
+                "priority_rank": int(finding.get("priority_rank", len(proposals) + 1)),
+                "priority_reason": str(finding.get("priority_reason", "")),
+                "priority_model": str(finding.get("priority_model", "fixed-severity-v1")),
                 "operation": operation,
                 "risk": risk,
                 "reversible": operation in self._handlers,
