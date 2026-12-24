@@ -59,6 +59,7 @@ class MissionStore:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS omniogen_missions (
                     mission_id TEXT PRIMARY KEY,
+                    tenant_id TEXT,
                     module_id TEXT NOT NULL,
                     purpose TEXT NOT NULL,
                     capabilities TEXT NOT NULL,
@@ -73,6 +74,9 @@ class MissionStore:
                     status TEXT NOT NULL CHECK(status IN ('active','revoked'))
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(omniogen_missions)")}
+            if "tenant_id" not in columns:
+                db.execute("ALTER TABLE omniogen_missions ADD COLUMN tenant_id TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10)
@@ -149,7 +153,7 @@ class MissionStore:
             item[key] = json.loads(item[key])
         return item
 
-    def create(self, payload: MissionCreate) -> dict[str, Any]:
+    def create(self, payload: MissionCreate, *, tenant_id: str | None = None) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         expiry = payload.expires_at
         if expiry.tzinfo is None:
@@ -160,7 +164,7 @@ class MissionStore:
             raise ValueError("capabilities must be unique")
         mission_id = str(uuid4())
         values = (
-            mission_id, payload.module_id, payload.purpose,
+            mission_id, tenant_id, payload.module_id, payload.purpose,
             json.dumps(sorted(payload.capabilities), separators=(",", ":")),
             json.dumps(sorted(set(payload.forbidden_actions)), separators=(",", ":")),
             expiry.astimezone(timezone.utc).isoformat(),
@@ -169,9 +173,9 @@ class MissionStore:
         with self.lock, self._connect() as db:
             db.execute("""
                 INSERT INTO omniogen_missions
-                (mission_id,module_id,purpose,capabilities,forbidden_actions,expires_at,
+                (mission_id,tenant_id,module_id,purpose,capabilities,forbidden_actions,expires_at,
                  max_steps,max_cost_units,max_impact_units,status)
-                VALUES (?,?,?,?,?,?,?,?,?,'active')
+                VALUES (?,?,?,?,?,?,?,?,?,?,'active')
             """, values)
             self._append_receipt(db, mission_id, "mission.created", payload.module_id, {
                 "capabilities": sorted(payload.capabilities),
@@ -181,20 +185,20 @@ class MissionStore:
             row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
         return self._public(row)
 
-    def get(self, mission_id: str) -> dict[str, Any] | None:
+    def get(self, mission_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self.lock, self._connect() as db:
-            row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
+            row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=? AND tenant_id IS ?", (mission_id, tenant_id)).fetchone()
         return self._public(row) if row else None
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self.lock, self._connect() as db:
-            rows = db.execute("SELECT * FROM omniogen_missions ORDER BY rowid DESC LIMIT 200").fetchall()
+            rows = db.execute("SELECT * FROM omniogen_missions WHERE tenant_id IS ? ORDER BY rowid DESC LIMIT 200", (tenant_id,)).fetchall()
         return [self._public(row) for row in rows]
 
-    def consume(self, mission_id: str, request: MissionAuthorization) -> dict[str, Any]:
+    def consume(self, mission_id: str, request: MissionAuthorization, *, tenant_id: str | None = None) -> dict[str, Any]:
         with self.lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
+            row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=? AND tenant_id IS ?", (mission_id, tenant_id)).fetchone()
             if row is None:
                 raise KeyError("mission contract not found")
             mission = self._public(row)
@@ -229,12 +233,12 @@ class MissionStore:
             })
         return self._public(updated)
 
-    def revoke(self, mission_id: str) -> bool:
+    def revoke(self, mission_id: str, *, tenant_id: str | None = None) -> bool:
         with self.lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
-                "UPDATE omniogen_missions SET status='revoked' WHERE mission_id=? AND status='active'",
-                (mission_id,),
+                "UPDATE omniogen_missions SET status='revoked' WHERE mission_id=? AND tenant_id IS ? AND status='active'",
+                (mission_id, tenant_id),
             )
             if cursor.rowcount == 1:
                 mission = db.execute("SELECT module_id FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
