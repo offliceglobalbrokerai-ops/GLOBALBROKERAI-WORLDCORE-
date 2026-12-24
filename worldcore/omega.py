@@ -337,8 +337,9 @@ class OmegaControlPlane:
             "health": health,
             "central_brain": {
                 "version": self.brain.version,
-                "mode": "deterministic_policy_planner",
+                "mode": "deterministic_policy_planner_and_decision_evaluator",
                 "execution_enabled": False,
+                "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
             "context_intelligence": self.context.summary(),
             "modules": [
