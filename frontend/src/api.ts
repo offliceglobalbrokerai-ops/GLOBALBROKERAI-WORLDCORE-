@@ -116,6 +116,29 @@ export const api = {
     request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) }),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
+  kernelHealth: () => request<Record<string, unknown>>("/kernel/health"),
+  kernelStatus: () => request<Record<string, unknown>>("/kernel/status"),
+  kernelConfig: () => request<{ settings: Array<{ key: string; value: unknown; updated_at?: string }> }>("/kernel/config"),
+  kernelSetConfig: (key: string, value: unknown) =>
+    request<Record<string, unknown>>(`/kernel/config/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  kernelDeleteConfig: (key: string) =>
+    request<{ key: string; deleted: boolean }>(`/kernel/config/${encodeURIComponent(key)}`, { method: "DELETE" }),
+  kernelAudit: () => request<{ entries: Array<Record<string, unknown>> }>("/kernel/audit?limit=100"),
+  kernelAuditIntegrity: () => request<Record<string, unknown>>("/kernel/audit/integrity"),
+  kernelEvents: () => request<{ events: Array<Record<string, unknown>> }>("/kernel/events?limit=100"),
+  kernelRegisterModule: (payload: { module_id: string; version: string; dependencies: string[]; dependency_constraints: Record<string, string> }) =>
+    request<Record<string, unknown>>("/kernel/modules", { method: "POST", body: JSON.stringify(payload) }),
+  kernelEnableModule: (id: string) =>
+    request<Record<string, unknown>>(`/kernel/modules/${encodeURIComponent(id)}/enable`, { method: "POST" }),
+  kernelDisableModule: (id: string) =>
+    request<Record<string, unknown>>(`/kernel/modules/${encodeURIComponent(id)}/disable`, { method: "POST" }),
+  kernelUnregisterModule: (id: string) =>
+    request<Record<string, unknown>>(`/kernel/modules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  kernelGrantCapability: (id: string, capability: string) =>
+    request<Record<string, unknown>>(`/kernel/modules/${encodeURIComponent(id)}/capabilities/grant`, { method: "POST", body: JSON.stringify({ capability }) }),
+  kernelRevokeCapability: (id: string, capability: string) =>
+    request<Record<string, unknown>>(`/kernel/modules/${encodeURIComponent(id)}/capabilities/revoke`, { method: "POST", body: JSON.stringify({ capability }) }),
+  kernelCapabilities: () => request<{ grants: Record<string, string[]> }>("/kernel/capabilities"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
   createTask: (payload: { prompt: string; provider: string; model: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
