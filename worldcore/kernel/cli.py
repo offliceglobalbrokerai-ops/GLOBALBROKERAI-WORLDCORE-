@@ -25,6 +25,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="initialize the kernel database")
     commands.add_parser("status", help="show kernel health and storage integrity")
     commands.add_parser("doctor", help="run a complete read-only installation diagnostic")
+    commands.add_parser("upgrade", help="apply pending schema migration and verify the upgraded database")
     commands.add_parser("modules", help="list registered kernel modules")
     register = commands.add_parser("register", help="register a declarative module")
     register.add_argument("module_id")
@@ -120,6 +121,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                 report = kernel.health.report()
                 _emit({"database": str(database), **report})
                 return 0 if report["ok"] else 1
+            if args.command == "upgrade":
+                database_integrity = kernel.store.integrity_check()
+                audit_integrity = kernel.audit_integrity()
+                ok = (
+                    database_integrity.get("ok") is True
+                    and audit_integrity.get("ok") is True
+                )
+                _emit({
+                    "upgraded": ok,
+                    "database": str(database),
+                    "schema_version": database_integrity.get("schema_version"),
+                    "migration_backup": database_integrity.get("last_migration_backup"),
+                    "database_integrity": database_integrity,
+                    "audit_integrity": audit_integrity,
+                })
+                return 0 if ok else 1
             if args.command == "doctor":
                 health = kernel.health.report()
                 database_integrity = kernel.store.integrity_check()
