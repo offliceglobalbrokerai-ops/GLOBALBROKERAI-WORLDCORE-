@@ -4,6 +4,7 @@ import { api, type OmegaAgentRole, type OmegaContextConflict, type OmegaWorkflow
 function stateClass(state: string): string {
   if (["completed", "succeeded", "queued", "ready"].includes(state)) return "status-good";
   if (["failed", "paused_conflict", "cancelled", "awaiting_approval"].includes(state)) return "status-bad";
+  if (state === "review_pending") return "state-review-pending";
   return "state";
 }
 
@@ -34,7 +35,7 @@ export default function OmegaCoordinationPanel() {
         api.omegaWorkflows(), api.omegaAgents(), api.omegaStatus(), api.omegaContextConflicts(),
       ]);
       const active = workflowResult.workflows.filter((item) =>
-        ["queued", "running", "failed", "paused_conflict"].includes(item.status)
+        ["queued", "running", "failed", "paused_conflict", "review_pending"].includes(item.status)
       );
       await Promise.all(active.map((item) => api.omegaReconcileWorkflow(item.workflow_id).catch(() => null)));
       const reconciled = active.length ? await api.omegaWorkflows() : workflowResult;
