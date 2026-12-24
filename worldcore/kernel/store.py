@@ -258,6 +258,15 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_tenant_config (
+                    tenant_id TEXT NOT NULL,
+                    config_key TEXT NOT NULL,
+                    config_value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(tenant_id, config_key)
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_repair_plans (
                     plan_id TEXT PRIMARY KEY,
                     plan_payload TEXT NOT NULL,
@@ -1267,6 +1276,90 @@ class KernelStore:
                 "DELETE FROM kernel_repair_snapshots WHERE plan_id = ?", (plan_id,)
             )
         return cursor.rowcount == 1
+
+
+    def save_tenant_config_with_event(
+        self, tenant_id: str, key: str, value: object, updated_at: str,
+        *, event_id: str, event_name: str, payload: dict[str, object],
+        actor_id: str = "system",
+    ) -> bool:
+        """Atomically persist one tenant setting and its non-secret audit event."""
+        encoded = json.dumps(
+            value, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        )
+        _validate_timestamp(updated_at, "updated_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT 1 FROM kernel_tenant_config WHERE tenant_id=? AND config_key=?",
+                (tenant_id, key),
+            ).fetchone()
+            if existing is None:
+                count = connection.execute(
+                    "SELECT COUNT(*) AS count FROM kernel_tenant_config WHERE tenant_id=?",
+                    (tenant_id,),
+                ).fetchone()["count"]
+                if count >= 256:
+                    raise ValueError("tenant configuration entry limit reached")
+            connection.execute(
+                """INSERT INTO kernel_tenant_config
+                   (tenant_id,config_key,config_value,updated_at) VALUES (?,?,?,?)
+                   ON CONFLICT(tenant_id,config_key) DO UPDATE SET
+                   config_value=excluded.config_value,updated_at=excluded.updated_at""",
+                (tenant_id, key, encoded, updated_at),
+            )
+            return self._append_event_transaction(
+                connection, event_id, event_name, payload, updated_at, actor_id,
+            )
+
+    def get_tenant_config(self, tenant_id: str, key: str) -> dict[str, object] | None:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                """SELECT tenant_id,config_key,config_value,updated_at
+                   FROM kernel_tenant_config WHERE tenant_id=? AND config_key=?""",
+                (tenant_id, key),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "tenant_id": row["tenant_id"], "key": row["config_key"],
+            "value": json.loads(row["config_value"]), "updated_at": row["updated_at"],
+        }
+
+    def list_tenant_config(self, tenant_id: str) -> list[dict[str, object]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                """SELECT tenant_id,config_key,config_value,updated_at
+                   FROM kernel_tenant_config WHERE tenant_id=? ORDER BY config_key""",
+                (tenant_id,),
+            ).fetchall()
+        return [
+            {
+                "tenant_id": row["tenant_id"], "key": row["config_key"],
+                "value": json.loads(row["config_value"]), "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
+    def delete_tenant_config_with_event(
+        self, tenant_id: str, key: str, updated_at: str,
+        *, event_id: str, event_name: str, payload: dict[str, object],
+        actor_id: str = "system",
+    ) -> tuple[bool, bool]:
+        """Atomically delete one tenant setting and append its audit event."""
+        _validate_timestamp(updated_at, "updated_at")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM kernel_tenant_config WHERE tenant_id=? AND config_key=?",
+                (tenant_id, key),
+            )
+            if cursor.rowcount != 1:
+                return False, False
+            inserted = self._append_event_transaction(
+                connection, event_id, event_name, payload, updated_at, actor_id,
+            )
+            return True, inserted
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
