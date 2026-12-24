@@ -133,6 +133,7 @@ export type KernelRecoveryAssessment = {
   execution_status_counts: Record<string, number>;
   stale_execution_count: number;
   repair_plan_status_counts: Record<string, number>;
+  pending_snapshot_cleanup_count: number;
   findings: KernelRecoveryFinding[];
   operator_notice: string;
 };
