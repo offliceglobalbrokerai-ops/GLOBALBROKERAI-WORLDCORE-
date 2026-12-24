@@ -67,7 +67,8 @@ _NAMES = [
 "Priprava bezpecneho vystupu", "Export rozhodovaciho protokolu",
 "Souhrn rozhodovaciho pripadu", "Kontrola uplnosti rozhodovaciho protokolu",
 "Zaverecna kontrola rozhodnuti", "Monitorovani naslednych podminek",
-"Zpetna vazba k vysledku rozhodnuti", "Centralni sebekontrola rozhodovaciho centra"
+"Zpetna vazba k vysledku rozhodnuti", "Kontrola uzavreni a navazujicich opatreni",
+"Centralni sebekontrola rozhodovaciho centra"
 ]
 
 def _catalog() -> tuple[dict[str, Any], ...]:
