@@ -10,7 +10,31 @@ This chapter extends existing kernel-completion chapters 01–05. It must integr
 
 ## Architecture and requirements
 
-undefined
+The public SDK is a versioned façade over Kernel services. Its stable surface
+must include module descriptors and lifecycle, capability requests, tenant-
+scoped authorization, typed event envelopes, health snapshots and documented
+execution submission/status contracts. It must not expose SQLite connections,
+internal registry objects, worker process handles, host paths, signing keys or
+arbitrary shell access.
+
+Each SDK release publishes semantic version, supported Python range, typed
+request/response models, error codes, capability catalogue, migration notes
+and deprecation window. Schema compatibility tests must reject unknown
+privileged fields and preserve backward-compatible optional fields. Tenant and
+principal context comes from the authenticated host integration, never from
+untrusted plugin input.
+
+The deterministic test harness must support fake clocks, temporary stores,
+injected failures, bounded worker pools and explicit sandbox capability
+fixtures. Unit tests cover pure logic; contract tests cover serialized SDK
+types; integration tests cover store and API boundaries; security tests cover
+tenant confusion, privilege escalation, malformed manifests and audit failure.
+Mocks must be clearly labelled and cannot be used as evidence of OS enforcement.
+
+The current public Python exports are listed in
+`worldcore/kernel/__init__.py`. They are an evolving source API, not yet a
+versioned standalone SDK distribution. A separately packaged SDK, compatibility
+policy and supported-version matrix remain release requirements.
 
 ## Cross-cutting invariants
 
