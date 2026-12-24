@@ -46,7 +46,7 @@ class ImpactPreview:
     def assess(
         plan: ImpactPlan,
         mission: dict[str, Any] | None,
-        available_providers: list[str] | None = None,
+        available_providers: tuple[str, ...] | list[str] | None = None,
     ) -> dict[str, Any]:
         reasons: list[str] = []
         risk_factors: list[str] = []
