@@ -20,6 +20,13 @@ if [ ! -f "$FRONTEND_DIR/index.html" ]; then
 fi
 
 cd "$INSTALL_DIR"
+ADMIN_ENV="$INSTALL_DIR/data/kernel-admin.env"
+if [[ -f "$ADMIN_ENV" ]]; then
+  set -a
+  # This file is created by the local bootstrap command with mode 0600.
+  source "$ADMIN_ENV"
+  set +a
+fi
 export WORLDCORE_FRONTEND_DIR="$FRONTEND_DIR"
 export WORLDCORE_DATABASE_PATH="${WORLDCORE_DATABASE_PATH:-$INSTALL_DIR/data/worldcore.sqlite3}"
 exec "$SERVER" --host 127.0.0.1 --port 8000
