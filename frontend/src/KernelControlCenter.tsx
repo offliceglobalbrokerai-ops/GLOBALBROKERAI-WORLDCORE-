@@ -170,14 +170,16 @@ export default function KernelControlCenter() {
     let value: unknown;
     try { value = JSON.parse(configValue); }
     catch { setError("Hodnota konfigurace musí být validní JSON."); return; }
-    await perform("config", () => api.kernelSetConfig(configKey.trim(), value));
-    setConfigKey("");
+    const saved = await perform("config", () => api.kernelSetConfig(configKey.trim(), value));
+    if (saved) setConfigKey("");
   }
 
   const healthy = snapshot.health?.status === "healthy" && snapshot.health?.ok === true;
   const checks = (snapshot.health?.checks ?? {}) as Record<string, Record<string, unknown>>;
   const status = snapshot.status ?? {};
+  const workerPool = (status.worker_pool ?? {}) as Record<string, unknown>;
   const execution = checks.execution ?? {};
+  const operationalChecks = Object.entries(checks).filter(([name]) => name !== "execution");
 
   if (authChecking) return <section className="panel kernel-center"><p className="muted">Ověřuji přihlášení…</p></section>;
   if (!authenticated) return (
@@ -226,7 +228,19 @@ export default function KernelControlCenter() {
       <div className="kernel-health-grid">
         <div className="kernel-health-card"><div className="kernel-subhead"><strong>Kontrola integrity</strong><span className={snapshot.auditIntegrity?.ok === true ? "status-good" : "status-bad"}>{snapshot.auditIntegrity?.ok === true ? "VALID" : "CHECK"}</span></div><p>{display(snapshot.auditIntegrity?.message ?? snapshot.auditIntegrity?.status ?? "Audit integrity status")}</p></div>
         <div className="kernel-health-card"><div className="kernel-subhead"><strong>Plugin execution</strong><span className="status-bad">{display(execution.mode ?? "unknown").toUpperCase()}</span></div><p>Izolace OS není automaticky považována za ověřenou. Metadata kernelu mohou fungovat samostatně.</p></div>
-        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Worker pool</strong><span>{display((status.worker_pool as Record<string, unknown> | undefined)?.pending ?? 0)} pending</span></div><p>Režim vykonávání: {display(status.execution ?? "unknown")}</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Worker pool</strong><span>{display(workerPool.pending ?? 0)} / {display(workerPool.max_pending ?? "—")} pending</span></div><p>Fronta: {display(workerPool.queued ?? 0)} · Běží: {display(workerPool.running ?? 0)} · Pracovníci: {display(workerPool.max_workers ?? "—")}</p><p>Odmítnuto – kapacita: {display(workerPool.rejected_capacity ?? 0)} · tenant limit: {display(workerPool.rejected_tenant ?? 0)}</p><p>Režim vykonávání: {display(status.execution ?? "unknown")}</p></div>
+      </div>
+
+      <div className="kernel-operational-checks">
+        <div className="kernel-subhead"><strong>Provozní kontroly</strong><span>{operationalChecks.filter(([, value]) => value.ok === true).length} / {operationalChecks.length} v pořádku</span></div>
+        <div className="kernel-check-list">
+          {operationalChecks.map(([name, value]) => <div className="kernel-check-row" key={name}>
+            <strong>{name.replaceAll("_", " ")}</strong>
+            <span className={value.ok === true ? "status-good" : "status-bad"}>{value.ok === true ? "OK" : "CHECK"}</span>
+            <small>{Object.entries(value).filter(([key]) => key !== "ok").map(([key, item]) => `${key}: ${display(item)}`).join(" · ")}</small>
+          </div>)}
+          {operationalChecks.length === 0 && <p className="muted">Kontroly zatím nejsou načtené.</p>}
+        </div>
       </div>
 
       <div className="kernel-tabs" role="tablist" aria-label="Kernel administration">
