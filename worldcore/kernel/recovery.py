@@ -182,6 +182,7 @@ class KernelRecoveryManager:
             "assessment_version": "omniogen-recovery-assessment-v1",
             "as_of": current_text,
             "status": "attention_required" if findings else "clear",
+            "read_only": True,
             "automatic_recovery_performed": False,
             "automatic_actions_enabled": False,
             "health_status": (
