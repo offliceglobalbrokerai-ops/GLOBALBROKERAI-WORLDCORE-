@@ -89,6 +89,7 @@ cp "$ROOT/README.md" "$ROOT/LICENSE" "$STAGE/"
 cp "$ROOT/pyproject.toml" "$STAGE/"
 cp "$ROOT/docs/TERMUX.md" "$ROOT/docs/ARCHITECTURE.md" "$ROOT/docs/RELEASE_AND_SECURITY_GATES.md" "$ROOT/docs/INSTALLING_RELEASE.md" "$STAGE/docs/"
 cp "$ROOT/scripts/release/install.sh" "$ROOT/scripts/release/start.sh" "$STAGE/scripts/release/"
+cp "$ROOT/scripts/bootstrap_kernel_admin.py" "$STAGE/scripts/"
 cat > "$STAGE/BUILD-INFO.txt" <<INFO
 Product: GLOBALBROKERAI – WORLD CORE X
 Version: $VERSION
