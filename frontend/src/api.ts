@@ -137,6 +137,26 @@ export type KernelRecoveryAssessment = {
 
 export type KernelAuditEntry = Record<string, unknown>;
 export type KernelEventEntry = Record<string, unknown>;
+export type KernelLicenseFeatureStatus = {
+  feature: string;
+  allowed: boolean;
+  reason: string;
+};
+export type KernelLicenseStatus = {
+  configured: boolean;
+  installed: boolean;
+  reason?: string;
+  valid?: boolean;
+  license_id?: string | null;
+  edition?: string | null;
+  customer_id?: string | null;
+  tenant_id?: string | null;
+  expires_at?: string | null;
+  features?: KernelLicenseFeatureStatus[];
+  revocation_sequence?: number | null;
+  revoked_count?: number;
+};
+
 export type KernelStatus = {
   status: string; modules_total: number; modules_enabled: number;
   capability_grants: number; event_subscribers: number; persistence: string;
@@ -197,6 +217,11 @@ export const api = {
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   kernelStatus: () => request<KernelStatus>("/kernel/status"),
+  kernelLicenseStatus: () => request<KernelLicenseStatus>("/kernel/license/status"),
+  kernelInstallLicense: (document: Record<string, unknown>, tenant_id: string | null) =>
+    request<Record<string, unknown>>("/kernel/license/install", { method: "POST", body: JSON.stringify({ document, tenant_id }) }),
+  kernelInstallLicenseRevocations: (document: Record<string, unknown>) =>
+    request<Record<string, unknown>>("/kernel/license/revocations", { method: "POST", body: JSON.stringify({ document }) }),
   kernelHealth: () => request<KernelHealthReport>("/kernel/health"),
   kernelSelfDoctor: () => request<KernelDoctorReport>("/kernel/self-doctor"),
   kernelRecoveryAssessment: () => request<KernelRecoveryAssessment>("/kernel/recovery-assessment"),
