@@ -21,6 +21,7 @@ export default function OmegaCoordinationPanel() {
   const [objective, setObjective] = useState("");
   const [pauseReason, setPauseReason] = useState("");
   const [conflictResolution, setConflictResolution] = useState("");
+  const [reviewFeedback, setReviewFeedback] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -124,6 +125,7 @@ export default function OmegaCoordinationPanel() {
               <span><strong>{step.sequence + 1}. {step.title}</strong><small>{step.agent_id} · {step.purpose}</small><small>Depends on: {step.depends_on.length ? step.depends_on.join(", ") : "None"} · Attempts: {step.attempts}/{step.max_attempts}</small>{step.error && <small className="status-bad">{step.error}</small>}{step.result != null && <small>Result: {compact(step.result).slice(0, 360)}</small>}</span>
               <strong className={stateClass(step.state)}>{step.state.toUpperCase()}</strong>
               {step.state === "failed" && <button className="secondary" disabled={!!busy} onClick={() => void perform(`${workflow.workflow_id}:${step.step_id}:retry`, () => api.omegaRetryWorkflowStep(workflow.workflow_id, step.step_id), "Step retry queued.")}>Retry</button>}
+              {step.state === "review_pending" && <div className="workflow-review-actions"><textarea aria-label="Independent review findings" value={reviewFeedback} onChange={(event) => setReviewFeedback(event.target.value)} maxLength={5000} placeholder="Optional operator review note or reason for revision..." /><button className="primary" disabled={!!busy} onClick={() => void perform(`${workflow.workflow_id}:${step.step_id}:accept`, () => api.omegaReviewWorkflowStep(workflow.workflow_id, step.step_id, "accepted", reviewFeedback.trim()), "Independent review accepted. The next dependent step is now eligible.")}>Accept independent review</button><button className="secondary" disabled={!!busy || !reviewFeedback.trim()} onClick={() => void perform(`${workflow.workflow_id}:${step.step_id}:revise`, () => api.omegaReviewWorkflowStep(workflow.workflow_id, step.step_id, "needs_revision", reviewFeedback.trim()), "Review rejected for revision. Workflow paused and conflict recorded.")}>Request revision</button></div>}
             </div>
           ))}
           <div className="form-grid workflow-actions">
