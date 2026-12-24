@@ -644,3 +644,16 @@ def test_impact_preview_records_real_request_actor_in_approval_evidence(tmp_path
     assert saved["requested_by"] == expected_actor
     assert saved["decided_by"] == expected_actor
 
+    history = client.get("/omniogen/impact-previews?limit=10", headers=headers)
+    assert history.status_code == 200
+    assert [item["preview_id"] for item in history.json()["previews"]] == [preview_id]
+    detail = client.get(f"/omniogen/impact-previews/{preview_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.json()["requested_by"] == expected_actor
+    assert "plan_json" not in detail.json()
+    assert "task_prompt" not in str(detail.json())
+    missing = client.get("/omniogen/impact-previews/not-a-real-preview", headers=headers)
+    assert missing.status_code == 404
+    unauthenticated = client.get("/omniogen/impact-previews")
+    assert unauthenticated.status_code == 401
+
