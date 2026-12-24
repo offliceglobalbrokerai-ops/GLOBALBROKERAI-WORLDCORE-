@@ -49,6 +49,14 @@ export default function KernelControlCenter() {
   const [password, setPassword] = useState("");
   const [mfaChallenge, setMfaChallenge] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [welcomeComplete, setWelcomeComplete] = useState(() => {
+    try { return localStorage.getItem("worldcore.kernel.welcome.complete") === "1"; }
+    catch { return false; }
+  });
+  function beginFirstRun() {
+    try { localStorage.setItem("worldcore.kernel.welcome.complete", "1"); } catch { /* Continue for this session if storage is unavailable. */ }
+    setWelcomeComplete(true);
+  }
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -231,6 +239,42 @@ export default function KernelControlCenter() {
   const operationalChecks = Object.entries(checks).filter(([name]) => name !== "execution");
 
   if (authChecking) return <section className="panel kernel-center"><p className="muted">Ověřuji přihlášení…</p></section>;
+  if (!authenticated && !welcomeComplete) return (
+    <section className="kernel-welcome" aria-label="První spuštění GLOBALBROKERAI Kernel">
+      <header className="kernel-welcome-header">
+        <div className="kernel-welcome-brand">GLOBALBROKERAI</div>
+        <span className="kernel-welcome-tag">KERNEL X</span>
+      </header>
+      <div className="kernel-welcome-card">
+        <h1>Vítejte v Kernelu</h1>
+        <p className="kernel-welcome-lead">Vaše vlastní softwarové jádro je připraveno k prvnímu nastavení.</p>
+        <div className="kernel-welcome-art" aria-hidden="true">
+          <svg viewBox="0 0 640 230" role="presentation">
+            <defs>
+              <radialGradient id="kernel-blue-glow"><stop offset="0%" stopColor="#ffffff" stopOpacity=".98"/><stop offset="65%" stopColor="#d9edff" stopOpacity=".8"/><stop offset="100%" stopColor="#70baff" stopOpacity="0"/></radialGradient>
+              <linearGradient id="kernel-blue-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#7bcaff"/><stop offset="48%" stopColor="#075be8"/><stop offset="100%" stopColor="#19b5ff"/></linearGradient>
+            </defs>
+            <circle cx="320" cy="145" r="118" fill="url(#kernel-blue-glow)"/>
+            <path d="M170 220 C195 75 250 35 320 38 C410 40 463 102 475 220" fill="none" stroke="#8acbff" strokeWidth="24" opacity=".16"/>
+            <path d="M205 220 C213 112 260 65 320 65 C391 65 431 119 438 220" fill="none" stroke="url(#kernel-blue-ring)" strokeWidth="8" strokeLinecap="round" opacity=".95"/>
+            <path d="M180 210 C220 40 405 30 462 210" fill="none" stroke="#4aa9ff" strokeWidth="2" opacity=".25"/>
+          </svg>
+        </div>
+        <h2>První spuštění</h2>
+        <ol className="kernel-welcome-steps">
+          <li>Ověření zakoupené licence</li>
+          <li>Výběr jazyka a země</li>
+          <li>Vytvoření hlavního administrátorského účtu</li>
+          <li>Nastavení zabezpečení</li>
+          <li>Kontrola a spuštění Kernelu</li>
+        </ol>
+        <button className="kernel-welcome-start" type="button" onClick={beginFirstRun}>Zahájit nastavení</button>
+        <p className="kernel-welcome-footnote">Samostatná instalace · Vlastní prostředí · Ověření licence</p>
+      </div>
+      <footer className="kernel-welcome-footer">GLOBALBROKERAI – WORLD CORE X</footer>
+    </section>
+  );
+
   if (!authenticated) return (
     <section id="kernel-admin" className="panel kernel-center kernel-login">
       <div className="panel-heading"><div><p className="eyebrow">SECURE ADMINISTRATION</p><h2>Přihlášení operátora Kernelu</h2><p className="muted">Administrace vyžaduje platnou účetní relaci a povolení WORLDCORE_KERNEL_ADMINS.</p></div></div>
