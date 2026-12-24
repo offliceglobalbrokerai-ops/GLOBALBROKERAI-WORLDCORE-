@@ -50,6 +50,7 @@ export type OmegaWorkflowStep = {
   step_id: string; sequence: number; title: string; agent_id: string;
   purpose: string; depends_on: string[]; state: string; task_id: string | null;
   attempts: number; max_attempts: number; result: unknown; error: string | null;
+  contract: { contract_version: string; agent_id: string; agent_name: string; mission: string; role_instructions: string; deliverables: string[]; acceptance_criteria: string[]; dependencies: string[]; max_attempts: number; kernel_capabilities_granted: string[]; requires_operator_review: boolean };
 };
 export type OmegaWorkflow = {
   workflow_id: string; objective: string; domain: string; risk_level: string;
