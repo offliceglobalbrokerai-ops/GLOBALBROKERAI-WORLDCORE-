@@ -114,6 +114,8 @@ export const api = {
     request<{ authorized: boolean; mission: MissionContract }>(`/omniogen/missions/${encodeURIComponent(missionId)}/authorize`, { method: "POST", body: JSON.stringify(payload) }),
   revokeMission: (missionId: string) =>
     request<{ mission_id: string; revoked: boolean }>(`/omniogen/missions/${encodeURIComponent(missionId)}/revoke`, { method: "POST" }),
+  executionEvidence: () => request<{ receipts: Array<{ sequence: number; receipt_id: string; occurred_at: string; mission_id: string; event_type: string; actor_id: string; details: Record<string, unknown>; previous_hash: string; receipt_hash: string }>; verification: { valid: boolean; checked: number; head_hash?: string; broken_at?: number; reason?: string | null } }>("/omniogen/missions/evidence"),
+  verifyExecutionEvidence: () => request<{ valid: boolean; checked: number; head_hash?: string; broken_at?: number; reason?: string | null }>("/omniogen/missions/evidence/verify"),
   picoMetrics: () => request<{ metrics: PicoMetric[] }>("/pico/metrics"),
   picoHistory: (metricId: string) => request<{ metric_id: string; observations: PicoObservation[] }>(`/pico/metrics/${encodeURIComponent(metricId)}?limit=1000`),
   picoSummary: (metricId: string) => request<PicoSummary>(`/pico/metrics/${encodeURIComponent(metricId)}/summary`),
