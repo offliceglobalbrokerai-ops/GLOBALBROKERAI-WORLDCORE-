@@ -404,6 +404,7 @@ class KernelStore:
             source = sqlite3.connect(str(source_path), timeout=10)
             source.execute("PRAGMA busy_timeout = 10000")
             backup = sqlite3.connect(str(target), timeout=10)
+            backup.row_factory = sqlite3.Row
             backup.execute("PRAGMA busy_timeout = 10000")
             source.backup(backup)
             integrity = str(backup.execute("PRAGMA integrity_check").fetchone()[0])
