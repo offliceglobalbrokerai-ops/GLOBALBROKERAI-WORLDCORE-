@@ -729,3 +729,22 @@ def test_kernel_store_v1_module_schema_adds_legacy_wildcard_compatibility(tmp_pa
     assert "kernel_api_constraint" in columns
     assert migrated.execute("PRAGMA user_version").fetchone()[0] == 2
     migrated.close()
+
+
+def test_in_memory_store_serializes_concurrent_transactions() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = KernelStore(":memory:")
+
+    def save(index: int) -> None:
+        store.save_module(f"module-{index}", "1.0.0", "registered", ())
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(save, range(32)))
+
+    modules = store.list_modules()
+    assert len(modules) == 32
+    assert {module["module_id"] for module in modules} == {
+        f"module-{index}" for index in range(32)
+    }
+    store.close()
