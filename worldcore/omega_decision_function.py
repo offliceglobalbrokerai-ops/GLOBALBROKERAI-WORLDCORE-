@@ -225,12 +225,15 @@ class OmegaDecisionFunctionRuntime:
             "parent_function_id": OMEGA_DECISION_CENTER_ID, "total": 100,
             "implemented": implemented, "adapter_required": 100 - implemented,
             "approval_gated": len(self.APPROVAL_GATED),
-            "external_identity_provider_required": len(self.APPROVAL_GATED),
+            "external_identity_provider_required": 9,
             "capabilities": [{
                 **item,
-                "execution_status": ("approval_gated" if item["sequence"] in self.APPROVAL_GATED
-                                     else "implemented" if item["sequence"] in self._handlers
-                                     else "adapter_required"),
+                "execution_status": (
+                    "identity_provider_required" if item["sequence"] in {67, 68, 69, 70, 71, 72, 73, 74, 75}
+                    else "approval_workflow" if item["sequence"] in self.APPROVAL_GATED
+                    else "implemented" if item["sequence"] in self._handlers
+                    else "adapter_required"
+                ),
             } for item in items],
         }
 
@@ -244,11 +247,6 @@ class OmegaDecisionFunctionRuntime:
         if item is None:
             raise KeyError("Unknown OMEGA Decision Center subfunction")
         sequence = item["sequence"]
-        if sequence in self.APPROVAL_GATED:
-            return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
-                    "status": "approval_adapter_required", "executed": False,
-                    "execution_authorized": False,
-                    "required_adapter": "authenticated_persistent_approval_workflow"}
         handler = self._handlers.get(sequence)
         if handler is None:
             return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
