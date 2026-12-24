@@ -147,6 +147,7 @@ Implemented on the OMNIOGEN work branch:
 - An approval is bound to the exact canonical action-plan hash, mission, tenant, and expiry. It is consumed atomically once at task dispatch and cannot be replayed or reused for a different provider/model/plan. AI task records can carry the approval ID.
 - Global and organization AI task execution repeat the deterministic assessment immediately before mission budget consumption and provider dispatch. A blocked or approval-required result stops dispatch. Non-local provider identifiers are treated as external side effects by default; local Ollama/local providers and provider names ending in `-local` are treated as local.
 - The OMNIOGEN panel includes an interactive Impact Preview form with contract selection, action, target, capability, estimated budgets, reversibility, external-side-effect flag, data classification, decision, reasons, and mitigations.
+- Regression coverage has been added for side-effect-free preview, risk classification, forbidden and unsupported actions, budget checks, tenant isolation, evidence integrity, external-provider dispatch blocking, exact-plan approval binding, and single-use approval consumption. These tests are committed but have not yet been executed.
 
 ### Known limits — do not overstate
 
