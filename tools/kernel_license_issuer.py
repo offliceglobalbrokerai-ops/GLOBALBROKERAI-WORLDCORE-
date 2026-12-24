@@ -138,6 +138,8 @@ def main() -> int:
     args = parser.parse_args()
     password = getpass("Signing-key encryption password: ")
     if args.command == "generate-key":
+        if args.private_key.exists() or args.public_manifest.exists():
+            parser.error("refusing to overwrite an existing key or public manifest")
         confirmation = getpass("Repeat password: ")
         if password != confirmation:
             parser.error("passwords do not match")
