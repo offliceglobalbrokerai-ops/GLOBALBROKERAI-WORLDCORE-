@@ -134,8 +134,8 @@ function Dashboard() {
         <Metric label="Failed" value={counts.failed} />
       </section>
 
-      <Core1Explorer />
       <KernelControlCenter />
+      <Core1Explorer />
       <WorkforcePanel />
       <BusinessOSPanel />
 
