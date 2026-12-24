@@ -1,7 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-INSTALL_DIR="${WORLDCORE_HOME:-$HOME/GLOBALBROKERAI-WORLDCORE}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="${WORLDCORE_HOME:-$(cd -- "$SCRIPT_DIR/../.." && pwd)}"
 FRONTEND_DIR="$INSTALL_DIR/frontend"
 
 if [ ! -f "$FRONTEND_DIR/package.json" ]; then
