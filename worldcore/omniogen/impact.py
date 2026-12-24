@@ -45,6 +45,7 @@ class ImpactPreview:
     @staticmethod
     def assess(plan: ImpactPlan, mission: dict[str, Any] | None) -> dict[str, Any]:
         reasons: list[str] = []
+        risk_factors: list[str] = []
         mitigations: list[str] = []
         risk_points = 0
         if mission is None:
@@ -76,24 +77,31 @@ class ImpactPreview:
         if plan.action in ImpactPreview.CRITICAL_ACTIONS:
             reasons.append("critical_action_requires_separate_specialized_workflow")
         if plan.reversibility == "irreversible":
+            risk_factors.append("irreversible_action")
             risk_points += 4
             mitigations.append("Vyžádat výslovné lidské schválení a ověřený plán obnovy.")
         elif plan.reversibility == "partially_reversible":
+            risk_factors.append("partially_reversible_action")
             risk_points += 2
             mitigations.append("Připravit a ověřit kompenzační postup.")
         if plan.external_side_effect:
+            risk_factors.append("external_side_effect")
             risk_points += 3
             mitigations.append("Omezit cílový systém a vyžádat schválení před externím účinkem.")
         if plan.data_sensitivity == "confidential":
+            risk_factors.append("confidential_data")
             risk_points += 2
             mitigations.append("Minimalizovat přenášená data a ověřit oprávnění příjemce.")
         elif plan.data_sensitivity == "restricted":
+            risk_factors.append("restricted_data")
             risk_points += 4
             mitigations.append("Vyžadovat samostatnou kontrolu přístupu a schválení správce.")
         if plan.estimated_impact_units >= ImpactPreview.HIGH_IMPACT:
+            risk_factors.append("high_estimated_impact")
             risk_points += 2
             mitigations.append("Rozdělit změnu na menší kroky a zkontrolovat rozsah dopadu.")
         if plan.estimated_cost_units >= 100:
+            risk_factors.append("high_estimated_cost")
             risk_points += 1
             mitigations.append("Ověřit nákladový limit a potvrdit odhad před spuštěním.")
         if risk_points >= 6:
@@ -135,6 +143,7 @@ class ImpactPreview:
             "decision": decision,
             "risk": risk,
             "risk_points": risk_points,
+            "risk_factors": risk_factors,
             "approval_required": approval_required,
             "reasons": reasons,
             "mitigations": mitigations,
