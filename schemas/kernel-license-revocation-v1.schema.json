@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://globalbrokerai.example/schemas/kernel-license-revocation-v1.schema.json",
+  "title": "OMNIOGEN Offline License Revocation Snapshot v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["key_id", "payload", "signature"],
+  "properties": {
+    "key_id": {"type": "string", "pattern": "^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$", "maxLength": 128},
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product_id", "sequence", "issued_at", "revoked_license_ids"],
+      "properties": {
+        "product_id": {"const": "globalbrokerai.kernel"},
+        "sequence": {"type": "integer", "minimum": 1},
+        "issued_at": {"type": "string", "format": "date-time"},
+        "revoked_license_ids": {
+          "type": "array", "maxItems": 100000, "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "maxLength": 160}
+        }
+      }
+    },
+    "signature": {"type": "string", "contentEncoding": "base64", "minLength": 80, "maxLength": 100}
+  }
+}
