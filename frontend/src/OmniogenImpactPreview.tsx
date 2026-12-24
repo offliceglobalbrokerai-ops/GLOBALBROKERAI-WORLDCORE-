@@ -82,7 +82,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     setDecisionBusy(true); setError("");
     try {
       const updated = await api.decideImpactPreview(result.preview_id, decision);
-      setResult(current => current ? { ...current, approval_status: updated.approval_status } : current);
+      setResult(current => current ? { ...current, approval_status: updated.approval_status, decided_by: updated.decided_by } : current);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Rozhodnutí se nepodařilo uložit."); }
     finally { setDecisionBusy(false); }
   }
@@ -182,6 +182,8 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       {result.risk_factors.length > 0 && <><h4>Faktory rizika</h4><ul>{result.risk_factors.map(factor => <li key={factor}>{impactLabel(factor)}</li>)}</ul></>}
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
+      <div className="omni-row"><span>Vyžádal</span><strong>{result.requested_by}</strong></div>
+      {result.decided_by && <div className="omni-row"><span>Schválil / zamítl</span><strong>{result.decided_by}</strong></div>}
       <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
       <div className="omni-row"><span>Platnost do</span><strong>{new Date(result.expires_at).toLocaleString()}</strong></div>
       <div className="omni-row"><span>SHA-256 plánu</span><strong>{result.plan_hash.slice(0, 20)}…</strong></div>
