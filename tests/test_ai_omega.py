@@ -378,3 +378,65 @@ def test_omega_agent_registry_rejects_invalid_profiles_and_duplicate_ids(tmp_pat
             omega.register_agent("unique-agent", "Duplicate", "", ["review"], ["analysis"])
     finally:
         orchestrator.shutdown()
+
+
+def test_omega_agent_coordination_scheduler_review_and_persistent_journal(tmp_path):
+    orchestrator=AIOrchestrator()
+    try:
+        omega=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        planned=omega.coordinate_agent_task("Analyze market entry","analysis",priority=25,requested_by="operator")
+        assert planned["status"]=="queued" and planned["execution_started"] is False
+        claimed=omega.claim_agent_task(planned["task_id"],"coordinator-1")
+        assert claimed["status"]=="running"
+        reviewed=omega.review_agent_result(planned["task_id"],{"summary":"Evidence reviewed"},"reviewer-1","accepted")
+        assert reviewed["status"]=="completed"
+        assert omega.agent_task_queue()["tasks"][0]["status"]=="completed"
+        cmd=omega.journal_command("module.enable","operator",{"module_id":"x"},"idem-1")
+        duplicate=omega.journal_command("module.enable","operator",{"module_id":"x"},"idem-1")
+        assert duplicate["duplicate"] is True and duplicate["command_id"]==cmd["command_id"]
+        reopened=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        assert reopened.command_journal()["count"]==1
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_requires_explicit_approval_for_sensitive_operations(tmp_path):
+    orchestrator=AIOrchestrator()
+    try:
+        omega=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        request=omega.request_operation_approval("payment","user-1","Pay invoice 123")
+        assert request["status"]=="pending" and request["execution_started"] is False
+        decision=omega.decide_operation_approval(request["approval_id"],"admin-1","approved","Reviewed")
+        assert decision["status"]=="approved"
+        assert decision["execution_started"] is False
+        assert omega.approval_queue()["approvals"][0]["status"]=="approved"
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_recovery_is_bounded_and_never_restarts_automatically(tmp_path):
+    orchestrator=AIOrchestrator()
+    try:
+        omega=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        recovery=omega.record_component_failure("agent.research","provider_timeout",max_attempts=2)
+        assert recovery["automatic_restart"] is False
+        retry=omega.advance_recovery(recovery["recovery_id"],"retryable_failure","timeout")
+        assert retry["status"]=="scheduled" and retry["restart_executed"] is False
+        exhausted=omega.advance_recovery(recovery["recovery_id"],"retryable_failure","timeout")
+        assert exhausted["status"]=="exhausted"
+        assert omega.operational_monitor()["recovery_states"]["exhausted"]==1
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_monitor_reports_agent_tasks_and_pending_approvals(tmp_path):
+    orchestrator=AIOrchestrator()
+    try:
+        omega=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        omega.coordinate_agent_task("Write a report","writing")
+        omega.request_operation_approval("publish","user-1","Publish report")
+        monitor=omega.operational_monitor()
+        assert monitor["agent_tasks"]["queued"]==1
+        assert monitor["pending_approvals"]==1
+    finally:
+        orchestrator.shutdown()
