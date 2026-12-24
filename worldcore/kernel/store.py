@@ -262,6 +262,16 @@ class KernelStore:
                 )"""
             )
             connection.execute(
+                """CREATE TABLE IF NOT EXISTS kernel_repair_snapshots (
+                    plan_id TEXT PRIMARY KEY,
+                    ciphertext BLOB NOT NULL,
+                    ciphertext_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(plan_id) REFERENCES kernel_repair_plans(plan_id)
+                        ON DELETE CASCADE
+                )"""
+            )
+            connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_plugin_manifests (
                     plugin_id TEXT PRIMARY KEY,
                     version TEXT NOT NULL,
@@ -1197,6 +1207,61 @@ class KernelStore:
             if isinstance(payload, dict):
                 plans.append(payload)
         return plans
+
+
+    def save_repair_snapshot(
+        self, plan_id: str, ciphertext: bytes, created_at: str,
+    ) -> str:
+        """Persist opaque authenticated-encryption output; plaintext is never accepted."""
+        if not isinstance(plan_id, str) or not plan_id.strip():
+            raise ValueError("plan_id must be a non-empty string")
+        if not isinstance(ciphertext, bytes) or not ciphertext:
+            raise ValueError("encrypted snapshot must be non-empty bytes")
+        digest = hashlib.sha256(ciphertext).hexdigest()
+        with self._lock, self._connect() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM kernel_repair_plans WHERE plan_id = ?", (plan_id,)
+            ).fetchone()
+            if exists is None:
+                raise KeyError("repair plan not found")
+            connection.execute(
+                """INSERT INTO kernel_repair_snapshots
+                   (plan_id, ciphertext, ciphertext_sha256, created_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(plan_id) DO UPDATE SET
+                   ciphertext=excluded.ciphertext,
+                   ciphertext_sha256=excluded.ciphertext_sha256,
+                   created_at=excluded.created_at""",
+                (plan_id, sqlite3.Binary(ciphertext), digest, created_at),
+            )
+        return digest
+
+    def get_repair_snapshot(self, plan_id: str) -> dict[str, object] | None:
+        """Return encrypted bytes only after checking their at-rest digest."""
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                """SELECT ciphertext, ciphertext_sha256, created_at
+                   FROM kernel_repair_snapshots WHERE plan_id = ?""",
+                (plan_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        ciphertext = bytes(row["ciphertext"])
+        digest = hashlib.sha256(ciphertext).hexdigest()
+        if digest != row["ciphertext_sha256"]:
+            raise ValueError("encrypted repair snapshot integrity check failed")
+        return {
+            "ciphertext": ciphertext,
+            "ciphertext_sha256": digest,
+            "created_at": str(row["created_at"]),
+        }
+
+    def delete_repair_snapshot(self, plan_id: str) -> bool:
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                "DELETE FROM kernel_repair_snapshots WHERE plan_id = ?", (plan_id,)
+            )
+        return cursor.rowcount == 1
 
     def save_config(self, key: str, value: object, updated_at: str) -> None:
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
