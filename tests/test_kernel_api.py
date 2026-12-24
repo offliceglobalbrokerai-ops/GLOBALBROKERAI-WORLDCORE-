@@ -211,3 +211,12 @@ def test_kernel_self_doctor_api_returns_read_only_prioritized_report(tmp_path) -
     assert body["diagnostic_mode"] == "read_only"
     assert body["healthy"] is True
     assert body["finding_count"] == 0
+
+
+def test_kernel_repair_operation_catalogue_is_empty_until_handlers_are_reviewed(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    local_client = TestClient(create_app(tmp_path / "kernel-repair-catalogue.sqlite3"))
+    response = local_client.get("/kernel/repairs/operations")
+    assert response.status_code == 200
+    assert response.json() == {"operations": []}
