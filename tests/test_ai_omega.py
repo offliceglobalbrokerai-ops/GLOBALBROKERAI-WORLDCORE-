@@ -440,3 +440,22 @@ def test_omega_monitor_reports_agent_tasks_and_pending_approvals(tmp_path):
         assert monitor["pending_approvals"]==1
     finally:
         orchestrator.shutdown()
+
+
+def test_omega_scheduler_claims_highest_priority_first_and_journals_outcome(tmp_path):
+    orchestrator=AIOrchestrator()
+    try:
+        omega=OMEGAControlPlane(IdleWorker(),orchestrator,agent_registry_path=tmp_path/"omega.db")
+        low=omega.coordinate_agent_task("Low priority research","research",priority=1)
+        high=omega.coordinate_agent_task("Urgent research","research",priority=90)
+        claimed=omega.claim_next_agent_task("scheduler-1")
+        assert claimed["task_id"]==high["task_id"]
+        command=omega.journal_command("report.generate","operator",{"format":"pdf"})
+        running=omega.transition_command(command["command_id"],"running")
+        assert running["status"]=="running"
+        completed=omega.transition_command(command["command_id"],"completed",{"artifact":"report.pdf"})
+        assert completed["status"]=="completed"
+        assert omega.agent_task_queue()["tasks"][0]["task_id"]==high["task_id"]
+        assert low["task_id"] != high["task_id"]
+    finally:
+        orchestrator.shutdown()
