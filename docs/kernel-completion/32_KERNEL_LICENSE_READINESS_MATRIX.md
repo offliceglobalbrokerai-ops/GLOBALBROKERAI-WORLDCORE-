@@ -28,6 +28,7 @@ replace authentication, tenant authorization or OS sandbox enforcement.
 |---|---|---|---|
 | Module registry and lifecycle | `registry.py`, `runtime.py`, registry tests | IMPLEMENTED_UNVERIFIED | Full lifecycle/dependency and concurrent mutation suites on frozen commit |
 | Capabilities and tenant grants | `capabilities.py`, `permissions.py`, runtime/store | IMPLEMENTED_UNVERIFIED | Adversarial tenant/principal tests at every API and service boundary |
+| Tenant operational configuration | `tenant_config.py`, `store.py`, `runtime.py` | IMPLEMENTED_UNVERIFIED | Tenant-isolation, audit atomicity, secret rejection, quota and restart tests; run against a frozen candidate |
 | Durable execution | `execution.py`, `store.py`, `supervisor.py`, `worker_pool.py` | IMPLEMENTED_UNVERIFIED | Crash/restart, lease fencing, idempotency, cancellation and no-blind-replay drills |
 | Linux sandbox | cgroups, namespaces, seccomp and filesystem helpers | BLOCKED | Real host-level isolation, process-tree, filesystem/network and resource-limit evidence per supported Linux target |
 | Termux/local metadata core | Termux installer and local API | IMPLEMENTED_UNVERIFIED | Clean install, uninstall, upgrade and supported-device test; no sandbox parity claim |
