@@ -39,6 +39,10 @@ def test_self_doctor_prioritizes_failed_database_and_audit_checks(tmp_path, monk
     assert report["status"] == "attention_required"
     assert report["summary"]["critical"] == 2
     assert {item["check"] for item in report["findings"]} == {"sqlite", "audit_chain"}
+    assert [item["priority"] for item in report["findings"]] == ["P0", "P0"]
+    assert [item["priority_rank"] for item in report["findings"]] == [1, 2]
+    assert report["priority_summary"]["counts"]["P0"] == 2
+    assert report["priority_summary"]["model"] == "fixed-severity-v1"
     assert all(item["automatic_repair"] is False for item in report["findings"])
 
 
@@ -68,6 +72,8 @@ def test_self_doctor_treats_metadata_only_execution_as_advisory(tmp_path, monkey
     assert report["ok"] is True
     assert report["summary"]["info"] == 1
     assert report["findings"][0]["check"] == "execution"
+    assert report["findings"][0]["priority"] == "P4"
+    assert report["priority_summary"]["counts"]["P4"] == 1
 
 
 def test_self_doctor_handles_health_monitor_exception(tmp_path, monkeypatch):
@@ -82,6 +88,8 @@ def test_self_doctor_handles_health_monitor_exception(tmp_path, monkeypatch):
     assert report["status"] == "diagnostic_error"
     assert report["summary"]["critical"] == 1
     assert report["findings"][0]["evidence"] == {"error_type": "OSError"}
+    assert report["findings"][0]["priority"] == "P0"
+    assert report["findings"][0]["evidence_status"] == "partial"
     assert "private database path" not in str(report)
 
 
