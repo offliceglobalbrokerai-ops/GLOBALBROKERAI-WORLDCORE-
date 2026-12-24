@@ -7,6 +7,7 @@ from worldcore.kernel.policy import (
 )
 from worldcore.kernel.security_audit import SecurityAuditStore
 from worldcore.kernel.config import KernelConfigManager
+from worldcore.kernel.tenant_config import KernelTenantConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
@@ -50,6 +51,7 @@ __all__ = [
     "KernelExecutionGateway",
     "Kernel",
     "KernelConfigManager",
+    "KernelTenantConfigManager",
     "KernelHealthMonitor",
     "KernelStore",
     "KernelSelfDoctor",
