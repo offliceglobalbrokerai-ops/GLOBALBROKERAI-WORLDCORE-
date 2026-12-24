@@ -494,3 +494,40 @@ def test_restore_rejects_corrupt_backup_without_creating_destination(tmp_path) -
         KernelStore.restore_from_backup(backup, destination)
 
     assert not destination.exists()
+
+
+
+def test_restore_rejects_symbolic_link_backup_source(tmp_path) -> None:
+    store = KernelStore(tmp_path / "source-link-live.sqlite3")
+    backup = tmp_path / "source-link-backup.sqlite3"
+    linked_backup = tmp_path / "linked-backup.sqlite3"
+    destination = tmp_path / "restored-from-link.sqlite3"
+    store.save_module("source-link-core", "1.0.0", "registered", ())
+    store.backup_to(backup)
+    try:
+        linked_backup.symlink_to(backup)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links are unavailable: {exc}")
+
+    with pytest.raises(ValueError, match="backup source.*symbolic link"):
+        KernelStore.restore_from_backup(linked_backup, destination)
+
+    assert not destination.exists()
+
+
+def test_backup_and_restore_refuse_existing_destinations(tmp_path) -> None:
+    database = tmp_path / "existing-destination-live.sqlite3"
+    store = KernelStore(database)
+    backup = tmp_path / "existing-destination-backup.sqlite3"
+    backup.write_bytes(b"preserve-existing-backup")
+    with pytest.raises(FileExistsError):
+        store.backup_to(backup)
+    assert backup.read_bytes() == b"preserve-existing-backup"
+
+    valid_backup = tmp_path / "existing-destination-valid.sqlite3"
+    store.backup_to(valid_backup)
+    destination = tmp_path / "existing-restore-target.sqlite3"
+    destination.write_bytes(b"preserve-existing-target")
+    with pytest.raises(FileExistsError):
+        KernelStore.restore_from_backup(valid_backup, destination)
+    assert destination.read_bytes() == b"preserve-existing-target"
