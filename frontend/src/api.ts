@@ -151,6 +151,7 @@ export const api = {
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
   omegaAgents: () => request<{ agents: OmegaAgentRole[] }>("/omega/agents"),
+  omegaRunAgents: () => request<{ count: number; tasks: Array<{ task_id: string; agent_id: string; state: string; result: unknown; error: string | null }> }>("/omega/agents/run", { method: "POST" }),
   omegaWorkflows: () => request<{ workflows: OmegaWorkflow[] }>("/omega/workflows?limit=100"),
   omegaCreateWorkflow: (objective: string, max_attempts = 3) => request<OmegaWorkflow>("/omega/workflows", { method: "POST", body: JSON.stringify({ objective, max_attempts }) }),
   omegaWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}`),
