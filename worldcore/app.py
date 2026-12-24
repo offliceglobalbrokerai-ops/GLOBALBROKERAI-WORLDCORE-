@@ -37,6 +37,7 @@ from worldcore.kernel import (
     RepairError, RepairProposal,
 )
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.policy import PolicyRequest
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
 from worldcore.kernel.worker_pool import (
     KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull,
@@ -68,6 +69,17 @@ from worldcore.jurisdictions import JurisdictionRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 from worldcore.organization_jurisdiction_governance import OrganizationJurisdictionGovernance
+
+
+class OmegaPolicyEvaluation(BaseModel):
+    model_config = {"extra": "forbid"}
+    principal_id: str = Field(min_length=1, max_length=160)
+    action: str = Field(min_length=1, max_length=160)
+    resource_type: str = Field(min_length=1, max_length=160)
+    resource_id: str = Field(min_length=1, max_length=160)
+    module_id: str = Field(min_length=1, max_length=160)
+    tenant_id: str | None = Field(default=None, max_length=160)
+    attributes: dict[str, str | int | float | bool | None] = Field(default_factory=dict, max_length=32)
 
 
 class TaskCreate(BaseModel):
@@ -661,6 +673,7 @@ def create_app(
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
     omega.bind_kernel(kernel)
+    omega.bind_decision_service(application.state.policy_decision_service)
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.organization_jurisdiction_governance = OrganizationJurisdictionGovernance(database_path)
@@ -1008,6 +1021,31 @@ def create_app(
         """Return OMEGA's privacy-safe local workforce and orchestration status."""
         require_omega_operator(request)
         return omega.snapshot()
+
+    @application.post("/omega/decisions/evaluate", tags=["omega"])
+    def omega_evaluate_policy(
+        payload: OmegaPolicyEvaluation, request: Request
+    ) -> dict[str, object]:
+        """Evaluate a centrally journaled policy request; no action is executed."""
+        operator = require_omega_operator(request)
+        policy_request = PolicyRequest(**payload.model_dump())
+        try:
+            result = omega.evaluate_policy(policy_request)
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=503, detail="OMEGA decision authority unavailable"
+            ) from exc
+        kernel.record_event(
+            "omega.policy.decision",
+            {
+                "operator_id": str(operator["user_id"]),
+                "decision_id": result["decision_id"],
+                "effect": result["effect"],
+                "reason": result["reason"],
+            },
+            actor_id=str(operator["user_id"]),
+        )
+        return result
 
     @application.get("/omega/modules", tags=["omega"])
     def omega_modules(request: Request) -> dict[str, object]:
