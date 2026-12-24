@@ -37,6 +37,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [provider, setProvider] = useState("ollama");
   const [model, setModel] = useState("small");
   const [taskPrompt, setTaskPrompt] = useState("");
+  const [dependencyGraphJson, setDependencyGraphJson] = useState("");
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskStarted, setTaskStarted] = useState(false);
   const [queuedTaskId, setQueuedTaskId] = useState("");
@@ -81,6 +82,11 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   async function preview() {
     if (!selectedMissionId) { setError("Nejprve vyber aktivní Mission Contract."); return; }
     setBusy(true); setError(""); setResult(null); setTaskOutcome(""); setTaskStarted(false); setQueuedTaskId("");
+    let dependencyGraph: unknown;
+    if (dependencyGraphJson.trim()) {
+      try { dependencyGraph = JSON.parse(dependencyGraphJson); }
+      catch { setError("Dependency Graph musí být platný JSON objekt."); setBusy(false); return; }
+    }
     try {
       setResult(await api.previewImpact({
         mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: effectiveCapability,
@@ -90,7 +96,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         reversibility: isAiTask ? "reversible" : reversibility,
         external_side_effect: effectiveExternal,
         data_sensitivity: isAiTask ? "internal" : sensitivity,
-        context: isAiTask ? { task_prompt: taskPrompt } : {}
+        context: { ...(isAiTask ? { task_prompt: taskPrompt } : {}), ...(dependencyGraph ? { dependency_graph: dependencyGraph } : {}) }
       }));
       void refreshHistory();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
