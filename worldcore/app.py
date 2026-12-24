@@ -669,6 +669,92 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.get("/organizations/{organization_id}/missions", tags=["tenant-plugins"])
+    def list_tenant_missions(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            return {"missions": application.state.mission_store.list(tenant_id=ctx.organization_id)}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/missions/evidence", tags=["tenant-plugins"])
+    def list_tenant_mission_evidence(
+        organization_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            return {
+                "receipts": application.state.mission_store.list_receipts(
+                    limit, tenant_id=ctx.organization_id
+                ),
+                "verification": application.state.mission_store.verify_receipts(
+                    tenant_id=ctx.organization_id
+                ),
+            }
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/missions/evidence/verify", tags=["tenant-plugins"])
+    def verify_tenant_mission_evidence(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            return application.state.mission_store.verify_receipts(
+                tenant_id=ctx.organization_id
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.get("/organizations/{organization_id}/missions/{mission_id}", tags=["tenant-plugins"])
+    def get_tenant_mission(organization_id: str, mission_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+            mission = application.state.mission_store.get(
+                mission_id, tenant_id=ctx.organization_id
+            )
+            if mission is None:
+                raise HTTPException(status_code=404, detail="Tenant Mission Contract not found")
+            return mission
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/missions/{mission_id}/revoke", tags=["tenant-plugins"])
+    def revoke_tenant_mission(organization_id: str, mission_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "admin"
+            )
+            mission = application.state.mission_store.get(
+                mission_id, tenant_id=ctx.organization_id
+            )
+            if mission is None:
+                raise HTTPException(status_code=404, detail="Tenant Mission Contract not found")
+            revoked = application.state.mission_store.revoke(
+                mission_id, tenant_id=ctx.organization_id
+            )
+            if revoked:
+                kernel.record_event(
+                    "omniogen.tenant_mission.revoked",
+                    {"organization_id": ctx.organization_id, "mission_id": mission_id},
+                    actor_id=str(user["user_id"]),
+                )
+            return {"mission_id": mission_id, "revoked": revoked}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
     @application.post("/organizations/{organization_id}/plugins/{plugin_id}/execute", tags=["tenant-plugins"])
     def execute_tenant_plugin(
         organization_id: str, plugin_id: str, payload: TenantPluginExecute, request: Request
