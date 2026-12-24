@@ -197,6 +197,30 @@ export default function KernelControlCenter() {
     if (saved) setConfigKey("");
   }
 
+  async function downloadBackup() {
+    setBusy("backup");
+    setError("");
+    setNotice("");
+    try {
+      const blob = await api.kernelBackup();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      link.href = url;
+      link.download = `worldcore-kernel-backup-${stamp}.sqlite3`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice("Server vytvořil, ověřil a předal zálohu databáze.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Vytvoření zálohy selhalo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   const status = snapshot.status ?? {};
   const healthy = status.status === "ready" && status.health?.ok === true;
   const checks = (status.health?.checks ?? snapshot.health?.checks ?? {}) as Record<string, Record<string, unknown>>;
@@ -282,6 +306,13 @@ export default function KernelControlCenter() {
         <div className="kernel-health-card">
           <div className="kernel-subhead"><strong>Identita této instalace</strong><span className="status-good">LOKÁLNÍ KONFIGURACE</span></div>
           <p>Grafické rozhraní je společné pro všechny distribuce Kernelu. Tento profil se ukládá do databáze právě této instalace, nikoli do GitHubu ani do databází jiných zákazníků.</p>
+        </div>
+        <div className="kernel-health-card">
+          <div className="kernel-subhead"><strong>Databázová záloha</strong><span className="status-good">OVĚŘENÍ NA SERVERU</span></div>
+          <p>Vytvoří konzistentní SQLite zálohu běžící instalace. Server před stažením ověří integritu databáze, cizí klíče a auditní řetězec. Akce se zapíše do auditu Kernelu.</p>
+          <button className="primary" type="button" onClick={() => void downloadBackup()} disabled={!!busy || loading}>
+            {busy === "backup" ? "Vytvářím a ověřuji…" : "Vytvořit a stáhnout zálohu"}
+          </button>
         </div>
         <form className="kernel-form kernel-installation-form" onSubmit={(event) => void saveInstallation(event)}>
           <div><label htmlFor="kernel-installation-name">Název instalace</label><input id="kernel-installation-name" value={installationName} onChange={(event) => setInstallationName(event.target.value)} maxLength={100} required placeholder="Např. WORLDCORE – firma A" /></div>
