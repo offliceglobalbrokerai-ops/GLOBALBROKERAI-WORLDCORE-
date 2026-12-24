@@ -1100,6 +1100,54 @@ def test_supervisor_startup_recovery_runs_inside_exclusive_store_lock(tmp_path, 
     supervisor.close()
 
 
+def test_startup_recovery_cleans_only_durably_interrupted_cgroups(tmp_path):
+    from worldcore.kernel.cgroup_v2 import CgroupV2Limits
+
+    kernel = _kernel(tmp_path)
+    execution_id = "crashed-cgroup-execution"
+    kernel.store.create_execution(
+        execution_id, "tenant.example", "plugin.sample", "a" * 64,
+        "2026-01-01T00:00:00Z",
+    )
+    kernel.store.transition_execution(
+        execution_id, "queued", "running", "2026-01-01T00:00:01Z",
+    )
+
+    class RecoveringCgroupManager:
+        def __init__(self):
+            self.recovered = []
+
+        def create(self, execution_id, limits):
+            raise AssertionError("startup recovery must not create cgroups")
+
+        def terminate_and_remove(self, group):
+            raise AssertionError("startup recovery must use execution identity")
+
+        def recover_orphaned_execution(self, stale_id):
+            assert kernel.store.get_execution(stale_id)["status"] == "interrupted"
+            self.recovered.append(stale_id)
+            return True
+
+    cgroups = RecoveringCgroupManager()
+    process_supervisor = PluginProcessSupervisor(
+        ["trusted-launcher", "{cgroup_path}"],
+        cgroup_manager=cgroups,
+        cgroup_limits=CgroupV2Limits(),
+    )
+    gateway = KernelExecutionGateway(kernel, process_supervisor)
+    recovered = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-01-02T00:00:00Z",
+    )
+
+    assert recovered.recovered_on_startup == 1
+    assert cgroups.recovered == [execution_id]
+    assert recovered.metrics()["orphan_process_recovery"] == {
+        "cgroups_terminated_and_removed": 1,
+        "cgroups_not_found": 0,
+    }
+
+
 def test_supervisor_recovery_lock_failure_prevents_event_subscriptions(tmp_path, monkeypatch):
     from contextlib import contextmanager
 
