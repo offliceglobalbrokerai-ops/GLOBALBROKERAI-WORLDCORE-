@@ -68,6 +68,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         mission_contract_id: selectedMissionId,
         ...(result.approval_status === "approved" ? { impact_approval_id: result.preview_id } : {}),
       });
+      setTaskOutcome("Úloha " + task.task_id + " byla zařazena; čeká na výsledek.");
       const completed = await api.runTask(task.task_id);
       setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
     } catch (reason) {
