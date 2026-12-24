@@ -181,7 +181,8 @@ class KernelStore:
                     version TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('registered', 'enabled', 'disabled')),
                     dependencies TEXT NOT NULL DEFAULT '[]',
-                    dependency_constraints TEXT NOT NULL DEFAULT '{}'
+                    dependency_constraints TEXT NOT NULL DEFAULT '{}',
+                    kernel_api_constraint TEXT NOT NULL DEFAULT '*'
                 )"""
             )
             module_columns = {
@@ -192,6 +193,10 @@ class KernelStore:
             if "dependency_constraints" not in module_columns:
                 connection.execute(
                     "ALTER TABLE kernel_modules ADD COLUMN dependency_constraints TEXT NOT NULL DEFAULT '{}'"
+                )
+            if "kernel_api_constraint" not in module_columns:
+                connection.execute(
+                    "ALTER TABLE kernel_modules ADD COLUMN kernel_api_constraint TEXT NOT NULL DEFAULT '*'"
                 )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_grants (
@@ -478,7 +483,8 @@ class KernelStore:
     def save_module_with_event(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
         *, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
-        dependency_constraints: tuple[tuple[str, str], ...] = (), actor_id: str = "system",
+        dependency_constraints: tuple[tuple[str, str], ...] = (),
+        kernel_api_constraint: str = "*", actor_id: str = "system",
     ) -> bool:
         encoded = json.dumps(dependencies, separators=(",", ":"))
         encoded_constraints = json.dumps(dict(dependency_constraints), sort_keys=True, separators=(",", ":"))
@@ -486,13 +492,14 @@ class KernelStore:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """INSERT INTO kernel_modules
-                   (module_id,version,state,dependencies,dependency_constraints)
-                   VALUES (?,?,?,?,?)
+                   (module_id,version,state,dependencies,dependency_constraints,kernel_api_constraint)
+                   VALUES (?,?,?,?,?,?)
                    ON CONFLICT(module_id) DO UPDATE SET
                    version=excluded.version,state=excluded.state,
                    dependencies=excluded.dependencies,
-                   dependency_constraints=excluded.dependency_constraints""",
-                (module_id, version, state, encoded, encoded_constraints),
+                   dependency_constraints=excluded.dependency_constraints,
+                   kernel_api_constraint=excluded.kernel_api_constraint""",
+                (module_id, version, state, encoded, encoded_constraints, kernel_api_constraint),
             )
             return self._append_event_transaction(
                 connection, event_id, event_name, payload, occurred_at, actor_id
@@ -519,6 +526,7 @@ class KernelStore:
     def save_module(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
         dependency_constraints: tuple[tuple[str, str], ...] = (),
+        kernel_api_constraint: str = "*",
     ) -> None:
         encoded = json.dumps(dependencies, separators=(",", ":"))
         encoded_constraints = json.dumps(dict(dependency_constraints), sort_keys=True, separators=(",", ":"))
@@ -537,7 +545,7 @@ class KernelStore:
     def list_modules(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
-                """SELECT module_id,version,state,dependencies,dependency_constraints
+                """SELECT module_id,version,state,dependencies,dependency_constraints,kernel_api_constraint
                    FROM kernel_modules ORDER BY module_id"""
             ).fetchall()
         return [
@@ -549,6 +557,7 @@ class KernelStore:
                 "dependency_constraints": tuple(sorted(
                     json.loads(row["dependency_constraints"] or "{}").items()
                 )),
+                "kernel_api_constraint": row["kernel_api_constraint"] or "*",
             }
             for row in rows
         ]
