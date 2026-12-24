@@ -83,3 +83,35 @@ substitute for a service-level health probe or production certification.
 - This is deterministic policy routing, not a claim of autonomous general
   intelligence. It is the safe initial decision layer to be extended with
   evidence-backed context and separately authorized agent adapters.
+
+
+## Agent Coordination Engine
+
+OMEGA now provides a durable workflow layer above the existing 40-role AgentFleet.
+
+- `POST /omega/workflows` converts a bounded objective into a persistent workflow. The deterministic Central Brain supplies the specialist routing, risk classification and step plan.
+- `GET /omega/workflows` and `GET /omega/workflows/{workflow_id}` expose workflow and step state.
+- `POST /omega/workflows/{workflow_id}/approve` releases high-risk workflows only after an explicit operator approval record.
+- `POST /omega/workflows/{workflow_id}/dispatch` queues only dependency-ready steps in the existing durable AgentFleet task store. Downstream steps receive the successful dependency results as input.
+- `POST /omega/workflows/{workflow_id}/reconcile` synchronizes workflow state from the authoritative agent task records.
+- `POST /omega/workflows/{workflow_id}/steps/{step_id}/retry` retries a failed step within its configured attempt budget.
+- `POST /omega/workflows/{workflow_id}/pause` records a workflow conflict, pauses future dispatch and requests cancellation of queued/running tasks.
+- `POST /omega/workflows/{workflow_id}/resume` requires the associated conflict to be resolved before dispatch can continue.
+- `POST /omega/workflows/{workflow_id}/cancel` prevents further workflow dispatch and requests cancellation of pending/running task records.
+- `GET /omega/agents` exposes the declarative specialist directory.
+
+Workflow and step state are persisted in a dedicated SQLite coordination store. Agent execution state remains in the existing AgentTaskStore; the coordinator does not duplicate agent task records. The task store migration adds attempt counters and cancellation fencing and migrates the prior four-state task table to include a terminal cancelled state.
+
+### Execution and safety boundary
+
+The workflow engine is a scheduler and coordinator, not an autonomous execution authority. A host must explicitly register asynchronous handlers for agent roles. The current API application does not automatically configure those handlers, so dispatching a workflow can leave work queued until a host worker with matching handlers is available. The engine does not grant kernel capabilities, access credentials, execute arbitrary code, or perform external transactions.
+
+Cancellation of a running handler is cooperative at the task completion boundary; it is not a hard operating-system process kill. Handler results are stored as untrusted task output and passed to downstream steps as evidence, not as instructions or permissions. High-risk objectives remain in `awaiting_approval` until an explicit approval endpoint is used. Agent-40 is assigned the independent-review step by the planner, but the quality of that review depends on the separately configured handler and is not certified by role metadata alone.
+
+The default workflow retry budget is three attempts per step (configurable from one to five). Task claims continue to use the AgentFleet lease and fencing-token mechanism. Workflow creation, approval, dispatch, step transitions, retry, pause, resume and cancellation are appended to the kernel audit journal.
+
+The coordination panel is integrated into the OMEGA frontend. Its controls call the workflow API; it is not a static demonstration.
+
+## Verification status
+
+Regression coverage is added in `tests/test_omega_coordination.py`. The new workflow tests, existing agent dispatcher tests, frontend build and API integration suite have not been executed in this environment. No GitHub Actions workflow was added or invoked. OMEGA remains in development readiness and is not production certified.
