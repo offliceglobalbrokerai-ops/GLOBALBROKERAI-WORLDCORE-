@@ -358,6 +358,19 @@ class OmegaControlPlane:
         self._require_authority()
         return self.decision_function_runtime.execute(function_id, payload)
 
+    def list_approval_cases(self, state: str | None = None, limit: int = 100):
+        """List persistent OMEGA approval cases for the authorized control plane."""
+        self._require_authority()
+        return self.decision_function_runtime.approvals.list(state=state, limit=limit)
+
+    def get_approval_case(self, case_id: str):
+        """Retrieve one persistent approval case without exposing credentials."""
+        self._require_authority()
+        case = self.decision_function_runtime.approvals.get(case_id)
+        if case is None:
+            raise KeyError("Approval case not found")
+        return case
+
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
         self._require_authority()
