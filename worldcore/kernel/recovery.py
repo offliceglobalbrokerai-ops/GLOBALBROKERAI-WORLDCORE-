@@ -88,7 +88,7 @@ class KernelRecoveryManager:
             ),
         ):
             evidence = checks.get(check_name)
-            if not isinstance(evidence, dict):
+            if not isinstance(evidence, dict) or not isinstance(evidence.get("ok"), bool):
                 self._add(
                     findings, "high", "health_check_missing",
                     f"Required health evidence is missing for {check_name}.",
