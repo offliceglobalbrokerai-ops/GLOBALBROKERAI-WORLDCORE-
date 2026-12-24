@@ -113,3 +113,7 @@
 .kernel-doctor-repairs{margin-top:8px}
 .kernel-doctor-safety{font-size:10px;line-height:1.5;color:#8da0b3;border-top:1px solid #293747;padding-top:12px;margin-top:16px}
 @media(max-width:620px){.kernel-doctor-toolbar{align-items:flex-start;flex-direction:column}.kernel-doctor-finding-top{align-items:flex-start}}
+
+.kernel-doctor-evidence{margin-top:11px;color:#8fa1b4;font-size:11px}
+.kernel-doctor-evidence summary{cursor:pointer;user-select:none}
+.kernel-doctor-evidence pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#0b1118;border:1px solid #293747;border-radius:5px;padding:10px;color:#a9bacb;font-size:10px}
