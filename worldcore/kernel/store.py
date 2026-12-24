@@ -903,6 +903,8 @@ class KernelStore:
         }
         if status not in {"queued", "running", "succeeded", "failed", "interrupted", "cancelled"}:
             raise ValueError("invalid execution status")
+        if status == "running":
+            raise ValueError("running executions must be claimed with claim_execution")
         if status not in allowed_transitions.get(expected_status, set()):
             raise ValueError("invalid execution state transition")
         if result is not None and not isinstance(result, dict):
