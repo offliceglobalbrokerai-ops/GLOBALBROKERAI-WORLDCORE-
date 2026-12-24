@@ -69,3 +69,31 @@ def test_all_options_over_budget_requires_review():
     result = OmegaDecisionEngine().evaluate("budget choice", items, budget=10)
     assert result["recommended_option_id"] is None
     assert "all_options_over_budget" in result["reason_codes"]
+
+
+def test_decision_api_persists_result_and_never_authorizes_execution(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(tmp_path / "decision-api.sqlite3"))
+    response = client.post("/omega/decisions/evaluate", json={
+        "subject": "identity rollout",
+        "budget": 150,
+        "options": [
+            {"option_id": "gradual", "title": "Gradual rollout", "impact": 4,
+             "confidence": 0.9, "reversibility": 5, "risk": 2, "cost": 100,
+             "evidence_refs": ["test-report:1"]},
+            {"option_id": "replace", "title": "Full replacement", "impact": 5,
+             "confidence": 0.7, "reversibility": 2, "risk": 5, "cost": 250,
+             "evidence_refs": ["review:2"], "external_effect": True},
+        ],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["recommended_option_id"] == "gradual"
+    assert result["execution_authorized"] is False
+    assert result["human_decision_required"] is True
+    assert result["stored_decision_id"]
+    assert client.get("/omega/context/decisions").json()["decisions"][0]["decision"] == "gradual"
