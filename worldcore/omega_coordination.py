@@ -78,7 +78,22 @@ class OmegaWorkflowStore:
     def _step(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
         item["depends_on"] = json.loads(item.pop("depends_on_json"))
-        item["contract"] = json.loads(item.pop("contract_json"))
+        contract = json.loads(item.pop("contract_json"))
+        if not contract:
+            contract = {
+                "contract_version": "legacy",
+                "agent_id": item["agent_id"],
+                "agent_name": item["agent_id"],
+                "mission": item["purpose"],
+                "role_instructions": "",
+                "deliverables": [],
+                "acceptance_criteria": [],
+                "dependencies": item["depends_on"],
+                "max_attempts": item["max_attempts"],
+                "kernel_capabilities_granted": [],
+                "requires_operator_review": item["agent_id"] == "agent-40",
+            }
+        item["contract"] = contract
         item["result"] = json.loads(item.pop("result_json")) if item.get("result_json") else None
         item.pop("result_json", None)
         return item
