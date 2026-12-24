@@ -229,7 +229,7 @@ class RepairExecutor:
 
     def rollback(self, plan_id: str) -> dict[str, Any]:
         run = self._runs.get(plan_id)
-        if run is None or run.status not in {"succeeded", "failed"}:
+        if run is None or run.status not in {"succeeded", "failed", "failed_partial"}:
             raise RepairError("only a completed or failed plan can be rolled back")
         rolled_back, retained = self._rollback_completed(run)
         run.status = "rolled_back" if retained == 0 else "partially_rolled_back"
