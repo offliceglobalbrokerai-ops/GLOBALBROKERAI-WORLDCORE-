@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaDecisionEvaluation, type OmegaStatus } from "./api";
+import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaDecisionEvaluation, type OmegaTaskPrioritization, type OmegaStatus } from "./api";
 import OmegaAuditPanel from "./OmegaAuditPanel";
 import OmegaCoordinationPanel from "./OmegaCoordinationPanel";
 
@@ -23,6 +23,13 @@ export default function OmegaPanel() {
   ], null, 2));
   const [decisionBudget, setDecisionBudget] = useState("200");
   const [decisionEvaluation, setDecisionEvaluation] = useState<OmegaDecisionEvaluation | null>(null);
+  const [priorityTasksJson, setPriorityTasksJson] = useState(JSON.stringify([
+    { task_id: "security-audit", title: "Security audit", state: "ready", impact: 5, urgency: 5, risk: 5, dependency_count: 0, blocking_others: true },
+    { task_id: "documentation", title: "Update documentation", state: "ready", impact: 2, urgency: 2, risk: 1, dependency_count: 0, blocking_others: false },
+    { task_id: "blocked-release", title: "Release blocked by approval", state: "blocked", impact: 5, urgency: 5, risk: 5, dependency_count: 2, blocking_others: true }
+  ], null, 2));
+  const [priorityBusy, setPriorityBusy] = useState(false);
+  const [priorityResult, setPriorityResult] = useState<OmegaTaskPrioritization | null>(null);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -88,6 +95,20 @@ export default function OmegaPanel() {
       setError(reason instanceof Error ? reason.message : "OMEGA decision evaluation failed");
     } finally {
       setDecisionBusy(false);
+    }
+  };
+
+  const prioritizeTasks = async () => {
+    setPriorityBusy(true);
+    setError("");
+    setPriorityResult(null);
+    try {
+      const tasks = JSON.parse(priorityTasksJson) as Array<Record<string, unknown>>;
+      setPriorityResult(await api.omegaPrioritizeTasks(tasks));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "OMEGA task prioritization failed");
+    } finally {
+      setPriorityBusy(false);
     }
   };
 
@@ -158,6 +179,19 @@ export default function OmegaPanel() {
           {decisionEvaluation.ranked_options.map((option) => <div className="status-row" key={option.option_id}>
             <span><strong>{option.title}</strong><small>Risk {option.risk}/5 · confidence {option.confidence} · evidence {option.evidence_refs.length} · budget {option.budget_fit ? "fit" : "exceeded"}</small></span>
             <strong>{option.score.toFixed(2)} pts</strong>
+          </div>)}
+        </div>}
+        <div className="subheading">CENTRAL PRIORITY CONTROL · task order</div>
+        <p className="muted">OMEGA seřadí úkoly podle dopadu, naléhavosti, rizika a blokování dalších úkolů. Zablokované úkoly nikdy neoznačí jako další proveditelný krok.</p>
+        <label>Fronta úkolů (JSON)<textarea value={priorityTasksJson} onChange={(event) => setPriorityTasksJson(event.target.value)} rows={10} /></label>
+        <button className="primary" onClick={() => void prioritizeTasks()} disabled={priorityBusy}>{priorityBusy ? "Prioritizing..." : "Prioritize tasks"}</button>
+        {priorityResult && <div className="brain-plan" aria-live="polite">
+          <div className="status-row"><span>Priority status</span><strong>{priorityResult.status}</strong></div>
+          <div className="status-row"><span>Recommended next task</span><strong>{priorityResult.recommended_next_task_id ?? "NO ACTIONABLE TASK"}</strong></div>
+          <div className="status-row"><span>Execution</span><strong>DISABLED</strong></div>
+          {priorityResult.ranked_tasks.map((task) => <div className="status-row" key={task.task_id}>
+            <span><strong>{task.title}</strong><small>{task.state} · impact {task.impact}/5 · urgency {task.urgency}/5 · risk {task.risk}/5{task.blocking_others ? " · blocks others" : ""}</small></span>
+            <strong>{task.actionable ? task.score : "BLOCKED"}</strong>
           </div>)}
         </div>}
         <OmegaCoordinationPanel />
