@@ -165,7 +165,6 @@ class PluginProcessSupervisor:
         with self._active_lock:
             process = self._active_processes.get(execution_id)
             job = self._active_jobs.get(execution_id)
-            job = self._active_jobs.get(execution_id)
             if process is None:
                 if execution_id in self._starting_ids:
                     self._cancelled_ids.add(execution_id)
@@ -173,7 +172,7 @@ class PluginProcessSupervisor:
                 return False
             try:
                 self._terminate_process(process, job)
-            except OSError:
+            except Exception:
                 # Do not report cancellation if the OS refused process control.
                 return False
             self._cancelled_ids.add(execution_id)
@@ -185,10 +184,11 @@ class PluginProcessSupervisor:
             raise ValueError("execution_id must be a non-empty string")
         with self._active_lock:
             process = self._active_processes.get(execution_id)
+            job = self._active_jobs.get(execution_id)
             if process is not None:
                 try:
                     self._terminate_process(process, job)
-                except OSError:
+                except Exception:
                     return False
                 self._cancelled_ids.add(execution_id)
                 return True
@@ -327,6 +327,7 @@ class PluginProcessSupervisor:
                 self._starting_ids.add(execution_id)
         cgroup_group: Path | None = None
         windows_job = None
+        process = None
         try:
             if os.name == "nt":
                 from worldcore.plugins.windows_job import WindowsJobObject
@@ -353,7 +354,13 @@ class PluginProcessSupervisor:
             )
             if windows_job is not None:
                 windows_job.assign(int(process._handle))
-        except BaseException:
+        except BaseException as launch_error:
+            if process is not None and process.poll() is None:
+                try:
+                    process.kill()
+                    process.wait(timeout=1.0)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
             if windows_job is not None:
                 windows_job.close()
             if cgroup_group is not None:
@@ -365,6 +372,10 @@ class PluginProcessSupervisor:
                 with self._active_lock:
                     self._starting_ids.discard(execution_id)
                     self._cancelled_ids.discard(execution_id)
+            if process is not None and os.name == "nt":
+                raise SandboxExecutionError(
+                    "Windows launcher could not be assigned to its Job Object"
+                ) from launch_error
             raise
         if execution_id is not None:
             with self._active_lock:
