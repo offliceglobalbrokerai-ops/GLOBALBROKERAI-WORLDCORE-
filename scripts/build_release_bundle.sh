@@ -48,7 +48,7 @@ echo "=== Building Python wheel ==="
 echo "=== Building React frontend ==="
 (
   cd "$ROOT/frontend"
-  "$NPM" install --no-audit --no-fund
+  "$NPM" install --no-audit --no-fund --package-lock=false
   "$NPM" run build
 )
 cp -R "$ROOT/frontend/dist/." "$STAGE/frontend/"
