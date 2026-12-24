@@ -131,3 +131,29 @@ def test_recovery_assessment_does_not_treat_missing_health_checks_as_healthy(tmp
     assert assessment["status"] == "attention_required"
     assert len(missing) == 3
     assert all(item["executable"] is False for item in missing)
+
+
+
+def test_recovery_assessment_rejects_health_checks_without_boolean_status(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "recovery-malformed-health-check.sqlite3")
+    monkeypatch.setattr(
+        kernel.health, "report",
+        lambda: {
+            "status": "healthy",
+            "checks": {
+                "sqlite": {"integrity": "ok"},
+                "audit_chain": {"ok": True},
+                "module_dependencies": {"ok": True},
+                "capability_grants": {"ok": True},
+            },
+        },
+    )
+
+    assessment = kernel.recovery_manager.assess(as_of="2026-12-24T12:00:00+00:00")
+
+    assert assessment["status"] == "attention_required"
+    assert any(
+        item["check"] == "health_check_missing"
+        and item["evidence"]["missing_check"] == "sqlite"
+        for item in assessment["findings"]
+    )
