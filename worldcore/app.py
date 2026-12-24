@@ -884,6 +884,27 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"missions": application.state.mission_store.list(tenant_id=context.organization_id)}
 
+    @application.get("/organizations/{organization_id}/omniogen/missions/evidence", tags=["tenant-omniogen"])
+    def list_tenant_mission_evidence(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {
+            "receipts": application.state.mission_store.list_receipts(limit, tenant_id=context.organization_id),
+            "verification": application.state.mission_store.verify_receipts(tenant_id=context.organization_id),
+        }
+
+    @application.get("/organizations/{organization_id}/omniogen/missions/evidence/verify", tags=["tenant-omniogen"])
+    def verify_tenant_mission_evidence(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return application.state.mission_store.verify_receipts(tenant_id=context.organization_id)
+
     @application.get("/organizations/{organization_id}/omniogen/missions/{mission_id}", tags=["tenant-omniogen"])
     def get_tenant_mission(organization_id: str, mission_id: str, request: Request):
         user, _ = require_account(request)
@@ -910,7 +931,7 @@ def create_app(
             kernel.require_capability(mission["module_id"], payload.capability)
             consumed = application.state.mission_store.consume(mission_id, payload, tenant_id=context.organization_id)
         except (PermissionError, KeyError) as exc:
-            application.state.mission_store.append_receipt(mission_id, "action.denied", mission["module_id"], {"capability": payload.capability, "action": payload.action, "reason": str(exc)})
+            application.state.mission_store.append_receipt(mission_id, "action.denied", mission["module_id"], {"capability": payload.capability, "action": payload.action, "reason": str(exc)}, tenant_id=context.organization_id)
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         kernel.record_event("omniogen.tenant_mission.authorized", {"mission_id": mission_id, "organization_id": context.organization_id}, actor_id=str(user["user_id"]))
         return {"authorized": True, "mission": consumed}
