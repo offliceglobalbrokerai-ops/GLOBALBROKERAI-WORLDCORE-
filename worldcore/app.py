@@ -710,6 +710,8 @@ def create_app(
                 ),
                 tenant_id=ctx.organization_id,
             )
+        except SandboxUnavailableError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
