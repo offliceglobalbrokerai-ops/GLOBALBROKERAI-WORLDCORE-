@@ -28,7 +28,7 @@ from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
 from worldcore.plugins.tenant_store import TenantPluginStore
 from worldcore.plugins.tenant_packages import TenantPluginPackageManager
-from worldcore.plugins.sandbox import PluginProcessSupervisor
+from worldcore.plugins.sandbox import PluginProcessSupervisor, SandboxUnavailableError
 from worldcore.plugins.tenant_runtime_policy import TenantPluginRuntimePolicy
 from worldcore.organizations import OrganizationStore
 from worldcore.commerce_accounts import CommerceAccountStore
