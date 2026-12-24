@@ -284,3 +284,21 @@ def test_kernel_module_registration_rolls_back_when_audit_fails(tmp_path, monkey
         for item in kernel.list_audit()
     )
 
+
+
+
+def test_kernel_shutdown_closes_worker_pool_supervisor_and_store(tmp_path, monkeypatch):
+    app = create_app(tmp_path / "kernel-shutdown.sqlite3")
+    with TestClient(app):
+        kernel = app.state.kernel
+        pool = app.state.kernel_worker_pool
+        supervisor = app.state.execution_supervisor
+        assert kernel._closed is False
+        assert pool.snapshot()["closed"] is False
+        assert supervisor._unsubscribe_events
+
+    assert kernel._closed is True
+    assert pool.snapshot()["closed"] is True
+    assert supervisor._unsubscribe_events == []
+    with pytest.raises(RuntimeError, match="closed"):
+        kernel.list_modules()
