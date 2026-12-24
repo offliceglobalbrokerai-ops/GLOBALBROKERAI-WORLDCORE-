@@ -156,10 +156,11 @@ class OmegaWorkflowStore:
 class OmegaCoordinationEngine:
     """Coordinates approval, dependency scheduling, retries and result reconciliation."""
 
-    def __init__(self, brain: OmegaCentralBrain, fleet: AgentFleet,
+    def __init__(self, brain: OmegaCentralBrain, fleet: AgentFleet, context,
                  database_path: str | Path, audit_callback) -> None:
         self.brain = brain
         self.fleet = fleet
+        self.context = context
         path = str(database_path)
         workflow_path = ":memory:" if path == ":memory:" else f"{path}.workflows.sqlite3"
         self.store = OmegaWorkflowStore(workflow_path)
@@ -226,12 +227,14 @@ class OmegaCoordinationEngine:
             raise ValueError(f"Workflow cannot dispatch from state {workflow['status']}")
         workflow = self.reconcile(workflow_id)
         for step in workflow["steps"]:
-            if step["state"] not in {"ready", "queued"}:
+            if step["state"] not in {"ready", "queued", "blocked"}:
                 continue
             dependency_map = {item["step_id"]: item for item in workflow["steps"]}
             if any(dependency_map[dep]["state"] != "succeeded" for dep in step["depends_on"]):
                 self.store.set_step(workflow_id, step["step_id"], "blocked")
                 continue
+            if step["state"] == "blocked":
+                self.store.set_step(workflow_id, step["step_id"], "ready")
             task_id = step["task_id"] or f"{workflow_id}:{step['step_id']}"
             prior_results = {
                 dep: dependency_map[dep]["result"] for dep in step["depends_on"]
@@ -324,6 +327,13 @@ class OmegaCoordinationEngine:
         workflow = self.get_workflow(workflow_id)
         if workflow["status"] in {"completed", "cancelled"}:
             raise ValueError("Terminal workflow cannot be paused")
+        conflict = self.context.create_conflict(
+            subject=f"workflow:{workflow_id}",
+            description=description,
+            severity=severity,
+            source_type="agent_workflow",
+            source_id=workflow_id,
+        )
         self.store.set_workflow(workflow_id, "paused_conflict")
         for step in workflow["steps"]:
             if step["task_id"]:
@@ -331,14 +341,21 @@ class OmegaCoordinationEngine:
             if step["state"] in {"ready", "blocked", "queued", "dispatched"}:
                 self.store.set_step(workflow_id, step["step_id"], "blocked")
         self._audit("omega.workflow.paused_for_conflict", {
-            "workflow_id": workflow_id, "severity": severity, "description": description,
+            "workflow_id": workflow_id, "conflict_id": conflict["conflict_id"],
+            "severity": severity, "description": description,
         }, "omega")
-        return self.get_workflow(workflow_id)
+        paused = self.get_workflow(workflow_id)
+        paused["pause_conflict"] = conflict
+        return paused
 
     def resume_workflow(self, workflow_id: str) -> dict[str, Any]:
+        self.reconcile(workflow_id)
         workflow = self.get_workflow(workflow_id)
         if workflow["status"] != "paused_conflict":
             raise ValueError("Workflow is not paused for a conflict")
+        open_conflicts = self.context.list_conflicts("open", 500)
+        if any(item.get("source_id") == workflow_id for item in open_conflicts):
+            raise ValueError("Resolve the workflow conflict before resuming")
         if any(step["state"] == "running" for step in workflow["steps"]):
             raise ValueError("A running agent task must finish or be cancelled before resume")
         for step in workflow["steps"]:
