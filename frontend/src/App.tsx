@@ -100,7 +100,7 @@ function Dashboard() {
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark">W</span><div><strong>WORLDCORE</strong><small>LOCAL INTELLIGENCE PLATFORM</small></div></div>
-        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
+        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => document.getElementById("kernel-admin")?.scrollIntoView({ behavior: "smooth", block: "start" })}>KERNEL ADMIN</button><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
       </header>
 
       <section className="intro">
