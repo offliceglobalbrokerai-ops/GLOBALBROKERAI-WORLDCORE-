@@ -4,7 +4,6 @@ import pytest
 from worldcore.kernel import Kernel
 from worldcore.kernel.repair_planner import (
     RepairApprovalError,
-    RepairError,
     RepairExecutor,
     RepairOperation,
     RepairOperationError,
@@ -44,7 +43,10 @@ def test_planner_rejects_unregistered_operation():
 
 
 def test_planner_rejects_mismatched_risk_and_unknown_finding():
-    operation = RepairOperation("cache.clear", "low", True, lambda p: p, lambda _r: None, lambda _r: True)
+    operation = RepairOperation(
+        "cache.clear", "low", True, lambda p: p,
+        lambda _r: None, lambda _r: True,
+    )
     planner = RepairPlanner({"cache.clear": operation})
     with pytest.raises(RepairOperationError, match="risk/reversibility"):
         planner.build_plan(
@@ -175,13 +177,19 @@ def test_kernel_exposes_self_doctor_and_audited_repair_executor(tmp_path):
 
 
 def test_repair_approval_fails_closed_when_audit_write_fails():
-    operation = RepairOperation("op", "low", True, lambda _p: None, lambda _r: None, lambda _r: True)
+    operation = RepairOperation(
+        "op", "low", True, lambda _p: None,
+        lambda _r: None, lambda _r: True,
+    )
     planner = RepairPlanner({"op": operation})
     plan = planner.build_plan(
         [{"finding_id": "f"}],
         [RepairProposal("f", "op", "safe op", "low", True)],
     )
-    executor = RepairExecutor({"op": operation}, audit=lambda *_args: (_ for _ in ()).throw(OSError("audit unavailable")))
+    def fail_audit(*_args):
+        raise OSError("audit unavailable")
+
+    executor = RepairExecutor({"op": operation}, audit=fail_audit)
     token = executor.stage(plan)
     with pytest.raises(OSError, match="audit unavailable"):
         executor.approve(plan.plan_id, token, approved_by="operator")
