@@ -103,6 +103,7 @@ class KernelLicenseRevocationVerifier:
             not isinstance(sequence, int)
             or isinstance(sequence, bool)
             or sequence < 1
+            or sequence > 9_223_372_036_854_775_807
         ):
             return LicenseRevocationVerification(False, "invalid_sequence")
         if sequence <= minimum_sequence:
