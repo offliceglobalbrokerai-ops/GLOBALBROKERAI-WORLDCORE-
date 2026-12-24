@@ -768,7 +768,8 @@ def create_app(
         )
         return {
             "executed": True,
-            "isolated": True,
+            "sandbox_launcher_used": True,
+            "os_isolation_verified": False,
             "return_code": result.return_code,
             "output": result.output,
             "mission": consumed,
