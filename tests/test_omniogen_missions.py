@@ -745,3 +745,14 @@ def test_dependency_graph_flags_cycles_and_rejects_malformed_field_types():
     assert DependencyGraph.analyze(malformed, "a")["status"] == "invalid"
     malformed_edge = {"nodes": [{"id": "a"}], "edges": [{"source": [], "target": "a"}]}
     assert DependencyGraph.analyze(malformed_edge, "a")["status"] == "invalid"
+
+def test_dependency_graph_missing_target_blocks_impact_preview():
+    graph = {"nodes": [{"id": "different-target"}], "edges": []}
+    plan = ImpactPlan(mission_id="m1", action="files.write", target="api", capability="files.write",
+                      context={"dependency_graph": graph})
+    mission = {"status": "active", "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+               "capabilities": ["files.write"], "forbidden_actions": [], "used_steps": 0, "max_steps": 10,
+               "used_cost_units": 0, "max_cost_units": 10, "used_impact_units": 0, "max_impact_units": 10}
+    result = ImpactPreview.assess(plan, mission)
+    assert result["decision"] == "block"
+    assert "dependency_graph_target_missing" in result["reasons"]
