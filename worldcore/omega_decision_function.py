@@ -186,8 +186,16 @@ class OmegaDecisionFunctionRuntime:
         costs = [item.get("cost", 0) for item in variants
                  if isinstance(item.get("cost", 0), (int, float))
                  and not isinstance(item.get("cost", 0), bool)]
-        refs = [ref for item in variants for ref in item.get("evidence_refs", [])
-                if isinstance(item.get("evidence_refs", []), list) and isinstance(ref, str)]
+        evidence_refs = []
+        for option in variants:
+            option_refs = option.get("evidence_refs", [])
+            if not isinstance(option_refs, list) or len(option_refs) > 30 or any(
+                not isinstance(ref, str) or not ref.strip() or len(ref) > 300
+                for ref in option_refs
+            ):
+                raise ValueError("each option evidence_refs must be a list of up to 30 references")
+            evidence_refs.extend(option_refs)
+        refs = evidence_refs
         score = None
         ranked = []
         if sequence in {51, 52, 53, 54, 55, 56, 61, 62, 79, 80} and len(variants) >= 2:
@@ -232,7 +240,9 @@ class OmegaDecisionFunctionRuntime:
             criteria = data.get("criteria", [])
             if not isinstance(criteria, list) or len(criteria) > 30:
                 raise ValueError("criteria must be a list of at most 30 items")
-            weights = [item.get("weight") for item in criteria if isinstance(item, dict)]
+            if any(not isinstance(item, dict) for item in criteria):
+                raise ValueError("each criterion must be an object")
+            weights = [item.get("weight") for item in criteria]
             valid_weights = all(isinstance(w, (int, float)) and not isinstance(w, bool)
                                 and isfinite(w) and w >= 0 for w in weights)
             return {"criteria": criteria, "weights_valid": valid_weights,
