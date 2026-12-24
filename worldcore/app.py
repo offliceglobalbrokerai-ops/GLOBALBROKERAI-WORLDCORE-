@@ -1,8 +1,11 @@
 """Local-first WORLDCORE HTTP API."""
 
+import base64
+import binascii
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 import sqlite3
 from dataclasses import asdict
@@ -34,6 +37,7 @@ from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import (
     Kernel, ModuleState, ModulePermissionService, ModulePermissionStore,
     CentralPolicyDecisionService, PolicyStore, SecurityAuditStore,
+    KernelLicenseVerifier, KernelLicenseRevocationVerifier,
 )
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
@@ -444,6 +448,16 @@ class IntelligenceEventCreate(BaseModel):
     details: dict[str, object] = Field(default_factory=dict)
 
 
+class KernelLicenseInstallRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    document: dict[str, object]
+    tenant_id: str | None = Field(default=None, max_length=160)
+
+
+class KernelLicenseRevocationInstallRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    document: dict[str, object]
+
 class KernelModuleCreate(BaseModel):
     model_config = {"extra": "forbid"}
     module_id: str = Field(min_length=1, max_length=100)
@@ -495,9 +509,49 @@ class JurisdictionRoleGrant(BaseModel):
     role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
 
 
+def load_kernel_license_verifiers_from_environment():
+    """Load trusted public signing keys from an operator-managed JSON manifest."""
+    configured_path = os.environ.get("WORLDCORE_LICENSE_PUBLIC_KEY_MANIFEST", "").strip()
+    if not configured_path:
+        return None, None
+    path = Path(configured_path).expanduser()
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1_048_576:
+        raise ValueError("license public-key manifest must be a bounded regular file")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("license public-key manifest is unreadable") from exc
+    entries = raw if isinstance(raw, list) else raw.get("keys", [raw]) if isinstance(raw, dict) else None
+    if not isinstance(entries, list) or not entries or len(entries) > 32:
+        raise ValueError("license public-key manifest must contain 1..32 keys")
+    public_keys: dict[str, bytes] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {
+            "key_id", "algorithm", "public_key_base64"
+        }:
+            raise ValueError("license public-key manifest entry is invalid")
+        key_id = entry["key_id"]
+        if entry["algorithm"] != "Ed25519" or not isinstance(key_id, str):
+            raise ValueError("only Ed25519 public keys are supported")
+        try:
+            key_bytes = base64.b64decode(entry["public_key_base64"], validate=True)
+        except (binascii.Error, TypeError) as exc:
+            raise ValueError("license public key is not valid base64") from exc
+        if len(key_bytes) != 32 or key_id in public_keys:
+            raise ValueError("license public key length or identifier is invalid")
+        public_keys[key_id] = key_bytes
+    return (
+        KernelLicenseVerifier(public_keys),
+        KernelLicenseRevocationVerifier(public_keys),
+    )
+
+
 def create_app(
     database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
+    *,
+    license_verifier: KernelLicenseVerifier | None = None,
+    license_revocation_verifier: KernelLicenseRevocationVerifier | None = None,
 ) -> FastAPI:
     """Create an API instance with local SQLite and explicit AI provider routing."""
     application = FastAPI(
@@ -535,6 +589,7 @@ def create_app(
                     "/pico/",
                 )
             )
+            or request.url.path.startswith("/kernel/license")
             or request.url.path == "/kernel/self-doctor"
             or request.url.path == "/kernel/recovery-assessment"
             or request.url.path == "/kernel/repair-plans"
@@ -635,7 +690,15 @@ def create_app(
         application.state.policy_store, application.state.module_permission_service
     )
     application.state.security_audit_store = SecurityAuditStore(database_path)
-    kernel = Kernel(database_path)
+    if license_verifier is None and license_revocation_verifier is None:
+        license_verifier, license_revocation_verifier = (
+            load_kernel_license_verifiers_from_environment()
+        )
+    kernel = Kernel(
+        database_path,
+        license_verifier=license_verifier,
+        license_revocation_verifier=license_revocation_verifier,
+    )
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
     if kernel.registry.get(runtime_module_id) is None:
