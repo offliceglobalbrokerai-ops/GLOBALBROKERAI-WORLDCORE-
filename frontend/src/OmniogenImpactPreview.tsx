@@ -6,6 +6,11 @@ type Props = { missions: MissionContract[]; selectedMissionId: string; onMission
 export default function OmniogenImpactPreview({ missions, selectedMissionId, onMissionChange }: Props) {
   const [action, setAction] = useState("ai.task.execute");
   const [target, setTarget] = useState("workspace/project");
+  const [provider, setProvider] = useState("ollama");
+  const [model, setModel] = useState("small");
+  const [taskPrompt, setTaskPrompt] = useState("");
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [taskOutcome, setTaskOutcome] = useState("");
   const [capability, setCapability] = useState("ai.execute");
   const [steps, setSteps] = useState(1);
   const [cost, setCost] = useState(0);
@@ -18,14 +23,19 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const isAiTask = action.trim() === "ai.task.execute";
+  const providerHasExternalEffect = !["ollama", "local"].includes(provider.trim().toLowerCase()) && !provider.trim().toLowerCase().endsWith("-local");
+  const effectiveTarget = isAiTask ? provider.trim() + ":" + model.trim() : target.trim();
+  const effectiveExternal = isAiTask ? providerHasExternalEffect : external;
+
   async function preview() {
     if (!selectedMissionId) { setError("Nejprve vyber aktivní Mission Contract."); return; }
-    setBusy(true); setError(""); setResult(null);
+    setBusy(true); setError(""); setResult(null); setTaskOutcome("");
     try {
       setResult(await api.previewImpact({
-        mission_id: selectedMissionId, action: action.trim(), target: target.trim(), capability: capability.trim(),
+        mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: capability.trim(),
         estimated_steps: steps, estimated_cost_units: cost, estimated_impact_units: impact,
-        reversibility, external_side_effect: external, data_sensitivity: sensitivity
+        reversibility, external_side_effect: effectiveExternal, data_sensitivity: sensitivity
       }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
     finally { setBusy(false); }
@@ -41,6 +51,23 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     finally { setDecisionBusy(false); }
   }
 
+  async function executeApprovedTask() {
+    if (!result || !selectedMissionId || !isAiTask || !taskPrompt.trim()) return;
+    if (result.decision !== "allow" && !(result.decision === "approval_required" && result.approval_status === "approved")) return;
+    setTaskBusy(true); setError(""); setTaskOutcome("");
+    try {
+      const task = await api.createTask({
+        prompt: taskPrompt.trim(), provider: provider.trim(), model: model.trim(),
+        mission_contract_id: selectedMissionId,
+        ...(result.approval_status === "approved" ? { impact_approval_id: result.preview_id } : {}),
+      });
+      const completed = await api.runTask(task.task_id);
+      setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Spuštění úlohy se nezdařilo.");
+    } finally { setTaskBusy(false); }
+  }
+
   return <div className="omni-detail">
     <div className="omni-domain">02 / PRE-ACTION CONSEQUENCE REVIEW</div>
     <h3>Impact Preview · analýza před akcí</h3>
@@ -49,8 +76,11 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <option value="">Vyber kontrakt</option>{missions.map(m => <option key={m.mission_id} value={m.mission_id}>{m.status.toUpperCase()} · {m.purpose.slice(0, 55)}</option>)}
     </select></label>
     <div className="omni-grid">
-      <label className="omni-field">Typ akce<input value={action} onChange={event => setAction(event.target.value)} maxLength={200} /></label>
-      <label className="omni-field">Cílový zdroj<input value={target} onChange={event => setTarget(event.target.value)} maxLength={500} /></label>
+      <label className="omni-field">Typ akce<input value={action} onChange={event => { setAction(event.target.value); setResult(null); }} maxLength={200} /></label>
+      {isAiTask ? <>
+        <label className="omni-field">AI poskytovatel<input value={provider} onChange={event => { setProvider(event.target.value); setResult(null); }} maxLength={100} /></label>
+        <label className="omni-field">Model<input value={model} onChange={event => { setModel(event.target.value); setResult(null); }} maxLength={200} /></label>
+      </> : <label className="omni-field">Cílový zdroj<input value={target} onChange={event => setTarget(event.target.value)} maxLength={500} /></label>}
       <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => setCapability(event.target.value)} maxLength={128} /></label>
       <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} onChange={event => setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1)))} /></label>
       <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} onChange={event => setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
