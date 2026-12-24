@@ -61,11 +61,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "install":
             parent = database.parent
+            if database.is_symlink():
+                raise ValueError("installation database must not be a symbolic link")
             cursor = parent
             while True:
                 if cursor.is_symlink():
                     raise ValueError("installation path must not contain symbolic links")
-                if cursor.parent == cursor or cursor.exists():
+                if cursor.parent == cursor:
                     break
                 cursor = cursor.parent
             if database.exists():
