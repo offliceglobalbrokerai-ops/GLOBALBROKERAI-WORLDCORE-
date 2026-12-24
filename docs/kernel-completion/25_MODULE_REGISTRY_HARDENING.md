@@ -28,7 +28,7 @@ Regression coverage is added in `tests/test_kernel_registry_restore.py`.
 The registry is part of the existing `globalbrokerai-worldcore` Python package; it is not a separately installable service. From the repository root, install the package using the project's declared packaging configuration:
 
 ```bash
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 ```
 
 For development and tests, install the project's declared test extras/dependencies as documented in `pyproject.toml`, then run:
