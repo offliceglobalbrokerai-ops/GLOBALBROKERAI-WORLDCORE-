@@ -232,9 +232,14 @@ class KernelLicenseManager:
         self._revocation_document = None
         self._revocation_sequence = 0
         if revocation_document is not None:
-            result = self.install_revocations(revocation_document)
-            if not result.valid:
-                raise ValueError(f"stored revocation manifest rejected: {result.reason}")
+            if self._revocation_verifier is None:
+                self._revocation_document = deepcopy(revocation_document)
+            else:
+                result = self.install_revocations(revocation_document)
+                if not result.valid:
+                    raise ValueError(
+                        f"stored revocation manifest rejected: {result.reason}"
+                    )
 
     @property
     def has_document(self) -> bool:
@@ -300,6 +305,8 @@ class KernelLicenseManager:
         )
         if not result.valid or self._revocation_document is None:
             return result
+        if self._revocation_verifier is None:
+            return LicenseVerification(False, "revocation_verification_not_configured")
         snapshot = self._revocation_verifier.verify(
             self._revocation_document,
             minimum_sequence=self._revocation_sequence - 1, now=now
