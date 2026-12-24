@@ -223,6 +223,25 @@ class PluginProcessSupervisor:
             "termination_failures": failed,
         }
 
+    def recover_orphaned_executions(self, execution_ids: Sequence[str]) -> dict[str, int] | None:
+        """Clean cgroups belonging only to executions durably marked interrupted.
+
+        Returns None when cgroup containment is not configured; process groups
+        alone cannot provide reliable cross-process crash recovery.
+        """
+        if self._cgroup_manager is None:
+            return None
+        cleaned = 0
+        missing = 0
+        for execution_id in execution_ids:
+            if not isinstance(execution_id, str) or not execution_id.strip():
+                raise ValueError("execution_ids must contain non-empty strings")
+            if self._cgroup_manager.recover_orphaned_execution(execution_id):
+                cleaned += 1
+            else:
+                missing += 1
+        return {"cgroups_terminated_and_removed": cleaned, "cgroups_not_found": missing}
+
     @staticmethod
     def _terminate_process(process: subprocess.Popen) -> None:
         import signal
