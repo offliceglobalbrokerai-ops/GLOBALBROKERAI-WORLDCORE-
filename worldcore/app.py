@@ -751,7 +751,14 @@ def create_app(
             raise HTTPException(status_code=502, detail="Isolated plugin execution failed") from exc
         completed = application.state.mission_store.append_receipt(
             payload.mission_id, "plugin.execution.succeeded", plugin_id,
-            {"version": payload.version, "return_code": result.return_code, "output": result.output},
+            {
+                "version": payload.version,
+                "return_code": result.return_code,
+                "output_sha256": hashlib.sha256(
+                    json.dumps(result.output, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                ).hexdigest(),
+                "output_keys": sorted(result.output.keys()),
+            },
             tenant_id=ctx.organization_id,
         )
         kernel.record_event(
