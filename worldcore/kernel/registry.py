@@ -235,11 +235,13 @@ class ModuleRegistry:
                 ]
                 if unavailable:
                     raise ValueError("cannot restore module before its dependencies")
-            if state is ModuleState.DISABLED and any(
+            if state is not ModuleState.ENABLED and any(
                 item.state is ModuleState.ENABLED and module_id in item.dependencies
                 for item in self._modules.values()
             ):
-                raise ValueError("cannot disable a module with enabled dependents")
+                raise ValueError(
+                    "cannot restore a non-enabled state while enabled dependents exist"
+                )
             return self._replace_state(current, state)
 
     def _require(self, module_id: str) -> RegisteredModule:
