@@ -139,7 +139,7 @@ Implemented on the OMNIOGEN work branch:
 
 - `worldcore/omniogen/impact.py` defines a bounded action-plan schema and deterministic rule engine.
 - The engine validates mission status and expiry, requested capability, explicitly forbidden actions, and remaining step/cost/impact budgets without consuming any budget.
-- Risk classification considers reversibility, external side effects, data sensitivity, estimated impact, and estimated cost. Critical action classes (financial transfer, credential export, security disable, and mass delete) are blocked from this generic path.
+- Risk classification considers reversibility, external side effects, data sensitivity, estimated impact, and estimated cost. The generic path uses an explicit action-to-capability allowlist; unknown action types and capability mismatches fail closed. Critical action classes (financial transfer, credential export, security disable, and mass delete) are blocked from this generic path.
 - Decisions are explicit: `allow`, `approval_required`, or `block`; the response includes machine-readable reasons, mitigations, risk points, and flags proving that preview did not start execution or consume budget.
 - `POST /omniogen/impact-preview` is protected by the existing installation bearer-token middleware when API tokens are configured. `POST /organizations/{organization_id}/omniogen/impact-preview` resolves the authenticated organization member and reads only that organization's mission.
 - Each preview is recorded as `impact.preview` in the corresponding installation or tenant evidence chain.
