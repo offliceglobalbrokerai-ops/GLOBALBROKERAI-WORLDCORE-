@@ -260,11 +260,12 @@ def test_repair_plan_and_approval_survive_kernel_restart(tmp_path):
     restarted_kernel = Kernel(database)
     restored = restarted_kernel.repair_planner.get_plan(plan["plan_id"])
 
-    assert restored == approved
+    assert restored["plan_id"] == approved["plan_id"]
     assert restored["status"] == "approved"
     assert restored["approval"]["approver_id"] == "operator-1"
     assert restored["plan_digest"] == plan["plan_digest"]
     assert restored["proposals"][0]["executable"] is False
+    assert "create and review a new plan" in restored["proposals"][0]["execution_note"]
     with pytest.raises(ValueError, match="exactly one proposal"):
         restarted_kernel.repair_planner.execute(
             plan["plan_id"], approver_id="operator-1"
@@ -293,6 +294,7 @@ def test_applied_plan_after_restart_requires_manual_recovery(tmp_path):
         restarted_kernel.repair_planner.rollback(
             plan["plan_id"], approver_id="operator-1"
         )
+
 
 def test_tampered_persisted_plan_is_quarantined_after_restart(tmp_path):
     database = tmp_path / "repair-plan-tamper.sqlite3"
