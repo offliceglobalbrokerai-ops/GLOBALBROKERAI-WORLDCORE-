@@ -4,6 +4,7 @@ export type OmegaStatus = {
   production_ready: boolean;
   module_count: number;
   enabled_count: number;
+  modules: Array<{ module_id: string; version: string; state: string; dependencies: string[] }>;
   service_count: number;
   initialized_service_count: number;
   external_component_count: number;
@@ -104,6 +105,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
+  omegaSetModuleState: (moduleId: string, enabled: boolean) =>
+    request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
