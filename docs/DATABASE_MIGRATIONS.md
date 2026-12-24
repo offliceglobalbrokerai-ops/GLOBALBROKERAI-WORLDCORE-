@@ -19,6 +19,12 @@ The shared migration runner provides additive, versioned and checksummed schema 
   confirmations.
 - The runner does not delete or reassign legacy records.
 
+## Kernel store schema history
+
+The kernel's own SQLite store records a checksummed baseline in `kernel_schema_migrations`. Existing databases are initialized idempotently before the baseline is recorded. A mismatch in the recorded baseline name or checksum fails startup. The baseline is an integrity marker for the current inline schema; it is not a claim that all historical kernel DDL has been rewritten as replayable version-by-version migrations. New kernel schema changes must use new immutable versions.
+
+See [Kernel database recovery and schema history](KERNEL_STORE_RECOVERY.md) for read-only backup checks and atomic restore behavior.
+
 ## Adding a migration
 
 1. Add a monotonically increasing version to `worldcore/schema_migrations.py`.
