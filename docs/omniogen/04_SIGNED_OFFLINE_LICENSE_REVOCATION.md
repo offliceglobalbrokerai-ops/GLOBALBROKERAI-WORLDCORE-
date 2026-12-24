@@ -15,7 +15,8 @@ execution, external security review, or commercial release approval is claimed.
   whether its license ID appears in the currently installed revocation snapshot.
 - A revoked license fails closed with the reason license_revoked.
 - A snapshot with a sequence that is not strictly newer than the installed
-  sequence is rejected as stale_sequence.
+  sequence is rejected as stale_sequence. Revocation is cumulative: a newer
+  snapshot cannot remove an ID already revoked by the currently installed one.
 - The snapshot is restored and re-verified on Kernel restart.
 
 ## Operator issuance
