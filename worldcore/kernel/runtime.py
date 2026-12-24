@@ -93,7 +93,7 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
-                dependency_constraints=entry.dependency_constraints,
+                dependency_constraints=entry.dependency_constraints, actor_id=actor_id,
             )
         except Exception:
             if previous is not None:
@@ -159,7 +159,7 @@ class Kernel:
         changed, inserted = self.store.mutate_module_grant_with_event(
             module_id, capability, grant=False,
             event_id=event.event_id, event_name=event.name, payload=event.payload,
-            occurred_at=event.occurred_at.isoformat(),
+            occurred_at=event.occurred_at.isoformat(), actor_id=actor_id,
         )
         if changed:
             self.policy.revoke(module_id, capability)
@@ -261,6 +261,7 @@ class Kernel:
             deleted, inserted = self.store.delete_module_with_event(
                 module_id, event_id=event.event_id, event_name=event.name,
                 payload=event.payload, occurred_at=event.occurred_at.isoformat(),
+                actor_id=actor_id,
             )
             if not deleted:
                 raise KeyError(f"unknown module: {module_id}")
