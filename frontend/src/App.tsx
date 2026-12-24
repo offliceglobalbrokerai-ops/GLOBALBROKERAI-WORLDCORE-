@@ -50,7 +50,12 @@ function Dashboard() {
     }
   }, [provider]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    const onSessionUpdated = () => { void refresh(); };
+    window.addEventListener("worldcore:session-updated", onSessionUpdated);
+    return () => window.removeEventListener("worldcore:session-updated", onSessionUpdated);
+  }, [refresh]);
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
