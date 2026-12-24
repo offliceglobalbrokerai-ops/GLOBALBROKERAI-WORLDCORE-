@@ -55,6 +55,12 @@ class OmegaWorkflowPause(BaseModel):
     severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
 
 
+class OmegaWorkflowReview(BaseModel):
+    outcome: str = Field(pattern="^(accepted|rejected|needs_revision)$")
+    findings: str = Field(default="", max_length=5000)
+    reviewer: str = Field(default="operator", min_length=1, max_length=128)
+
+
 
 class OmegaDecisionRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
@@ -557,6 +563,19 @@ def create_app(
             return omega.reconcile_agent_workflow(workflow_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/review", tags=["omega"])
+    def omega_review_workflow_step(
+        workflow_id: str, step_id: str, payload: OmegaWorkflowReview
+    ):
+        try:
+            return omega.review_agent_workflow_step(
+                workflow_id, step_id, **payload.model_dump()
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/retry", tags=["omega"])
     def omega_retry_workflow_step(workflow_id: str, step_id: str):
