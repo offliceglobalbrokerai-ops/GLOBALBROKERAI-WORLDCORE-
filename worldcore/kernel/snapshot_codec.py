@@ -48,8 +48,13 @@ class KernelAeadSnapshotCodec:
             if not isinstance(key, bytes) or len(key) != 32:
                 raise ValueError("recovery encryption keys must be exactly 32 bytes")
             normalized[key_id] = bytes(key)
-        if active_key_id not in normalized:
-            raise ValueError("active recovery key ID is not present in the keyring")
+        if (
+            not isinstance(active_key_id, str)
+            or len(active_key_id) > 64
+            or _KEY_ID.fullmatch(active_key_id) is None
+            or active_key_id not in normalized
+        ):
+            raise ValueError("active recovery key ID is invalid or absent from the keyring")
         self._keys = normalized
         self._active_key_id = active_key_id
 
