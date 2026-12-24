@@ -54,6 +54,7 @@ Select a database for every operation. The default is
 worldcore-kernel --database ./data/kernel.sqlite3 init
 worldcore-kernel --database ./data/kernel.sqlite3 status
 worldcore-kernel --database ./data/kernel.sqlite3 doctor
+worldcore-kernel --database ./data/kernel.sqlite3 upgrade
 worldcore-kernel --database ./data/kernel.sqlite3 modules
 worldcore-kernel --database ./data/kernel.sqlite3 register example.module 1.0.0
 worldcore-kernel --database ./data/kernel.sqlite3 grant example.module example.read
@@ -69,6 +70,7 @@ worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.
 - `init` creates the database and verifies SQLite integrity.
 - `status` reports storage, module dependency, capability, event-bus,
   resource-accounting and audit health.
+- `upgrade` opens the database, applies any pending schema migration, then reports the resulting schema version, pre-migration backup path (if a migration was needed), SQLite integrity and audit-chain integrity. Schema migrations also run automatically when another command first opens an older database.
 - `doctor` performs a read-only installation diagnostic and reports the kernel
   health summary, SQLite integrity and foreign-key check, schema version, and
   audit-chain integrity together. It exits 1 if any of these checks fails.
