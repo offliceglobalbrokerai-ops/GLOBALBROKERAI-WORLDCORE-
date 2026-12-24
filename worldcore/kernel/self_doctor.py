@@ -58,11 +58,26 @@ class KernelSelfDoctor:
             else:
                 severity, title = "medium", f"{component.replace('_', ' ')} check failed"
             recommendations = {
-                "sqlite": "Restrict writes, preserve the database, and validate a known-good backup before any restore.",
-                "audit_chain": "Pause privileged repair operations and preserve the audit database for integrity investigation.",
-                "module_dependencies": "Review the dependency graph and restore required modules only after checking their versions and owners.",
-                "capability_grants": "Review orphaned grants and revoke only after confirming the owning module and tenant scope.",
-                "execution": "Keep plugin execution disabled until OS isolation and resource enforcement are independently verified.",
+                "sqlite": (
+                    "Restrict writes, preserve the database, and validate a known-good "
+                    "backup before any restore."
+                ),
+                "audit_chain": (
+                    "Pause privileged repair operations and preserve the audit database "
+                    "for integrity investigation."
+                ),
+                "module_dependencies": (
+                    "Review the dependency graph and restore required modules only after "
+                    "checking their versions and owners."
+                ),
+                "capability_grants": (
+                    "Review orphaned grants and revoke only after confirming the owning "
+                    "module and tenant scope."
+                ),
+                "execution": (
+                    "Keep plugin execution disabled until OS isolation and resource "
+                    "enforcement are independently verified."
+                ),
             }
             evidence = dict(raw)
             stable = json.dumps(
@@ -76,11 +91,18 @@ class KernelSelfDoctor:
                 severity=severity,
                 title=title,
                 detail=str(raw.get("reason") or raw.get("error") or "Health check did not pass."),
-                recommended_action=recommendations.get(component, "Inspect the evidence and review the affected component before making changes."),
+                recommended_action=recommendations.get(
+                    component,
+                    "Inspect the evidence and review the affected component before making changes.",
+                ),
                 evidence=evidence,
                 repairable=False,
             ))
-        findings.sort(key=lambda item: (_SEVERITY_ORDER[item.severity], item.component, item.finding_id))
+        findings.sort(
+            key=lambda item: (
+                _SEVERITY_ORDER[item.severity], item.component, item.finding_id
+            )
+        )
         return {
             "status": report.get("status", "unknown"),
             "healthy": report.get("ok") is True,
