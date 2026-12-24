@@ -21,8 +21,9 @@ arbitrary operations from diagnostic evidence.
 ## Lifecycle
 
 1. `create_plan()` creates a plan with a stable plan ID and SHA-256 digest over
-   immutable diagnostic/proposal content; lifecycle state and approval metadata
-   are deliberately excluded so the digest remains verifiable after transitions.
+   immutable diagnostic/proposal content; lifecycle state, approval metadata and
+   runtime handler-availability flags are excluded so the digest remains stable
+   across approval and restart transitions.
 2. The operator reviews the exact proposal, risk, reversibility and adapter status.
 3. `approve(plan_id, approver_id, plan_digest)` binds approval to that exact digest.
 4. `execute(plan_id, approver_id)` requires the same approving operator and exactly
