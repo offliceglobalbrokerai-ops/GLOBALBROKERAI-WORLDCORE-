@@ -94,6 +94,7 @@ class PluginProcessSupervisor:
         # Execution IDs are reserved before Popen to make startup cancellable.
         self._starting_ids: set[str] = set()
         self._cancelled_ids: set[str] = set()
+        self._closed = False
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
         self.max_input_bytes = max_input_bytes
@@ -197,6 +198,31 @@ class PluginProcessSupervisor:
             if execution_id not in self._active_processes and execution_id not in self._starting_ids:
                 self._cancelled_ids.discard(execution_id)
 
+    def shutdown(self) -> dict[str, int]:
+        """Fence new launches and terminate every active or starting process boundary."""
+        with self._active_lock:
+            self._closed = True
+            active_ids = tuple(self._active_processes)
+            starting_ids = tuple(self._starting_ids)
+            for execution_id in starting_ids:
+                self._cancelled_ids.add(execution_id)
+        terminated = 0
+        failed = 0
+        for execution_id in active_ids:
+            try:
+                if self.cancel(execution_id):
+                    terminated += 1
+                else:
+                    failed += 1
+            except OSError:
+                failed += 1
+        return {
+            "active_processes_seen": len(active_ids),
+            "starting_processes_fenced": len(starting_ids),
+            "termination_requests_confirmed": terminated,
+            "termination_failures": failed,
+        }
+
     @staticmethod
     def _terminate_process(process: subprocess.Popen) -> None:
         import signal
@@ -263,8 +289,10 @@ class PluginProcessSupervisor:
             raise ValueError("execution_id must be a non-empty string")
         if self._cgroup_manager is not None and execution_id is None:
             raise ValueError("execution_id is required when cgroup enforcement is enabled")
-        if execution_id is not None:
-            with self._active_lock:
+        with self._active_lock:
+            if self._closed:
+                raise SandboxExecutionError("plugin process supervisor is shutting down")
+            if execution_id is not None:
                 if execution_id in self._active_processes or execution_id in self._starting_ids:
                     raise SandboxExecutionError("execution_id already has an active process")
                 if execution_id in self._cancelled_ids:
