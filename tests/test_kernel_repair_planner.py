@@ -218,3 +218,23 @@ def test_repair_plan_cannot_downgrade_known_critical_finding(tmp_path):
     assert proposal["priority"] == "P0"
     assert proposal["priority_floor_applied"] is True
     assert proposal["reported_severity"] == "low"
+
+def test_repair_plan_keeps_optional_sandbox_advisory_informational(tmp_path):
+    kernel = Kernel(tmp_path / "repair-sandbox-advisory.sqlite3")
+    diagnostic = {
+        "status": "advisory",
+        "findings": [{
+            "check": "execution",
+            "severity": "info",
+            "recommendation": "Review sandbox readiness before enabling execution.",
+        }],
+    }
+
+    plan = kernel.repair_planner.create_plan(diagnostic)
+
+    proposal = plan["proposals"][0]
+    assert proposal["priority"] == "P4"
+    assert proposal["severity"] == "info"
+    assert proposal["priority_floor_applied"] is False
+    assert proposal["risk"] == "medium"
+
