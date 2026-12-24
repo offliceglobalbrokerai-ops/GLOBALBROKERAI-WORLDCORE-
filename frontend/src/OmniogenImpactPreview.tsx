@@ -107,6 +107,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
       <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
+      <div className="omni-row"><span>SHA-256 plánu</span><strong>{result.plan_hash.slice(0, 20)}…</strong></div>
       {result.approval_status === "pending" && <div className="omni-tabs">
         <button className="omni-button primary" type="button" disabled={decisionBusy} onClick={() => void decide("approved")}>Schválit přesně tento plán</button>
         <button className="omni-button" type="button" disabled={decisionBusy} onClick={() => void decide("rejected")}>Zamítnout plán</button>
