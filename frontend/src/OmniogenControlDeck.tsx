@@ -45,6 +45,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [maxSteps, setMaxSteps] = useState(8);
   const [maxCostUnits, setMaxCostUnits] = useState(0);
   const [maxImpactUnits, setMaxImpactUnits] = useState(0);
+  const [testCostUnits, setTestCostUnits] = useState(0);
+  const [testImpactUnits, setTestImpactUnits] = useState(0);
   const [selectedMissionId, setSelectedMissionId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -104,7 +106,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     try {
       const capability = selectedMission.capabilities[0];
       if (!capability) throw new Error("Kontrakt neobsahuje žádnou schopnost k ověření.");
-      await api.authorizeMission(selectedMission.mission_id, { capability, action: "omniogen.authorization.check", steps: 1 });
+      await api.authorizeMission(selectedMission.mission_id, { capability, action: "omniogen.authorization.check", steps: 1, cost_units: testCostUnits, impact_units: testImpactUnits });
       setNotice("Kernel povolil kontrolní akci a odečetl jeden krok z rozpočtu. Tímto se nespustil samostatný AI úkol.");
       await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Autorizace byla zamítnuta."); await refresh(); }
@@ -196,7 +198,11 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
           <div className="omni-row"><span>Nákladové jednotky</span><strong>{selectedMission.used_cost_units} / {selectedMission.max_cost_units}</strong></div>
           <div className="omni-row"><span>Jednotky dopadu</span><strong>{selectedMission.used_impact_units} / {selectedMission.max_impact_units}</strong></div>
           <div className="omni-row"><span>Kontrakt ID</span><strong>{selectedMission.mission_id}</strong></div>
-          <button className="omni-button primary" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void authorizeMission()}>Otestovat serverové povolení</button>
+          <div className="omni-grid">
+            <label className="omni-field">Testovací nákladové jednotky<input type="number" min={0} max={1000000} value={testCostUnits} onChange={(event) => setTestCostUnits(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+            <label className="omni-field">Testovací jednotky dopadu<input type="number" min={0} max={1000000} value={testImpactUnits} onChange={(event) => setTestImpactUnits(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+          </div>
+          <button className="omni-button primary" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void authorizeMission()}>Otestovat serverové povolení a rozpočet</button>
           <button className="omni-button" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void revokeMission()}>Odvolat kontrakt</button>
         </> : <p>Vyber existující kontrakt nebo vytvoř nový.</p>}
       </div>
