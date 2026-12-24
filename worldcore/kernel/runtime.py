@@ -16,7 +16,11 @@ from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
 from worldcore.kernel.self_doctor import KernelSelfDoctor
 from worldcore.kernel.repair_planner import KernelRepairPlanner
-from worldcore.kernel.licensing import KernelLicenseManager, KernelLicenseVerifier
+from worldcore.kernel.licensing import (
+    KernelLicenseManager,
+    KernelLicenseVerifier,
+    LicenseVerification,
+)
 
 
 def _lifecycle_synchronized(method):
@@ -360,7 +364,7 @@ class Kernel:
         document: object,
         *,
         tenant_id: str | None = None,
-    ):
+    ) -> LicenseVerification:
         """Verify and persist a signed license envelope; invalid documents fail closed."""
         if self.license_manager is None:
             raise RuntimeError("Kernel license verification is not configured")
