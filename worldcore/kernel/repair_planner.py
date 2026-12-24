@@ -204,6 +204,7 @@ class KernelRepairPlanner:
             raise ValueError("approver_id must be a non-empty identifier of at most 128 characters")
         with self._lock:
             plan = self._require_plan(plan_id)
+            self._assert_plan_integrity(plan)
             if plan["status"] != "pending_approval":
                 raise ValueError("only a pending plan can be approved")
             if not isinstance(plan_digest, str) or plan_digest != plan["plan_digest"]:
@@ -223,6 +224,7 @@ class KernelRepairPlanner:
         """Execute a single approved proposal with backup, verification and compensation."""
         with self._lock:
             plan = self._require_plan(plan_id)
+            self._assert_plan_integrity(plan)
             approval = plan.get("approval")
             if plan["status"] != "approved" or not isinstance(approval, dict):
                 raise ValueError("plan must be explicitly approved before execution")
@@ -300,6 +302,7 @@ class KernelRepairPlanner:
         """Compensate a verified repair; requires the original approving operator."""
         with self._lock:
             plan = self._require_plan(plan_id)
+            self._assert_plan_integrity(plan)
             approval = plan.get("approval")
             if plan["status"] != "applied" or not isinstance(approval, dict):
                 raise ValueError("only an applied plan can be rolled back")
@@ -355,6 +358,26 @@ class KernelRepairPlanner:
         if plan is None:
             raise KeyError("repair plan not found")
         return plan
+
+    def _assert_plan_integrity(self, plan: dict[str, object]) -> None:
+        """Quarantine in-memory plan tampering before approval or repair actions."""
+        expected = plan.get("plan_digest")
+        if isinstance(expected, str) and expected == self._digest(plan):
+            return
+        plan["status"] = "integrity_error"
+        plan["approval"] = None
+        plan["execution"] = {
+            "recovery_note": (
+                "Plan content no longer matches its immutable approval digest. "
+                "All approval, execution and rollback actions are blocked."
+            ),
+        }
+        self._persist_plan(plan)
+        self._kernel.record_event(
+            "kernel.repair.plan_integrity_rejected",
+            {"plan_id": plan.get("plan_id")},
+        )
+        raise ValueError("repair plan integrity check failed; all actions are blocked")
 
     @staticmethod
     def _digest(plan: dict[str, object]) -> str:
