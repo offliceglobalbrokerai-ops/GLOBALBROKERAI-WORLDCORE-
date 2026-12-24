@@ -52,7 +52,7 @@ def _signed_documents():
     cleared_claims = {
         "product_id": "globalbrokerai.kernel",
         "sequence": 2,
-        "issued_at": (now + timedelta(seconds=1)).isoformat(),
+        "issued_at": now.isoformat(),
         "revoked_license_ids": [],
     }
     cleared_document = {
