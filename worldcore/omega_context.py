@@ -20,7 +20,12 @@ class OmegaContextStore:
     def __init__(self, database_path: str | Path = ":memory:") -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_uri = None
+        self._memory_anchor = None
+        if self.database_path == ":memory:":
+            self._memory_uri = f"file:omega_context_{uuid4().hex}?mode=memory&cache=shared"
+            self._memory_anchor = sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(
@@ -75,7 +80,10 @@ class OmegaContextStore:
             )
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_path, timeout=10)
+        if self._memory_uri is not None:
+            db = sqlite3.connect(self._memory_uri, uri=True, timeout=10)
+        else:
+            db = sqlite3.connect(self.database_path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
 
