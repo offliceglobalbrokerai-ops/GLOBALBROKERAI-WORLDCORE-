@@ -189,7 +189,6 @@ def test_omega_binds_kernel_and_exposes_metadata_only_module_inventory(tmp_path)
         assert omega.snapshot()["central_authority"]["count"] == 1
     finally:
         orchestrator.shutdown()
-        kernel.store.close()
 
 
 def test_omega_rejects_rebinding_to_a_different_kernel(tmp_path):
@@ -205,5 +204,3 @@ def test_omega_rejects_rebinding_to_a_different_kernel(tmp_path):
             omega.bind_kernel(second)
     finally:
         orchestrator.shutdown()
-        first.store.close()
-        second.store.close()
