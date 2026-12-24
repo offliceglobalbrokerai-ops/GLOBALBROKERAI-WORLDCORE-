@@ -1129,8 +1129,13 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
             item for item in kernel.list_modules()
             if item.module_id != application.state.ai_runtime_module_id
         ]
+        health_report = kernel.health.report()
+        health_checks = health_report.get("checks", {})
         return {
-            "status": "ready",
+            "status": "ready" if health_report.get("ok") is True else "degraded",
+            "health": health_report,
+            "database_integrity": health_checks.get("sqlite", {}),
+            "audit_integrity": health_checks.get("audit_chain", {}),
             "modules_total": len(modules),
             "modules_enabled": sum(item.state is ModuleState.ENABLED for item in modules),
             "capability_grants": sum(
