@@ -283,3 +283,50 @@ def test_omega_registry_mutations_require_kernel_binding():
             omega.unregister_module("module.alpha")
     finally:
         orchestrator.shutdown()
+
+
+def test_omega_routes_policy_evaluation_through_durable_central_decision_service(tmp_path):
+    from worldcore.kernel.policy import (
+        CentralPolicyDecisionService, PolicyRequest, PolicyStore,
+    )
+
+    orchestrator = AIOrchestrator()
+    omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+    store = PolicyStore(tmp_path / "omega-policy.sqlite3")
+    service = CentralPolicyDecisionService(store)
+    try:
+        with pytest.raises(RuntimeError, match="not bound"):
+            omega.evaluate_policy(PolicyRequest(
+                principal_id="user-1", action="files.read",
+                resource_type="file", resource_id="file-1",
+                module_id="module.files",
+            ))
+        omega.bind_decision_service(service)
+        result = omega.evaluate_policy(PolicyRequest(
+            principal_id="user-1", action="files.read",
+            resource_type="file", resource_id="file-1",
+            module_id="module.files",
+        ))
+        assert result["authority"] == "OMEGA"
+        assert result["allowed"] is False
+        assert result["effect"] == "deny"
+        assert result["reason"] == "no_matching_allow_rule"
+        assert result["decision_id"] == 1
+        assert len(store.decisions("user-1")) == 1
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_rejects_rebinding_policy_decision_authority(tmp_path):
+    from worldcore.kernel.policy import CentralPolicyDecisionService, PolicyStore
+
+    orchestrator = AIOrchestrator()
+    first = CentralPolicyDecisionService(PolicyStore(tmp_path / "first.sqlite3"))
+    second = CentralPolicyDecisionService(PolicyStore(tmp_path / "second.sqlite3"))
+    try:
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        omega.bind_decision_service(first)
+        with pytest.raises(RuntimeError, match="another decision service"):
+            omega.bind_decision_service(second)
+    finally:
+        orchestrator.shutdown()
