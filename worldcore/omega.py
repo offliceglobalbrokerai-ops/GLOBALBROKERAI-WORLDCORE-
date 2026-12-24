@@ -11,6 +11,7 @@ from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
 from worldcore.omega_brain import OmegaCentralBrain
 from worldcore.omega_function_registry import OmegaFunctionRegistry
+from worldcore.omega_function_runtime import OmegaSubfunctionRuntime
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
@@ -39,6 +40,7 @@ class OmegaControlPlane:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
         self.function_registry = OmegaFunctionRegistry()
+        self.subfunction_runtime = OmegaSubfunctionRuntime(self)
         self.decision_engine = OmegaDecisionEngine()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -256,6 +258,18 @@ class OmegaControlPlane:
         """Verify that all 100 registered subfunctions point to the main function."""
         self._require_authority()
         return self.function_registry.validate()
+
+    def list_subfunction_capabilities(self) -> dict[str, Any]:
+        """Return implementation coverage and adapter requirements for all 100 subfunctions."""
+        self._require_authority()
+        return self.subfunction_runtime.list_capabilities()
+
+    def execute_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Execute one explicitly implemented subfunction; adapter-gate the rest."""
+        self._require_authority()
+        return self.subfunction_runtime.execute(function_id, payload)
 
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
