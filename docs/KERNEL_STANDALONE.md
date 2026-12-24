@@ -74,6 +74,30 @@ health or integrity check exits with status 1. Invalid operations and
 operational failures are reported to stderr and exit with status 2.
 
 
+## API server startup
+
+The repository installs a separate `worldcore-serve` entry point for the
+HTTP API. Start it in the foreground under an operating-system service
+manager rather than using a custom PID-file daemon:
+
+```bash
+worldcore-serve --host 127.0.0.1 --port 8000
+```
+
+The default bind is loopback-only. A non-loopback literal IP address requires
+`WORLDCORE_API_TOKEN` to contain at least 32 non-whitespace characters.
+Use a secret manager or protected service environment; do not put the token
+on the command line or in source control. The server validates TCP port
+bounds before startup and is explicitly configured for one worker process.
+For remote access, place a separately configured TLS reverse proxy in front
+of the loopback service and restrict network access at the host firewall.
+
+Run the server under a dedicated unprivileged OS account with a private
+working directory, explicit environment file permissions, restart policy and
+logs managed by systemd, launchd or Windows Service Control Manager. Service
+unit files must be reviewed and customized for the target host before use;
+the repository does not silently install or enable operating-system services.
+
 ## Kernel operator access
 
 Kernel administration endpoints require a valid account bearer session and an
