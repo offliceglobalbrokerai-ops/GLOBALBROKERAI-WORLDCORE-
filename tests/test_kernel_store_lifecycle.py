@@ -582,3 +582,32 @@ def test_independent_installations_keep_configuration_and_audit_separate(tmp_pat
     assert first.audit_integrity()["ok"] is True
     assert second.audit_integrity()["ok"] is True
 
+
+
+def test_kernel_store_records_schema_version_atomically(tmp_path):
+    database = tmp_path / "schema-version.sqlite3"
+    store = KernelStore(database)
+
+    report = store.integrity_check()
+    assert report["ok"] is True
+    assert report["schema_version"] == KernelStore.SCHEMA_VERSION
+
+
+def test_kernel_store_refuses_newer_schema_without_modifying_database(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "future-schema.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute("PRAGMA user_version = 999")
+    connection.execute("CREATE TABLE preserve_me (value TEXT NOT NULL)")
+    connection.execute("INSERT INTO preserve_me(value) VALUES ('keep')")
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(RuntimeError, match="newer than supported"):
+        KernelStore(database)
+
+    connection = sqlite3.connect(database)
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
+    assert connection.execute("SELECT value FROM preserve_me").fetchone()[0] == "keep"
+    connection.close()
