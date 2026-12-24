@@ -16,12 +16,12 @@ class KernelSelfDoctor:
         "sqlite": (
             "critical",
             "Kernel database integrity check failed.",
-            "Stop writes and investigate the SQLite integrity and foreign-key errors before continuing.",
+            "Stop writes and investigate SQLite integrity and foreign-key errors before continuing.",
         ),
         "module_dependencies": (
             "high",
             "One or more modules have missing or inactive dependencies.",
-            "Review the listed module/dependency pairs; restore or disable affected modules deliberately.",
+            "Review listed module/dependency pairs; restore or disable affected modules deliberately.",
         ),
         "capability_grants": (
             "high",
@@ -31,7 +31,7 @@ class KernelSelfDoctor:
         "audit_chain": (
             "critical",
             "The audit chain could not be verified.",
-            "Preserve the database and investigate the audit-integrity report before making changes.",
+            "Preserve the database and investigate audit integrity before making changes.",
         ),
     }
 
@@ -60,7 +60,7 @@ class KernelSelfDoctor:
                 "status": "diagnostic_error",
                 "ok": False,
                 "read_only": True,
-                "summary": {"checks": 0, "findings": 1, "critical": 1, "high": 0, "medium": 0, "low": 0, "info": 0},
+                "summary": {\n                    "checks": 0, "findings": 1, "critical": 1,\n                    "high": 0, "medium": 0, "low": 0, "info": 0,\n                },
                 "findings": [finding],
                 "health": None,
             }
@@ -73,7 +73,7 @@ class KernelSelfDoctor:
                 check="health_report",
                 severity="critical",
                 title="Kernel health monitor returned an invalid report.",
-                recommendation="Inspect the health monitor output contract and correct the report producer.",
+                recommendation=(\n                    "Inspect the health-monitor output contract and correct the report producer."\n                ),
                 evidence={"expected": "checks mapping"},
             ))
         else:
@@ -83,7 +83,7 @@ class KernelSelfDoctor:
                         check=str(check_name),
                         severity="high",
                         title="A health check returned an invalid result.",
-                        recommendation="Inspect the check implementation and ensure it returns a structured result.",
+                        recommendation=(\n                            "Inspect the check implementation and ensure it returns a structured result."\n                        ),
                         evidence={"result_type": type(result).__name__},
                     ))
                     continue
@@ -102,7 +102,7 @@ class KernelSelfDoctor:
                         title="Isolated plugin execution is not verified as available.",
                         recommendation=(
                             "Keep untrusted plugin execution disabled until an operator-reviewed "
-                            "OS isolation launcher and its enforcement controls are independently verified."
+                            "OS isolation launcher and enforcement controls are independently verified."
                         ),
                         evidence=self._safe_evidence(result),
                     ))
