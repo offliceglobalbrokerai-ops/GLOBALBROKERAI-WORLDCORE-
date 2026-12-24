@@ -8,6 +8,7 @@ import {
   type KernelRepairPlan,
   type KernelRecoveryAssessment,
   type KernelStatus,
+  type KernelLicenseStatus,
 } from "./api";
 
 type KernelModule = {
@@ -20,6 +21,7 @@ type KernelModule = {
 type KernelSetting = { key: string; value: unknown; updated_at?: string };
 type RuntimeData = {
   status: KernelStatus;
+  license: KernelLicenseStatus;
   health: KernelHealthReport;
   doctor: KernelDoctorReport;
   recovery: KernelRecoveryAssessment;
@@ -55,13 +57,17 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
   const [configKey, setConfigKey] = useState("");
   const [configValue, setConfigValue] = useState("{}");
   const [repairPlan, setRepairPlan] = useState<KernelRepairPlan | null>(null);
+  const [licenseJson, setLicenseJson] = useState("");
+  const [licenseTenant, setLicenseTenant] = useState("");
+  const [revocationJson, setRevocationJson] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [status, health, doctor, recovery, auditIntegrity, audit, events, capabilities, modules, config] = await Promise.all([
+      const [status, license, health, doctor, recovery, auditIntegrity, audit, events, capabilities, modules, config] = await Promise.all([
         api.kernelStatus(),
+        api.kernelLicenseStatus(),
         api.kernelHealth(),
         api.kernelSelfDoctor(),
         api.kernelRecoveryAssessment(),
@@ -73,7 +79,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
         api.kernelConfig(),
       ]);
       setData({
-        status, health, doctor, recovery, auditIntegrity,
+        status, license, health, doctor, recovery, auditIntegrity,
         audit: audit.entries, events: events.events,
         grants: capabilities.grants, modules: modules.modules,
         settings: config.settings,
@@ -155,6 +161,35 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
     }
   }
 
+
+  async function installLicense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let document: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(licenseJson);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+      document = parsed as Record<string, unknown>;
+    } catch { setError("Licence musí být platný JSON objekt podepsaného dokumentu."); return; }
+    await perform(
+      () => api.kernelInstallLicense(document, licenseTenant.trim() || null),
+      "Podepsaná licence byla ověřena a nainstalována.",
+    );
+  }
+
+  async function installRevocations(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let document: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(revocationJson);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+      document = parsed as Record<string, unknown>;
+    } catch { setError("Revokační manifest musí být platný JSON objekt."); return; }
+    if (!window.confirm("Nainstalovat podepsaný revokační snapshot? Odebraná licence zůstane zablokovaná.")) return;
+    await perform(
+      () => api.kernelInstallLicenseRevocations(document),
+      "Podepsaný revokační snapshot byl ověřen a nainstalován.",
+    );
+  }
   async function createRepairPlan() {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -243,6 +278,35 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             <RuntimeRow label="Režim" value={data.doctor.read_only ? "Pouze diagnostika – bez automatických oprav" : "Neznámý"} />
             <button className="secondary" style={{ marginTop: 14 }} onClick={() => void perform(() => api.kernelSelfDoctor(), "Nová diagnostika byla načtena.")} disabled={busy}>Spustit diagnostiku znovu</button>
           </div>
+        </div>
+
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-heading"><div><p className="eyebrow">02A / LICENSE MANAGER</p><h3>OMNIOGEN licence</h3></div><span className={data.license.valid === true ? "status-good" : "status-bad"}>{data.license.installed ? (data.license.valid ? "PLATNÁ" : "NEPLATNÁ") : "BEZ LICENCE"}</span></div>
+          <div className="status-list">
+            <RuntimeRow label="Ověřovací klíč" value={data.license.configured ? "Nakonfigurován" : "Není nakonfigurován"} />
+            <RuntimeRow label="Licence" value={data.license.installed ? data.license.license_id : "Nenainstalována"} />
+            <RuntimeRow label="Edice" value={data.license.edition} />
+            <RuntimeRow label="Platnost do" value={data.license.expires_at} />
+            <RuntimeRow label="Revokační sekvence" value={data.license.revocation_sequence} />
+            <RuntimeRow label="Odvolané licence v snapshotu" value={data.license.revoked_count ?? 0} />
+          </div>
+          {data.license.features?.map((item) => <div className="status-row" key={item.feature}><span>{item.feature}</span><strong className={item.allowed ? "status-good" : "status-bad"}>{item.allowed ? "POVOLENO" : item.reason}</strong></div>)}
+          {!data.license.configured && <p className="hint">Nejdříve nastavte důvěryhodný veřejný Ed25519 klíč v proměnné WORLDCORE_LICENSE_PUBLIC_KEY_MANIFEST. Soukromý podpisový klíč nikdy nepatří do zákaznické instalace.</p>}
+          <form className="source-tools" onSubmit={(event) => void installLicense(event)}>
+            <h4>INSTALOVAT PODEPSANOU LICENCI</h4>
+            <label htmlFor="omniogen-license-tenant">Tenant ID (pokud je licence tenantově vázaná)</label>
+            <input id="omniogen-license-tenant" value={licenseTenant} onChange={(event) => setLicenseTenant(event.target.value)} maxLength={160} placeholder="tenant-..." />
+            <label htmlFor="omniogen-license-json">Podepsaný licenční dokument JSON</label>
+            <textarea id="omniogen-license-json" value={licenseJson} onChange={(event) => setLicenseJson(event.target.value)} rows={5} maxLength={1048576} placeholder="Vložte celý podepsaný licenční dokument..." required />
+            <button className="secondary" type="submit" disabled={busy || !data.license.configured || !licenseJson.trim()}>Ověřit a nainstalovat licenci</button>
+          </form>
+          <form className="source-tools" onSubmit={(event) => void installRevocations(event)}>
+            <h4>AKTUALIZOVAT REVOKAČNÍ SNAPSHOT</h4>
+            <label htmlFor="omniogen-revocation-json">Podepsaný revokační dokument JSON</label>
+            <textarea id="omniogen-revocation-json" value={revocationJson} onChange={(event) => setRevocationJson(event.target.value)} rows={5} maxLength={1048576} placeholder="Vložte podepsaný revokační snapshot..." required />
+            <button className="secondary" type="submit" disabled={busy || !data.license.configured || !revocationJson.trim()}>Ověřit a nainstalovat revokace</button>
+          </form>
+          <p className="hint">Licence a revokace se ověřují lokálně podpisem Ed25519. Offline zařízení se o nové revokaci dozví až po doručení nového snapshotu. Změny vyžadují roli global_admin.</p>
         </div>
 
         <div className="panel" style={{ marginTop: 16 }}>
