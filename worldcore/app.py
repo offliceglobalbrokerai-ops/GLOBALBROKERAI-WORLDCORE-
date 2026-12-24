@@ -70,6 +70,25 @@ class OmegaDecisionRequest(BaseModel):
     actor: str = Field(default="operator", min_length=1, max_length=128)
 
 
+class OmegaDecisionOption(BaseModel):
+    option_id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    impact: int = Field(ge=1, le=5)
+    confidence: float = Field(ge=0, le=1)
+    reversibility: int = Field(ge=1, le=5)
+    risk: int = Field(ge=1, le=5)
+    cost: float = Field(default=0, ge=0)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=30)
+    external_effect: bool = False
+
+
+class OmegaDecisionEvaluateRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    options: list[OmegaDecisionOption] = Field(min_length=2, max_length=10)
+    budget: float | None = Field(default=None, ge=0)
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+
+
 class OmegaModuleRelationRequest(BaseModel):
     source_module: str = Field(min_length=1, max_length=200)
     target_module: str = Field(min_length=1, max_length=200)
@@ -418,6 +437,20 @@ def create_app(
     def omega_brain_plan(payload: OmegaBrainPlanRequest) -> dict[str, object]:
         try:
             return omega.plan_objective(payload.objective)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/decisions/evaluate", tags=["omega"])
+    def omega_evaluate_decision(payload: OmegaDecisionEvaluateRequest) -> dict[str, object]:
+        try:
+            return omega.evaluate_decision(
+                payload.subject,
+                [item.model_dump() for item in payload.options],
+                budget=payload.budget,
+                actor=payload.actor,
+            )
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
