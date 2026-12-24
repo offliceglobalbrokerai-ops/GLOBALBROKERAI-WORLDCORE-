@@ -33,7 +33,8 @@ def _parser() -> argparse.ArgumentParser:
     disable.add_argument("module_id")
     unregister = commands.add_parser("unregister", help="remove a registered module")
     unregister.add_argument("module_id")
-    for action, help_text in (("grant", "grant a module capability"), ("revoke", "revoke a module capability")):
+    capability_commands = (("grant", "grant a module capability"), ("revoke", "revoke a module capability"))
+    for action, help_text in capability_commands:
         capability = commands.add_parser(action, help=help_text)
         capability.add_argument("module_id")
         capability.add_argument("capability")
