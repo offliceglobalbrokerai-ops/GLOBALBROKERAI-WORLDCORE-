@@ -67,12 +67,14 @@ class KernelRecoveryManager:
             (
                 "sqlite", "critical", "preserve_database_for_verified_restore",
                 "SQLite integrity check failed.",
-                "Stop writes, preserve an immutable copy, and verify an independent backup before any restore.",
+                "Stop writes, preserve an immutable copy, and verify an independent backup "
+                "before any restore.",
             ),
             (
                 "audit_chain", "critical", "preserve_audit_evidence",
                 "Kernel audit-chain integrity check failed.",
-                "Preserve the database and external audit evidence; never rewrite or silently reset the chain.",
+                "Preserve the database and external audit evidence; never rewrite or "
+                "silently reset the chain.",
             ),
             (
                 "module_dependencies", "high", "review_module_dependencies",
@@ -90,7 +92,8 @@ class KernelRecoveryManager:
                 self._add(
                     findings, "high", "health_check_missing",
                     f"Required health evidence is missing for {check_name}.",
-                    "Do not infer a healthy state from missing diagnostic evidence; restore the health check and repeat the assessment.",
+                    "Do not infer a healthy state from missing diagnostic evidence; "
+                    "restore the health check and repeat the assessment.",
                     "manual_health_diagnostic_review",
                     evidence={"missing_check": check_name},
                 )
@@ -112,7 +115,8 @@ class KernelRecoveryManager:
                 self._add(
                     findings, "high", "stale_executions_detected",
                     "Queued or running executions have expired leases or stale timestamps.",
-                    "Review each execution's last durable state and external process status before manually marking it interrupted; never replay it automatically.",
+                    "Review each execution's last durable state and external process status "
+                    "before manually marking it interrupted; never replay it automatically.",
                     "manual_execution_reconciliation",
                     evidence={"count": len(recoverable)},
                 )
@@ -122,7 +126,8 @@ class KernelRecoveryManager:
             self._add(
                 findings, "high", "execution_inventory_unavailable",
                 f"Execution recovery inventory failed ({type(exc).__name__}).",
-                "Preserve execution records and investigate storage availability before taking action.",
+                "Preserve execution records and investigate storage availability "
+                "before taking action.",
                 "manual_execution_inventory_review",
             )
 
@@ -136,8 +141,10 @@ class KernelRecoveryManager:
             if recovery_plans:
                 self._add(
                     findings, "high", "repair_plans_require_manual_recovery",
-                    "One or more persisted repair plans are quarantined or require manual recovery.",
-                    "Inspect the plan digest, snapshot availability and external system state; create a new reviewed plan only after evidence is preserved.",
+                    "One or more persisted repair plans are quarantined or require "
+                    "manual recovery.",
+                    "Inspect the plan digest, snapshot availability and external system "
+                    "state; create a new reviewed plan only after evidence is preserved.",
                     "manual_repair_plan_reconciliation",
                     evidence={
                         "count": len(recovery_plans),
@@ -157,7 +164,8 @@ class KernelRecoveryManager:
             self._add(
                 findings, "high", "repair_plan_inventory_unavailable",
                 f"Repair-plan inventory failed ({type(exc).__name__}).",
-                "Preserve the repair-plan database and inspect it through a controlled offline procedure.",
+                "Preserve the repair-plan database and inspect it through a controlled "
+                "offline procedure.",
                 "manual_repair_inventory_review",
             )
 
@@ -176,13 +184,17 @@ class KernelRecoveryManager:
             "status": "attention_required" if findings else "clear",
             "automatic_recovery_performed": False,
             "automatic_actions_enabled": False,
-            "health_status": health.get("status", "unavailable") if isinstance(health, dict) else "unavailable",
+            "health_status": (
+                health.get("status", "unavailable")
+                if isinstance(health, dict) else "unavailable"
+            ),
             "execution_status_counts": execution_counts,
             "stale_execution_count": len(recoverable),
             "repair_plan_status_counts": repair_plan_counts,
             "findings": findings,
             "operator_notice": (
-                "This is a read-only assessment. No execution was replayed, no database was restored, "
+                "This is a read-only assessment. No execution was replayed, "
+                "no database was restored, "
                 "and no repair handler or external process was invoked."
             ),
         }
