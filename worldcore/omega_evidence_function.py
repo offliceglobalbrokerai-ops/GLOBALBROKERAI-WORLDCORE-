@@ -54,13 +54,38 @@ class OmegaSubfunctionEvidenceStore:
 
     def register(self, item: dict[str, Any], version: str = "1.0.0",
                  owner: str = "omega", metadata: dict[str, Any] | None = None):
+        """Create or refresh registry-owned fields without resetting lifecycle state."""
+        function_id = str(item["function_id"]).strip()
+        parent_function_id = str(item["parent_function_id"]).strip()
+        if not function_id or not parent_function_id:
+            raise ValueError("function_id and parent_function_id are required")
+        if not version or not owner:
+            raise ValueError("version and owner are required")
+        registry_metadata = dict(item)
+        registry_metadata.update(metadata or {})
+        encoded = json.dumps(
+            registry_metadata, ensure_ascii=False, sort_keys=True, allow_nan=False
+        )
         now = _now()
-        encoded = json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True, allow_nan=False)
         with self._connect() as db:
-            db.execute("""INSERT OR IGNORE INTO omega_subfunction_evidence
-                VALUES (?, ?, 'registered', ?, ?, ?, ?, ?)""",
-                (item["function_id"], item["parent_function_id"], version, owner, encoded, now, now))
-        return self.get(item["function_id"])
+            existing = db.execute(
+                "SELECT 1 FROM omega_subfunction_evidence WHERE function_id=?",
+                (function_id,),
+            ).fetchone()
+            db.execute(
+                """INSERT INTO omega_subfunction_evidence
+                   (function_id, parent_function_id, status, version, owner,
+                    metadata_json, created_at, updated_at)
+                   VALUES (?, ?, 'registered', ?, ?, ?, ?, ?)
+                   ON CONFLICT(function_id) DO UPDATE SET
+                     parent_function_id=excluded.parent_function_id,
+                     version=excluded.version,
+                     owner=excluded.owner,
+                     metadata_json=excluded.metadata_json,
+                     updated_at=excluded.updated_at""",
+                (function_id, parent_function_id, version, owner, encoded, now, now),
+            )
+        return {"created": existing is None, "evidence": self.get(function_id)}
 
     def get(self, function_id: str):
         with self._connect() as db:
@@ -120,12 +145,28 @@ class OmegaEvidenceFunctionRuntime:
         self.store = OmegaSubfunctionEvidenceStore(omega.kernel.store.database_path)
 
     def synchronize(self, registries: list[Any]):
-        registered = 0
+        """Reconcile registry metadata while preserving operator-managed lifecycle states."""
+        seen: set[str] = set()
+        created = refreshed = 0
         for registry in registries:
             for item in registry.list_subfunctions():
-                self.store.register(item)
-                registered += 1
-        return {"registered_count": registered, "evidence_count": len(self.store.list(limit=1000))}
+                function_id = item["function_id"]
+                if function_id in seen:
+                    raise ValueError(f"Duplicate OMEGA subfunction identifier: {function_id}")
+                seen.add(function_id)
+                result = self.store.register(item)
+                if result["created"]:
+                    created += 1
+                else:
+                    refreshed += 1
+        records = self.store.list(limit=1000)
+        return {
+            "created_count": created,
+            "refreshed_count": refreshed,
+            "registry_count": len(seen),
+            "evidence_count": len(records),
+            "stale_count": len(set(row["function_id"] for row in records) - seen),
+        }
 
     def list_evidence(self, parent_function_id: str | None = None,
                       status: str | None = None, limit: int = 500):
