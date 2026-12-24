@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   api,
   type KernelAuditEntry,
@@ -8,6 +8,14 @@ import {
   type KernelStatus,
 } from "./api";
 
+type KernelModule = {
+  module_id: string;
+  version: string;
+  state: string;
+  dependencies?: string[];
+  dependency_constraints?: Record<string, string>;
+};
+type KernelSetting = { key: string; value: unknown; updated_at?: string };
 type RuntimeData = {
   status: KernelStatus;
   health: KernelHealthReport;
@@ -16,14 +24,15 @@ type RuntimeData = {
   audit: KernelAuditEntry[];
   events: KernelEventEntry[];
   grants: Record<string, string[]>;
-  modules: Array<{ module_id: string; version: string; state: string; dependencies?: string[] }>;
+  modules: KernelModule[];
+  settings: KernelSetting[];
 };
 
 function readable(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "Ano" : "Ne";
   if (typeof value === "string" || typeof value === "number") return String(value);
-  return JSON.stringify(value);
+  try { return JSON.stringify(value); } catch { return String(value); }
 }
 
 function RuntimeRow({ label, value }: { label: string; value: unknown }) {
@@ -33,13 +42,21 @@ function RuntimeRow({ label, value }: { label: string; value: unknown }) {
 export default function KernelRuntimePanel({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<RuntimeData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [moduleId, setModuleId] = useState("");
+  const [moduleVersion, setModuleVersion] = useState("1.0.0");
+  const [dependencies, setDependencies] = useState("");
+  const [capabilityDrafts, setCapabilityDrafts] = useState<Record<string, string>>({});
+  const [configKey, setConfigKey] = useState("");
+  const [configValue, setConfigValue] = useState("{}");
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [status, health, doctor, auditIntegrity, audit, events, capabilities, modules] = await Promise.all([
+      const [status, health, doctor, auditIntegrity, audit, events, capabilities, modules, config] = await Promise.all([
         api.kernelStatus(),
         api.kernelHealth(),
         api.kernelSelfDoctor(),
@@ -48,11 +65,13 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
         api.kernelEvents(),
         api.kernelCapabilities(),
         api.modules(),
+        api.kernelConfig(),
       ]);
       setData({
         status, health, doctor, auditIntegrity,
         audit: audit.entries, events: events.events,
         grants: capabilities.grants, modules: modules.modules,
+        settings: config.settings,
       });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Kernel Runtime data is unavailable");
@@ -64,17 +83,85 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  async function perform(action: () => Promise<unknown>, successMessage: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      setNotice(successMessage);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Operaci Kernel Runtime se nepodařilo provést.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function registerModule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = moduleId.trim();
+    const version = moduleVersion.trim();
+    if (!id || !version) return;
+    await perform(
+      () => api.kernelRegisterModule({
+        module_id: id,
+        version,
+        dependencies: dependencies.split(",").map((item) => item.trim()).filter(Boolean),
+      }),
+      `Modul ${id} byl zaregistrován.`,
+    );
+    setModuleId("");
+    setDependencies("");
+  }
+
+  async function saveConfig(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!configKey.trim()) return;
+    let value: unknown;
+    try { value = JSON.parse(configValue); }
+    catch { setError("Hodnota konfigurace musí být platný JSON."); return; }
+    await perform(() => api.kernelSetConfig(configKey.trim(), value), "Konfigurace byla uložena.");
+  }
+
+  async function changeModule(module: KernelModule, action: "enable" | "disable" | "unregister") {
+    if (action === "unregister" && !window.confirm(
+      `Opravdu odstranit modul ${module.module_id}? Operace odstraní jeho registraci a oprávnění.`
+    )) return;
+    const run = action === "enable"
+      ? () => api.kernelEnableModule(module.module_id)
+      : action === "disable"
+        ? () => api.kernelDisableModule(module.module_id)
+        : () => api.kernelUnregisterModule(module.module_id);
+    await perform(run, action === "enable" ? "Modul byl aktivován." : action === "disable" ? "Modul byl deaktivován." : "Modul byl odregistrován.");
+  }
+
+  async function changeCapability(moduleIdValue: string, capability: string, action: "grant" | "revoke") {
+    const normalized = capability.trim();
+    if (!normalized) return;
+    await perform(
+      () => action === "grant"
+        ? api.kernelGrantCapability(moduleIdValue, normalized)
+        : api.kernelRevokeCapability(moduleIdValue, normalized),
+      action === "grant" ? "Oprávnění bylo uděleno." : "Oprávnění bylo odebráno.",
+    );
+    if (action === "grant") {
+      setCapabilityDrafts((current) => ({ ...current, [moduleIdValue]: "" }));
+    }
+  }
+
   return (
     <section className="panel" aria-label="Kernel Runtime control center" style={{ marginBottom: 24 }}>
       <div className="panel-heading">
-        <div><p className="eyebrow">KERNEL / RUNTIME CONTROL CENTER</p><h2>Kernel Runtime X</h2><p className="muted">Ovládací centrum skutečně dostupných funkcí jádra.</p></div>
+        <div><p className="eyebrow">KERNEL / RUNTIME CONTROL CENTER</p><h2>Kernel Runtime X</h2><p className="muted">Ovládací centrum funkcí jádra. Změny se provádějí přes skutečné Kernel API.</p></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="secondary" onClick={() => void refresh()} disabled={loading}>Obnovit stav</button>
+          <button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Obnovit stav</button>
           <button className="secondary" onClick={onClose}>Zavřít detail</button>
         </div>
       </div>
 
       {error && <div className="alert" role="alert">{error}</div>}
+      {notice && <div className="hint" role="status" style={{ marginBottom: 14 }}>{notice}</div>}
       {loading && !data && <p className="muted">Načítám skutečný stav Kernel Runtime…</p>}
 
       {data && <>
@@ -94,7 +181,6 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             <RuntimeRow label="Event subscribers" value={data.status.event_subscribers} />
             <RuntimeRow label="Worker pool" value={data.status.worker_pool} />
           </div>
-
           <div className="panel">
             <div className="panel-heading"><div><p className="eyebrow">02 / SELF-DOCTOR</p><h3>Diagnostika jádra</h3></div><span className={data.doctor.ok ? "status-good" : "status-bad"}>{data.doctor.status.toUpperCase()}</span></div>
             <RuntimeRow label="Kontroly" value={data.doctor.summary.checks} />
@@ -102,6 +188,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             <RuntimeRow label="Kritické" value={data.doctor.summary.critical} />
             <RuntimeRow label="Vysoká priorita" value={data.doctor.summary.high} />
             <RuntimeRow label="Režim" value={data.doctor.read_only ? "Pouze diagnostika – bez automatických oprav" : "Neznámý"} />
+            <button className="secondary" style={{ marginTop: 14 }} onClick={() => void perform(() => api.kernelSelfDoctor(), "Nová diagnostika byla načtena.")} disabled={busy}>Spustit diagnostiku znovu</button>
           </div>
         </div>
 
@@ -115,6 +202,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
               </div>
             ))}
           </div>
+          <p className="hint">Jde o diagnostický snímek při načtení, nikoli o nepřetržitý CPU/RAM monitor.</p>
         </div>
 
         <div className="panel" style={{ marginTop: 16 }}>
@@ -130,13 +218,12 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
 
         <div className="lower-grid" style={{ marginTop: 16 }}>
           <div className="panel">
-            <div className="panel-heading"><div><p className="eyebrow">05 / AUDIT CENTER</p><h3>Integrita auditu</h3></div><span className={(data.auditIntegrity.ok === true) ? "status-good" : "status-bad"}>{data.auditIntegrity.ok === true ? "OVĚŘENO" : "STAV KONTROLY"}</span></div>
+            <div className="panel-heading"><div><p className="eyebrow">05 / AUDIT CENTER</p><h3>Integrita auditu</h3></div><span className={data.auditIntegrity.ok === true ? "status-good" : "status-bad"}>{data.auditIntegrity.ok === true ? "OVĚŘENO" : "STAV KONTROLY"}</span></div>
             {Object.entries(data.auditIntegrity).map(([key, value]) => <RuntimeRow key={key} label={key} value={value} />)}
             <div className="subheading">Poslední auditní záznamy</div>
             {data.audit.slice(0, 8).map((entry, index) => <div className="list-row" key={String(entry.event_id ?? entry.entry_id ?? index)}><strong>{readable(entry.event_name ?? entry.action ?? entry.name ?? "Audit entry")}</strong><span>{readable(entry.occurred_at ?? entry.created_at ?? entry.timestamp)}</span></div>)}
             {data.audit.length === 0 && <p className="muted">Auditní záznamy nejsou k dispozici.</p>}
           </div>
-
           <div className="panel">
             <div className="panel-heading"><div><p className="eyebrow">06 / EVENT JOURNAL</p><h3>Události Runtime</h3></div><span className="tag">{data.events.length} ZÁZNAMŮ</span></div>
             {data.events.slice(0, 10).map((event, index) => <div className="list-row" key={String(event.event_id ?? index)}><strong>{readable(event.name ?? event.event_name ?? "Kernel event")}</strong><span>{readable(event.occurred_at ?? event.timestamp)}</span></div>)}
@@ -144,19 +231,83 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
           </div>
         </div>
 
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-heading"><div><p className="eyebrow">07 / MODULE REGISTRY</p><h3>Registrace a řízení modulů</h3></div><span className="tag">{data.modules.length} MODULŮ</span></div>
+          <form className="source-tools" onSubmit={(event) => void registerModule(event)}>
+            <h4>REGISTROVAT NOVÝ MODUL</h4>
+            <label htmlFor="kernel-module-id">Identifikátor modulu</label>
+            <input id="kernel-module-id" value={moduleId} onChange={(event) => setModuleId(event.target.value)} placeholder="např. analytics.engine" required maxLength={128} />
+            <div className="field-row">
+              <div><label htmlFor="kernel-module-version">Verze</label><input id="kernel-module-version" value={moduleVersion} onChange={(event) => setModuleVersion(event.target.value)} required maxLength={100} /></div>
+              <div><label htmlFor="kernel-module-deps">Závislosti (oddělené čárkou)</label><input id="kernel-module-deps" value={dependencies} onChange={(event) => setDependencies(event.target.value)} placeholder="base.module, storage.core" /></div>
+            </div>
+            <button className="secondary" type="submit" disabled={busy || !moduleId.trim()}>Zaregistrovat modul</button>
+            <p className="hint">Registrace ukládá metadata. Nespouští ani neinstaluje cizí kód.</p>
+          </form>
+          {data.modules.map((module) => (
+            <div className="source-tools" key={module.module_id}>
+              <div className="list-row"><strong>{module.module_id}</strong><span>{module.version} · {module.state}</span></div>
+              <RuntimeRow label="Závislosti" value={module.dependencies?.join(", ") || "Žádné"} />
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                {module.state === "enabled"
+                  ? <button className="secondary" onClick={() => void changeModule(module, "disable")} disabled={busy}>Deaktivovat</button>
+                  : <button className="secondary" onClick={() => void changeModule(module, "enable")} disabled={busy}>Aktivovat</button>}
+                <button className="secondary" onClick={() => void changeModule(module, "unregister")} disabled={busy || module.state === "enabled"}>Odregistrovat</button>
+              </div>
+              <div className="subheading">Oprávnění modulu</div>
+              {(data.grants[module.module_id] ?? []).map((capability) => (
+                <div className="list-row" key={capability}>
+                  <strong>{capability}</strong>
+                  <button className="text-button" onClick={() => void changeCapability(module.module_id, capability, "revoke")} disabled={busy}>Odebrat</button>
+                </div>
+              ))}
+              <div className="field-row">
+                <div><label htmlFor={`cap-${module.module_id}`}>Nové oprávnění</label><input id={`cap-${module.module_id}`} value={capabilityDrafts[module.module_id] ?? ""} onChange={(event) => setCapabilityDrafts((current) => ({ ...current, [module.module_id]: event.target.value }))} placeholder="např. storage.read" maxLength={128} /></div>
+                <div style={{ display: "flex", alignItems: "end" }}><button className="secondary" onClick={() => void changeCapability(module.module_id, capabilityDrafts[module.module_id] ?? "", "grant")} disabled={busy || !(capabilityDrafts[module.module_id] ?? "").trim()}>Udělit oprávnění</button></div>
+              </div>
+            </div>
+          ))}
+          {data.modules.length === 0 && <p className="muted">Nejsou registrovány žádné externí moduly.</p>}
+        </div>
+
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-heading"><div><p className="eyebrow">08 / CONFIGURATION MANAGER</p><h3>Konfigurace Runtime</h3></div><span className="tag">{data.settings.length} NASTAVENÍ</span></div>
+          <form className="source-tools" onSubmit={(event) => void saveConfig(event)}>
+            <h4>ULOŽIT NESECRETNÍ NASTAVENÍ</h4>
+            <label htmlFor="kernel-config-key">Klíč</label>
+            <input id="kernel-config-key" value={configKey} onChange={(event) => setConfigKey(event.target.value)} placeholder="runtime.max_workers" required maxLength={160} />
+            <label htmlFor="kernel-config-value">Hodnota ve formátu JSON</label>
+            <textarea id="kernel-config-value" value={configValue} onChange={(event) => setConfigValue(event.target.value)} rows={3} />
+            <button className="secondary" type="submit" disabled={busy || !configKey.trim()}>Uložit nastavení</button>
+          </form>
+          {data.settings.map((setting) => (
+            <div className="list-row" key={setting.key}>
+              <span><strong>{setting.key}</strong><small>{readable(setting.value)}</small></span>
+              <button className="text-button danger-text" onClick={() => {
+                if (window.confirm(`Odstranit nastavení ${setting.key}?`)) {
+                  void perform(() => api.kernelDeleteConfig(setting.key), "Nastavení bylo odstraněno.");
+                }
+              }} disabled={busy}>Odstranit</button>
+            </div>
+          ))}
+          {data.settings.length === 0 && <p className="muted">Zatím nejsou uložena žádná nastavení.</p>}
+        </div>
+
         <div className="lower-grid" style={{ marginTop: 16 }}>
           <div className="panel">
-            <div className="panel-heading"><div><p className="eyebrow">07 / MODULE REGISTRY</p><h3>Registr modulů</h3></div><span className="tag">{data.modules.length} MODULŮ</span></div>
-            {data.modules.map((module) => <div className="list-row" key={module.module_id}><strong>{module.module_id}</strong><span>{module.version} · {module.state}{module.dependencies?.length ? " · závislosti: " + module.dependencies.join(", ") : ""}</span></div>)}
-            {data.modules.length === 0 && <p className="muted">Nejsou registrovány žádné externí moduly.</p>}
-          </div>
-          <div className="panel">
-            <div className="panel-heading"><div><p className="eyebrow">08 / CAPABILITY GOVERNANCE</p><h3>Oprávnění modulů</h3></div></div>
-            {Object.entries(data.grants).map(([moduleId, grants]) => <div className="list-row" key={moduleId}><strong>{moduleId}</strong><span>{grants.join(", ") || "Bez oprávnění"}</span></div>)}
+            <div className="panel-heading"><div><p className="eyebrow">09 / CAPABILITY GOVERNANCE</p><h3>Přehled oprávnění</h3></div></div>
+            {Object.entries(data.grants).map(([moduleName, grants]) => <div className="list-row" key={moduleName}><strong>{moduleName}</strong><span>{grants.join(", ") || "Bez oprávnění"}</span></div>)}
             {Object.keys(data.grants).length === 0 && <p className="muted">Nejsou udělena žádná oprávnění.</p>}
           </div>
+          <div className="panel">
+            <div className="panel-heading"><div><p className="eyebrow">10 / EXECUTION CONTROL</p><h3>Fronta a pracovníci</h3></div></div>
+            <RuntimeRow label="Worker pool" value={data.status.worker_pool} />
+            <RuntimeRow label="Sandbox" value={data.status.execution} />
+            <RuntimeRow label="Obnova při startu" value={data.status.execution_recovery_enabled} />
+            <p className="hint">Spuštění pluginu je povoleno pouze přes externí prověřený sandbox, tenant oprávnění a bezpečnostní audit. Pokud sandbox není dostupný, systém spuštění odmítne.</p>
+          </div>
         </div>
-        <p className="hint">Tento panel zobrazuje stavové snímky z dostupných API. Průběžné CPU/RAM telemetrie, automatické opravy a prediktivní model zde nejsou vydávány za hotové funkce.</p>
+        <p className="hint">Tlačítka výše volají existující API pro registraci, aktivaci, deaktivaci, odebrání modulů, správu oprávnění a konfigurace. Průběžná telemetrie CPU/RAM, OS vynucení limitů, automatické opravy a prediktivní model nejsou zatím implementovány jako aktivní ovládací funkce.</p>
       </>}
     </section>
   );
