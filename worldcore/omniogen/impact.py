@@ -134,7 +134,7 @@ class DependencyGraph:
 
         upstream, downstream = walk(incoming), walk(outgoing)
         affected = [changed, *downstream]
-        critical = [key for key in affected if nodes[key]["criticality"] in {"high", "critical"}]
+        critical = [key for key in downstream if nodes[key]["criticality"] in {"high", "critical"}]
         return {"status": "analyzed", "nodes": list(nodes.values()), "edges": edges,
                 "changed_node": changed, "upstream": upstream, "downstream": downstream,
                 "affected_nodes": affected, "critical_path": critical, "warnings": []}
