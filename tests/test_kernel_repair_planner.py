@@ -363,3 +363,78 @@ def test_tampered_persisted_plan_is_quarantined_after_restart(tmp_path):
             plan_digest=plan["plan_digest"],
         )
 
+
+
+
+class _TestSnapshotCodec:
+    """Non-cryptographic test double; production codecs must use authenticated encryption."""
+
+    def seal(self, snapshot, context):
+        return b"TEST-CIPHERTEXT:" + str(snapshot).encode("utf-8")
+
+    def open(self, ciphertext, context):
+        prefix = b"TEST-CIPHERTEXT:"
+        if not ciphertext.startswith(prefix):
+            raise ValueError("invalid test snapshot envelope")
+        return ciphertext[len(prefix):].decode("utf-8")
+
+
+def test_encrypted_snapshot_is_restored_for_rollback_after_restart(tmp_path):
+    database = tmp_path / "repair-encrypted-snapshot.sqlite3"
+    codec = _TestSnapshotCodec()
+    first_kernel = Kernel(database, repair_snapshot_codec=codec)
+    handler, calls = _handler()
+    first_kernel.repair_planner.register_handler(
+        "module_dependency_reconciliation", handler
+    )
+    plan, _ = _approved_plan(first_kernel)
+    applied = first_kernel.repair_planner.execute(
+        plan["plan_id"], approver_id="operator-1"
+    )
+    assert applied["status"] == "applied"
+    assert applied["execution"]["snapshot"]["storage"] == "encrypted_sqlite"
+
+    stored = first_kernel.store.get_repair_snapshot(plan["plan_id"])
+    assert stored is not None
+    assert stored["ciphertext"].startswith(b"TEST-CIPHERTEXT:")
+    assert b"known-good" not in stored["ciphertext"]
+
+    restarted_kernel = Kernel(database, repair_snapshot_codec=codec)
+    restored = restarted_kernel.repair_planner.get_plan(plan["plan_id"])
+    assert restored["status"] == "applied"
+    restarted_kernel.repair_planner.register_handler(
+        "module_dependency_reconciliation", handler
+    )
+    rolled_back = restarted_kernel.repair_planner.rollback(
+        plan["plan_id"], approver_id="operator-1"
+    )
+    assert rolled_back["status"] == "rolled_back"
+    assert restarted_kernel.store.get_repair_snapshot(plan["plan_id"]) is None
+    assert calls[-1] == ("rollback", "known-good")
+
+
+def test_encrypted_snapshot_integrity_failure_requires_manual_recovery(tmp_path):
+    database = tmp_path / "repair-encrypted-snapshot-tamper.sqlite3"
+    codec = _TestSnapshotCodec()
+    kernel = Kernel(database, repair_snapshot_codec=codec)
+    handler, _ = _handler()
+    kernel.repair_planner.register_handler(
+        "module_dependency_reconciliation", handler
+    )
+    plan, _ = _approved_plan(kernel)
+    kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE kernel_repair_snapshots SET ciphertext = ? WHERE plan_id = ?",
+            (sqlite3.Binary(b"tampered"), plan["plan_id"]),
+        )
+
+    restarted = Kernel(database, repair_snapshot_codec=codec)
+    restored = restarted.repair_planner.get_plan(plan["plan_id"])
+    assert restored["status"] == "recovery_required"
+    assert restored["execution"]["rollback"] == "snapshot_unavailable"
+    with pytest.raises(ValueError, match="only an applied plan"):
+        restarted.repair_planner.rollback(
+            plan["plan_id"], approver_id="operator-1"
+        )
