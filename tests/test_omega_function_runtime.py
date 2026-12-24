@@ -68,3 +68,27 @@ def test_runtime_rejects_unknown_subfunction_and_invalid_payload(tmp_path):
             raise AssertionError("empty commands must be rejected")
     finally:
         kernel.close()
+
+
+
+def test_native_agent_adapter_enqueues_and_lists_work(tmp_path):
+    kernel = Kernel(tmp_path / "omega-agent-adapter.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        created = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.022",
+            {"task_id": "adapter-test-001", "agent_id": "agent-01",
+             "objective": "Verify OMEGA native adapter wiring"},
+        )
+        assert created["status"] == "completed"
+        assert created["executed"] is True
+        assert created["result"]["state"] == "queued"
+
+        listed = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.029", {"limit": 10}
+        )
+        assert listed["status"] == "completed"
+        assert any(task["task_id"] == "adapter-test-001"
+                   for task in listed["result"]["tasks"])
+    finally:
+        kernel.close()
