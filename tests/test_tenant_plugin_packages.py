@@ -257,6 +257,26 @@ def test_tenant_mission_lifecycle_and_evidence_are_organization_scoped(tmp_path)
     assert evidence.json()["verification"]["valid"] is True
     assert all(item.get("tenant_id") == organization_a for item in evidence.json()["receipts"])
 
+    viewer = app.state.auth_service.register(
+        email="mission-viewer@example.com", display_name="Viewer",
+        password="another-long-secure-password",
+    )
+    viewer_login = app.state.auth_service.login(
+        email="mission-viewer@example.com", password="another-long-secure-password",
+    )
+    assert viewer_login is not None
+    app.state.organization_store.add_member(organization_a, viewer["user_id"], "viewer")
+    viewer_headers = {"Authorization": f"Bearer {viewer_login[1]}"}
+    viewer_list = client.get(
+        f"/organizations/{organization_a}/missions", headers=viewer_headers
+    )
+    assert viewer_list.status_code == 200
+    viewer_revoke = client.post(
+        f"/organizations/{organization_a}/missions/{mission_a}/revoke",
+        headers=viewer_headers,
+    )
+    assert viewer_revoke.status_code == 403
+
     revoked = client.post(
         f"/organizations/{organization_a}/missions/{mission_a}/revoke",
         headers=headers,
