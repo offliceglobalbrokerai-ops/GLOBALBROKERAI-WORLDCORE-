@@ -101,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 report = kernel.store.backup_to(args.destination)
                 _emit(report)
                 return 0 if report["ok"] else 1
-    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+    except (OSError, RuntimeError, ValueError, KeyError, sqlite3.Error) as exc:
         print(f"worldcore-kernel: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     return 2
