@@ -154,13 +154,29 @@ class KernelRecoveryManager:
                     },
                 )
             repair_plan_counts: dict[str, int] = {}
+            pending_snapshot_cleanup = 0
             for plan in plans:
                 if isinstance(plan, dict):
                     status = plan.get("status")
                     if isinstance(status, str):
                         repair_plan_counts[status] = repair_plan_counts.get(status, 0) + 1
+                    execution = plan.get("execution")
+                    if (
+                        isinstance(execution, dict)
+                        and execution.get("snapshot_cleanup") == "pending"
+                    ):
+                        pending_snapshot_cleanup += 1
+            if pending_snapshot_cleanup:
+                self._add(
+                    findings, "medium", "snapshot_cleanup_pending",
+                    "Encrypted recovery snapshots remain after completed rollback.",
+                    "Review the retained ciphertext and remove it only after confirming the rollback state and retention requirements.",
+                    "manual_snapshot_cleanup_review",
+                    evidence={"count": pending_snapshot_cleanup},
+                )
         except Exception as exc:
             repair_plan_counts = {}
+            pending_snapshot_cleanup = 0
             self._add(
                 findings, "high", "repair_plan_inventory_unavailable",
                 f"Repair-plan inventory failed ({type(exc).__name__}).",
@@ -193,6 +209,7 @@ class KernelRecoveryManager:
             "execution_status_counts": execution_counts,
             "stale_execution_count": len(recoverable),
             "repair_plan_status_counts": repair_plan_counts,
+            "pending_snapshot_cleanup_count": pending_snapshot_cleanup,
             "findings": findings,
             "operator_notice": (
                 "This is a read-only assessment. No execution was replayed, "
