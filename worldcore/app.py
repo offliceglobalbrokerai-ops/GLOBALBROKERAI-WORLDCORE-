@@ -1114,6 +1114,87 @@ def create_app(
         )
         return state
 
+    @application.get("/kernel/license/status", tags=["kernel-licensing"])
+    def kernel_license_status(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(
+            str(user["user_id"]), "global_admin", "reviewer", "auditor"
+        )
+        manager = kernel.license_manager
+        if manager is None:
+            return {"configured": False, "installed": False, "reason": "license_verifier_not_configured"}
+        document = manager.export_document()
+        revocations = manager.export_revocations()
+        revocation_payload = (
+            revocations.get("payload", {}) if isinstance(revocations, dict) else {}
+        )
+        if document is None:
+            return {
+                "configured": True, "installed": False,
+                "revocation_sequence": revocation_payload.get("sequence"),
+                "revoked_count": len(revocation_payload.get("revoked_license_ids", [])),
+            }
+        claims = document.get("payload", {})
+        tenant_id = claims.get("tenant_id") if isinstance(claims, dict) else None
+        verification = manager.verify_document(document, tenant_id=tenant_id)
+        feature_status: list[dict[str, object]] = []
+        features = claims.get("features", []) if isinstance(claims, dict) else []
+        if isinstance(features, list):
+            for feature in features:
+                result = manager.verify_feature(feature, tenant_id=tenant_id)
+                feature_status.append(
+                    {"feature": feature, "allowed": result.valid, "reason": result.reason}
+                )
+        return {
+            "configured": True, "installed": True,
+            "valid": verification.valid, "reason": verification.reason,
+            "license_id": claims.get("license_id"),
+            "edition": claims.get("edition"),
+            "customer_id": claims.get("customer_id"),
+            "tenant_id": tenant_id, "expires_at": claims.get("expires_at"),
+            "features": feature_status,
+            "revocation_sequence": revocation_payload.get("sequence"),
+            "revoked_count": len(revocation_payload.get("revoked_license_ids", [])),
+        }
+
+    @application.post("/kernel/license/install", tags=["kernel-licensing"])
+    def install_kernel_license(
+        payload: KernelLicenseInstallRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            result = kernel.install_license(
+                payload.document, tenant_id=payload.tenant_id
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "installed": True, "valid": result.valid,
+            "license_id": result.license_id, "edition": result.edition,
+            "customer_id": result.customer_id, "tenant_id": result.tenant_id,
+            "expires_at": result.expires_at, "features": list(result.features),
+        }
+
+    @application.post("/kernel/license/revocations", tags=["kernel-licensing"])
+    def install_kernel_license_revocations(
+        payload: KernelLicenseRevocationInstallRequest, request: Request
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
+        try:
+            result = kernel.install_license_revocations(payload.document)
+        except PermissionError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {
+            "installed": True, "sequence": result.sequence,
+            "revoked_count": len(result.revoked_license_ids),
+        }
+
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health(request: Request) -> dict[str, object]:
         user, _ = require_account(request)
