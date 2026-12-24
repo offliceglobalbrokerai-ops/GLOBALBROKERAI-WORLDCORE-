@@ -75,6 +75,13 @@ echo "== Kernel, worker, sandbox, plugin and tenant security tests =="
   tests/test_kernel_execution.py \
   tests/test_kernel_execution_payload_limits.py \
   tests/test_kernel_operations.py \
+  tests/test_kernel_prioritization.py \
+  tests/test_kernel_registry_restore.py \
+  tests/test_kernel_repair_planner.py \
+  tests/test_kernel_runtime_concurrency.py \
+  tests/test_kernel_runtime_read_consistency.py \
+  tests/test_kernel_self_doctor.py \
+  tests/test_kernel_licensing.py \
   tests/test_kernel_resources.py \
   tests/test_kernel_sandbox_readiness.py \
   tests/test_kernel_store_concurrency.py \
