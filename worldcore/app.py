@@ -1079,7 +1079,7 @@ def create_app(
         plan_id: str, payload: KernelRepairApproval, request: Request,
     ) -> dict[str, object]:
         user, _ = require_account(request)
-        require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer")
+        require_jurisdiction_role(str(user["user_id"]), "global_admin")
         try:
             return kernel.repair_planner.approve(
                 plan_id, approver_id=str(user["user_id"]), plan_digest=payload.plan_digest,
