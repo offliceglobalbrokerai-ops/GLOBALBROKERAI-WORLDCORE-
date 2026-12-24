@@ -500,6 +500,21 @@ def create_app(
         from worldcore.agents import list_agents
         return {"agents": list_agents()}
 
+    @application.post("/omega/agents/run", tags=["omega"])
+    async def omega_run_agent_batch():
+        try:
+            completed = await omega.run_agent_tasks()
+            return {
+                "count": len(completed),
+                "tasks": [
+                    {"task_id": task.task_id, "agent_id": task.agent_id,
+                     "state": task.state.value, "result": task.result, "error": task.error}
+                    for task in completed
+                ],
+            }
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     @application.post("/omega/workflows", status_code=201, tags=["omega"])
     def omega_create_workflow(payload: OmegaWorkflowCreate):
         try:
