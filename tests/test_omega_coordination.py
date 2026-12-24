@@ -248,3 +248,16 @@ def test_independent_auditor_revision_request_pauses_and_requeues_with_feedback(
         assert "rollback evidence" in task["objective"]
 
     asyncio.run(scenario())
+
+
+def test_workflow_plan_steps_and_mission_contracts_persist_across_restart(tmp_path):
+    database = tmp_path / "workflow-persistence.sqlite3"
+    first = OmegaControlPlane(Kernel(database))
+    created = first.create_agent_workflow("Review identity security and recovery")
+
+    restored = OmegaControlPlane(Kernel(database))
+    workflow = restored.get_agent_workflow(created["workflow_id"])
+    assert workflow["status"] == "queued"
+    assert len(workflow["steps"]) == 4
+    assert workflow["steps"][0]["contract"]["contract_version"] == "1.0"
+    assert workflow["steps"][2]["contract"]["requires_operator_review"] is True
