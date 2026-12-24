@@ -25,6 +25,7 @@ class RegisteredModule:
     state: ModuleState = ModuleState.REGISTERED
     dependencies: tuple[str, ...] = ()
     dependency_constraints: tuple[tuple[str, str], ...] = ()
+    kernel_api_constraint: str = "*"
 
 
 _VERSION_CORE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -89,13 +90,16 @@ def _version_satisfies(version: str, constraint: str) -> bool:
 class ModuleRegistry:
     """Metadata-only registry; it never imports or executes module code."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, kernel_api_version: str = "1.0.0") -> None:
+        _version_core(kernel_api_version)
+        self.kernel_api_version = kernel_api_version
         self._modules: dict[str, RegisteredModule] = {}
         self._lock = RLock()
 
     def register(
         self, module: WorldcoreModule, *, dependencies: tuple[str, ...] = (),
         dependency_constraints: dict[str, str] | None = None,
+        kernel_api_constraint: str = "*",
     ) -> RegisteredModule:
         module_id = getattr(module, "module_id", "")
         version = getattr(module, "version", "")
@@ -133,6 +137,7 @@ class ModuleRegistry:
             raise ValueError("dependency constraints must reference declared dependencies")
         for constraint in constraints.values():
             _validate_constraint(constraint)
+        _validate_constraint(kernel_api_constraint)
 
         with self._lock:
             if module_id in self._modules:
@@ -145,6 +150,7 @@ class ModuleRegistry:
                 version=version,
                 dependencies=tuple(sorted(dependencies)),
                 dependency_constraints=tuple(sorted(constraints.items())),
+                kernel_api_constraint=kernel_api_constraint,
             )
             self._modules[module_id] = entry
             return entry
@@ -153,6 +159,11 @@ class ModuleRegistry:
         with self._lock:
             current = self._require(module_id)
             constraints = dict(current.dependency_constraints)
+            if not _version_satisfies(self.kernel_api_version, current.kernel_api_constraint):
+                raise ValueError(
+                    f"module requires Kernel API {current.kernel_api_constraint}; "
+                    f"running Kernel API is {self.kernel_api_version}"
+                )
             unavailable = [
                 dependency
                 for dependency in current.dependencies
@@ -215,6 +226,11 @@ class ModuleRegistry:
             current = self._require(module_id)
             if state is ModuleState.ENABLED:
                 constraints = dict(current.dependency_constraints)
+                if not _version_satisfies(self.kernel_api_version, current.kernel_api_constraint):
+                    raise ValueError(
+                        f"module requires Kernel API {current.kernel_api_constraint}; "
+                        f"running Kernel API is {self.kernel_api_version}"
+                    )
                 unavailable = [
                     dependency
                     for dependency in current.dependencies
@@ -250,6 +266,7 @@ class ModuleRegistry:
             state=state,
             dependencies=current.dependencies,
             dependency_constraints=current.dependency_constraints,
+            kernel_api_constraint=current.kernel_api_constraint,
         )
         self._modules[current.module_id] = updated
         return updated
