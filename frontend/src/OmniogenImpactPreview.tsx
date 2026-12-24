@@ -151,7 +151,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       }
       setTaskStarted(false);
       setError(reason instanceof Error ? reason.message : "Spuštění úlohy se nezdařilo.");
-    } finally { setTaskBusy(false); }
+    } finally { setTaskBusy(false); void refreshHistory(); }
   }
 
   return <div className="omni-detail">
