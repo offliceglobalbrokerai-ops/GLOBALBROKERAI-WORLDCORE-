@@ -202,3 +202,62 @@ class KernelLicenseVerifier:
             if feature not in claims_features:
                 return LicenseVerification(False, "feature_not_licensed", **common)
         return LicenseVerification(True, "valid", **common)
+
+
+
+class KernelLicenseManager:
+    """Fail-closed feature entitlement manager for a single Kernel installation.
+
+    The signed license envelope is public data and may be persisted by the
+    caller. Every feature check re-verifies signature and validity time.
+    """
+
+    def __init__(
+        self,
+        verifier: KernelLicenseVerifier,
+        document: object | None = None,
+    ) -> None:
+        if not isinstance(verifier, KernelLicenseVerifier):
+            raise TypeError("verifier must be a KernelLicenseVerifier")
+        self._verifier = verifier
+        self._document = document
+
+    @property
+    def has_document(self) -> bool:
+        return isinstance(self._document, dict)
+
+    def install(
+        self,
+        document: object,
+        *,
+        tenant_id: str | None = None,
+        now: datetime | None = None,
+    ) -> LicenseVerification:
+        """Accept only a currently valid signed document."""
+        result = self._verifier.verify(document, tenant_id=tenant_id, now=now)
+        if result.valid:
+            self._document = document
+        return result
+
+    def verify_feature(
+        self,
+        feature: str,
+        *,
+        tenant_id: str | None = None,
+        now: datetime | None = None,
+    ) -> LicenseVerification:
+        """Re-check the installed document on every paid-operation boundary."""
+        if self._document is None:
+            return LicenseVerification(False, "no_license_installed")
+        return self._verifier.verify(
+            self._document,
+            tenant_id=tenant_id,
+            feature=feature,
+            now=now,
+        )
+
+    def export_document(self) -> dict[str, object] | None:
+        """Return a shallow copy suitable for persistence; never expose keys."""
+        if not isinstance(self._document, dict):
+            return None
+        return dict(self._document)
