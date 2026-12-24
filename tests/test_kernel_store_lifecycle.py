@@ -424,3 +424,16 @@ def test_database_path_expands_home_directory_consistently(tmp_path, monkeypatch
     assert store.database_path == str(expected)
     assert expected.is_file()
     assert store.integrity_check()["ok"] is True
+
+
+def test_recovery_lock_rejects_a_second_store_instance(tmp_path) -> None:
+    first = KernelStore(tmp_path / "recovery-lock.sqlite3")
+    second = KernelStore(tmp_path / "recovery-lock.sqlite3")
+
+    with first.exclusive_recovery_lock():
+        with pytest.raises(RuntimeError, match="another process owns"):
+            with second.exclusive_recovery_lock():
+                pytest.fail("second store unexpectedly acquired recovery lock")
+
+    with second.exclusive_recovery_lock():
+        assert second.integrity_check()["ok"] is True
