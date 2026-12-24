@@ -59,6 +59,24 @@ def test_evidence_status_lifecycle_is_persistent_and_audited(tmp_path):
     finally:
         reopened.close()
 
+def test_evidence_sync_refreshes_metadata_without_resetting_lifecycle(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-reconcile.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        function_id = "pico.omega.central_brain.001"
+        omega.transition_subfunction_evidence(function_id, "active", "operator", "approved")
+        result = omega.synchronize_subfunction_evidence()
+        evidence = omega.get_subfunction_evidence(function_id)
+        assert result["registered_count"] == 500
+        assert result["created_count"] == 0
+        assert result["refreshed_count"] == 500
+        assert evidence["status"] == "active"
+        assert evidence["metadata"]["function_id"] == function_id
+        assert evidence["metadata"]["name"]
+    finally:
+        kernel.close()
+
+
 def test_evidence_rejects_invalid_transitions_and_unknown_ids(tmp_path):
     kernel = Kernel(tmp_path / "evidence-invalid.db")
     try:
