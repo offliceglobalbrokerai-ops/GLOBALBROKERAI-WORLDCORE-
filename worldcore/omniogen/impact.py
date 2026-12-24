@@ -279,7 +279,11 @@ class ImpactPreview:
         if not mitigations and decision == "allow":
             mitigations.append("Bez dodatečné mitigace podle zadaných údajů; před provedením znovu ověřit kontrakt.")
         dependency_graph = DependencyGraph.analyze(plan.context.get("dependency_graph"), plan.target)
-        if dependency_graph["status"] == "invalid":
+        if dependency_graph["status"] == "target_not_in_graph":
+            reasons.append("dependency_graph_target_missing")
+            mitigations.append("Doplň do grafu přesný cílový uzel nebo oprav identifikátor cíle.")
+            decision = "block"
+        elif dependency_graph["status"] == "invalid":
             reasons.append("dependency_graph_invalid")
             mitigations.append("Oprav uzly a vazby grafu; každá hrana musí odkazovat na existující dva různé uzly.")
             decision = "block"
