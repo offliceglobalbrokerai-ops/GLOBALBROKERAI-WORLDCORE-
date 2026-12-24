@@ -180,3 +180,17 @@ health or proof of a running service.
 Focused source tests cover registration, dependency metadata, state counts,
 safe removal, and the requirement that OMEGA be bound to Kernel. Tests have
 not been executed in the target environment.
+
+
+## Central policy decision authority
+
+OMEGA is explicitly bound to the application's durable
+`CentralPolicyDecisionService`. The operator-only
+`POST /omega/decisions/evaluate` endpoint accepts a bounded, data-only
+policy request and returns the policy effect, reason, obligations and durable
+decision ID. The policy service remains the decision engine: exact-scope
+rules are evaluated, explicit deny wins, missing allow rules deny, and a
+decision-journal write failure converts the result to deny. OMEGA records a
+separate operator-attributed kernel audit event containing only the decision
+ID and outcome metadata. This endpoint evaluates policy only; it does not
+execute the requested action or bypass the target module's own authorization.
