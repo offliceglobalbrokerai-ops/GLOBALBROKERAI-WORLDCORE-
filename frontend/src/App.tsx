@@ -93,7 +93,7 @@ function App() {
       </header>
 
       <section className="intro">
-        <div><p className="eyebrow">CONTROL ROOM / OVERVIEW</p><h1>Worldcore IDE</h1><p className="muted">Monitor your local intelligence runtime and explicitly execute AI tasks.</p></div>
+        <div><p className="eyebrow">OMNIOGEN / TECHNICAL OPERATIONS</p><h1>OMNIOGEN Control Center</h1><p className="muted">Řízení autonomních agentů, oprávnění, důkazů provedení, kernelu a pluginů v jednom operačním centru.</p></div>
         <div className="local-pill">LOCAL-FIRST <span>·</span> NO PAID FALLBACK</div>
       </section>
 
