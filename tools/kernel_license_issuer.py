@@ -31,6 +31,7 @@ from worldcore.kernel.licensing import (  # noqa: E402
     KernelLicenseVerifier,
     canonical_license_payload,
 )
+from worldcore.kernel.revocation import KernelLicenseRevocationVerifier  # noqa: E402
 
 
 def _write_new_private_key(path: Path, key: Ed25519PrivateKey, password: str) -> None:
@@ -116,6 +117,64 @@ def issue_license(
     return document
 
 
+def issue_revocation_manifest(
+    revoked_license_ids: list[str],
+    *,
+    sequence: int,
+    key_id: str,
+    private_path: Path,
+    password: str,
+) -> dict[str, object]:
+    """Create a signed revocation snapshot accepted by the customer runtime."""
+    if not isinstance(key_id, str) or not KEY_ID_PATTERN.fullmatch(key_id):
+        raise ValueError("key_id is invalid")
+    if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1:
+        raise ValueError("sequence must be a positive integer")
+    if (
+        not isinstance(revoked_license_ids, list)
+        or len(revoked_license_ids) > 100_000
+        or any(
+            not isinstance(item, str) or not item or len(item) > 160
+            for item in revoked_license_ids
+        )
+        or len(set(revoked_license_ids)) != len(revoked_license_ids)
+    ):
+        raise ValueError("revoked_license_ids must be a unique list of valid IDs")
+    if private_path.is_symlink() or not private_path.is_file():
+        raise ValueError("private key must be a regular, non-symlink file")
+    if os.name == "posix" and stat.S_IMODE(private_path.stat().st_mode) & 0o077:
+        raise PermissionError("private key permissions must be 0600 or stricter")
+    loaded = serialization.load_pem_private_key(
+        private_path.read_bytes(), password=password.encode()
+    )
+    if not isinstance(loaded, Ed25519PrivateKey):
+        raise ValueError("signing key must use Ed25519")
+    public = loaded.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    issued_at = datetime.now(timezone.utc)
+    payload = {
+        "product_id": "globalbrokerai.kernel",
+        "sequence": sequence,
+        "issued_at": issued_at.isoformat(),
+        "revoked_license_ids": sorted(revoked_license_ids),
+    }
+    document = {
+        "key_id": key_id,
+        "payload": payload,
+        "signature": base64.b64encode(
+            loaded.sign(canonical_license_payload(payload))
+        ).decode("ascii"),
+    }
+    result = KernelLicenseRevocationVerifier({key_id: public}).verify(
+        document, now=issued_at
+    )
+    if not result.valid:
+        raise ValueError(f"revocation claims rejected: {result.reason}")
+    return document
+
+
 def _read_json(path: Path) -> dict[str, object]:
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
@@ -138,11 +197,16 @@ def main() -> int:
     issue_parser.add_argument("--claims", type=Path, required=True)
     issue_parser.add_argument("--output", type=Path, required=True)
 
+    revoke_parser = commands.add_parser("revoke")
+    revoke_parser.add_argument("--private-key", type=Path, required=True)
+    revoke_parser.add_argument("--key-id", required=True)
+    revoke_parser.add_argument("--sequence", type=int, required=True)
+    revoke_parser.add_argument("--license-id", action="append", default=[])
+    revoke_parser.add_argument("--output", type=Path, required=True)
+
     args = parser.parse_args()
     password = getpass("Signing-key encryption password: ")
     if args.command == "generate-key":
-        if args.private_key.exists() or args.public_manifest.exists():
-            parser.error("refusing to overwrite an existing key or public manifest")
         if args.private_key.exists() or args.public_manifest.exists():
             parser.error("refusing to overwrite an existing key or public manifest")
         confirmation = getpass("Repeat password: ")
@@ -156,6 +220,24 @@ def main() -> int:
         )
         print(f"Encrypted private key created: {args.private_key}")
         print(f"Public key manifest created: {args.public_manifest}")
+        return 0
+
+    if args.command == "revoke":
+        if args.output.exists():
+            parser.error("refusing to overwrite an existing revocation document")
+        document = issue_revocation_manifest(
+            args.license_id,
+            sequence=args.sequence,
+            key_id=args.key_id,
+            private_path=args.private_key,
+            password=password,
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(
+            json.dumps(document, indent=2, sort_keys=True) + chr(10),
+            encoding="utf-8",
+        )
+        print(f"Signed revocation snapshot created: {args.output}")
         return 0
 
     if args.output.exists():
