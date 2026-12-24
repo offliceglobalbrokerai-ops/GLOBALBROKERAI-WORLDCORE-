@@ -73,26 +73,32 @@ The provider-neutral integration catalogue, authenticated per-account scope cons
 
 OMNIOGEN is the customer-facing product identity for the standalone system core. The existing Python distribution name and internal `worldcore` modules remain unchanged for compatibility. Installing the project exposes an `omniogen` command as the branded entry point to the guarded local API service; it uses the same loopback-first host validation as `worldcore-serve`. This command is a service launcher, not yet a complete desktop Control Center or graphical installer. See [the OMNIOGEN product and global release charter](docs/omniogen/00_PRODUCT_AND_GLOBAL_RELEASE_CHARTER.md) and [the global software terms baseline](docs/omniogen/01_GLOBAL_SOFTWARE_TERMS_BASELINE.md). The working brand has not yet passed trademark clearance, and the legal draft is not approved for customer acceptance.
 
-## Standalone GLOBALBROKERAI Kernel
+## OMNIOGEN — standalone system core
 
-The Kernel is designed as one shared core: it can be integrated into WORLDCORE
-or distributed as an independently installed and managed product. The core,
-Kernel Control Center and commercial distribution/licensing package are
-separate deliverables. Kernel module lifecycle, tenant-aware capability policy,
-durable execution coordination, local persistence, audit, health, Self-Doctor
-and Repair Planner foundations live under `worldcore/kernel/`.
+**OMNIOGEN** is the customer-facing product name for the standalone system core
+formerly described in this repository as the GLOBALBROKERAI Kernel. OMNIOGEN
+can be integrated into WORLDCORE or distributed as an independently installed
+and managed product. The core runtime, OMNIOGEN Control Center and commercial
+distribution/licensing package are separate deliverables.
 
-The customer control panel is management tooling; it is not the kernel itself.
+The existing Python package, import paths, database schema and internal module
+identifiers under `worldcore/kernel/` remain unchanged during the branding
+transition to preserve compatibility. They are implementation identifiers,
+not the customer-facing product name. Kernel module lifecycle, tenant-aware
+capability policy, durable execution coordination, local persistence, audit,
+health, Self-Doctor and Repair Planner foundations remain in that package.
+
+The customer Control Center is management tooling; it is not the core runtime.
 The local metadata/governance core does not claim that third-party plugin code
 is safely isolated. Plugin execution remains fail-closed unless the required
 host OS sandbox controls are configured and independently verified.
 
-Offline Ed25519 license-document verification is implemented as a library
-foundation in [the Kernel license verification chapter](docs/kernel-completion/31_OFFLINE_KERNEL_LICENSE_VERIFICATION.md).
-It does not yet constitute complete commercial licensing, license issuance,
-activation, revocation, machine binding or paid-feature enforcement. See the
-[Kernel licensing readiness matrix](docs/kernel-completion/32_KERNEL_LICENSE_READINESS_MATRIX.md)
-before treating any release as licensable.
+Offline Ed25519 license-document verification and runtime entitlement
+primitives are implemented as foundations, but do not yet constitute a
+complete commercial licensing lifecycle, global legal approval, revocation,
+machine binding, or enforcement across every paid feature. See the
+[OMNIOGEN licensing readiness matrix](docs/kernel-completion/32_KERNEL_LICENSE_READINESS_MATRIX.md)
+before treating any release as commercially licensable.
 
 ## License
 
