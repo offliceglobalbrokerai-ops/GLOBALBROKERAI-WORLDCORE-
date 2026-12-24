@@ -17,6 +17,7 @@ from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
 from worldcore.kernel.self_doctor import KernelSelfDoctor
 from worldcore.kernel.repair_planner import KernelRepairPlanner
+from worldcore.kernel.recovery import KernelRecoveryManager
 from worldcore.kernel.licensing import (
     KernelLicenseManager,
     KernelLicenseVerifier,
@@ -64,6 +65,7 @@ class Kernel:
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
         self.repair_planner = KernelRepairPlanner(self, snapshot_codec=repair_snapshot_codec)
+        self.recovery_manager = KernelRecoveryManager(self)
         self.license_manager = (
             KernelLicenseManager(
                 license_verifier, revocation_verifier=license_revocation_verifier
