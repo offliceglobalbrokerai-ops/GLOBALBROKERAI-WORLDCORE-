@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type MissionContract, type Plugin, type Task } from "./api";
 import OmniogenEvidenceLedger from "./OmniogenEvidenceLedger";
+import OmniogenImpactPreview from "./OmniogenImpactPreview";
 
 type Props = { onMissionCreated?: () => void };
 type Module = { id: string; title: string; domain: string; description: string; advantage: string; status: "LIVE" | "PARTIAL" | "DESIGN"; capabilities: string[] };
@@ -9,7 +10,7 @@ const modules: Module[] = [
   { id: "mission", title: "Mission Contract", domain: "INTENT & AUTHORITY", description: "Každý úkol dostane explicitní účel, seznam schopností, zakázané akce, expiraci a rozpočet.", advantage: "Oprávnění se kontrolují na serveru před autorizací a spotřeba rozpočtu se ukládá atomicky.", status: "PARTIAL", capabilities: ["Účel a rozsah úkolu", "Schopnosti a zakázané akce", "Expirace kontraktu", "Limity kroků, nákladů a dopadu"] },
   { id: "evidence", title: "Execution Evidence", domain: "PROOF & AUDIT", description: "Každá životní událost kontraktu vytváří navázaný důkazní záznam.", advantage: "SHA-256 řetězec lze znovu přepočítat a odhalit pozměnění jednotlivého záznamu.", status: "PARTIAL", capabilities: ["Záznam vytvoření a autorizace", "Záznam zamítnutí a odvolání", "Ověření integrity řetězce", "Historie a hash každé události"] },
   { id: "governor", title: "Autonomy Governor", domain: "AUTONOMY LIMITS", description: "Pevné limity autonomie, které agent nesmí sám navýšit.", advantage: "Rozpočet kroků, nákladů a dopadu vynucuje serverová autorizační vrstva.", status: "PARTIAL", capabilities: ["Počet kroků", "Nákladové jednotky", "Jednotky dopadu", "Zamítnutí překročení limitu"] },
-  { id: "impact", title: "Impact Preview", domain: "PRE-ACTION ANALYSIS", description: "Před akcí vyhodnotí dopady, vedlejší účinky a vratnost.", advantage: "Budoucí consequence graph propojí změnu s jejími závislostmi a provozními důsledky.", status: "DESIGN", capabilities: ["Graf závislostí", "Klasifikace vedlejších účinků", "Vratnost operace", "Vyžádání schválení"] },
+  { id: "impact", title: "Impact Preview", domain: "PRE-ACTION ANALYSIS", description: "Před akcí vyhodnotí dopady, vedlejší účinky a vratnost.", advantage: "Budoucí consequence graph propojí změnu s jejími závislostmi a provozními důsledky.", status: "PARTIAL", capabilities: ["Serverové posouzení plánu před akcí", "Kontrola kontraktu a rozpočtu", "Klasifikace rizika a mitigace", "Evidence výsledku; approval workflow a dependency graph jsou další fáze"] },
   { id: "rehearsal", title: "Adversarial Rehearsal", domain: "RED TEAM", description: "Provádí zkoušky odolnosti agentů, politik a nástrojů.", advantage: "Stejné scénáře lze přehrávat při každé změně politiky a porovnávat výsledky.", status: "DESIGN", capabilities: ["Podvržené instrukce", "Rozšíření oprávnění", "Chybné výstupy nástrojů", "Souběžné změny a ztráta identity"] },
   { id: "recovery", title: "Recovery Proof", domain: "RESILIENCE", description: "Ověřuje, zda existuje skutečně použitelný postup obnovy.", advantage: "Dokončení úlohy lze podmínit ověřeným checkpointem a obnovovacím postupem.", status: "DESIGN", capabilities: ["Kontrolní body", "Test obnovy", "Kompenzační akce", "Blokace neověřeného nasazení"] },
   { id: "workforce", title: "AI Workforce", domain: "AGENT ORCHESTRATION", description: "Řízení agentů, jejich úkolů a delegovaných pravomocí.", advantage: "Každá delegace bude podřízena původnímu kontraktu a nesmí rozšiřovat jeho rozsah.", status: "PARTIAL", capabilities: ["Evidence AI úloh", "Přiřazení poskytovatele a modelu", "Navázání Mission Contractu", "Kontrola delegovaných schopností"] },
@@ -31,7 +32,7 @@ const styles = `
 `;
 
 export default function OmniogenControlDeck({ onMissionCreated }: Props) {
-  const [tab, setTab] = useState<"overview" | "missions" | "evidence" | "workforce" | "integrations">("overview");
+  const [tab, setTab] = useState<"overview" | "missions" | "impact" | "evidence" | "workforce" | "integrations">("overview");
   const [selectedModule, setSelectedModule] = useState("mission");
   const [health, setHealth] = useState("checking");
   const [runtimeModules, setRuntimeModules] = useState<Array<{ module_id: string; version: string; state: string }>>([]);
@@ -177,6 +178,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     <div className="omni-tabs" role="tablist" aria-label="Sekce OMNIOGEN">
       <button type="button" role="tab" aria-selected={tab === "overview"} aria-pressed={tab === "overview"} onClick={() => setTab("overview")}>Operační přehled</button>
       <button type="button" role="tab" aria-selected={tab === "missions"} aria-pressed={tab === "missions"} onClick={() => setTab("missions")}>Mission Contracts</button>
+      <button type="button" role="tab" aria-selected={tab === "impact"} aria-pressed={tab === "impact"} onClick={() => setTab("impact")}>Impact Preview</button>
       <button type="button" role="tab" aria-selected={tab === "evidence"} aria-pressed={tab === "evidence"} onClick={() => setTab("evidence")}>Evidence Ledger</button>
       <button type="button" role="tab" aria-selected={tab === "workforce"} aria-pressed={tab === "workforce"} onClick={() => setTab("workforce")}>AI Workforce</button>
       <button type="button" role="tab" aria-selected={tab === "integrations"} aria-pressed={tab === "integrations"} onClick={() => setTab("integrations")}>Plugin Control</button>
@@ -198,6 +200,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
         <div className="omni-row"><span>Stav implementace</span><strong>{selected.status}</strong></div>
         {selected.id === "mission" && <button className="omni-button primary" type="button" onClick={() => setTab("missions")}>Otevřít správu kontraktů →</button>}
         {selected.id === "evidence" && <button className="omni-button primary" type="button" onClick={() => setTab("evidence")}>Otevřít ověřování důkazů →</button>}
+        {selected.id === "impact" && <button className="omni-button primary" type="button" onClick={() => setTab("impact")}>Otevřít Impact Preview →</button>}
         {selected.id === "workforce" && <button className="omni-button primary" type="button" onClick={() => setTab("workforce")}>Otevřít AI Workforce →</button>}
         {selected.id === "plugins" && <button className="omni-button primary" type="button" onClick={() => setTab("integrations")}>Otevřít Plugin Control →</button>}
       </div>
@@ -243,6 +246,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       </div>
       <p className="omni-note">Test povolení ověřuje kontrakt a spotřebuje krok. Nespouští skutečný AI task. AI úloha se spouští samostatně přes orchestrátor.</p>
     </div>}
+
+    {tab === "impact" && <OmniogenImpactPreview missions={missions} selectedMissionId={selectedMissionId} onMissionChange={setSelectedMissionId} />}
 
     {tab === "evidence" && <OmniogenEvidenceLedger />}
 
