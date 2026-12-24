@@ -92,6 +92,7 @@ export default function KernelControlCenter() {
         sessionStorage.setItem("worldcore.session.token", result.access_token);
         setAuthenticated(true);
         setPassword("");
+        window.dispatchEvent(new Event("worldcore:session-updated"));
         await refresh();
       } else {
         throw new Error("Přihlášení nevrátilo platnou relaci.");
@@ -114,6 +115,7 @@ export default function KernelControlCenter() {
       setMfaCode("");
       setPassword("");
       setAuthenticated(true);
+      window.dispatchEvent(new Event("worldcore:session-updated"));
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Ověření MFA selhalo.");
@@ -127,6 +129,7 @@ export default function KernelControlCenter() {
     sessionStorage.removeItem("worldcore.session.token");
     setAuthenticated(false);
     setSnapshot(empty);
+    window.dispatchEvent(new Event("worldcore:session-updated"));
   }
 
   async function perform(label: string, action: () => Promise<unknown>) {
