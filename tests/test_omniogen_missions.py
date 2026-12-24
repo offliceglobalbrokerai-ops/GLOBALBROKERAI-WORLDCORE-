@@ -325,3 +325,93 @@ def test_impact_approval_cannot_be_decided_twice(tmp_path):
     else:
         raise AssertionError("A processed approval must not accept a second decision")
 
+
+
+
+def test_failed_ai_task_retries_under_same_id_and_records_each_attempt(tmp_path):
+    from worldcore.ai.orchestrator import AIOrchestrator
+    from worldcore.ai.providers import ProviderResponse
+
+    class FlakyProvider:
+        name = "mission-local"
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary provider failure")
+            return ProviderResponse(text="recovered:" + prompt, provider=self.name, model=model)
+
+    orchestrator = AIOrchestrator()
+    provider = FlakyProvider()
+    orchestrator.register_provider(provider)
+    app = create_app(tmp_path / "mission-task-retry.sqlite3", ai_orchestrator=orchestrator)
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Bounded retry test",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 2,
+        "max_cost_units": 0,
+        "max_impact_units": 0,
+    })
+    assert mission.status_code == 201
+    mission_id = mission.json()["mission_id"]
+    created = client.post("/tasks", json={
+        "prompt": "hello", "provider": "mission-local", "model": "small",
+        "mission_contract_id": mission_id,
+    })
+    assert created.status_code == 201
+    task_id = created.json()["task_id"]
+
+    first = client.post(f"/tasks/{task_id}/run")
+    assert first.status_code == 502
+    assert client.get(f"/tasks/{task_id}").json()["status"] == "failed"
+
+    retried = client.post(f"/tasks/{task_id}/retry", json={})
+    assert retried.status_code == 200
+    assert retried.json()["task_id"] == task_id
+    assert retried.json()["status"] == "queued"
+    assert retried.json()["attempt_count"] == 1
+
+    second = client.post(f"/tasks/{task_id}/run")
+    assert second.status_code == 200
+    assert second.json()["task_id"] == task_id
+    assert second.json()["status"] == "succeeded"
+    assert second.json()["result"] == "recovered:hello"
+
+    attempts = client.get(f"/tasks/{task_id}/attempts").json()["attempts"]
+    assert [item["status"] for item in attempts] == ["failed", "succeeded"]
+    assert [item["attempt_number"] for item in attempts] == [1, 2]
+    current_mission = client.get(f"/omniogen/missions/{mission_id}").json()
+    assert current_mission["used_steps"] == 2
+    evidence = client.get("/omniogen/missions/evidence").json()
+    assert any(item["event_type"] == "task.retry.requested" for item in evidence["receipts"])
+    assert evidence["verification"]["valid"] is True
+
+
+def test_task_retry_rejects_reuse_of_previous_impact_approval(tmp_path):
+    from worldcore.ai.orchestrator import AIOrchestrator
+
+    app = create_app(tmp_path / "task-retry-approval.sqlite3", ai_orchestrator=AIOrchestrator())
+    store = app.state.task_store
+    task = store.create_task(
+        prompt="approved work", provider="remote", model="model",
+        mission_contract_id="mission-approval", impact_approval_id="approval-once",
+    )
+    claimed = store.claim_task(task["task_id"])
+    assert claimed is not None
+    failed = store.set_task_state(task["task_id"], "failed", error="TemporaryError")
+    assert failed is not None
+    try:
+        store.retry_failed_task(task["task_id"], impact_approval_id="approval-once")
+    except ValueError as exc:
+        assert "cannot be reused" in str(exc)
+    else:
+        raise AssertionError("A consumed approval must never be reusable for retry")
+    retried = store.retry_failed_task(task["task_id"], impact_approval_id="approval-fresh")
+    assert retried is not None
+    assert retried["task_id"] == task["task_id"]
+    assert retried["impact_approval_id"] == "approval-fresh"
