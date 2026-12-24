@@ -107,7 +107,7 @@ def test_revocation_blocks_entitlement_and_survives_restart(tmp_path):
 
 
 def test_rejects_stale_revocation_snapshot_without_replacing_current(tmp_path):
-    license_verifier, revocation_verifier, license_doc, revocation_doc = (
+    license_verifier, revocation_verifier, license_doc, revocation_doc, cleared_doc = (
         _signed_documents()
     )
     kernel = Kernel(
@@ -127,7 +127,7 @@ def test_rejects_stale_revocation_snapshot_without_replacing_current(tmp_path):
  
 
 def test_stored_revocations_fail_closed_without_trusted_revocation_key(tmp_path):
-    license_verifier, revocation_verifier, license_doc, revocation_doc = (
+    license_verifier, revocation_verifier, license_doc, revocation_doc, cleared_doc = (
         _signed_documents()
     )
     database = tmp_path / "missing-revocation-key.sqlite3"
