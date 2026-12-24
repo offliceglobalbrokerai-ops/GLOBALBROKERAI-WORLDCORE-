@@ -404,3 +404,31 @@ def test_omniogen_license_status_requires_global_operator_role(tmp_path):
     })
     reader = {"Authorization": f"Bearer {login.json()['access_token']}"}
     assert client.get("/kernel/license/status", headers=reader).status_code == 403
+
+
+def test_license_verifiers_load_only_operator_public_key_manifest(tmp_path, monkeypatch):
+    import base64
+    import json
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from worldcore.app import load_kernel_license_verifiers_from_environment
+
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    manifest = tmp_path / "trusted-public-keys.json"
+    manifest.write_text(json.dumps({
+        "key_id": "operator-key-1",
+        "algorithm": "Ed25519",
+        "public_key_base64": base64.b64encode(public).decode("ascii"),
+    }), encoding="utf-8")
+    monkeypatch.setenv("WORLDCORE_LICENSE_PUBLIC_KEY_MANIFEST", str(manifest))
+
+    license_verifier, revocation_verifier = load_kernel_license_verifiers_from_environment()
+    assert license_verifier is not None
+    assert revocation_verifier is not None
+    assert "operator-key-1" in license_verifier._public_keys
