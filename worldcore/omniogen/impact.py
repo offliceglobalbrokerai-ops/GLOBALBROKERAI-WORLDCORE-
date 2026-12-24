@@ -268,6 +268,7 @@ class ImpactPreview:
         dependency_graph = DependencyGraph.analyze(plan.context.get("dependency_graph"), plan.target)
         if dependency_graph["status"] == "invalid":
             reasons.append("dependency_graph_invalid")
+            mitigations.append("Oprav uzly a vazby grafu; každá hrana musí odkazovat na existující dva různé uzly.")
             decision = "block"
         elif dependency_graph["status"] == "analyzed":
             critical_count = len(dependency_graph["critical_path"])
