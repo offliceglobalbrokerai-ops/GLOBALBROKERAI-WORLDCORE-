@@ -306,6 +306,29 @@ class ImpactApprovalStore:
                 raise ValueError("Impact Preview disappeared during decision")
             return dict(updated)
 
+    def check_approval(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
+        """Check a fresh approval without consuming it; execution consumes it atomically."""
+        if not preview_id:
+            return False
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT approval_status, mission_id, plan_hash, expires_at "
+                "FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
+                (preview_id, tenant_id),
+            ).fetchone()
+        if row is None:
+            return False
+        try:
+            expires_at = datetime.fromisoformat(row["expires_at"])
+        except (TypeError, ValueError):
+            return False
+        return (
+            row["approval_status"] == "approved"
+            and row["mission_id"] == plan.mission_id
+            and row["plan_hash"] == self.plan_hash(plan)
+            and expires_at > datetime.now(timezone.utc)
+        )
+
     def consume_approval(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
         if not preview_id:
             return False
