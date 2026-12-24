@@ -107,6 +107,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       setTaskStarted(true);
       setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
     } catch (reason) {
+      setTaskStarted(false);
       setError(reason instanceof Error ? reason.message : "Spuštění úlohy se nezdařilo.");
     } finally { setTaskBusy(false); }
   }
