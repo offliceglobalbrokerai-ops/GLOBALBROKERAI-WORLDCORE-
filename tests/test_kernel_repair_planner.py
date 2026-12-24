@@ -438,3 +438,67 @@ def test_encrypted_snapshot_integrity_failure_requires_manual_recovery(tmp_path)
         restarted.repair_planner.rollback(
             plan["plan_id"], approver_id="operator-1"
         )
+
+
+
+def test_repair_snapshot_store_rejects_payloads_over_16_mib(tmp_path):
+    kernel = Kernel(tmp_path / "repair-snapshot-size-limit.sqlite3")
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+
+    with pytest.raises(ValueError, match="16 MiB"):
+        kernel.store.save_repair_snapshot(
+            plan["plan_id"], b"x" * (16 * 1024 * 1024 + 1), "2026-12-24T00:00:00+00:00"
+        )
+
+    assert kernel.store.get_repair_snapshot(plan["plan_id"]) is None
+
+
+def test_snapshot_cleanup_failure_does_not_change_successful_rollback_state(tmp_path):
+    kernel = Kernel(tmp_path / "repair-snapshot-cleanup-failure.sqlite3",
+                    repair_snapshot_codec=_TestSnapshotCodec())
+    handler, _ = _handler()
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan, _ = _approved_plan(kernel)
+    applied = kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+    assert applied["status"] == "applied"
+
+    def fail_delete(_plan_id):
+        raise OSError("disk temporarily unavailable")
+
+    kernel.store.delete_repair_snapshot = fail_delete
+    rolled_back = kernel.repair_planner.rollback(
+        plan["plan_id"], approver_id="operator-1"
+    )
+
+    assert rolled_back["status"] == "rolled_back"
+    assert rolled_back["execution"]["rollback"] == "completed"
+    assert rolled_back["execution"]["snapshot_cleanup"] == "pending"
+
+
+def test_none_is_a_valid_encrypted_recovery_snapshot(tmp_path):
+    database = tmp_path / "repair-none-snapshot.sqlite3"
+    codec = _TestSnapshotCodec()
+    kernel = Kernel(database, repair_snapshot_codec=codec)
+    calls = []
+
+    handler = RepairHandler(
+        backup=lambda _context: None,
+        apply=lambda _context: {"changed": True},
+        verify=lambda _context: True,
+        rollback=lambda snapshot, _context: calls.append(snapshot),
+    )
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan, _ = _approved_plan(kernel)
+    applied = kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+    assert applied["status"] == "applied"
+
+    restarted = Kernel(database, repair_snapshot_codec=codec)
+    restarted.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    restored = restarted.repair_planner.get_plan(plan["plan_id"])
+    assert restored["status"] == "applied"
+    rolled_back = restarted.repair_planner.rollback(
+        plan["plan_id"], approver_id="operator-1"
+    )
+
+    assert rolled_back["status"] == "rolled_back"
+    assert calls == [None]
