@@ -36,6 +36,7 @@ from worldcore.kernel import (
     CentralPolicyDecisionService, PolicyStore, SecurityAuditStore,
 )
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
+from worldcore.kernel.events import Event
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
 from worldcore.kernel.worker_pool import (
     KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull,
@@ -1069,11 +1070,20 @@ def create_app(
     ) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            setting = kernel.config.set(key, payload.value)
-            kernel.record_event(
-                "kernel.admin.config.updated", {"key": key},
+            kernel.config._validate_key(key)
+            kernel.config._validate_value(payload.value)
+            event = Event("kernel.admin.config.updated", {"key": key})
+            inserted = kernel.store.save_config_with_event(
+                key, payload.value, datetime.now(timezone.utc).isoformat(),
+                event_id=event.event_id, event_name=event.name, payload=event.payload,
+                occurred_at=event.occurred_at.isoformat(),
                 actor_id=str(operator["user_id"]),
             )
+            if inserted:
+                kernel.events.publish(event)
+            setting = kernel.config.get(key)
+            if setting is None:
+                raise RuntimeError("configuration write could not be read back")
             return setting
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1082,15 +1092,18 @@ def create_app(
     def delete_kernel_config(key: str, request: Request) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            deleted = kernel.config.delete(key)
+            kernel.config._validate_key(key)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        event = Event("kernel.admin.config.deleted", {"key": key})
+        deleted, inserted = kernel.store.delete_config_with_event(
+            key, event_id=event.event_id, event_name=event.name, payload=event.payload,
+            occurred_at=event.occurred_at.isoformat(), actor_id=str(operator["user_id"]),
+        )
         if not deleted:
             raise HTTPException(status_code=404, detail="Configuration key not found")
-        kernel.record_event(
-            "kernel.admin.config.deleted", {"key": key},
-            actor_id=str(operator["user_id"]),
-        )
+        if inserted:
+            kernel.events.publish(event)
         return {"key": key, "deleted": True}
 
     @application.get("/kernel/status", tags=["kernel"])
