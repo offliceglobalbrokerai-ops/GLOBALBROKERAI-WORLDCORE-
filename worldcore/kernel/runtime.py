@@ -59,6 +59,10 @@ class Kernel:
         self.repair_planner.register_operation(operation)
         self.repair_executor.register_operation(operation)
 
+    def list_repair_operations(self) -> list[dict[str, object]]:
+        """List allow-listed repair handlers without exposing executable callables."""
+        return self.repair_planner.list_operations()
+
     @_lifecycle_synchronized
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = (),
