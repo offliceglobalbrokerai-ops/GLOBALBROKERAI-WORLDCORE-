@@ -6,3 +6,15 @@
 .source-tools{margin:16px 0;padding:14px;border:1px solid #293847;border-radius:7px;background:#111923}.source-tools h4{font-size:10px;letter-spacing:.12em;color:#a5f3d0;margin:0 0 12px}.source-tools label{display:block;color:#a9b5c3;font-size:11px;margin:10px 0 6px}.source-tools textarea{width:100%;resize:vertical;min-height:90px;padding:10px;color:#e8edf5;background:#0d1219;border:1px solid #354354;border-radius:5px;font-size:11px}.source-tools input:not([type=checkbox]){width:100%;padding:9px;color:#e8edf5;background:#0d1219;border:1px solid #354354;border-radius:5px}.source-tools .consent-line{display:flex;align-items:flex-start;gap:8px;line-height:1.5}.source-tools .consent-line input{margin-top:2px}.source-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;color:#91a1b2;font-size:10px}
 
 .entitlement-panel{margin-bottom:16px}.entitlement-panel>p{margin:0 0 16px}.entitlement-panel .subheading{margin-top:16px}.entitlement-panel .chips{gap:7px}.entitlement-panel .chip{overflow-wrap:anywhere}
+
+.tenant-runtime-panel{margin:16px 0}
+.tenant-runtime-panel .button-row{display:flex;gap:10px;align-items:center;margin-top:12px}
+.tenant-runtime-panel .button-row .primary{width:auto;flex:1}
+.tenant-runtime-panel .field-row form{flex:1;min-width:0}
+.tenant-runtime-panel .field-row form label{display:block;color:#a9b5c3;font-size:11px;margin:0 0 8px}
+.tenant-runtime-panel .field-row form button{margin-top:8px}
+.tenant-runtime-panel .list-row>div{min-width:0;max-width:72%}
+.tenant-runtime-panel .list-row small{display:block;color:#8292a4;font-size:10px;margin-top:4px;overflow-wrap:anywhere}
+.tenant-runtime-panel .evidence-json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;background:#0e151e;border:1px solid #344456;border-radius:6px;padding:12px;color:#cbd8e5;font-size:11px}
+.tenant-runtime-panel .status-list{margin-top:12px}
+@media(max-width:760px){.tenant-runtime-panel .button-row{align-items:stretch;flex-direction:column}.tenant-runtime-panel .button-row .primary{width:100%}}
