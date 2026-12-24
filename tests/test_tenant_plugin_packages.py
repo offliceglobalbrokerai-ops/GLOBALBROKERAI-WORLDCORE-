@@ -179,7 +179,8 @@ def test_tenant_plugin_execution_requires_contract_and_uses_configured_superviso
     )
     assert executed.status_code == 200, executed.text
     assert executed.json()["executed"] is True
-    assert executed.json()["isolated"] is True
+    assert executed.json()["sandbox_launcher_used"] is True
+    assert executed.json()["os_isolation_verified"] is False
     assert executed.json()["output"]["accepted"] is True
     assert executed.json()["mission"]["used_steps"] == 1
     evidence = app.state.mission_store.list_receipts(tenant_id=organization_id)
