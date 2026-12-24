@@ -222,3 +222,23 @@ def test_kernel_repair_operation_catalogue_is_empty_until_handlers_are_reviewed(
     response = local_client.get("/kernel/repairs/operations")
     assert response.status_code == 200
     assert response.json() == {"operations": []}
+
+
+def test_kernel_repair_plan_api_requires_platform_operator_authentication(tmp_path) -> None:
+    from worldcore.app import create_app
+
+    local_client = TestClient(create_app(tmp_path / "kernel-repair-auth.sqlite3"))
+    response = local_client.post(
+        "/kernel/repairs/plans",
+        json={
+            "proposals": [{
+                "finding_id": "finding-1",
+                "operation": "repair.example",
+                "description": "Reviewed repair",
+                "risk": "low",
+                "reversible": True,
+                "parameters": {},
+            }]
+        },
+    )
+    assert response.status_code == 401
