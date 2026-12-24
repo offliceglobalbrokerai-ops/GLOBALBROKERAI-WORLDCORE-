@@ -128,3 +128,23 @@ organization. Queued tasks become terminal immediately; running tasks receive
 a cancellation request and are finalized after the synchronous provider call
 returns. Lease heartbeat renewal is fenced by the current lease token and
 stops when execution exits.
+
+
+## Central kernel authority integration
+
+OMEGA is now explicitly bound to the application Kernel instance after kernel
+construction. Its privacy-safe status includes a metadata-only
+`central_authority` inventory. The operator-only
+`GET /omega/modules` endpoint returns registered module IDs, versions,
+lifecycle states and dependency metadata. It does not import, initialize or
+execute module code.
+
+The binding rejects replacement with a second Kernel instance in the same
+OMEGA process. This prevents accidental split control planes inside one
+application process. The current implementation is still a single-process
+coordinator: it does not yet provide distributed leader leases/epochs,
+cross-host fencing, a durable command journal, or a versioned cross-module
+event outbox. The kernel EventBus remains synchronous and in-process.
+Module inventory is metadata visibility, not proof that a module is running
+or healthy. These capabilities remain incomplete and must not be represented
+as production-complete global authority.
