@@ -43,6 +43,8 @@ def _validate_timestamp(value: object, field: str) -> str:
 class KernelStore:
     """Persist kernel metadata only; no module code or executable payloads."""
 
+    SCHEMA_VERSION = 1
+
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = (
             ":memory:" if str(database_path) == ":memory:"
@@ -155,6 +157,12 @@ class KernelStore:
         with self._lock, self._connect() as connection:
             # Serialize schema inspection and migration across independent store instances.
             connection.execute("BEGIN IMMEDIATE")
+            schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if schema_version > self.SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"database schema version {schema_version} is newer than supported "
+                    f"version {self.SCHEMA_VERSION}; upgrade WORLDCORE before opening this database"
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
@@ -356,6 +364,8 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
+            # The version marker is committed atomically with every schema change.
+            connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
 
     @staticmethod
     def _append_event_transaction(
@@ -1472,8 +1482,11 @@ class KernelStore:
                 "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
+        with self._lock, self._connect() as connection:
+            schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         return {
             "ok": result == "ok" and not foreign_key_errors,
+            "schema_version": schema_version,
             "integrity": result,
             "foreign_key_errors": len(foreign_key_errors),
             "counts": counts,
