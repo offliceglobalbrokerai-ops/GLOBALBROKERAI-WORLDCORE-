@@ -232,7 +232,7 @@ export default function KernelControlCenter() {
 
   if (authChecking) return <section className="panel kernel-center"><p className="muted">Ověřuji přihlášení…</p></section>;
   if (!authenticated) return (
-    <section className="panel kernel-center kernel-login">
+    <section id="kernel-admin" className="panel kernel-center kernel-login">
       <div className="panel-heading"><div><p className="eyebrow">SECURE ADMINISTRATION</p><h2>Přihlášení operátora Kernelu</h2><p className="muted">Administrace vyžaduje platnou účetní relaci a povolení WORLDCORE_KERNEL_ADMINS.</p></div></div>
       {error && <div className="alert" role="alert">{error}</div>}
       {mfaChallenge ? (
@@ -254,7 +254,7 @@ export default function KernelControlCenter() {
   );
 
   return (
-    <section className="panel kernel-center" aria-label="Kernel Control Center">
+    <section id="kernel-admin" className="panel kernel-center" aria-label="Kernel Control Center">
       <div className="panel-heading kernel-heading">
         <div><p className="eyebrow">WORLDCORE / SYSTEM LAYER</p><h2>Kernel Control Center</h2><p className="muted">Řízení jádra, modulů, oprávnění, konfigurace a auditní stopy.</p></div>
         <div className="kernel-heading-actions">
