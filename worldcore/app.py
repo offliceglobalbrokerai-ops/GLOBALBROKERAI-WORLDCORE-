@@ -46,8 +46,8 @@ def normalize_impact_plan(payload: ImpactPlan) -> ImpactPlan:
     task_prompt = payload.context.get("task_prompt")
     if not isinstance(task_prompt, str) or not task_prompt.strip():
         raise HTTPException(status_code=422, detail="AI task Impact Preview requires the exact task prompt")
-    if len(task_prompt) > 100_000:
-        raise HTTPException(status_code=422, detail="AI task prompt exceeds the supported 100000-character limit")
+    if len(task_prompt.encode("utf-8")) > 60_000:
+        raise HTTPException(status_code=422, detail="AI task prompt exceeds the 60000-byte Impact Preview context limit")
     context = dict(payload.context)
     context.pop("task_prompt", None)
     context["prompt_sha256"] = hashlib.sha256(task_prompt.strip().encode("utf-8")).hexdigest()
