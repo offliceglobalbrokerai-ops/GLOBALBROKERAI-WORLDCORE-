@@ -1046,6 +1046,11 @@ def create_app(
     def kernel_health() -> dict[str, object]:
         return kernel.health.report()
 
+    @application.get("/kernel/self-doctor", tags=["kernel"])
+    def kernel_self_doctor() -> dict[str, object]:
+        """Return prioritized, read-only Kernel Self-Doctor findings."""
+        return kernel.self_doctor.diagnose()
+
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
         return {"settings": kernel.config.list()}
