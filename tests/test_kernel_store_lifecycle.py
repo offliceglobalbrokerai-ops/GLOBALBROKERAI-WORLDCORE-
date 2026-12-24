@@ -17,6 +17,7 @@ def test_in_memory_store_persists_across_operations() -> None:
             "version": "1.0.0",
             "state": "registered",
             "dependencies": (),
+            "dependency_constraints": (),
         }
     ]
     assert store.list_grants() == [("core", "storage.read")]
@@ -35,3 +36,30 @@ def test_connection_context_rolls_back_on_error(tmp_path) -> None:
             raise RuntimeError("abort transaction")
 
     assert store.list_modules() == []
+
+
+
+def test_recovery_clears_stale_worker_ownership_and_heartbeat(tmp_path) -> None:
+    store = KernelStore(tmp_path / "recovery.sqlite3")
+    store.create_execution(
+        "stale-job", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+    assert store.claim_execution(
+        "stale-job", "worker-old",
+        "2026-12-20T10:00:01+00:00",
+        "2026-12-20T10:00:30+00:00",
+    )
+
+    recovered = store.recover_interrupted_executions(
+        "2026-12-20T10:02:00+00:00",
+        older_than="2026-12-20T10:01:00+00:00",
+    )
+
+    record = store.get_execution("stale-job")
+    assert recovered == 1
+    assert record is not None
+    assert record["status"] == "interrupted"
+    assert record["owner_token"] is None
+    assert record["heartbeat_at"] is None
+    assert record["lease_expires_at"] is None
