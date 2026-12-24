@@ -69,6 +69,27 @@ Organization-scoped products, typed quote snapshots and order lifecycle APIs are
 
 The provider-neutral integration catalogue, authenticated per-account scope consent, one-time server-bound action confirmations, command planner, OAuth PKCE primitives and fail-closed voice/screen contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Assistant plans are not executed: provider OAuth callbacks, live account connections, native Android/Windows capture and control adapters remain unimplemented; catalogue entries and local consent do not imply connectivity.
 
+## Standalone GLOBALBROKERAI Kernel
+
+The Kernel is designed as one shared core: it can be integrated into WORLDCORE
+or distributed as an independently installed and managed product. The core,
+Kernel Control Center and commercial distribution/licensing package are
+separate deliverables. Kernel module lifecycle, tenant-aware capability policy,
+durable execution coordination, local persistence, audit, health, Self-Doctor
+and Repair Planner foundations live under `worldcore/kernel/`.
+
+The customer control panel is management tooling; it is not the kernel itself.
+The local metadata/governance core does not claim that third-party plugin code
+is safely isolated. Plugin execution remains fail-closed unless the required
+host OS sandbox controls are configured and independently verified.
+
+Offline Ed25519 license-document verification is implemented as a library
+foundation in [the Kernel license verification chapter](docs/kernel-completion/31_OFFLINE_KERNEL_LICENSE_VERIFICATION.md).
+It does not yet constitute complete commercial licensing, license issuance,
+activation, revocation, machine binding or paid-feature enforcement. See the
+[Kernel licensing readiness matrix](docs/kernel-completion/32_KERNEL_LICENSE_READINESS_MATRIX.md)
+before treating any release as licensable.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
