@@ -186,7 +186,7 @@ class ImpactApprovalStore:
                 json.dumps(plan.dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str),
                 result["decision"], approval_status, now.isoformat(), expires_at.isoformat(), actor_id,
             ))
-        return {"preview_id": preview_id, "approval_status": approval_status, "expires_at": expires_at.isoformat()}
+        return {"preview_id": preview_id, "plan_hash": self.plan_hash(plan), "approval_status": approval_status, "expires_at": expires_at.isoformat()}
 
     def decide(self, preview_id: str, decision: str, *, tenant_id: str | None, actor_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
