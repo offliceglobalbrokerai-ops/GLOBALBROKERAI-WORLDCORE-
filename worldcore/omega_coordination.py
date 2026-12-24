@@ -470,6 +470,7 @@ class OmegaCoordinationEngine:
                     self.store.set_step(
                         workflow_id, step["step_id"], "ready",
                         clear_task=step["state"] == "cancelled",
+                        error=step.get("error"),
                     )
         updated = self.store.set_workflow(workflow_id, "queued")
         self._audit("omega.workflow.resumed", {"workflow_id": workflow_id}, "omega")
