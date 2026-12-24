@@ -81,3 +81,61 @@ def test_mission_creation_requires_enabled_module_and_granted_capability(tmp_pat
     denied = _create(client, capabilities=["files.write"])
     assert denied.status_code == 403
     assert _create(client, module_id="missing-agent").status_code == 409
+
+def test_ai_task_can_be_bound_to_and_enforced_by_a_mission_contract(tmp_path):
+    from worldcore.ai.orchestrator import AIOrchestrator
+    from worldcore.ai.providers import ProviderResponse
+
+    class FakeProvider:
+        name = "mission-local"
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            return ProviderResponse(text="completed:" + prompt, provider=self.name, model=model)
+
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    app = create_app(tmp_path / "mission-task.sqlite3", ai_orchestrator=orchestrator)
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Execute one bounded local AI task",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 1,
+        "max_cost_units": 0,
+        "max_impact_units": 0,
+    })
+    assert mission.status_code == 201
+    task = client.post("/tasks", json={
+        "prompt": "hello", "provider": "mission-local", "model": "small",
+        "mission_contract_id": mission.json()["mission_id"],
+    })
+    assert task.status_code == 201
+    completed = client.post(f"/tasks/{task.json()['task_id']}/run")
+    assert completed.status_code == 200
+    assert completed.json()["result"] == "completed:hello"
+    assert client.get(f"/omniogen/missions/{mission.json()['mission_id']}").json()["used_steps"] == 1
+
+
+def test_ai_task_bound_to_revoked_mission_is_denied(tmp_path):
+    from worldcore.ai.orchestrator import AIOrchestrator
+
+    orchestrator = AIOrchestrator()
+    app = create_app(tmp_path / "mission-revoked-task.sqlite3", ai_orchestrator=orchestrator)
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Bounded task",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 1,
+    })
+    assert mission.status_code == 201
+    mission_id = mission.json()["mission_id"]
+    assert client.post(f"/omniogen/missions/{mission_id}/revoke").json()["revoked"] is True
+    task = client.post("/tasks", json={
+        "prompt": "hello", "provider": "missing", "model": "small",
+        "mission_contract_id": mission_id,
+    })
+    assert task.status_code == 201
+    assert client.post(f"/tasks/{task.json()['task_id']}/run").status_code == 403
+    assert client.get(f"/tasks/{task.json()['task_id']}").json()["status"] == "queued"
