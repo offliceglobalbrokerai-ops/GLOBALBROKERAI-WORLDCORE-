@@ -87,6 +87,8 @@ export type KernelRepairProposal = {
   priority_score: number;
   priority_rank: number;
   priority_reason: string;
+  priority_floor_applied: boolean;
+  reported_severity: string;
   priority_model: string;
   operation: string;
   risk: string;
