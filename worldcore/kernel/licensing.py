@@ -252,8 +252,40 @@ class KernelLicenseManager:
         tenant_id: str | None = None,
         now: datetime | None = None,
     ) -> LicenseVerification:
-        """Verify a candidate without changing the currently installed document."""
-        return self._verifier.verify(document, tenant_id=tenant_id, now=now)
+        """Verify a candidate and reject it if the active snapshot revokes it."""
+        result = self._verifier.verify(document, tenant_id=tenant_id, now=now)
+        return self._apply_revocation_check(result, now=now)
+
+    def _apply_revocation_check(
+        self, result: LicenseVerification, *, now: datetime | None = None
+    ) -> LicenseVerification:
+        if not result.valid or self._revocation_document is None:
+            return result
+        if self._revocation_verifier is None:
+            return LicenseVerification(False, "revocation_verification_not_configured")
+        snapshot = self._revocation_verifier.verify(
+            self._revocation_document,
+            minimum_sequence=self._revocation_sequence - 1,
+            now=now,
+        )
+        if not snapshot.valid:
+            return LicenseVerification(False, "revocation_manifest_invalid")
+        if result.license_id in snapshot.revoked_license_ids:
+            return LicenseVerification(
+                False, "license_revoked", license_id=result.license_id,
+                edition=result.edition, customer_id=result.customer_id,
+                tenant_id=result.tenant_id, features=result.features,
+                expires_at=result.expires_at,
+            )
+        return result
+
+    def verify_installed_license(
+        self, *, tenant_id: str | None = None, now: datetime | None = None
+    ) -> LicenseVerification:
+        """Verify the installed license, including its revocation state."""
+        if self._document is None:
+            return LicenseVerification(False, "no_license_installed")
+        return self.verify_document(self._document, tenant_id=tenant_id, now=now)
 
     def install(
         self,
@@ -314,30 +346,13 @@ class KernelLicenseManager:
         tenant_id: str | None = None,
         now: datetime | None = None,
     ) -> LicenseVerification:
-        """Re-check the installed document on every paid-operation boundary."""
-        if self._document is None:
-            return LicenseVerification(False, "no_license_installed")
-        result = self._verifier.verify(
+        """Re-check the installed license and entitlement at every operation boundary."""
+        installed = self.verify_installed_license(tenant_id=tenant_id, now=now)
+        if not installed.valid:
+            return installed
+        return self._verifier.verify(
             self._document, tenant_id=tenant_id, feature=feature, now=now
         )
-        if not result.valid or self._revocation_document is None:
-            return result
-        if self._revocation_verifier is None:
-            return LicenseVerification(False, "revocation_verification_not_configured")
-        snapshot = self._revocation_verifier.verify(
-            self._revocation_document,
-            minimum_sequence=self._revocation_sequence - 1, now=now
-        )
-        if not snapshot.valid:
-            return LicenseVerification(False, "revocation_manifest_invalid")
-        if result.license_id in snapshot.revoked_license_ids:
-            return LicenseVerification(
-                False, "license_revoked", license_id=result.license_id,
-                edition=result.edition, customer_id=result.customer_id,
-                tenant_id=result.tenant_id, features=result.features,
-                expires_at=result.expires_at
-            )
-        return result
 
     def export_document(self) -> dict[str, object] | None:
         """Return a shallow copy suitable for persistence; never expose keys."""
