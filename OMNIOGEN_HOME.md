@@ -45,3 +45,11 @@ Jde o diagnostikované překážky, nikoli potvrzené opravy. Testy po opravě m
 - [Otevřít hlavní panel](frontend/src/KernelControlCenter.tsx)
 - [Otevřít integraci aplikace](frontend/src/App.tsx)
 - [Otevřít pracovní větev](https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/tree/work/kernel-clickable-control-center-20261224)
+
+
+## První funkce – přihlášení a autorizace operátora (2026-12-24)
+- Přihlašovací formulář používá skutečné endpointy `POST /auth/login`, `POST /auth/mfa/verify`, `GET /auth/me` a `POST /auth/logout`.
+- Token relace je uložen pouze v `sessionStorage`; API klient jej posílá jako Bearer token.
+- Doplněn samostatný stav pro přihlášený účet bez oprávnění Kernel operátora. Při serverové odpovědi 403 `Kernel operator permission required` panel zobrazí jasné odmítnutí a nepředstírá načtený administrátorský přístup.
+- Oprávnění operátora je nadále ověřováno serverem přes `WORLDCORE_KERNEL_ADMINS`; frontend ho nemůže udělit.
+- Změna commitem `636a85d`. Automatické build/testy frontendové části a živé přihlášení zatím nejsou spuštěné; funkce proto není označena jako otestovaná ani nasazená.
