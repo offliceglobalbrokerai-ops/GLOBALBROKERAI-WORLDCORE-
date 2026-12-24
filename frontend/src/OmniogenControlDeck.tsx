@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type MissionContract } from "./api";
+import OmniogenEvidenceLedger from "./OmniogenEvidenceLedger";
 
 type Props = { onMissionCreated?: () => void };
 type Module = { id: string; title: string; tag: string; description: string; state: string };
@@ -118,6 +119,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       <div><div className="omni-kicker">OMNIOGEN / WORLD CORE X</div><h2>Autonomní řídicí centrum</h2><div className="omni-sub">Záměr, oprávnění a limity se kontrolují na serveru. Každý AI úkol lze navázat na uložený Mission Contract; bez něj zůstává standardní kernelové oprávnění.</div></div>
       <span className="omni-live">LIVE API · SQLITE · KERNEL POLICY</span>
     </div>
+    <OmniogenEvidenceLedger />
     <div className="omni-nav" aria-label="OMNIOGEN moduly">
       <button type="button" aria-pressed={view === "overview"} onClick={() => setView("overview")}>Přehled</button>
       <button type="button" aria-pressed={view === "intent"} onClick={() => setView("intent")}>Mission Contract</button>
