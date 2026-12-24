@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from worldcore.kernel.cgroup_v2 import CgroupV2Manager
+from worldcore.kernel.cgroup_v2 import CgroupV2Limits, CgroupV2Manager
 from worldcore.plugins.sandbox import PluginProcessSupervisor
 
 
@@ -46,6 +46,12 @@ def test_process_supervisor_reports_cgroup_recovery_and_unsupported_mode():
         def __init__(self):
             self.seen = []
 
+        def create(self, execution_id, limits):
+            raise AssertionError("recovery test must not create cgroups")
+
+        def terminate_and_remove(self, group):
+            raise AssertionError("recovery test must use the exact execution ID")
+
         def recover_orphaned_execution(self, execution_id):
             self.seen.append(execution_id)
             return execution_id == "orphan-a"
@@ -54,9 +60,7 @@ def test_process_supervisor_reports_cgroup_recovery_and_unsupported_mode():
     supervisor = PluginProcessSupervisor(
         ["sandbox-launcher"],
         cgroup_manager=manager,
-        cgroup_limits=__import__(
-            "worldcore.kernel.cgroup_v2", fromlist=["CgroupV2Limits"]
-        ).CgroupV2Limits(),
+        cgroup_limits=CgroupV2Limits(),
     )
 
     assert supervisor.recover_orphaned_executions(["orphan-a", "orphan-b"]) == {
