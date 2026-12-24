@@ -50,7 +50,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setError("");
-    const results = await Promise.allSettled([api.health(), api.modules(), api.plugins(), api.tasks(), api.missions(), api.executionEvidence()]);
+    const results = await Promise.allSettled([api.health(), api.modules(), api.plugins(), api.tasks(), api.missions(), api.executionEvidence()] as const);
     const [h, m, p, t, ms, ev] = results;
     if (h.status === "fulfilled") setHealth(h.value.status === "ok" ? "online" : "degraded"); else setHealth("offline");
     if (m.status === "fulfilled") setRuntimeModules(m.value.modules); else setRuntimeModules([]);
