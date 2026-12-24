@@ -39,6 +39,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [taskPrompt, setTaskPrompt] = useState("");
   const [taskBusy, setTaskBusy] = useState(false);
   const [taskStarted, setTaskStarted] = useState(false);
+  const [queuedTaskId, setQueuedTaskId] = useState("");
   const [taskOutcome, setTaskOutcome] = useState("");
   const [capability, setCapability] = useState("ai.execute");
   const [steps, setSteps] = useState(1);
@@ -60,7 +61,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
 
   async function preview() {
     if (!selectedMissionId) { setError("Nejprve vyber aktivní Mission Contract."); return; }
-    setBusy(true); setError(""); setResult(null); setTaskOutcome(""); setTaskStarted(false);
+    setBusy(true); setError(""); setResult(null); setTaskOutcome(""); setTaskStarted(false); setQueuedTaskId("");
     try {
       setResult(await api.previewImpact({
         mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: effectiveCapability,
@@ -91,13 +92,19 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     if (result.decision !== "allow" && !(result.decision === "approval_required" && result.approval_status === "approved")) return;
     setTaskBusy(true); setTaskStarted(true); setError(""); setTaskOutcome("");
     try {
-      const task = await api.createTask({
-        prompt: taskPrompt.trim(), provider: provider.trim(), model: model.trim(),
-        mission_contract_id: selectedMissionId,
-        ...(result.approval_status === "approved" ? { impact_approval_id: result.preview_id } : {}),
-      });
-      setTaskOutcome("Úloha " + task.task_id + " byla zařazena; čeká na výsledek.");
-      const completed = await api.runTask(task.task_id);
+      let taskId = queuedTaskId;
+      if (!taskId) {
+        const task = await api.createTask({
+          prompt: taskPrompt.trim(), provider: provider.trim(), model: model.trim(),
+          mission_contract_id: selectedMissionId,
+          ...(result.approval_status === "approved" ? { impact_approval_id: result.preview_id } : {}),
+        });
+        taskId = task.task_id;
+        setQueuedTaskId(taskId);
+        setTaskOutcome("Úloha " + taskId + " byla zařazena; čeká na výsledek.");
+      }
+      const completed = await api.runTask(taskId);
+      setTaskStarted(true);
       setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Spuštění úlohy se nezdařilo.");
