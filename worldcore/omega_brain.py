@@ -18,6 +18,7 @@ class BrainStep:
     owner_agent_id: str
     purpose: str
     requires_human_approval: bool = False
+    depends_on: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -108,13 +109,14 @@ class OmegaCentralBrain:
             BrainStep("step-1", "Clarify scope and constraints", "agent-11",
                       "Identify affected components, dependencies, and acceptance criteria."),
             BrainStep("step-2", "Perform specialist analysis", owner,
-                      f"Analyze the objective within the {domain} domain and provide evidence."),
+                      f"Analyze the objective within the {domain} domain and provide evidence.",
+                      depends_on=("step-1",)),
             BrainStep("step-3", "Independent safety and quality review", "agent-40",
                       "Check evidence, permissions, impact, and rollback requirements.",
-                      requires_human_approval=approval_required),
+                      requires_human_approval=approval_required, depends_on=("step-2",)),
             BrainStep("step-4", "Prepare bounded implementation proposal", "agent-15",
                       "Produce a testable proposal. Execution requires separate authorization.",
-                      requires_human_approval=approval_required),
+                      requires_human_approval=approval_required, depends_on=("step-3",)),
         )
         return BrainPlan(
             objective=normalized,
