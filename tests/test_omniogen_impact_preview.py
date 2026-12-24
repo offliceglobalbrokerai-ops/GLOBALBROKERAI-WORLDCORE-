@@ -191,6 +191,11 @@ def test_tenant_impact_preview_is_organization_scoped(tmp_path):
     )
     assert approved.status_code == 200
     assert approved.json()["approval_status"] == "approved"
+    cross_tenant_decision = client.post(
+        f"/organizations/{org_b}/omniogen/impact-preview/{pending.json()['preview_id']}/decision",
+        headers=owner_b, json={"decision": "approved"},
+    )
+    assert cross_tenant_decision.status_code == 404
 
     evidence = client.get(
         f"/organizations/{org_a}/omniogen/missions/evidence", headers=owner_a,
