@@ -533,13 +533,14 @@ class KernelStore:
         with self._lock, self._connect() as connection:
             connection.execute(
                 """INSERT INTO kernel_modules
-                   (module_id,version,state,dependencies,dependency_constraints)
-                   VALUES (?,?,?,?,?)
+                   (module_id,version,state,dependencies,dependency_constraints,kernel_api_constraint)
+                   VALUES (?,?,?,?,?,?)
                    ON CONFLICT(module_id) DO UPDATE SET
                    version=excluded.version,state=excluded.state,
                    dependencies=excluded.dependencies,
-                   dependency_constraints=excluded.dependency_constraints""",
-                (module_id, version, state, encoded, encoded_constraints),
+                   dependency_constraints=excluded.dependency_constraints,
+                   kernel_api_constraint=excluded.kernel_api_constraint""",
+                (module_id, version, state, encoded, encoded_constraints, kernel_api_constraint),
             )
 
     def list_modules(self) -> list[dict[str, Any]]:
