@@ -161,6 +161,7 @@ class OmegaEvidenceFunctionRuntime:
                     refreshed += 1
         records = self.store.list(limit=1000)
         return {
+            "registered_count": len(seen),
             "created_count": created,
             "refreshed_count": refreshed,
             "registry_count": len(seen),
