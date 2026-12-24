@@ -727,7 +727,7 @@ def test_execution_priority_orders_ready_work_and_is_queued_only(tmp_path):
     assert kernel.store.set_execution_priority("priority-low", -10)
     assert kernel.store.set_execution_priority("priority-high", 50)
     assert not kernel.store.set_execution_priority("priority-high", 50)
-    ready = kernel.store.list_ready_executions()
+    ready = kernel.store.list_ready_executions(as_of="2026-12-18T10:02:00Z")
     assert [row["execution_id"] for row in ready] == [
         "priority-high", "priority-normal", "priority-low",
     ]
