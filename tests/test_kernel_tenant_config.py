@@ -1,7 +1,7 @@
 """Tenant configuration isolation, validation and audit tests."""
 import pytest
 
-from worldcore.kernel import Kernel, KernelTenantConfigManager
+from worldcore.kernel import Kernel
 
 
 def test_tenant_config_is_isolated_between_tenants(tmp_path):
