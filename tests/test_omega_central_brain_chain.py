@@ -119,8 +119,10 @@ def test_omega_chain_stops_when_a_step_payload_is_missing(tmp_path):
         )
 
         assert result["status"] == "blocked_missing_payload"
-        assert result["completed_count"] == 1
+        assert result["completed_count"] == 0
+        assert result["executed_count"] == 0
         assert result["stopped_at"] == 2
-        assert result["results"][1]["executed"] is False
+        assert result["missing_sequences"] == [2, 3]
+        assert result["results"][0]["executed"] is False
     finally:
         kernel.close()
