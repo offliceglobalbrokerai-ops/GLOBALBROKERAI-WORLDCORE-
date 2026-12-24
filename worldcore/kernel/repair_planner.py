@@ -215,11 +215,15 @@ class RepairExecutor:
         except Exception as exc:
             # Preserve evidence of irreversible work: it cannot be rolled back by
             # this framework and must never be reported as fully reverted.
-            self._audit("kernel.repair.execution_failed", {
-                "plan_id": plan_id, "error_type": type(exc).__name__,
-            })
             rolled_back, retained = self._rollback_completed(run)
             run.status = "failed" if retained == 0 else "failed_partial"
+            try:
+                self._audit("kernel.repair.execution_failed", {
+                    "plan_id": plan_id, "error_type": type(exc).__name__,
+                    "rolled_back": rolled_back, "not_rolled_back": retained,
+                })
+            except Exception as audit_exc:
+                raise RepairError("repair failed and failure could not be audited") from audit_exc
             raise
         return {"plan_id": plan_id, "status": run.status, "completed": len(run.completed)}
 
