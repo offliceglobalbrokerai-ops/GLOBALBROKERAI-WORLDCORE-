@@ -61,19 +61,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "install":
             parent = database.parent
-            if database.is_symlink() or parent.is_symlink():
-                raise ValueError("installation path must not be a symbolic link")
+            cursor = parent
+            while True:
+                if cursor.is_symlink():
+                    raise ValueError("installation path must not contain symbolic links")
+                if cursor.parent == cursor or cursor.exists():
+                    break
+                cursor = cursor.parent
             if database.exists():
                 raise FileExistsError(f"database already exists: {database}")
-            if parent.exists():
-                if not parent.is_dir():
-                    raise NotADirectoryError(f"installation path is not a directory: {parent}")
-                if sys.platform != "win32" and parent.stat().st_mode & 0o077:
-                    raise PermissionError("installation directory permissions are too broad")
-            else:
-                parent.mkdir(parents=True, mode=0o700)
-            if sys.platform != "win32":
-                parent.chmod(0o700)
+            if not cursor.is_dir():
+                raise NotADirectoryError(f"installation ancestor is not a directory: {cursor}")
+            missing_directories = []
+            cursor = parent
+            while not cursor.exists():
+                missing_directories.append(cursor)
+                cursor = cursor.parent
+            for directory in reversed(missing_directories):
+                directory.mkdir(mode=0o700)
+                if sys.platform != "win32":
+                    directory.chmod(0o700)
+            if sys.platform != "win32" and parent.stat().st_mode & 0o077:
+                raise PermissionError("installation directory permissions are too broad")
             with KernelStore(database) as store:
                 report = store.integrity_check()
             if sys.platform != "win32":
