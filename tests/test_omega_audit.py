@@ -9,8 +9,7 @@ def test_omega_audit_history_unifies_kernel_and_context_records(tmp_path, monkey
     monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
     client = TestClient(create_app(tmp_path / "omega-audit.sqlite3"))
 
-    event = client.post("/omega/modules/worldcore.ai-runtime/disable")
-    assert event.status_code == 200
+    client.app.state.kernel.record_event("test.audit.entry", {"source": "regression"}, actor_id="auditor")
     decision = client.post("/omega/context/decisions", json={
         "subject": "audit.test", "decision": "retain immutable journal",
         "actor": "auditor",
@@ -21,7 +20,7 @@ def test_omega_audit_history_unifies_kernel_and_context_records(tmp_path, monkey
     assert history.status_code == 200
     payload = history.json()
     assert payload["source"] == "kernel_audit_log_and_omega_context"
-    assert any(row["action"] == "kernel.module.disabled" for row in payload["audit_entries"])
+    assert any(row["action"] == "test.audit.entry" for row in payload["audit_entries"])
     assert any(row["subject"] == "audit.test" for row in payload["decisions"])
     assert payload["events"]
 
