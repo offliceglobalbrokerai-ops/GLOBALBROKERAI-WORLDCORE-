@@ -132,6 +132,23 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     finally { setBusy(false); }
   }
 
+  async function retryTask(task: Task) {
+    const provider = task.provider.toLowerCase();
+    const isLocal = provider === "ollama" || provider === "local" || provider.endsWith("-local");
+    if (!isLocal) {
+      setError("Externí úloha vyžaduje nové Impact Preview a nové jednorázové schválení před opakováním.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api.retryTask(task.task_id);
+      setNotice("Úloha byla zařazena k novému pokusu pod stejným ID. Před spuštěním server znovu ověří Mission Contract a rozpočet.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Opakování úlohy selhalo.");
+    } finally { setBusy(false); }
+  }
+
   async function registerPlugin() {
     const permissions = newPluginPermissions.split(",").map((item) => item.trim()).filter(Boolean);
     setBusy(true); setError(""); setNotice("");
@@ -258,7 +275,14 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       <div className="omni-row"><span>Dokončené úlohy</span><strong>{succeeded}</strong></div>
       <div className="omni-row"><span>Čekající / běžící</span><strong>{queued}</strong></div>
       <div className="omni-row"><span>Selhané úlohy</span><strong>{tasks.filter((item) => item.status === "failed").length}</strong></div>
-      <div className="omni-contract">{tasks.slice(0, 12).map((task) => <div className="omni-row" key={task.task_id}><span>{task.prompt.slice(0, 72)}<br />{task.provider} · {task.model}</span><strong>{task.status.toUpperCase()}</strong></div>)}{tasks.length === 0 && <p>Zatím nejsou dostupné žádné úlohy.</p>}</div>
+      <div className="omni-contract">{tasks.slice(0, 12).map((task) => <div className="omni-evidence-item" key={task.task_id}>
+        <div className="omni-row"><span>{task.prompt.slice(0, 72)}<br />{task.provider} · {task.model}<br /><small>ID {task.task_id} · pokusy {task.attempt_count ?? 0}</small></span><strong>{task.status.toUpperCase()}</strong></div>
+        {task.status === "failed" && (() => {
+          const provider = task.provider.toLowerCase();
+          const isLocal = provider === "ollama" || provider === "local" || provider.endsWith("-local");
+          return <button className="omni-button" type="button" disabled={busy || !isLocal} title={isLocal ? "Opakovat pod stejným ID" : "Externí úloha vyžaduje nové Impact Preview a schválení"} onClick={() => void retryTask(task)}>{isLocal ? "↻ Opakovat lokální úlohu" : "Vyžaduje nové schválení"}</button>;
+        })()}
+      </div>)}{tasks.length === 0 && <p>Zatím nejsou dostupné žádné úlohy.</p>}</div>
       <p className="omni-note">Tato obrazovka zobrazuje skutečné tasky z API. Centrální delegování více agentů a zděděné scope kontraktů zatím nejsou dokončené.</p>
     </div>}
 
