@@ -1,126 +1,75 @@
 """Second OMEGA main function: deterministic decision and approval center.
 
-The catalog defines 100 linked decision capabilities. Runtime handlers are
-explicitly implemented only where a safe native OMEGA operation exists;
-remaining capabilities fail closed as adapter_required.
+Analytical and audit capabilities are native and deterministic. Approval-state
+transitions remain fail-closed until a separately authenticated approval store
+is available; no recommendation authorizes execution.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from math import isfinite
 from typing import Any
 
 OMEGA_DECISION_CENTER_ID = "omega.decision_center"
 OMEGA_DECISION_CENTER_NAME = "OMEGA – Decision & Approval Center"
 
 _NAMES = [
-"Prijem rozhodovaciho pozadavku",
-"Normalizace rozhodovaciho zadani",
-"Kontrola uplnosti zadani",
-"Identifikace predmetu rozhodnuti",
-"Stanoveni rozhodovaciho rozsahu",
-"Rozpoznani typu rozhodnuti",
-"Kontrola pravomoci rozhodovat",
-"Kontrola povinneho schvaleni",
-"Vytvoreni rozhodovaciho pripadu",
-"Evidence rozhodovaciho pozadavku",
-"Shromazdeni dostupnych variant",
-"Validace variant",
-"Kontrola jedinecnosti variant",
-"Kontrola popisu variant",
-"Kontrola proveditelnosti variant",
-"Shromazdeni dukazu",
-"Evidence zdroju dukazu",
-"Kontrola uplnosti dukazu",
-"Kontrola duveryhodnosti zdroju",
-"Rozpoznani chybejicich dukazu",
-"Vyhodnoceni kvality dukazu",
-"Rozpoznani protichudnych dukazu",
-"Evidence nejistoty",
-"Vyhodnoceni jistoty",
-"Kontrola aktualnosti informaci",
-"Stanoveni hodnoticich kriterii",
-"Validace hodnoticich kriterii",
-"Prirazeni vah kriteriim",
-"Kontrola konzistence vah",
-"Vypocet dopadu variant",
-"Vyhodnoceni prinosu",
-"Vyhodnoceni nakladu",
-"Vyhodnoceni casove narocnosti",
-"Vyhodnoceni vratnosti rozhodnuti",
-"Vyhodnoceni provozniho rizika",
-"Vyhodnoceni financniho rizika",
-"Vyhodnoceni pravniho rizika",
-"Vyhodnoceni bezpecnostniho rizika",
-"Vyhodnoceni reputacniho rizika",
-"Souhrnne vyhodnoceni rizik",
-"Kontrola rozpoctu",
-"Kontrola limitu",
-"Kontrola zavazku",
-"Kontrola zavislosti",
-"Kontrola konfliktu zajmu",
-"Kontrola pravidel a politik",
-"Kontrola souladu pozadavku",
-"Kontrola zakazanych cinnosti",
-"Vyhodnoceni dopadu na uzivatele",
-"Vyhodnoceni dopadu na system",
-"Vypocet bodoveho hodnoceni",
-"Rozklad bodoveho hodnoceni",
-"Serazeni rozhodovacich variant",
-"Rozpoznani shody vysledku",
-"Rozpoznani nerozhodneho vysledku",
-"Rozpoznani dominantni varianty",
-"Kontrola citlivosti hodnoceni",
-"Porovnani scenaru",
-"Vyhodnoceni alternativnich scenaru",
-"Identifikace nejistych predpokladu",
-"Vytvoreni doporuceni",
-"Zdokumentovani duvodu doporuceni",
-"Vytvoreni seznamu vyhrad",
-"Stanoveni podminek schvaleni",
-"Rozhodnuti o nutnosti lidske kontroly",
-"Predani ke schvaleni",
-"Evidence schvalovatele",
-"Kontrola identity schvalovatele",
-"Kontrola rozsahu schvaleni",
-"Zaznam schvaleni",
-"Zaznam zamitnuti",
-"Zaznam pozadavku na doplneni",
-"Pozastaveni rozhodovaciho pripadu",
-"Obnoveni rozhodovaciho pripadu",
-"Uzavreni rozhodovaciho pripadu",
-"Kontrola platnosti schvaleni",
-"Kontrola expirace rozhodnuti",
-"Revize rozhodnuti",
-"Opakovane vyhodnoceni variant",
-"Porovnani noveho a puvodniho hodnoceni",
-"Evidence zmen rozhodnuti",
-"Evidence odpovednosti",
-"Vytvoreni auditni stopy",
-"Kontrola integrity zaznamu",
-"Vyhledani souvisejicich rozhodnuti",
-"Kontrola historickych rozhodnuti",
-"Rozpoznani opakovanych vzorcu",
-"Vyhodnoceni konzistence rozhodovani",
-"Kontrola rozhodovacich limitu",
-"Kontrola delegovanych pravomoci",
-"Predani rozhodnuti nadrizenemu rizeni",
-"Priprava bezpecneho vystupu",
-"Export rozhodovaciho protokolu",
-"Souhrn rozhodovaciho pripadu",
-"Kontrola uplnosti rozhodovaciho protokolu",
-"Zaverecna kontrola rozhodnuti",
-"Monitorovani naslednych podminek",
-"Zpetna vazba k vysledku rozhodnuti",
-"Centralni sebekontrola rozhodovaciho centra"
+"Prijem rozhodovaciho pozadavku", "Normalizace rozhodovaciho zadani",
+"Kontrola uplnosti zadani", "Identifikace predmetu rozhodnuti",
+"Stanoveni rozhodovaciho rozsahu", "Rozpoznani typu rozhodnuti",
+"Kontrola pravomoci rozhodovat", "Kontrola povinneho schvaleni",
+"Vytvoreni rozhodovaciho pripadu", "Evidence rozhodovaciho pozadavku",
+"Shromazdeni dostupnych variant", "Validace variant",
+"Kontrola jedinecnosti variant", "Kontrola popisu variant",
+"Kontrola proveditelnosti variant", "Shromazdeni dukazu",
+"Evidence zdroju dukazu", "Kontrola uplnosti dukazu",
+"Kontrola duveryhodnosti zdroju", "Rozpoznani chybejicich dukazu",
+"Vyhodnoceni kvality dukazu", "Rozpoznani protichudnych dukazu",
+"Evidence nejistoty", "Vyhodnoceni jistoty",
+"Kontrola aktualnosti informaci", "Stanoveni hodnoticich kriterii",
+"Validace hodnoticich kriterii", "Prirazeni vah kriteriim",
+"Kontrola konzistence vah", "Vypocet dopadu variant",
+"Vyhodnoceni prinosu", "Vyhodnoceni nakladu",
+"Vyhodnoceni casove narocnosti", "Vyhodnoceni vratnosti rozhodnuti",
+"Vyhodnoceni provozniho rizika", "Vyhodnoceni financniho rizika",
+"Vyhodnoceni pravniho rizika", "Vyhodnoceni bezpecnostniho rizika",
+"Vyhodnoceni reputacniho rizika", "Souhrnne vyhodnoceni rizik",
+"Kontrola rozpoctu", "Kontrola limitu", "Kontrola zavazku",
+"Kontrola zavislosti", "Kontrola konfliktu zajmu",
+"Kontrola pravidel a politik", "Kontrola souladu pozadavku",
+"Kontrola zakazanych cinnosti", "Vyhodnoceni dopadu na uzivatele",
+"Vyhodnoceni dopadu na system", "Vypocet bodoveho hodnoceni",
+"Rozklad bodoveho hodnoceni", "Serazeni rozhodovacich variant",
+"Rozpoznani shody vysledku", "Rozpoznani nerozhodneho vysledku",
+"Rozpoznani dominantni varianty", "Kontrola citlivosti hodnoceni",
+"Porovnani scenaru", "Vyhodnoceni alternativnich scenaru",
+"Identifikace nejistych predpokladu", "Vytvoreni doporuceni",
+"Zdokumentovani duvodu doporuceni", "Vytvoreni seznamu vyhrad",
+"Stanoveni podminek schvaleni", "Rozhodnuti o nutnosti lidske kontroly",
+"Predani ke schvaleni", "Evidence schvalovatele",
+"Kontrola identity schvalovatele", "Kontrola rozsahu schvaleni",
+"Zaznam schvaleni", "Zaznam zamitnuti",
+"Zaznam pozadavku na doplneni", "Pozastaveni rozhodovaciho pripadu",
+"Obnoveni rozhodovaciho pripadu", "Uzavreni rozhodovaciho pripadu",
+"Kontrola platnosti schvaleni", "Kontrola expirace rozhodnuti",
+"Revize rozhodnuti", "Opakovane vyhodnoceni variant",
+"Porovnani noveho a puvodniho hodnoceni", "Evidence zmen rozhodnuti",
+"Evidence odpovednosti", "Vytvoreni auditni stopy",
+"Kontrola integrity zaznamu", "Vyhledani souvisejicich rozhodnuti",
+"Kontrola historickych rozhodnuti", "Rozpoznani opakovanych vzorcu",
+"Vyhodnoceni konzistence rozhodovani", "Kontrola rozhodovacich limitu",
+"Kontrola delegovanych pravomoci", "Predani rozhodnuti nadrizenemu rizeni",
+"Priprava bezpecneho vystupu", "Export rozhodovaciho protokolu",
+"Souhrn rozhodovaciho pripadu", "Kontrola uplnosti rozhodovaciho protokolu",
+"Zaverecna kontrola rozhodnuti", "Monitorovani naslednych podminek",
+"Zpetna vazba k vysledku rozhodnuti", "Centralni sebekontrola rozhodovaciho centra"
 ]
 
 def _catalog() -> tuple[dict[str, Any], ...]:
     return tuple({
         "function_id": f"{OMEGA_DECISION_CENTER_ID}.{i:03d}",
         "parent_function_id": OMEGA_DECISION_CENTER_ID,
-        "name": name,
-        "kind": "subfunction",
-        "sequence": i,
-        "status": "registered",
+        "name": name, "kind": "subfunction", "sequence": i, "status": "registered",
     } for i, name in enumerate(_NAMES, 1))
 
 
@@ -128,8 +77,7 @@ class OmegaDecisionFunctionRegistry:
     parent = {
         "function_id": OMEGA_DECISION_CENTER_ID,
         "name": OMEGA_DECISION_CENTER_NAME,
-        "kind": "main_function",
-        "status": "registered",
+        "kind": "main_function", "status": "registered",
         "depends_on": ["pico.omega.central_brain"],
     }
 
@@ -150,36 +98,37 @@ class OmegaDecisionFunctionRegistry:
             raise ValueError("OMEGA Decision Center must contain exactly 100 unique ordered subfunctions")
         if any(item["parent_function_id"] != self.parent["function_id"] for item in self._items):
             raise ValueError("Decision Center subfunction parent linkage is invalid")
-        return {
-            "parent_function_id": self.parent["function_id"],
-            "subfunction_count": 100,
-            "linked_count": 100,
-            "depends_on": ["pico.omega.central_brain"],
-            "valid": True,
-        }
+        return {"parent_function_id": self.parent["function_id"], "subfunction_count": 100,
+                "linked_count": 100, "depends_on": ["pico.omega.central_brain"], "valid": True}
 
 
 class OmegaDecisionFunctionRuntime:
-    """Routes decision capabilities to existing OMEGA APIs; unsupported work is gated."""
+    """Executes native analysis; approval mutations are deliberately gated."""
+
+    APPROVAL_GATED = set(range(66, 81))
 
     def __init__(self, omega: Any) -> None:
         self.omega = omega
         self.registry = omega.decision_function_registry
         self._handlers = {
-            1: self._evaluate,
-            100: self._self_check,
+            sequence: (self._evaluate if sequence == 1 else
+                       self._self_check if sequence == 100 else
+                       lambda data, seq=sequence: self._analyze(seq, data))
+            for sequence in (*range(1, 66), *range(81, 101))
         }
 
     def list_capabilities(self) -> dict[str, Any]:
         items = self.registry.list_subfunctions()
+        implemented = len(self._handlers)
         return {
-            "parent_function_id": OMEGA_DECISION_CENTER_ID,
-            "total": 100,
-            "implemented": len(self._handlers),
-            "adapter_required": 100 - len(self._handlers),
+            "parent_function_id": OMEGA_DECISION_CENTER_ID, "total": 100,
+            "implemented": implemented, "adapter_required": 100 - implemented,
+            "approval_gated": len(self.APPROVAL_GATED),
             "capabilities": [{
                 **item,
-                "execution_status": "implemented" if item["sequence"] in self._handlers else "adapter_required",
+                "execution_status": ("approval_gated" if item["sequence"] in self.APPROVAL_GATED
+                                     else "implemented" if item["sequence"] in self._handlers
+                                     else "adapter_required"),
             } for item in items],
         }
 
@@ -192,38 +141,147 @@ class OmegaDecisionFunctionRuntime:
         item = self.registry.get_subfunction(function_id)
         if item is None:
             raise KeyError("Unknown OMEGA Decision Center subfunction")
-        handler = self._handlers.get(item["sequence"])
+        sequence = item["sequence"]
+        if sequence in self.APPROVAL_GATED:
+            return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
+                    "status": "approval_adapter_required", "executed": False,
+                    "execution_authorized": False,
+                    "required_adapter": "authenticated_persistent_approval_workflow"}
+        handler = self._handlers.get(sequence)
         if handler is None:
-            return {
-                "function_id": function_id,
-                "parent_function_id": OMEGA_DECISION_CENTER_ID,
-                "status": "adapter_required",
-                "executed": False,
-                "required_adapter": "decision_case_and_approval_workflow",
-            }
+            return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
+                    "status": "adapter_required", "executed": False}
         result = handler(data)
-        return {
-            "function_id": function_id,
-            "parent_function_id": OMEGA_DECISION_CENTER_ID,
-            "name": item["name"],
-            "status": "completed",
-            "executed": True,
-            "result": result,
-        }
+        return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
+                "name": item["name"], "status": "completed", "executed": True,
+                "execution_authorized": False, "result": result}
 
     def _evaluate(self, data: dict[str, Any]) -> dict[str, Any]:
-        subject = data.get("subject")
-        options = data.get("options")
+        subject, options = data.get("subject"), data.get("options")
         if not isinstance(subject, str) or not isinstance(options, list):
             raise ValueError("payload.subject and payload.options are required")
         return self.omega.evaluate_decision(
             subject, options, budget=data.get("budget"), actor=data.get("actor", "omega")
         )
 
+    def _analyze(self, sequence: int, data: dict[str, Any]) -> dict[str, Any]:
+        subject = data.get("subject", "")
+        if subject is not None and (not isinstance(subject, str) or len(subject) > 300):
+            raise ValueError("subject must be text up to 300 characters")
+        options = data.get("options", [])
+        if not isinstance(options, list) or len(options) > 10:
+            raise ValueError("options must be a list of at most 10 objects")
+        if any(not isinstance(option, dict) for option in options):
+            raise ValueError("each option must be an object")
+        evidence = data.get("evidence", [])
+        if not isinstance(evidence, list) or len(evidence) > 300:
+            raise ValueError("evidence must be a list of at most 300 items")
+        variants = [dict(option) for option in options]
+        ids = [item.get("option_id") for item in variants]
+        valid_ids = all(isinstance(value, str) and value.strip() for value in ids)
+        unique_ids = valid_ids and len(ids) == len(set(ids))
+        missing = [key for key in ("subject", "options") if not data.get(key)]
+        risks = [item.get("risk") for item in variants
+                 if isinstance(item.get("risk"), int) and not isinstance(item.get("risk"), bool)]
+        costs = [item.get("cost", 0) for item in variants
+                 if isinstance(item.get("cost", 0), (int, float))
+                 and not isinstance(item.get("cost", 0), bool)]
+        refs = [ref for item in variants for ref in item.get("evidence_refs", [])
+                if isinstance(item.get("evidence_refs", []), list) and isinstance(ref, str)]
+        score = None
+        ranked = []
+        if sequence in {51, 52, 53, 54, 55, 56, 61, 62, 79, 80} and len(variants) >= 2:
+            score_result = self.omega.decision_engine.evaluate(
+                subject or "Decision review", variants, budget=data.get("budget"),
+                actor=data.get("actor", "omega"),
+            )
+            ranked = score_result["ranked_options"]
+            score = score_result
+        if sequence == 2:
+            return {"subject": " ".join(subject.split()), "normalized": True}
+        if sequence == 3:
+            return {"complete": not missing and len(variants) >= 2,
+                    "missing_fields": missing, "option_count": len(variants)}
+        if sequence in {4, 5, 6}:
+            return {"subject": subject.strip(), "scope": data.get("scope", "unspecified"),
+                    "decision_type": data.get("decision_type", "unspecified")}
+        if sequence in {7, 8, 65, 89, 90, 91}:
+            required = sequence in {8, 65, 89, 90, 91} or bool(data.get("high_impact"))
+            return {"authority_verified": False, "human_review_required": required,
+                    "approval_required": required, "execution_authorized": False,
+                    "status": "requires_authority_check"}
+        if sequence in {9, 10, 81, 82, 83, 84, 92, 93, 94, 95, 96, 97, 98}:
+            return {"case_reference": data.get("case_id"), "subject": subject,
+                    "recorded": False, "audit_source": "kernel_audit_log",
+                    "audit_integrity": self.omega.audit_integrity(),
+                    "case_payload_received": bool(data), "execution_authorized": False}
+        if sequence in {11, 12, 13, 14, 15}:
+            return {"option_count": len(variants), "unique_ids": unique_ids,
+                    "valid_ids": valid_ids, "descriptions_complete": all(
+                        isinstance(item.get("title"), str) and bool(item["title"].strip())
+                        for item in variants),
+                    "feasible_flags": [item.get("feasible") for item in variants]}
+        if sequence in range(16, 26):
+            return {"evidence_count": len(evidence), "references": refs,
+                    "missing_evidence": not bool(evidence or refs),
+                    "confidence_values": [item.get("confidence") for item in variants],
+                    "contradiction_flags": data.get("contradictions", []),
+                    "uncertainty": data.get("uncertainty", None),
+                    "freshness": data.get("evidence_dates", [])}
+        if sequence in range(26, 30):
+            criteria = data.get("criteria", [])
+            if not isinstance(criteria, list) or len(criteria) > 30:
+                raise ValueError("criteria must be a list of at most 30 items")
+            weights = [item.get("weight") for item in criteria if isinstance(item, dict)]
+            valid_weights = all(isinstance(w, (int, float)) and not isinstance(w, bool)
+                                and isfinite(w) and w >= 0 for w in weights)
+            return {"criteria": criteria, "weights_valid": valid_weights,
+                    "weight_total": round(sum(weights), 6) if valid_weights else None}
+        if sequence in range(30, 41) or sequence in {49, 50, 57, 58, 59, 60}:
+            return {"option_impacts": [{"option_id": item.get("option_id"),
+                    "impact": item.get("impact"), "cost": item.get("cost"),
+                    "risk": item.get("risk"), "reversibility": item.get("reversibility"),
+                    "duration": item.get("duration"), "external_effect": item.get("external_effect")}
+                    for item in variants],
+                    "risk_values": risks, "cost_values": costs,
+                    "risk_summary": {"max": max(risks) if risks else None,
+                                     "high_risk_count": sum(value >= 4 for value in risks)}}
+        if sequence in range(41, 49):
+            budget = data.get("budget")
+            if budget is not None and (isinstance(budget, bool) or
+                    not isinstance(budget, (int, float)) or not isfinite(budget) or budget < 0):
+                raise ValueError("budget must be a finite non-negative number")
+            return {"budget": budget, "costs": costs,
+                    "within_budget": [cost <= budget for cost in costs] if budget is not None else None,
+                    "constraints": data.get("constraints", []),
+                    "conflicts_of_interest": data.get("conflicts_of_interest", []),
+                    "policy_flags": data.get("policy_flags", [])}
+        if sequence in {51, 52, 53, 54, 55, 56, 61, 62, 79, 80}:
+            return {"evaluation": score, "ranked_options": ranked,
+                    "recommended_option_id": score.get("recommended_option_id") if score else None,
+                    "human_decision_required": True, "execution_authorized": False}
+        if sequence in {63, 64}:
+            return {"reservations": data.get("reservations", []),
+                    "approval_conditions": data.get("approval_conditions", []),
+                    "human_approval_required": True, "execution_authorized": False}
+        if sequence in {85, 86, 87, 88}:
+            decisions = self.omega.list_decisions(limit=100)
+            return {"historical_decision_count": len(decisions),
+                    "decisions": decisions, "comparison_subject": subject}
+        if sequence == 99:
+            return {"registry": self.registry.validate(),
+                    "capabilities": self.list_capabilities()["implemented"],
+                    "audit_integrity": self.omega.audit_integrity(),
+                    "execution_authorized": False}
+        return {"input_valid": True, "sequence": sequence, "subject": subject,
+                "option_count": len(variants), "evidence_count": len(evidence),
+                "missing_fields": missing, "execution_authorized": False}
+
     def _self_check(self, data: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "valid": self.registry.validate()["valid"],
-            "links": self.registry.validate(),
-            "implemented_count": len(self._handlers),
-            "execution_authorized": False,
-        }
+        links = self.registry.validate()
+        coverage = self.list_capabilities()
+        return {"valid": links["valid"] and coverage["total"] == 100,
+                "links": links, "implemented_count": coverage["implemented"],
+                "approval_gated_count": coverage["approval_gated"],
+                "adapter_required_count": coverage["adapter_required"],
+                "execution_authorized": False}
