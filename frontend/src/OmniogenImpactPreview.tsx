@@ -104,11 +104,12 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
-      <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
+      <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" && result.approval_status === "approved" ? "SCHVÁLENO – PŘIPRAVENO KE SPUŠTĚNÍ" : result.decision === "approval_required" && result.approval_status === "rejected" ? "SCHVÁLENÍ ZAMÍTNUTO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
       <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
+      <div className="omni-row"><span>Platnost do</span><strong>{new Date(result.expires_at).toLocaleString()}</strong></div>
       <div className="omni-row"><span>SHA-256 plánu</span><strong>{result.plan_hash.slice(0, 20)}…</strong></div>
       {result.approval_status === "pending" && <div className="omni-tabs">
         <button className="omni-button primary" type="button" disabled={decisionBusy} onClick={() => void decide("approved")}>Schválit přesně tento plán</button>
