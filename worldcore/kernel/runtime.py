@@ -157,7 +157,6 @@ class Kernel:
         return changed
 
     @_lifecycle_synchronized
-    @_lifecycle_synchronized
     def grant_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
         """Persist a capability grant scoped to exactly one tenant and module."""
         self._validate_tenant_id(tenant_id)
@@ -177,7 +176,6 @@ class Kernel:
             self.events.publish(event)
         return changed
 
-    @_lifecycle_synchronized
     @_lifecycle_synchronized
     def revoke_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
         """Revoke only the selected tenant's grant; never affect other tenants."""
