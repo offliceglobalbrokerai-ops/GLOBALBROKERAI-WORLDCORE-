@@ -51,6 +51,11 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [newPluginId, setNewPluginId] = useState("");
+  const [newPluginVersion, setNewPluginVersion] = useState("1.0.0");
+  const [newPluginDescription, setNewPluginDescription] = useState("");
+  const [newPluginPermissions, setNewPluginPermissions] = useState("");
+  const [permissionDraft, setPermissionDraft] = useState("");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -122,6 +127,36 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       await refresh();
       onMissionCreated?.();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Odvolání kontraktu selhalo."); }
+    finally { setBusy(false); }
+  }
+
+  async function registerPlugin() {
+    const permissions = newPluginPermissions.split(",").map((item) => item.trim()).filter(Boolean);
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api.registerPlugin({ plugin_id: newPluginId.trim(), version: newPluginVersion.trim(), description: newPluginDescription.trim(), permissions });
+      setNotice("Deklarativní plugin byl zaregistrován. Jeho oprávnění zůstávají ve výchozím stavu zakázána.");
+      setNewPluginId(""); setNewPluginDescription(""); setNewPluginPermissions("");
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Registrace pluginu selhala."); }
+    finally { setBusy(false); }
+  }
+
+  async function managePlugin(pluginId: string, operation: "enable" | "disable" | "grant" | "revoke" | "unregister") {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      if (operation === "enable") await api.enablePlugin(pluginId);
+      else if (operation === "disable") await api.disablePlugin(pluginId);
+      else if (operation === "grant") {
+        if (!permissionDraft.trim()) throw new Error("Zadej oprávnění k udělení.");
+        await api.grantPluginPermission(pluginId, permissionDraft.trim());
+      } else if (operation === "revoke") {
+        if (!permissionDraft.trim()) throw new Error("Zadej oprávnění k odebrání.");
+        await api.revokePluginPermission(pluginId, permissionDraft.trim());
+      } else await api.unregisterPlugin(pluginId);
+      setNotice(operation === "unregister" ? "Plugin byl odebrán z katalogu." : "Změna Plugin Control byla uložena.");
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Operace pluginu selhala."); }
     finally { setBusy(false); }
   }
 
@@ -223,15 +258,32 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
 
     {tab === "integrations" && <div className="omni-detail">
       <div className="omni-domain">TOOL ACCESS / PLUGIN GOVERNANCE</div><h3>Plugin Control Plane</h3>
-      <p>Seznam pluginů načtený z kernelového API. Požadovaná a udělená oprávnění jsou zobrazena odděleně.</p>
+      <p>Správa deklarativního katalogu pluginů. Registrace nevykonává cizí kód a všechna nová oprávnění začínají jako zakázaná.</p>
+      <div className="omni-contract">
+        <h3>Registrovat plugin</h3>
+        <label className="omni-field">Identifikátor<input value={newPluginId} onChange={(event) => setNewPluginId(event.target.value)} placeholder="např. calendar.connector" maxLength={100} /></label>
+        <label className="omni-field">Verze<input value={newPluginVersion} onChange={(event) => setNewPluginVersion(event.target.value)} placeholder="1.0.0" maxLength={100} /></label>
+        <label className="omni-field">Popis<input value={newPluginDescription} onChange={(event) => setNewPluginDescription(event.target.value)} maxLength={500} /></label>
+        <label className="omni-field">Deklarovaná oprávnění (oddělená čárkou)<input value={newPluginPermissions} onChange={(event) => setNewPluginPermissions(event.target.value)} placeholder="calendar.read, calendar.write" /></label>
+        <button className="omni-button primary" type="button" disabled={busy || !newPluginId.trim() || !newPluginVersion.trim()} onClick={() => void registerPlugin()}>Zaregistrovat plugin</button>
+      </div>
       {plugins.map((plugin) => <div className="omni-contract" key={plugin.plugin_id}>
         <div className="omni-row"><span>{plugin.plugin_id} · {plugin.version}</span><strong>{plugin.state.toUpperCase()}</strong></div>
         <p>{plugin.description}</p>
         <div className="omni-row"><span>Požadovaná oprávnění</span><strong>{plugin.permissions.join(", ") || "Žádná"}</strong></div>
         <div className="omni-row"><span>Udělená oprávnění</span><strong>{plugin.granted_permissions.join(", ") || "Žádná"}</strong></div>
+        <div className="omni-row"><span>Oprávnění k úpravě</span><strong>{permissionDraft || "Zadej níže"}</strong></div>
+        <label className="omni-field">Oprávnění<input value={permissionDraft} onChange={(event) => setPermissionDraft(event.target.value)} placeholder="např. calendar.read" /></label>
+        <div className="omni-tabs">
+          <button className="omni-button primary" type="button" disabled={busy || plugin.state === "enabled"} onClick={() => void managePlugin(plugin.plugin_id, "enable")}>Zapnout</button>
+          <button className="omni-button" type="button" disabled={busy || plugin.state !== "enabled"} onClick={() => void managePlugin(plugin.plugin_id, "disable")}>Vypnout</button>
+          <button className="omni-button" type="button" disabled={busy || !permissionDraft.trim()} onClick={() => void managePlugin(plugin.plugin_id, "grant")}>Udělit oprávnění</button>
+          <button className="omni-button" type="button" disabled={busy || !permissionDraft.trim()} onClick={() => void managePlugin(plugin.plugin_id, "revoke")}>Odebrat oprávnění</button>
+          <button className="omni-button" type="button" disabled={busy} onClick={() => void managePlugin(plugin.plugin_id, "unregister")}>Odregistrovat</button>
+        </div>
       </div>)}
       {plugins.length === 0 && <p>API nevrátilo žádné registrované pluginy.</p>}
-      <p className="omni-note">Zobrazení pluginů není důkazem, že jsou všechna jejich volání chráněna Mission Contractem. Úplné serverové vynucení na každé hranici nástroje je samostatný implementační cíl.</p>
+      <p className="omni-note">PluginEngine spravuje metadata, stav a oprávnění; sám nespouští nedůvěryhodný kód. Před produkčním připojením externích nástrojů musí být každé volání vynuceno přes serverový policy enforcement a Mission Contract.</p>
     </div>}
   </section>;
 }
