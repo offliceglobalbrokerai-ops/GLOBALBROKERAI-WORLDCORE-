@@ -33,6 +33,11 @@ class OmegaSubfunctionEvidenceStore:
                 from_status TEXT, to_status TEXT NOT NULL, actor TEXT NOT NULL,
                 note TEXT NOT NULL, created_at TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS omega_subfunction_evidence_activity (
+                activity_id INTEGER PRIMARY KEY AUTOINCREMENT, function_id TEXT NOT NULL,
+                operation TEXT NOT NULL, actor TEXT NOT NULL, outcome TEXT NOT NULL,
+                details_json TEXT NOT NULL, created_at TEXT NOT NULL
+            )""")
 
     def _connect(self):
         if self.database_path == ":memory:":
@@ -132,6 +137,51 @@ class OmegaSubfunctionEvidenceStore:
                 (function_id, previous, status, actor, note[:1000], now))
         return self.get(function_id)
 
+    def record_activity(self, function_id: str, operation: str,
+                        actor: str = "omega", outcome: str = "recorded",
+                        details: dict[str, Any] | None = None):
+        if not isinstance(operation, str) or not operation.strip():
+            raise ValueError("operation is required")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("actor is required")
+        if not isinstance(outcome, str) or not outcome.strip():
+            raise ValueError("outcome is required")
+        encoded = json.dumps(details or {}, ensure_ascii=False, sort_keys=True, allow_nan=False)
+        now = _now()
+        with self._connect() as db:
+            if db.execute(
+                "SELECT 1 FROM omega_subfunction_evidence WHERE function_id=?",
+                (function_id,),
+            ).fetchone() is None:
+                raise KeyError("Subfunction evidence not found")
+            cursor = db.execute(
+                """INSERT INTO omega_subfunction_evidence_activity
+                   (function_id, operation, actor, outcome, details_json, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (function_id, operation.strip(), actor.strip(), outcome.strip(), encoded, now),
+            )
+            activity_id = cursor.lastrowid
+        return {"activity_id": activity_id, "function_id": function_id,
+                "operation": operation.strip(), "actor": actor.strip(),
+                "outcome": outcome.strip(), "details": json.loads(encoded),
+                "created_at": now}
+
+    def list_activity(self, function_id: str, limit: int = 100):
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT * FROM omega_subfunction_evidence_activity
+                   WHERE function_id=? ORDER BY activity_id DESC LIMIT ?""",
+                (function_id, limit),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item.pop("details_json"))
+            result.append(item)
+        return result
+
     def history(self, function_id: str):
         with self._connect() as db:
             rows = db.execute("""SELECT * FROM omega_subfunction_evidence_events
@@ -178,6 +228,14 @@ class OmegaEvidenceFunctionRuntime:
 
     def transition(self, function_id: str, status: str, actor: str = "omega", note: str = ""):
         return self.store.transition(function_id, status, actor, note)
+
+    def record_activity(self, function_id: str, operation: str,
+                        actor: str = "omega", outcome: str = "recorded",
+                        details: dict[str, Any] | None = None):
+        return self.store.record_activity(function_id, operation, actor, outcome, details)
+
+    def list_activity(self, function_id: str, limit: int = 100):
+        return self.store.list_activity(function_id, limit)
 
     def list_capabilities(self):
         return {
