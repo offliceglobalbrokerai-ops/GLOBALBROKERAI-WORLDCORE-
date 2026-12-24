@@ -26,6 +26,9 @@ from worldcore.kernel.licensing import (
 )
 
 from worldcore.kernel.license_store import LicenseDocumentStore
+from worldcore.kernel.revocation import (
+    KernelLicenseRevocationVerifier, LicenseRevocationVerification,
+)
 
 __all__ = [
     "CapabilityPolicy",
@@ -54,6 +57,8 @@ __all__ = [
     "KernelLicenseVerifier",
     "LicenseVerification",
     "LicenseDocumentStore",
+    "KernelLicenseRevocationVerifier",
+    "LicenseRevocationVerification",
     "RepairHandler",
     "ModuleDescriptor",
     "ModuleRegistry",
