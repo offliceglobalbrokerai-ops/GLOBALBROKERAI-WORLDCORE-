@@ -266,22 +266,25 @@ class OmegaControlPlane:
             "subfunctions": self.decision_function_registry.list_subfunctions(),
             "validation": self.decision_function_registry.validate(),
         }
+        governance = {
+            "parent": dict(self.governance_function_registry.parent),
+            "subfunctions": self.governance_function_registry.list_subfunctions(),
+            "validation": self.governance_function_registry.validate(),
+        }
+        groups = [brain, decision, governance]
         return {
             **brain,
-            "main_functions": [brain["parent"], decision["parent"]],
-            "function_groups": [brain, decision],
-            "main_function_count": 2,
-            "total_subfunction_count": (
-                brain["validation"]["subfunction_count"]
-                + decision["validation"]["subfunction_count"]
+            "main_functions": [group["parent"] for group in groups],
+            "function_groups": groups,
+            "main_function_count": len(groups),
+            "total_subfunction_count": sum(
+                group["validation"]["subfunction_count"] for group in groups
             ),
-            "all_links_valid": (
-                brain["validation"]["valid"] and decision["validation"]["valid"]
-            ),
+            "all_links_valid": all(group["validation"]["valid"] for group in groups),
         }
 
     def list_main_functions(self) -> dict[str, Any]:
-        """Return both registered OMEGA main functions and their 200 subfunctions."""
+        """Return all registered OMEGA main functions and their linked subfunctions."""
         self._require_authority()
         catalog = self.list_functions()
         return {
@@ -297,13 +300,13 @@ class OmegaControlPlane:
         self._require_authority()
         brain = self.function_registry.validate()
         decision = self.decision_function_registry.validate()
+        governance = self.governance_function_registry.validate()
+        validations = [brain, decision, governance]
         return {
-            "valid": brain["valid"] and decision["valid"],
-            "main_function_count": 2,
-            "total_subfunction_count": (
-                brain["subfunction_count"] + decision["subfunction_count"]
-            ),
-            "functions": [brain, decision],
+            "valid": all(item["valid"] for item in validations),
+            "main_function_count": len(validations),
+            "total_subfunction_count": sum(item["subfunction_count"] for item in validations),
+            "functions": validations,
         }
 
     def validate_function_links(self) -> dict[str, Any]:
@@ -357,6 +360,25 @@ class OmegaControlPlane:
     ) -> dict[str, Any]:
         self._require_authority()
         return self.decision_function_runtime.execute(function_id, payload)
+
+    def list_governance_functions(self) -> dict[str, Any]:
+        """List the third OMEGA main function and its 100 linked subfunctions."""
+        self._require_authority()
+        return {
+            "parent": dict(self.governance_function_registry.parent),
+            "subfunctions": self.governance_function_registry.list_subfunctions(),
+            "validation": self.governance_function_registry.validate(),
+        }
+
+    def list_governance_function_capabilities(self) -> dict[str, Any]:
+        self._require_authority()
+        return self.governance_function_runtime.list_capabilities()
+
+    def execute_governance_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        self._require_authority()
+        return self.governance_function_runtime.execute(function_id, payload)
 
     def list_approval_cases(self, state: str | None = None, limit: int = 100):
         """List persistent OMEGA approval cases for the authorized control plane."""
