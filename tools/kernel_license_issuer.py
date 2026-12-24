@@ -143,12 +143,12 @@ def main() -> int:
     if args.command == "generate-key":
         if args.private_key.exists() or args.public_manifest.exists():
             parser.error("refusing to overwrite an existing key or public manifest")
+        if args.private_key.exists() or args.public_manifest.exists():
+            parser.error("refusing to overwrite an existing key or public manifest")
         confirmation = getpass("Repeat password: ")
         if password != confirmation:
             parser.error("passwords do not match")
         manifest = generate_keypair(args.private_key, args.key_id, password)
-        if args.public_manifest.exists():
-            parser.error("refusing to overwrite public-key manifest")
         args.public_manifest.parent.mkdir(parents=True, exist_ok=True)
         args.public_manifest.write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + chr(10),
