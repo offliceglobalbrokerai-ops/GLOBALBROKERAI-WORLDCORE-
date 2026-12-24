@@ -383,6 +383,8 @@ def test_omniogen_license_api_installs_and_enforces_revocation(tmp_path):
     assert revoked.json()["sequence"] == 1
 
     after_revocation = client.get("/kernel/license/status", headers=headers)
+    assert after_revocation.json()["valid"] is False
+    assert after_revocation.json()["reason"] == "license_revoked"
     assert after_revocation.json()["features"] == [
         {"feature": "kernel.repair.planner", "allowed": False, "reason": "license_revoked"}
     ]
