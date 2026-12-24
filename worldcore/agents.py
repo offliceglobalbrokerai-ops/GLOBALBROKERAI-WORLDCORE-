@@ -263,7 +263,7 @@ class AgentFleet:
                 }
                 for task in tasks
             ],
-            "agents": [asdict(agent) for agent in AGENTS],
+            "agents": [{**asdict(agent), "handler_configured": agent.agent_id in self._handlers} for agent in AGENTS],
             "execution_mode": "durable_sqlite_queue_explicit_handler_adapter_required",
             "durable_storage": self.store.database_path != ":memory:",
             "lease_timeout_seconds": self.lease_timeout_seconds,
