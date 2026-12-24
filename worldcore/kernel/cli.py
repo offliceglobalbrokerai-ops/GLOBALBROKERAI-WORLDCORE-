@@ -20,6 +20,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--database", default="data/worldcore-kernel.sqlite3")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("install", help="create a private, verified kernel installation")
     commands.add_parser("init", help="initialize the kernel database")
     commands.add_parser("status", help="show kernel health and storage integrity")
     commands.add_parser("modules", help="list registered kernel modules")
@@ -58,6 +59,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     database = Path(args.database).expanduser()
     try:
+        if args.command == "install":
+            parent = database.parent
+            if database.is_symlink() or parent.is_symlink():
+                raise ValueError("installation path must not be a symbolic link")
+            if database.exists():
+                raise FileExistsError(f"database already exists: {database}")
+            if parent.exists():
+                if not parent.is_dir():
+                    raise NotADirectoryError(f"installation path is not a directory: {parent}")
+                if sys.platform != "win32" and parent.stat().st_mode & 0o077:
+                    raise PermissionError("installation directory permissions are too broad")
+            else:
+                parent.mkdir(parents=True, mode=0o700)
+            if sys.platform != "win32":
+                parent.chmod(0o700)
+            with KernelStore(database) as store:
+                report = store.integrity_check()
+            if sys.platform != "win32":
+                database.chmod(0o600)
+            _emit({
+                "installed": bool(report["ok"]),
+                "database": str(database),
+                "directory_mode": "0700" if sys.platform != "win32" else "platform-default",
+                "database_mode": "0600" if sys.platform != "win32" else "platform-default",
+                **report,
+            })
+            return 0 if report["ok"] else 1
         if args.command == "restore":
             result = KernelStore.restore_from_backup(args.source, args.destination)
             _emit({"restored": True, "destination": str(args.destination), **result})
