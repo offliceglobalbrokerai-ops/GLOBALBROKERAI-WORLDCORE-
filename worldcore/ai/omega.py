@@ -30,6 +30,49 @@ class OMEGAControlPlane:
             worker, workers=workers, poll_interval=poll_interval
         )
         self._lock = RLock()
+        self._kernel: Any | None = None
+
+    def bind_kernel(self, kernel: Any) -> None:
+        """Attach the local kernel as OMEGA's authoritative module/policy/event plane.
+
+        Binding is explicit and does not start modules or execute their code.
+        """
+        required = ("registry", "events", "health", "policy")
+        if any(not hasattr(kernel, name) for name in required):
+            raise TypeError("kernel does not expose the required control-plane interfaces")
+        with self._lock:
+            if self._kernel is not None and self._kernel is not kernel:
+                raise RuntimeError("OMEGA is already bound to another kernel instance")
+            self._kernel = kernel
+
+    def module_inventory(self) -> dict[str, Any]:
+        """Return metadata-only module inventory; never imports or executes modules."""
+        with self._lock:
+            kernel = self._kernel
+        if kernel is None:
+            return {
+                "authority": "OMEGA",
+                "status": "unbound",
+                "modules": [],
+                "count": 0,
+            }
+        modules = kernel.registry.list_modules()
+        return {
+            "authority": "OMEGA",
+            "status": "bound",
+            "count": len(modules),
+            "modules": [
+                {
+                    "module_id": item.module_id,
+                    "version": item.version,
+                    "state": item.state.value,
+                    "dependencies": list(item.dependencies),
+                    "dependency_constraints": dict(item.dependency_constraints),
+                }
+                for item in modules
+            ],
+            "event_subscribers": kernel.events.subscriber_count(),
+        }
 
     def start(self) -> dict[str, Any]:
         """Explicitly start the worker fleet; repeated starts are rejected."""
@@ -92,4 +135,5 @@ class OMEGAControlPlane:
             "providers": list(providers),
             "workers": workers,
             "orchestration": orchestration,
+            "central_authority": self.module_inventory(),
         }
