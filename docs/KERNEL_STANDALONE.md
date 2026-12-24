@@ -35,7 +35,7 @@ opens it or writes database/journal data. Windows uses the current account and
 parent-directory ACLs; this command does not create or validate Windows ACLs.
 The command verifies SQLite integrity before reporting installation success. The
 schema version is stored in SQLite `PRAGMA user_version` and updated in the same
-transaction as schema initialization. A database created by a newer WORLDCORE
+transaction as schema initialization. Schema version 2 adds persisted module-to-Kernel-API compatibility constraints; existing module rows migrate with the legacy wildcard (`*`) policy. A database created by a newer WORLDCORE
 release is refused before schema changes are attempted; install the matching or
 newer software release rather than opening it with an older kernel. Before upgrading
 an existing file-backed database, the kernel creates a private, timestamped SQLite
