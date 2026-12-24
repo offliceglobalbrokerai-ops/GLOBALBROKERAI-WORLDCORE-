@@ -234,7 +234,23 @@ class RepairExecutor:
         except Exception as exc:
             # Preserve evidence of irreversible work: it cannot be rolled back by
             # this framework and must never be reported as fully reverted.
-            rolled_back, retained = self._rollback_completed(run)
+            try:
+                rolled_back, retained = self._rollback_completed(run)
+            except Exception as rollback_exc:
+                run.status = "rollback_failed"
+                try:
+                    self._audit("kernel.repair.rollback_failed", {
+                        "plan_id": plan_id,
+                        "error_type": type(exc).__name__,
+                        "rollback_error_type": type(rollback_exc).__name__,
+                    })
+                except Exception as audit_exc:
+                    raise RepairError(
+                        "repair and rollback failed; failure could not be audited"
+                    ) from audit_exc
+                raise RepairOperationError(
+                    "repair failed and at least one rollback handler also failed"
+                ) from rollback_exc
             run.status = "failed" if retained == 0 else "failed_partial"
             try:
                 self._audit("kernel.repair.execution_failed", {
@@ -248,7 +264,7 @@ class RepairExecutor:
 
     def rollback(self, plan_id: str) -> dict[str, Any]:
         run = self._runs.get(plan_id)
-        if run is None or run.status not in {"succeeded", "failed", "failed_partial"}:
+        if run is None or run.status not in {"succeeded", "failed", "failed_partial", "rollback_failed"}:
             raise RepairError("only a completed or failed plan can be rolled back")
         rolled_back, retained = self._rollback_completed(run)
         run.status = "rolled_back" if retained == 0 else "partially_rolled_back"
