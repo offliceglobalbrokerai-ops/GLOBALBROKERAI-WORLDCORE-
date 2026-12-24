@@ -254,12 +254,56 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List the PICO–OMEGA main function and its explicitly linked subfunctions."""
+        """List the complete OMEGA main-function catalog and linked subfunctions."""
         self._require_authority()
-        return {
+        brain = {
             "parent": dict(self.function_registry.parent),
             "subfunctions": self.function_registry.list_subfunctions(),
             "validation": self.function_registry.validate(),
+        }
+        decision = {
+            "parent": dict(self.decision_function_registry.parent),
+            "subfunctions": self.decision_function_registry.list_subfunctions(),
+            "validation": self.decision_function_registry.validate(),
+        }
+        return {
+            **brain,
+            "main_functions": [brain["parent"], decision["parent"]],
+            "function_groups": [brain, decision],
+            "main_function_count": 2,
+            "total_subfunction_count": (
+                brain["validation"]["subfunction_count"]
+                + decision["validation"]["subfunction_count"]
+            ),
+            "all_links_valid": (
+                brain["validation"]["valid"] and decision["validation"]["valid"]
+            ),
+        }
+
+    def list_main_functions(self) -> dict[str, Any]:
+        """Return both registered OMEGA main functions and their 200 subfunctions."""
+        self._require_authority()
+        catalog = self.list_functions()
+        return {
+            "main_functions": catalog["main_functions"],
+            "function_groups": catalog["function_groups"],
+            "main_function_count": catalog["main_function_count"],
+            "total_subfunction_count": catalog["total_subfunction_count"],
+            "all_links_valid": catalog["all_links_valid"],
+        }
+
+    def validate_all_function_links(self) -> dict[str, Any]:
+        """Validate parent links for both OMEGA main functions."""
+        self._require_authority()
+        brain = self.function_registry.validate()
+        decision = self.decision_function_registry.validate()
+        return {
+            "valid": brain["valid"] and decision["valid"],
+            "main_function_count": 2,
+            "total_subfunction_count": (
+                brain["subfunction_count"] + decision["subfunction_count"]
+            ),
+            "functions": [brain, decision],
         }
 
     def validate_function_links(self) -> dict[str, Any]:
