@@ -91,3 +91,16 @@ The first backend slice is now present on the implementation branch:
 ### Verification boundary
 
 The GitHub branch contains the implementation and tests, but no test suite or frontend build was executed in this editing session. Do not describe the slice as test-passing or production-ready until the tests, build, concurrency checks, tenant isolation review and security review have actually run. Mission contracts are currently local database records and are not yet tenant/owner scoped; this must be completed before exposing the API to multiple users or organizations. AI tasks remain backward-compatible: attaching a mission contract is currently optional, while tasks without one continue to use the existing kernel capability check.
+
+
+## Proof-carrying execution ledger — implementation slice (2026-12-24)
+
+The Mission Contract store now writes a local SHA-256 hash-chained receipt for mission creation, successful authorization, denied authorization, and revocation. Each receipt contains a sequence number, event timestamp, mission ID, event type, actor ID, canonicalized details, previous hash, and current hash. The append for successful authorization and mission lifecycle mutations shares the SQLite transaction with the corresponding state change.
+
+Read-only endpoints:
+- `GET /omniogen/missions/evidence` returns the most recent receipts and current chain verification.
+- `GET /omniogen/missions/evidence/verify` recomputes the chain from the first record and reports the first integrity failure.
+
+The OMNIOGEN panel includes a live Evidence Ledger view that reads these endpoints and displays chain status, verified count, receipt events, and hash prefixes. Regression tests cover a valid lifecycle chain and detection of a modified receipt payload.
+
+Security boundary: this is tamper-evident integrity checking, not a digital signature or immutable external anchoring. An attacker able to rewrite the complete local database can recompute the chain. Signed receipts, protected key custody, external checkpoint anchoring, tenant/owner isolation, and comprehensive execution-boundary coverage remain future work. No test or frontend build result is claimed until executed.
