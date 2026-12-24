@@ -3,6 +3,8 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import OmegaPanel from "./OmegaPanel";
+import BusinessOSPanel from "./BusinessOSPanel";
+import "./business-os.css";
 
 type Snapshot = {
   healthy: boolean;
@@ -94,6 +96,8 @@ function App() {
       </section>
 
       {error && <div className="alert" role="alert">{error}</div>}
+
+      <BusinessOSPanel />
 
       {data.entitlements && <section className="panel entitlement-panel">
         <div className="panel-heading"><div><p className="eyebrow">PRODUCT ACCESS</p><h2>Free Core protection</h2></div><span className="status-good">PERMANENT FREE</span></div>
