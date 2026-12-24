@@ -186,10 +186,11 @@ def test_repair_approval_fails_closed_when_audit_write_fails():
         [{"finding_id": "f"}],
         [RepairProposal("f", "op", "safe op", "low", True)],
     )
-    def fail_audit(*_args):
-        raise OSError("audit unavailable")
+    def fail_approval_audit(event, _payload):
+        if event == "kernel.repair.approved":
+            raise OSError("audit unavailable")
 
-    executor = RepairExecutor({"op": operation}, audit=fail_audit)
+    executor = RepairExecutor({"op": operation}, audit=fail_approval_audit)
     token = executor.stage(plan)
     with pytest.raises(OSError, match="audit unavailable"):
         executor.approve(plan.plan_id, token, approved_by="operator")
