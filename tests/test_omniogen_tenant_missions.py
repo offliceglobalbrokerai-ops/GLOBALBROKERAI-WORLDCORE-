@@ -100,6 +100,23 @@ def test_tenant_mission_contract_is_scoped_and_governs_task_execution(tmp_path):
     assert completed.status_code == 200
     assert completed.json()["status"] == "succeeded"
 
+    second_task = client.post(
+        f"/organizations/{org_a}/tasks",
+        headers=owner_a,
+        json={
+            "prompt": "must be denied after budget exhaustion",
+            "provider": "tenant-local",
+            "model": "small",
+            "mission_contract_id": mission_id,
+        },
+    )
+    assert second_task.status_code == 201
+    denied = client.post(
+        f"/organizations/{org_a}/tasks/{second_task.json()['task_id']}/run",
+        headers=owner_a,
+    )
+    assert denied.status_code == 403
+
     refreshed = client.get(
         f"/organizations/{org_a}/omniogen/missions/{mission_id}",
         headers=owner_a,
@@ -113,6 +130,7 @@ def test_tenant_mission_contract_is_scoped_and_governs_task_execution(tmp_path):
     assert tenant_evidence.status_code == 200
     assert tenant_evidence.json()["verification"]["valid"] is True
     assert any(item["mission_id"] == mission_id for item in tenant_evidence.json()["receipts"])
+    assert any(item["event_type"] == "action.denied" for item in tenant_evidence.json()["receipts"])
 
     global_evidence = client.get("/omniogen/missions/evidence")
     assert global_evidence.status_code == 200
