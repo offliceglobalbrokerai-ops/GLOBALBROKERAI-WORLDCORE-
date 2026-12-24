@@ -82,7 +82,7 @@ Shared SQLite schema upgrades are tracked in `worldcore_schema_migrations` with 
 
 ## Local verification
 
-For a timestamped local backend/frontend release bundle (with tests required by default), use [scripts/build_release_bundle.sh](scripts/build_release_bundle.sh). The output and its limitations are documented in [docs/BUILDING_RELEASE_BUNDLE.md](docs/BUILDING_RELEASE_BUNDLE.md). This process does not use GitHub Actions.
+For a timestamped local backend/frontend release bundle (with tests required by default), use [scripts/build_release_bundle.sh](scripts/build_release_bundle.sh). The output and its limitations are documented in [docs/BUILDING_RELEASE_BUNDLE.md](docs/BUILDING_RELEASE_BUNDLE.md). This process does not use GitHub Actions. The archive includes a Linux installer and launcher; see [docs/INSTALLING_RELEASE.md](docs/INSTALLING_RELEASE.md). In the installed bundle, FastAPI serves the production React interface on the same local origin.
 
 No GitHub Actions are required. Run the full local compile, Ruff and pytest sequence with [scripts/verify_local.sh](scripts/verify_local.sh). See [docs/LOCAL_VERIFICATION.md](docs/LOCAL_VERIFICATION.md) for Termux/Ubuntu usage.
 
