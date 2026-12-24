@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi.testclient import TestClient
 
 from worldcore.ai.orchestrator import AIOrchestrator
@@ -19,11 +21,24 @@ def _client(tmp_path):
     return app, TestClient(app)
 
 
+def _mission(client):
+    response = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Execute a bounded test task",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 5,
+    })
+    assert response.status_code == 201
+    return response.json()["mission_id"]
+
+
 def test_task_execution_requires_kernel_runtime_capability(tmp_path):
     app, client = _client(tmp_path)
+    mission_id = _mission(client)
     created = client.post(
         "/tasks",
-        json={"prompt": "hello", "provider": "test-local", "model": "small"},
+        json={"prompt": "hello", "provider": "test-local", "model": "small", "mission_contract_id": mission_id},
     )
     assert created.status_code == 201
     task_id = created.json()["task_id"]
@@ -40,9 +55,10 @@ def test_task_execution_requires_kernel_runtime_capability(tmp_path):
 
 def test_authorized_task_execution_uses_explicit_provider(tmp_path):
     _app, client = _client(tmp_path)
+    mission_id = _mission(client)
     created = client.post(
         "/tasks",
-        json={"prompt": "hello", "provider": "test-local", "model": "small"},
+        json={"prompt": "hello", "provider": "test-local", "model": "small", "mission_contract_id": mission_id},
     )
     assert created.status_code == 201
     response = client.post(f"/tasks/{created.json()['task_id']}/run")
