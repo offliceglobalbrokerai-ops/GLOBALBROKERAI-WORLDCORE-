@@ -124,6 +124,123 @@ class OmegaSubfunctionRuntime:
             "result": result,
         }
 
+    def execute_chain(
+        self,
+        step_payloads: dict[int | str, dict[str, Any]],
+        start_sequence: int = 1,
+        end_sequence: int = 100,
+        stop_on_error: bool = True,
+    ) -> dict[str, Any]:
+        """Run an ordered range using explicit per-step input contracts.
+
+        A step may consume the previous step's output with
+        {"$ref": "previous.result"} (or a dotted result path). No implicit
+        argument guessing or automatic side effects are introduced.
+        """
+        if not isinstance(step_payloads, dict):
+            raise TypeError("step_payloads must be an object")
+        if not 1 <= start_sequence <= end_sequence <= 100:
+            raise ValueError("sequence range must be within 1..100")
+        normalized: dict[int, dict[str, Any]] = {}
+        for key, value in step_payloads.items():
+            try:
+                sequence = int(key)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("step_payloads keys must be sequence numbers") from exc
+            if sequence in normalized or not 1 <= sequence <= 100:
+                raise ValueError("step_payloads contains a duplicate or invalid sequence")
+            if not isinstance(value, dict):
+                raise TypeError("each step payload must be an object")
+            normalized[sequence] = value
+
+        records: list[dict[str, Any]] = []
+        previous: dict[str, Any] | None = None
+        status = "completed"
+        for sequence in range(start_sequence, end_sequence + 1):
+            item = self.registry.get_subfunction(
+                f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.{sequence:03d}"
+            )
+            if sequence not in normalized:
+                record = {
+                    "sequence": sequence,
+                    "function_id": item["function_id"],
+                    "name": item["name"],
+                    "status": "blocked_missing_payload",
+                    "executed": False,
+                    "error": "An explicit payload contract is required for this step",
+                }
+                records.append(record)
+                status = record["status"]
+                break
+
+            try:
+                payload = self._resolve_chain_references(normalized[sequence], previous)
+                result = self.execute(item["function_id"], payload)
+                record = {
+                    "sequence": sequence,
+                    "function_id": item["function_id"],
+                    "name": item["name"],
+                    **result,
+                }
+            except Exception as exc:
+                record = {
+                    "sequence": sequence,
+                    "function_id": item["function_id"],
+                    "name": item["name"],
+                    "status": "failed",
+                    "executed": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            records.append(record)
+            previous = record
+            if record.get("status") != "completed":
+                status = record.get("status", "failed")
+                if stop_on_error:
+                    break
+            if record.get("status") == "completed":
+                continue
+
+        completed = sum(record.get("status") == "completed" for record in records)
+        return {
+            "parent_function_id": PICO_OMEGA_CENTRAL_BRAIN_ID,
+            "status": status,
+            "start_sequence": start_sequence,
+            "end_sequence": end_sequence,
+            "requested_count": end_sequence - start_sequence + 1,
+            "completed_count": completed,
+            "executed_count": sum(bool(record.get("executed")) for record in records),
+            "stopped_at": records[-1]["sequence"] if status != "completed" and records else None,
+            "results": records,
+        }
+
+    @staticmethod
+    def _resolve_chain_references(
+        value: Any, previous: dict[str, Any] | None
+    ) -> Any:
+        if isinstance(value, dict):
+            if set(value) == {"$ref"}:
+                reference = value["$ref"]
+                if not isinstance(reference, str) or not reference.startswith("previous."):
+                    raise ValueError("unsupported chain reference")
+                if previous is None:
+                    raise ValueError("previous-step output is not available")
+                current: Any = previous
+                for part in reference.split(".")[1:]:
+                    if not isinstance(current, dict) or part not in current:
+                        raise ValueError(f"chain reference not found: {reference}")
+                    current = current[part]
+                return current
+            return {
+                key: OmegaSubfunctionRuntime._resolve_chain_references(item, previous)
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [
+                OmegaSubfunctionRuntime._resolve_chain_references(item, previous)
+                for item in value
+            ]
+        return value
+
     @staticmethod
     def _required_adapter(sequence: int) -> str:
         if sequence in range(15, 21):
