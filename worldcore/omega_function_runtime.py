@@ -185,23 +185,11 @@ class OmegaSubfunctionRuntime:
         records: list[dict[str, Any]] = []
         previous: dict[str, Any] | None = None
         status = "completed"
+        failed_sequence: int | None = None
         for sequence in range(start_sequence, end_sequence + 1):
             item = self.registry.get_subfunction(
                 f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.{sequence:03d}"
             )
-            if sequence not in normalized:
-                record = {
-                    "sequence": sequence,
-                    "function_id": item["function_id"],
-                    "name": item["name"],
-                    "status": "blocked_missing_payload",
-                    "executed": False,
-                    "error": "An explicit payload contract is required for this step",
-                }
-                records.append(record)
-                status = record["status"]
-                break
-
             try:
                 payload = self._resolve_chain_references(normalized[sequence], previous)
                 result = self.execute(item["function_id"], payload)
@@ -223,7 +211,9 @@ class OmegaSubfunctionRuntime:
             records.append(record)
             previous = record
             if record.get("status") != "completed":
-                status = record.get("status", "failed")
+                if failed_sequence is None:
+                    failed_sequence = sequence
+                    status = record.get("status", "failed")
                 if stop_on_error:
                     break
             if record.get("status") == "completed":
@@ -238,7 +228,7 @@ class OmegaSubfunctionRuntime:
             "requested_count": end_sequence - start_sequence + 1,
             "completed_count": completed,
             "executed_count": sum(bool(record.get("executed")) for record in records),
-            "stopped_at": records[-1]["sequence"] if status != "completed" and records else None,
+            "stopped_at": failed_sequence,
             "results": records,
         }
 
