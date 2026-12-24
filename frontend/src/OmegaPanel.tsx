@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaStatus } from "./api";
+import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaDecisionEvaluation, type OmegaStatus } from "./api";
 import OmegaAuditPanel from "./OmegaAuditPanel";
 import OmegaCoordinationPanel from "./OmegaCoordinationPanel";
 
@@ -16,6 +16,13 @@ export default function OmegaPanel() {
   const [decisionSubject, setDecisionSubject] = useState("");
   const [decisionText, setDecisionText] = useState("");
   const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionCase, setDecisionCase] = useState("Vyber bezpečnější postup");
+  const [decisionOptionsJson, setDecisionOptionsJson] = useState(JSON.stringify([
+    { option_id: "gradual", title: "Postupné zavedení", impact: 4, confidence: 0.9, reversibility: 5, risk: 2, cost: 100, evidence_refs: ["doplň skutečný odkaz na test nebo audit"] },
+    { option_id: "replacement", title: "Úplná náhrada", impact: 5, confidence: 0.7, reversibility: 2, risk: 5, cost: 250, evidence_refs: ["doplň skutečný odkaz na analýzu"], external_effect: true }
+  ], null, 2));
+  const [decisionBudget, setDecisionBudget] = useState("200");
+  const [decisionEvaluation, setDecisionEvaluation] = useState<OmegaDecisionEvaluation | null>(null);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -62,6 +69,23 @@ export default function OmegaPanel() {
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save OMEGA decision");
+    } finally {
+      setDecisionBusy(false);
+    }
+  };
+
+  const evaluateOptions = async () => {
+    setDecisionBusy(true);
+    setError("");
+    setDecisionEvaluation(null);
+    try {
+      const options = JSON.parse(decisionOptionsJson) as Array<Record<string, unknown>>;
+      const budget = decisionBudget.trim() ? Number(decisionBudget) : undefined;
+      if (budget !== undefined && (!Number.isFinite(budget) || budget < 0)) throw new Error("Budget must be a non-negative number");
+      setDecisionEvaluation(await api.omegaEvaluateDecision({ subject: decisionCase.trim(), options, budget }));
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "OMEGA decision evaluation failed");
     } finally {
       setDecisionBusy(false);
     }
@@ -118,6 +142,23 @@ export default function OmegaPanel() {
           <p className="muted">{brainPlan.rationale}</p>
           {brainPlan.steps.map((step) => <div className="status-row" key={step.step_id}><span><strong>{step.title}</strong><small>{step.purpose}</small></span><strong>{step.owner_agent_id}{step.requires_human_approval ? " · approval" : ""}</strong></div>)}
           <p className="muted">Execution authorized: NO</p>
+        </div>}
+        <div className="subheading">CENTRAL DECISION ENGINE · evidence-based comparison</div>
+        <p className="muted">Porovná 2–10 variant podle dopadu, jistoty, vratnosti, rizika, nákladů a doložených důkazů. Výsledek je doporučení; OMEGA nic sama neprovede.</p>
+        <label>Rozhodovací případ<input value={decisionCase} onChange={(event) => setDecisionCase(event.target.value)} maxLength={300} /></label>
+        <label>Rozpočet<input type="number" min="0" value={decisionBudget} onChange={(event) => setDecisionBudget(event.target.value)} /></label>
+        <label>Varianty (JSON) – uprav hodnoty a skutečné odkazy na důkazy<textarea value={decisionOptionsJson} onChange={(event) => setDecisionOptionsJson(event.target.value)} rows={12} /></label>
+        <button className="primary" onClick={() => void evaluateOptions()} disabled={decisionBusy || !decisionCase.trim()}>{decisionBusy ? "Evaluating..." : "Evaluate alternatives"}</button>
+        {decisionEvaluation && <div className="brain-plan" aria-live="polite">
+          <div className="status-row"><span>Decision status</span><strong>{decisionEvaluation.status}</strong></div>
+          <div className="status-row"><span>Recommended option</span><strong>{decisionEvaluation.recommended_option_id ?? "HUMAN REVIEW REQUIRED"}</strong></div>
+          <div className="status-row"><span>Human approval</span><strong>{decisionEvaluation.approval_required ? "REQUIRED" : "STILL REQUIRED FOR FINAL DECISION"}</strong></div>
+          <div className="status-row"><span>Execution</span><strong>DISABLED</strong></div>
+          {decisionEvaluation.reason_codes.map((code) => <p className="muted" key={code}>{code}</p>)}
+          {decisionEvaluation.ranked_options.map((option) => <div className="status-row" key={option.option_id}>
+            <span><strong>{option.title}</strong><small>Risk {option.risk}/5 · confidence {option.confidence} · evidence {option.evidence_refs.length} · budget {option.budget_fit ? "fit" : "exceeded"}</small></span>
+            <strong>{option.score.toFixed(2)} pts</strong>
+          </div>)}
         </div>}
         <OmegaCoordinationPanel />
         <div className="subheading">CONTEXT INTELLIGENCE · persistent memory</div>
