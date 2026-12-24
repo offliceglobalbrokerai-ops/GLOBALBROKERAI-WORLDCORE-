@@ -249,15 +249,8 @@ export default function KernelControlCenter() {
         <h1>Vítejte v Kernelu</h1>
         <p className="kernel-welcome-lead">Vaše vlastní softwarové jádro je připraveno k prvnímu nastavení.</p>
         <div className="kernel-welcome-art" aria-hidden="true">
-          <svg viewBox="0 0 640 230" role="presentation">
-            <defs>
-              <radialGradient id="kernel-blue-glow"><stop offset="0%" stopColor="#ffffff" stopOpacity=".98"/><stop offset="65%" stopColor="#d9edff" stopOpacity=".8"/><stop offset="100%" stopColor="#70baff" stopOpacity="0"/></radialGradient>
-              <linearGradient id="kernel-blue-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#7bcaff"/><stop offset="48%" stopColor="#075be8"/><stop offset="100%" stopColor="#19b5ff"/></linearGradient>
-            </defs>
-            <circle cx="320" cy="145" r="118" fill="url(#kernel-blue-glow)"/>
-            <path d="M170 220 C195 75 250 35 320 38 C410 40 463 102 475 220" fill="none" stroke="#8acbff" strokeWidth="24" opacity=".16"/>
-            <path d="M205 220 C213 112 260 65 320 65 C391 65 431 119 438 220" fill="none" stroke="url(#kernel-blue-ring)" strokeWidth="8" strokeLinecap="round" opacity=".95"/>
-            <path d="M180 210 C220 40 405 30 462 210" fill="none" stroke="#4aa9ff" strokeWidth="2" opacity=".25"/>
+          <svg viewBox="0 0 300 180" role="presentation">
+            <circle cx="150" cy="90" r="67" fill="#7E22CE"/>
           </svg>
         </div>
         <h2>První spuštění</h2>
