@@ -75,6 +75,10 @@ def test_impact_preview_requires_approval_for_external_or_irreversible_actions(t
     assert result.json()["approval_required"] is True
     assert result.json()["risk"] in {"high", "critical"}
     assert result.json()["execution_started"] is False
+    current = client.get(f"/omniogen/missions/{mission['mission_id']}").json()
+    assert current["used_steps"] == 0
+    assert current["used_cost_units"] == 0
+    assert current["used_impact_units"] == 0
 
 
 def test_impact_preview_blocks_missing_capability_forbidden_action_and_budget_overrun(tmp_path):
@@ -98,6 +102,17 @@ def test_impact_preview_blocks_missing_capability_forbidden_action_and_budget_ov
     ))
     assert over_budget.json()["decision"] == "block"
     assert "cost_budget_exceeded" in over_budget.json()["reasons"]
+
+    unsupported = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], action="unknown.operation"
+    ))
+    assert unsupported.json()["decision"] == "block"
+    assert "action_not_supported_by_generic_preview" in unsupported.json()["reasons"]
+
+    missing_prompt = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], context={}
+    ))
+    assert missing_prompt.status_code == 422
 
 
 def test_impact_preview_blocks_critical_action_class(tmp_path):
