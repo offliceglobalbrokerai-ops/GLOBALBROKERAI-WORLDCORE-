@@ -93,6 +93,8 @@ export type ImpactPreviewResult = {
   expires_at: string;
 };
 
+export type KernelEvent = { event_id: string; name: string; payload: Record<string, unknown>; occurred_at: string };
+
 export type Plugin = {
   plugin_id: string;
   version: string;
@@ -129,6 +131,7 @@ export const api = {
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
+  kernelEvents: () => request<{ events: KernelEvent[] }>("/kernel/events?limit=100"),
   registerPlugin: (payload: { plugin_id: string; version: string; description: string; permissions: string[] }) =>
     request<Plugin>("/plugins", { method: "POST", body: JSON.stringify(payload) }),
   enablePlugin: (pluginId: string) =>
