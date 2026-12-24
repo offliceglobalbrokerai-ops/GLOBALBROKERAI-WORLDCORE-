@@ -9,7 +9,7 @@ fi
 INSTALL_DIR="${WORLDCORE_HOME:-$HOME/GLOBALBROKERAI-WORLDCORE}"
 REPOSITORY="https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-.git"
 
-pkg install -y python git
+pkg install -y python git nodejs-lts
 
 if [ -e "$INSTALL_DIR" ]; then
   if [ ! -d "$INSTALL_DIR/.git" ]; then
@@ -26,7 +26,14 @@ python -m venv "$INSTALL_DIR/.venv"
 "$INSTALL_DIR/.venv/bin/python" -m pip install --upgrade pip
 "$INSTALL_DIR/.venv/bin/python" -m pip install -e "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR/data"
+chmod 700 "$INSTALL_DIR/data"
 
-printf '\nWORLDCORE installation completed.\n'
+printf '\\nBuilding the production WORLDCORE interface...\\n'
+cd "$INSTALL_DIR/frontend"
+npm install --no-audit --no-fund --package-lock=false
+npm run build
+cd "$INSTALL_DIR"
+
+printf '\nWORLDCORE installation and frontend build completed.\n'
 printf 'Start the local API with: bash "%s/scripts/termux/start.sh"\n' "$INSTALL_DIR"
 printf '%s\n' "The API binds to 127.0.0.1 only. No paid AI service is configured."
