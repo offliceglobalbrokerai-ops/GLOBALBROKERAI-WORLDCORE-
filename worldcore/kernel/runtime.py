@@ -39,10 +39,14 @@ class Kernel:
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
-        self.config = KernelConfigManager(self.store)
-        self.resources = ResourceManager()
-        self.health = KernelHealthMonitor(self)
-        self._restore()
+        try:
+            self.config = KernelConfigManager(self.store)
+            self.resources = ResourceManager()
+            self.health = KernelHealthMonitor(self)
+            self._restore()
+        except BaseException:
+            self.store.close()
+            raise
 
     @_lifecycle_synchronized
     def register_module(
@@ -341,6 +345,19 @@ class Kernel:
             entry.module_id, entry.version, entry.state.value, entry.dependencies,
             entry.dependency_constraints,
         )
+
+    @_lifecycle_synchronized
+    def close(self) -> None:
+        """Close the kernel's persistent store and reject further store-backed work."""
+        self.store.close()
+
+    def __enter__(self) -> "Kernel":
+        if self.store._closed:
+            raise RuntimeError("kernel is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
 
     @_lifecycle_synchronized
     def recover_interrupted_executions(
