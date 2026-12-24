@@ -69,6 +69,7 @@ echo "== Compile kernel and tests =="
 echo "== Kernel, worker, sandbox, plugin and tenant security tests =="
 "$VENV/bin/python" -m pytest -q \
   tests/test_kernel.py \
+  tests/test_kernel_core_lifecycle.py \
   tests/test_kernel_api.py \
   tests/test_kernel_cgroup_exec.py \
   tests/test_kernel_cgroup_v2.py \
