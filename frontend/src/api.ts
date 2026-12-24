@@ -163,6 +163,7 @@ export const api = {
   omegaResumeWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/resume`, { method: "POST" }),
   omegaCancelWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/cancel`, { method: "POST" }),
   omegaContextConflicts: () => request<{ conflicts: OmegaContextConflict[] }>("/omega/context/conflicts?status=open&limit=50"),
+  omegaResolveContextConflict: (conflictId: string, resolution: string) => request<OmegaContextConflict>(`/omega/context/conflicts/${encodeURIComponent(conflictId)}/resolve`, { method: "POST", body: JSON.stringify({ resolution, status: "resolved" }) }),
   omegaAuditHistory: (filters: { limit?: number; action?: string; actor?: string; search?: string } = {}) => {
     const params = new URLSearchParams();
     if (filters.limit) params.set("limit", String(filters.limit));
