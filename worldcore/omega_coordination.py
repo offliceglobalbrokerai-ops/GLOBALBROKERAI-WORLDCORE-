@@ -1,0 +1,371 @@
+"""Durable OMEGA workflow orchestration over the explicit AgentFleet adapter.
+
+Workflows coordinate bounded specialist tasks. They do not grant capabilities or
+execute code by themselves; handlers remain explicitly registered by the host.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from threading import RLock
+from typing import Any
+from uuid import uuid4
+
+from worldcore.agents import AgentFleet, AGENTS
+from worldcore.omega_brain import OmegaCentralBrain
+
+
+class OmegaWorkflowStore:
+    """SQLite persistence for workflow plans, dependency edges and step state."""
+
+    def __init__(self, database_path: str | Path) -> None:
+        self.database_path = str(database_path)
+        self._lock = RLock()
+        if self.database_path != ":memory:":
+            Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(self.database_path, timeout=10, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._initialize()
+
+    def _initialize(self) -> None:
+        with self._lock, self._db:
+            self._db.execute("""CREATE TABLE IF NOT EXISTS omega_workflows (
+                workflow_id TEXT PRIMARY KEY,
+                objective TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                risk_level TEXT NOT NULL,
+                status TEXT NOT NULL,
+                approval_required INTEGER NOT NULL,
+                approved_by TEXT,
+                plan_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            )""")
+            self._db.execute("""CREATE TABLE IF NOT EXISTS omega_workflow_steps (
+                workflow_id TEXT NOT NULL,
+                step_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                depends_on_json TEXT NOT NULL,
+                state TEXT NOT NULL,
+                task_id TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3,
+                result_json TEXT,
+                error TEXT,
+                updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                PRIMARY KEY(workflow_id, step_id),
+                FOREIGN KEY(workflow_id) REFERENCES omega_workflows(workflow_id)
+            )""")
+            self._db.execute("CREATE INDEX IF NOT EXISTS idx_omega_workflows_updated ON omega_workflows(updated_at)")
+            self._db.execute("CREATE INDEX IF NOT EXISTS idx_omega_workflow_steps_state ON omega_workflow_steps(workflow_id,state,sequence)")
+
+    @staticmethod
+    def _workflow(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["approval_required"] = bool(item["approval_required"])
+        item["plan"] = json.loads(item.pop("plan_json"))
+        return item
+
+    @staticmethod
+    def _step(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["depends_on"] = json.loads(item.pop("depends_on_json"))
+        item["result"] = json.loads(item.pop("result_json")) if item.get("result_json") else None
+        item.pop("result_json", None)
+        return item
+
+    def create(self, workflow: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str, Any]:
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute(
+                """INSERT INTO omega_workflows
+                (workflow_id,objective,domain,risk_level,status,approval_required,plan_json)
+                VALUES (?,?,?,?,?,?,?)""",
+                (workflow["workflow_id"], workflow["objective"], workflow["domain"],
+                 workflow["risk_level"], workflow["status"], int(workflow["approval_required"]),
+                 json.dumps(workflow["plan"], ensure_ascii=False, sort_keys=True)),
+            )
+            for step in steps:
+                self._db.execute(
+                    """INSERT INTO omega_workflow_steps
+                    (workflow_id,step_id,sequence,title,agent_id,purpose,depends_on_json,state,max_attempts)
+                    VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (workflow["workflow_id"], step["step_id"], step["sequence"], step["title"],
+                     step["agent_id"], step["purpose"],
+                     json.dumps(step["depends_on"]), step["state"], step["max_attempts"]),
+                )
+        return self.get(workflow["workflow_id"])
+
+    def get(self, workflow_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM omega_workflows WHERE workflow_id=?", (workflow_id,)).fetchone()
+            if row is None:
+                return None
+            steps = self._db.execute(
+                "SELECT * FROM omega_workflow_steps WHERE workflow_id=? ORDER BY sequence",
+                (workflow_id,),
+            ).fetchall()
+        result = self._workflow(row)
+        result["steps"] = [self._step(step) for step in steps]
+        return result
+
+    def list(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM omega_workflows ORDER BY updated_at DESC,workflow_id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self.get(row["workflow_id"]) for row in rows]
+
+    def set_workflow(self, workflow_id: str, status: str, approved_by: str | None = None) -> dict[str, Any]:
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                """UPDATE omega_workflows SET status=?,approved_by=COALESCE(?,approved_by),
+                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE workflow_id=?""",
+                (status, approved_by, workflow_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError("Workflow not found")
+        return self.get(workflow_id)
+
+    def set_step(self, workflow_id: str, step_id: str, state: str, *,
+                 task_id: str | None = None, attempts: int | None = None,
+                 result: Any = None, error: str | None = None) -> dict[str, Any]:
+        encoded = json.dumps(result, ensure_ascii=False, sort_keys=True) if result is not None else None
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                """UPDATE omega_workflow_steps SET state=?,
+                task_id=COALESCE(?,task_id), attempts=COALESCE(?,attempts),
+                result_json=CASE WHEN ? THEN ? ELSE result_json END,
+                error=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE workflow_id=? AND step_id=?""",
+                (state, task_id, attempts, int(result is not None), encoded, error, workflow_id, step_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError("Workflow step not found")
+        workflow = self.get(workflow_id)
+        return next(step for step in workflow["steps"] if step["step_id"] == step_id)
+
+
+class OmegaCoordinationEngine:
+    """Coordinates approval, dependency scheduling, retries and result reconciliation."""
+
+    def __init__(self, brain: OmegaCentralBrain, fleet: AgentFleet,
+                 database_path: str | Path, audit_callback) -> None:
+        self.brain = brain
+        self.fleet = fleet
+        path = str(database_path)
+        workflow_path = ":memory:" if path == ":memory:" else f"{path}.workflows.sqlite3"
+        self.store = OmegaWorkflowStore(workflow_path)
+        self._audit = audit_callback
+
+    def create_workflow(self, objective: str, max_attempts: int = 3) -> dict[str, Any]:
+        if not 1 <= max_attempts <= 5:
+            raise ValueError("max_attempts must be between 1 and 5")
+        plan = self.brain.plan(objective).to_dict()
+        workflow_id = str(uuid4())
+        status = "awaiting_approval" if plan["approval_required"] else "queued"
+        steps = []
+        previous: list[str] = []
+        for index, step in enumerate(plan["steps"]):
+            dependencies = list(step.get("depends_on", previous))
+            if any(dependency not in {item["step_id"] for item in plan["steps"]} for dependency in dependencies):
+                raise ValueError("Plan contains an unknown step dependency")
+            if step["owner_agent_id"] not in {agent.agent_id for agent in AGENTS}:
+                raise ValueError("Plan references an unknown agent")
+            steps.append({
+                "step_id": step["step_id"], "sequence": index,
+                "title": step["title"], "agent_id": step["owner_agent_id"],
+                "purpose": step["purpose"], "depends_on": dependencies,
+                "state": "ready" if not dependencies else "blocked",
+                "max_attempts": max_attempts,
+            })
+            previous = [step["step_id"]]
+        workflow = {
+            "workflow_id": workflow_id, "objective": plan["objective"],
+            "domain": plan["domain"], "risk_level": plan["risk_level"],
+            "status": status, "approval_required": plan["approval_required"],
+            "plan": plan,
+        }
+        created = self.store.create(workflow, steps)
+        self._audit("omega.workflow.created", {
+            "workflow_id": workflow_id, "domain": plan["domain"],
+            "risk_level": plan["risk_level"], "approval_required": plan["approval_required"],
+            "step_count": len(steps),
+        }, "omega")
+        return created
+
+    def get_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.store.get(workflow_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        return workflow
+
+    def list_workflows(self, limit: int = 100) -> list[dict[str, Any]]:
+        return self.store.list(limit)
+
+    def approve_workflow(self, workflow_id: str, approved_by: str) -> dict[str, Any]:
+        if not approved_by.strip() or len(approved_by) > 128:
+            raise ValueError("approved_by must contain 1 to 128 characters")
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] != "awaiting_approval":
+            raise ValueError("Workflow is not awaiting approval")
+        updated = self.store.set_workflow(workflow_id, "queued", approved_by.strip())
+        self._audit("omega.workflow.approved", {"workflow_id": workflow_id}, approved_by.strip())
+        return updated
+
+    async def dispatch_ready(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] in {"awaiting_approval", "paused_conflict", "cancelled", "completed"}:
+            raise ValueError(f"Workflow cannot dispatch from state {workflow['status']}")
+        workflow = self.reconcile(workflow_id)
+        for step in workflow["steps"]:
+            if step["state"] not in {"ready", "queued"}:
+                continue
+            dependency_map = {item["step_id"]: item for item in workflow["steps"]}
+            if any(dependency_map[dep]["state"] != "succeeded" for dep in step["depends_on"]):
+                self.store.set_step(workflow_id, step["step_id"], "blocked")
+                continue
+            task_id = step["task_id"] or f"{workflow_id}:{step['step_id']}"
+            prior_results = {
+                dep: dependency_map[dep]["result"] for dep in step["depends_on"]
+            }
+            task_objective = json.dumps({
+                "workflow_objective": workflow["objective"],
+                "step_title": step["title"],
+                "step_purpose": step["purpose"],
+                "dependency_results": prior_results,
+                "instruction": "Return a structured result with findings, evidence, and unresolved risks. Do not execute unauthorized actions.",
+            }, ensure_ascii=False, sort_keys=True)
+            existing = self.fleet.store.get_task(task_id)
+            if existing is None:
+                await self.fleet.submit(task_id, step["agent_id"], task_objective)
+                attempts = 1
+            elif existing["state"] == "failed" and step["attempts"] < step["max_attempts"]:
+                self.fleet.store.retry_task(task_id)
+                attempts = step["attempts"] + 1
+            elif existing["state"] == "queued":
+                attempts = max(1, step["attempts"])
+            else:
+                continue
+            self.store.set_step(workflow_id, step["step_id"], "dispatched",
+                                task_id=task_id, attempts=attempts, error=None)
+        return self.reconcile(workflow_id)
+
+    def reconcile(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] in {"awaiting_approval", "paused_conflict", "cancelled"}:
+            return workflow
+        for step in workflow["steps"]:
+            if not step["task_id"] or step["state"] in {"succeeded", "cancelled"}:
+                continue
+            task = self.fleet.store.get_task(step["task_id"])
+            if task is None:
+                continue
+            if task["state"] == "running":
+                self.store.set_step(workflow_id, step["step_id"], "running")
+            elif task["state"] == "succeeded":
+                self.store.set_step(workflow_id, step["step_id"], "succeeded",
+                                    result=task.get("result"), error=None)
+            elif task["state"] in {"failed", "cancelled"}:
+                self.store.set_step(workflow_id, step["step_id"], task["state"],
+                                    error=task.get("error"))
+        workflow = self.get_workflow(workflow_id)
+        states = {step["state"] for step in workflow["steps"]}
+        if states and states <= {"succeeded"}:
+            target = "completed"
+        elif "failed" in states:
+            target = "failed"
+        elif "running" in states or "dispatched" in states:
+            target = "running"
+        elif "queued" in states or "ready" in states or "blocked" in states:
+            target = "queued"
+        else:
+            target = workflow["status"]
+        if target != workflow["status"]:
+            workflow = self.store.set_workflow(workflow_id, target)
+        return workflow
+
+    def retry_step(self, workflow_id: str, step_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] in {"cancelled", "paused_conflict", "awaiting_approval"}:
+            raise ValueError("Workflow is not eligible for retry")
+        step = next((item for item in workflow["steps"] if item["step_id"] == step_id), None)
+        if step is None:
+            raise KeyError("Workflow step not found")
+        if step["state"] != "failed" or not step["task_id"]:
+            raise ValueError("Only a failed step can be retried")
+        if step["attempts"] >= step["max_attempts"]:
+            raise ValueError("Step retry limit reached")
+        task = self.fleet.store.retry_task(step["task_id"])
+        self.store.set_step(workflow_id, step_id, "dispatched",
+                            attempts=step["attempts"] + 1, error=None)
+        self.store.set_workflow(workflow_id, "queued")
+        self._audit("omega.workflow.step.retried", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "attempt": step["attempts"] + 1,
+        }, "omega")
+        return self.reconcile(workflow_id)
+
+    def pause_for_conflict(self, workflow_id: str, description: str,
+                           severity: str = "high") -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] in {"completed", "cancelled"}:
+            raise ValueError("Terminal workflow cannot be paused")
+        self.store.set_workflow(workflow_id, "paused_conflict")
+        for step in workflow["steps"]:
+            if step["state"] in {"ready", "blocked", "queued"}:
+                self.store.set_step(workflow_id, step["step_id"], "blocked")
+        self._audit("omega.workflow.paused_for_conflict", {
+            "workflow_id": workflow_id, "severity": severity, "description": description,
+        }, "omega")
+        return self.get_workflow(workflow_id)
+
+    def resume_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] != "paused_conflict":
+            raise ValueError("Workflow is not paused for a conflict")
+        if any(step["state"] == "running" for step in workflow["steps"]):
+            raise ValueError("A running agent task must finish or be cancelled before resume")
+        for step in workflow["steps"]:
+            if step["state"] == "blocked" and not step["task_id"]:
+                dependency_states = {item["step_id"]: item["state"] for item in workflow["steps"]}
+                if all(dependency_states.get(dep) == "succeeded" for dep in step["depends_on"]):
+                    self.store.set_step(workflow_id, step["step_id"], "ready")
+        updated = self.store.set_workflow(workflow_id, "queued")
+        self._audit("omega.workflow.resumed", {"workflow_id": workflow_id}, "omega")
+        return updated
+
+    def cancel_workflow(self, workflow_id: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        if workflow["status"] in {"completed", "cancelled"}:
+            raise ValueError("Workflow is already terminal")
+        for step in workflow["steps"]:
+            if step["task_id"]:
+                self.fleet.store.request_cancel(step["task_id"])
+            if step["state"] not in {"succeeded", "failed", "cancelled"}:
+                self.store.set_step(workflow_id, step["step_id"], "cancelled",
+                                    error="Cancelled by operator")
+        updated = self.store.set_workflow(workflow_id, "cancelled")
+        self._audit("omega.workflow.cancelled", {"workflow_id": workflow_id}, "operator")
+        return updated
+
+    def status(self) -> dict[str, Any]:
+        workflows = self.store.list(500)
+        counts: dict[str, int] = {}
+        for workflow in workflows:
+            counts[workflow["status"]] = counts.get(workflow["status"], 0) + 1
+        return {
+            "workflow_count": len(workflows),
+            "status_counts": counts,
+            "max_step_attempts": 5,
+            "execution_mode": "durable_dependency_scheduler_explicit_agent_handlers",
+            "configured_handler_count": self.fleet.status()["configured_handler_count"],
+            "automatic_execution": False,
+        }
