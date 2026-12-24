@@ -84,6 +84,16 @@ export type ImpactPreviewResult = {
   estimated_steps: number;
   estimated_cost_units: number;
   estimated_impact_units: number;
+  budget_snapshot: null | {
+    steps: { used: number; maximum: number; remaining: number; requested: number };
+    cost: { used: number; maximum: number; remaining: number; requested: number };
+    impact: { used: number; maximum: number; remaining: number; requested: number };
+  };
+  approval_policy: {
+    medium_risk_or_higher_requires_human_approval: boolean;
+    risk_thresholds: { low: string; medium: string; high: string; critical: string };
+    approval_window_minutes: number;
+  };
   budget_consumed: false;
   execution_started: false;
   model: string;
