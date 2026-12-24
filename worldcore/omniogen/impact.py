@@ -289,6 +289,10 @@ class ImpactPreview:
                 risk_factors.append("critical_dependency_affected")
                 risk_points += min(critical_count * 2, 6)
                 mitigations.append("Ověřit dopad na kritické závislosti a připravit plán obnovy.")
+            if "dependency_graph_contains_cycle" in dependency_graph["warnings"]:
+                risk_factors.append("dependency_cycle_detected")
+                risk_points += 2
+                mitigations.append("Prověřit cyklické vazby; automatický odhad pořadí dopadu není v tomto grafu jednoznačný.")
             if len(dependency_graph["downstream"]) >= 5:
                 risk_factors.append("wide_dependency_blast_radius")
                 risk_points += 2
