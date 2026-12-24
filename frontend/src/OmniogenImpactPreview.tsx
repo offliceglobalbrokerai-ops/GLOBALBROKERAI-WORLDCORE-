@@ -4,7 +4,7 @@ import { api, type ImpactPreviewResult, type MissionContract } from "./api";
 type Props = { missions: MissionContract[]; selectedMissionId: string; onMissionChange: (id: string) => void };
 
 export default function OmniogenImpactPreview({ missions, selectedMissionId, onMissionChange }: Props) {
-  const [action, setAction] = useState("files.read");
+  const [action, setAction] = useState("ai.task.execute");
   const [target, setTarget] = useState("workspace/project");
   const [capability, setCapability] = useState("ai.execute");
   const [steps, setSteps] = useState(1);
@@ -51,7 +51,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <option value="public">Veřejná</option><option value="internal">Interní</option><option value="confidential">Důvěrná</option><option value="restricted">Omezená</option>
       </select></label>
     </div>
-    <label className="omni-field"><input type="checkbox" checked={external} onChange={event => setExternal(event.target.checked)} /> Akce má vedlejší účinek mimo WORLDCORE</label>
+    <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => setExternal(event.target.checked)} /> Akce má vedlejší účinek mimo WORLDCORE</label>
     <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !target.trim() || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
