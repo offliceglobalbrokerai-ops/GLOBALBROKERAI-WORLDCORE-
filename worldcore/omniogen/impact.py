@@ -205,19 +205,27 @@ class ImpactApprovalStore:
             updated = db.execute("SELECT * FROM omniogen_impact_previews WHERE preview_id=?", (preview_id,)).fetchone()
             return dict(updated)
 
-    def is_approved(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
+    def consume_approval(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
         if not preview_id:
             return False
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT * FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
                 (preview_id, tenant_id),
             ).fetchone()
-        if row is None:
-            return False
-        return (
-            row["approval_status"] == "approved"
-            and row["mission_id"] == plan.mission_id
-            and row["plan_hash"] == self.plan_hash(plan)
-            and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
-        )
+            if row is None:
+                return False
+            valid = (
+                row["approval_status"] == "approved"
+                and row["mission_id"] == plan.mission_id
+                and row["plan_hash"] == self.plan_hash(plan)
+                and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+            )
+            if not valid:
+                return False
+            updated = db.execute(
+                "UPDATE omniogen_impact_previews SET approval_status='consumed' WHERE preview_id=? AND approval_status='approved'",
+                (preview_id,),
+            )
+            return updated.rowcount == 1
