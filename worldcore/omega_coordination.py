@@ -312,9 +312,17 @@ class OmegaCoordinationEngine:
                     "agent-fleet",
                 )
                 if next_state == "review_pending":
+                    review_result = task.get("result")
+                    if isinstance(review_result, dict):
+                        review_findings = str(
+                            review_result.get("text") or review_result.get("findings") or
+                            json.dumps(review_result, ensure_ascii=False, sort_keys=True)
+                        )[:5000]
+                    else:
+                        review_findings = str(review_result or "Auditor task returned no findings.")[:5000]
                     self.context.record_agent_review(
                         step["task_id"], step["agent_id"], "pending",
-                        findings="Independent agent review result is awaiting operator decision.",
+                        findings=review_findings,
                         evidence=[{"kind": "agent_result", "task_id": step["task_id"]}],
                         reviewer="agent-40",
                     )
