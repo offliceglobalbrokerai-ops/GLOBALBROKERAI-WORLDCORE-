@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Any
+from uuid import uuid4, Literal
 
 from pydantic import BaseModel, Field
 
@@ -125,3 +126,98 @@ class ImpactPreview:
             "execution_started": False,
             "model": "deterministic-rules-v1",
         }
+
+
+
+class ImpactDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+
+
+class ImpactApprovalStore:
+    """Persists exact-plan approval decisions and prevents approval replay across plans/tenants."""
+
+    def __init__(self, database_path: str | Path) -> None:
+        self.path = str(database_path)
+        if self.path != ":memory:":
+            Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS omniogen_impact_previews (
+                    preview_id TEXT PRIMARY KEY,
+                    tenant_id TEXT,
+                    mission_id TEXT NOT NULL,
+                    plan_hash TEXT NOT NULL,
+                    plan_json TEXT NOT NULL,
+                    decision TEXT NOT NULL,
+                    approval_status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    requested_by TEXT NOT NULL,
+                    decided_by TEXT
+                )
+            """)
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    @staticmethod
+    def plan_hash(plan: ImpactPlan) -> str:
+        canonical = json.dumps(plan.dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def save_preview(self, plan: ImpactPlan, result: dict[str, Any], *, tenant_id: str | None, actor_id: str) -> dict[str, Any]:
+        preview_id = str(uuid4())
+        now = datetime.now(timezone.utc)
+        approval_status = "pending" if result["approval_required"] and not result["reasons"] else "not_required"
+        expires_at = now + timedelta(minutes=15)
+        with self._connect() as db:
+            db.execute("""
+                INSERT INTO omniogen_impact_previews
+                (preview_id,tenant_id,mission_id,plan_hash,plan_json,decision,approval_status,created_at,expires_at,requested_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+            """, (
+                preview_id, tenant_id, plan.mission_id, self.plan_hash(plan),
+                json.dumps(plan.dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str),
+                result["decision"], approval_status, now.isoformat(), expires_at.isoformat(), actor_id,
+            ))
+        return {"preview_id": preview_id, "approval_status": approval_status, "expires_at": expires_at.isoformat()}
+
+    def decide(self, preview_id: str, decision: str, *, tenant_id: str | None, actor_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
+                (preview_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["approval_status"] != "pending":
+                raise ValueError("Impact Preview is not awaiting approval")
+            if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+                db.execute("UPDATE omniogen_impact_previews SET approval_status='expired' WHERE preview_id=?", (preview_id,))
+                raise ValueError("Impact Preview approval has expired")
+            db.execute(
+                "UPDATE omniogen_impact_previews SET approval_status=?,decided_by=? WHERE preview_id=? AND approval_status='pending'",
+                (decision, actor_id, preview_id),
+            )
+            updated = db.execute("SELECT * FROM omniogen_impact_previews WHERE preview_id=?", (preview_id,)).fetchone()
+            return dict(updated)
+
+    def is_approved(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
+        if not preview_id:
+            return False
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
+                (preview_id, tenant_id),
+            ).fetchone()
+        if row is None:
+            return False
+        return (
+            row["approval_status"] == "approved"
+            and row["mission_id"] == plan.mission_id
+            and row["plan_hash"] == self.plan_hash(plan)
+            and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+        )
