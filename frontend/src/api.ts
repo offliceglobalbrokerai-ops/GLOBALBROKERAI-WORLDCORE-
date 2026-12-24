@@ -51,6 +51,7 @@ export type Task = {
   created_at?: string;
   mission_contract_id?: string | null;
   impact_approval_id?: string | null;
+  attempt_count?: number;
 };
 
 export type MissionContract = {
@@ -144,6 +145,13 @@ export const api = {
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}/run`, { method: "POST" }),
+  retryTask: (taskId: string, impactApprovalId?: string) =>
+    request<Task>(`/tasks/${encodeURIComponent(taskId)}/retry`, {
+      method: "POST",
+      body: JSON.stringify({ impact_approval_id: impactApprovalId ?? null })
+    }),
+  taskAttempts: (taskId: string) =>
+    request<{ task_id: string; attempts: Array<{ attempt_id: number; attempt_number: number; status: string; started_at: string; finished_at?: string | null; error?: string | null }> }>(`/tasks/${encodeURIComponent(taskId)}/attempts`),
   getTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}`),
   previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted"; context?: Record<string, unknown> }) =>
