@@ -782,7 +782,12 @@ def create_app(
 
     @application.post("/tasks", status_code=201, tags=["tasks"])
     def create_task(payload: TaskCreate) -> dict[str, object]:
-        """Persist a queued task; execution is a separate explicit operation."""
+        """Persist only tasks bound to a contract owned by the AI runtime."""
+        if not payload.mission_contract_id:
+            raise HTTPException(status_code=422, detail="An OMNIOGEN Mission Contract is required for every AI task")
+        mission = application.state.mission_store.get(payload.mission_contract_id)
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=403, detail="Mission Contract is not valid for the AI runtime")
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
             mission_contract_id=payload.mission_contract_id
@@ -800,6 +805,8 @@ def create_app(
         try:
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
             mission_id = task.get("mission_contract_id")
+            if not mission_id:
+                raise PermissionError("AI task requires an OMNIOGEN Mission Contract")
             if mission_id:
                 mission = application.state.mission_store.get(str(mission_id))
                 if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
