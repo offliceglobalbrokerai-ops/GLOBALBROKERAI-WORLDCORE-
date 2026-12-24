@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
-from worldcore.omniogen.impact import ImpactApprovalStore, ImpactPlan
+from worldcore.omniogen.impact import DependencyGraph, ImpactApprovalStore, ImpactPlan, ImpactPreview
 
 
 def _setup(tmp_path):
@@ -657,3 +657,67 @@ def test_impact_preview_records_real_request_actor_in_approval_evidence(tmp_path
     unauthenticated = client.get("/omniogen/impact-previews")
     assert unauthenticated.status_code == 401
 
+def test_dependency_graph_reports_transitive_blast_radius_and_critical_path():
+    graph = {
+        "nodes": [
+            {"id": "api", "label": "API", "kind": "module", "criticality": "high"},
+            {"id": "billing", "label": "Billing", "kind": "service", "criticality": "critical"},
+            {"id": "ledger", "label": "Ledger", "kind": "data", "criticality": "critical"},
+            {"id": "ui", "label": "User interface", "kind": "service", "criticality": "medium"},
+        ],
+        "edges": [
+            {"source": "api", "target": "billing", "relation": "calls"},
+            {"source": "billing", "target": "ledger", "relation": "writes"},
+            {"source": "api", "target": "ui", "relation": "calls"},
+        ],
+    }
+    result = DependencyGraph.analyze(graph, "api")
+    assert result["status"] == "analyzed"
+    assert result["changed_node"] == "api"
+    assert result["downstream"] == ["billing", "ui", "ledger"]
+    assert result["upstream"] == []
+    assert set(result["critical_path"]) == {"api", "billing", "ledger"}
+
+
+def test_dependency_graph_increases_risk_for_critical_downstream_nodes():
+    graph = {
+        "nodes": [
+            {"id": "api", "kind": "module", "criticality": "high"},
+            {"id": "billing", "kind": "service", "criticality": "critical"},
+            {"id": "ledger", "kind": "data", "criticality": "critical"},
+        ],
+        "edges": [
+            {"source": "api", "target": "billing"},
+            {"source": "billing", "target": "ledger"},
+        ],
+    }
+    plan = ImpactPlan(mission_id="m1", action="files.write", target="api", capability="files.write",
+                      context={"dependency_graph": graph})
+    mission = {"status": "active", "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+               "capabilities": ["files.write"], "forbidden_actions": [], "used_steps": 0, "max_steps": 10,
+               "used_cost_units": 0, "max_cost_units": 10, "used_impact_units": 0, "max_impact_units": 10}
+    result = ImpactPreview.assess(plan, mission)
+    assert result["dependency_graph"]["status"] == "analyzed"
+    assert result["risk"] == "high"
+    assert result["decision"] == "approval_required"
+    assert "critical_dependency_affected" in result["risk_factors"]
+
+
+def test_dependency_graph_invalid_edges_fail_closed():
+    graph = {"nodes": [{"id": "api"}], "edges": [{"source": "api", "target": "missing"}]}
+    result = DependencyGraph.analyze(graph, "api")
+    assert result["status"] == "invalid"
+    plan = ImpactPlan(mission_id="m1", action="files.write", target="api", capability="files.write",
+                      context={"dependency_graph": graph})
+    mission = {"status": "active", "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+               "capabilities": ["files.write"], "forbidden_actions": [], "used_steps": 0, "max_steps": 10,
+               "used_cost_units": 0, "max_cost_units": 10, "used_impact_units": 0, "max_impact_units": 10}
+    assessed = ImpactPreview.assess(plan, mission)
+    assert assessed["decision"] == "block"
+    assert "dependency_graph_invalid" in assessed["reasons"]
+
+
+def test_dependency_graph_target_must_match_unique_node():
+    graph = {"nodes": [{"id": "a", "label": "Shared"}, {"id": "b", "label": "Shared"}], "edges": []}
+    assert DependencyGraph.analyze(graph, "Shared")["status"] == "target_not_in_graph"
+    assert DependencyGraph.analyze(None, "anything")["status"] == "not_provided"
