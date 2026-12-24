@@ -47,7 +47,12 @@ class KernelStore:
         self.database_path = str(database_path)
         self._lock = RLock()
         self._memory_recovery_lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_connection: sqlite3.Connection | None = None
+        if self.database_path == ":memory:":
+            self._memory_connection = sqlite3.connect(
+                ":memory:", timeout=10, check_same_thread=False
+            )
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
@@ -89,12 +94,30 @@ class KernelStore:
                     msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
             os.close(descriptor)
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a transaction-scoped connection and always close owned handles.
+
+        A single connection is retained for :memory: stores because opening a new
+        SQLite in-memory connection for each operation creates a different database.
+        The store's re-entrant lock serializes access to that shared connection.
+        """
+        connection = self._memory_connection
+        owns_connection = connection is None
+        if connection is None:
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.execute("PRAGMA foreign_keys = ON")
         connection.row_factory = sqlite3.Row
-        return connection
+        try:
+            yield connection
+            connection.commit()
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            if owns_connection:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
