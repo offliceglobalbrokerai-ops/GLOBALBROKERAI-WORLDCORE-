@@ -2,7 +2,8 @@
 
 The planner never infers executable code from diagnostic evidence. Operations must
 be registered by trusted application code and provide backup, apply, verify and
-rollback callables. Plans and approvals are process-local in this first release.
+rollback callables. Plan and approval metadata is durable; recovery snapshots are
+intentionally process-local until encrypted snapshot storage is available.
 """
 from __future__ import annotations
 
