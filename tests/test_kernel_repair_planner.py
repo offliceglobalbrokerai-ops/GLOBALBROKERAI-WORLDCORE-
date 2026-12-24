@@ -75,7 +75,7 @@ def test_repair_execution_requires_registered_handler_and_matching_approver(tmp_
     plan, _ = _approved_plan(kernel)
     with pytest.raises(PermissionError, match="does not match"):
         kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-2")
-    with pytest.raises(ValueError, match="reviewed handler"):
+    with pytest.raises(ValueError, match="repair handler"):
         kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
 
 
