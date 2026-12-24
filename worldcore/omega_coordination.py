@@ -251,22 +251,25 @@ class OmegaCoordinationEngine:
                 "step_title": step["title"],
                 "step_purpose": step["purpose"],
                 "dependency_results": prior_results,
+                "revision_feedback": step.get("error"),
                 "instruction": "Return a structured result with findings, evidence, and unresolved risks. Do not execute unauthorized actions.",
             }, ensure_ascii=False, sort_keys=True)
             existing = self.fleet.store.get_task(task_id)
             if existing is None:
                 await self.fleet.submit(task_id, step["agent_id"], task_objective)
                 attempts = max(1, step["attempts"])
-            elif existing["state"] == "cancelled":
+            elif existing["state"] in {"cancelled", "succeeded"}:
                 attempts = step["attempts"] + 1
                 if attempts > step["max_attempts"]:
-                    self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after cancellation")
+                    self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after terminal task")
                     continue
                 task_id = f"{workflow_id}:{step['step_id']}:attempt:{attempts}"
                 retry_existing = self.fleet.store.get_task(task_id)
                 if retry_existing is None:
                     await self.fleet.submit(task_id, step["agent_id"], task_objective)
-                elif retry_existing["state"] not in {"queued", "running", "succeeded", "failed"}:
+                elif retry_existing["state"] == "failed":
+                    self.fleet.store.retry_task(task_id)
+                elif retry_existing["state"] not in {"queued", "running", "succeeded"}:
                     continue
             elif existing["state"] == "queued":
                 attempts = max(1, step["attempts"])
@@ -296,14 +299,25 @@ class OmegaCoordinationEngine:
                     "workflow_id": workflow_id, "step_id": step["step_id"],
                     "task_id": step["task_id"], "agent_id": step["agent_id"],
                 }, "agent-fleet")
-            elif task["state"] == "succeeded" and step["state"] != "succeeded":
-                self.store.set_step(workflow_id, step["step_id"], "succeeded",
+            elif task["state"] == "succeeded" and step["state"] not in {"succeeded", "review_pending"}:
+                next_state = "review_pending" if step["agent_id"] == "agent-40" else "succeeded"
+                self.store.set_step(workflow_id, step["step_id"], next_state,
                                     result=task.get("result"), error=None)
-                self._audit("omega.workflow.step.succeeded", {
-                    "workflow_id": workflow_id, "step_id": step["step_id"],
-                    "task_id": step["task_id"], "agent_id": step["agent_id"],
-                    "result_present": task.get("result") is not None,
-                }, "agent-fleet")
+                self._audit(
+                    "omega.workflow.step.review_pending" if next_state == "review_pending"
+                    else "omega.workflow.step.succeeded",
+                    {"workflow_id": workflow_id, "step_id": step["step_id"],
+                     "task_id": step["task_id"], "agent_id": step["agent_id"],
+                     "result_present": task.get("result") is not None},
+                    "agent-fleet",
+                )
+                if next_state == "review_pending":
+                    self.context.record_agent_review(
+                        step["task_id"], step["agent_id"], "pending",
+                        findings="Independent agent review result is awaiting operator decision.",
+                        evidence=[{"kind": "agent_result", "task_id": step["task_id"]}],
+                        reviewer="agent-40",
+                    )
             elif task["state"] in {"failed", "cancelled"} and step["state"] != task["state"]:
                 self.store.set_step(workflow_id, step["step_id"], task["state"],
                                     error=task.get("error"))
@@ -320,6 +334,8 @@ class OmegaCoordinationEngine:
             target = "completed"
         elif "failed" in states:
             target = "failed"
+        elif "review_pending" in states:
+            target = "review_pending"
         elif "running" in states or "dispatched" in states:
             target = "running"
         elif "queued" in states or "ready" in states or "blocked" in states:
@@ -329,6 +345,45 @@ class OmegaCoordinationEngine:
         if target != workflow["status"]:
             workflow = self.store.set_workflow(workflow_id, target)
         return workflow
+
+    def review_step(self, workflow_id: str, step_id: str, outcome: str,
+                    findings: str, reviewer: str) -> dict[str, Any]:
+        workflow = self.get_workflow(workflow_id)
+        step = next((item for item in workflow["steps"] if item["step_id"] == step_id), None)
+        if step is None:
+            raise KeyError("Workflow step not found")
+        if step["agent_id"] != "agent-40" or step["state"] != "review_pending" or not step["task_id"]:
+            raise ValueError("Only a completed independent-auditor step can be reviewed")
+        if outcome not in {"accepted", "rejected", "needs_revision"}:
+            raise ValueError("Unsupported workflow review outcome")
+        task = self.fleet.store.get_task(step["task_id"])
+        if task is None or task["state"] != "succeeded":
+            raise ValueError("Independent review task has no successful result")
+        evidence = [{"kind": "agent_result", "task_id": step["task_id"]}]
+        review = self.context.record_agent_review(
+            step["task_id"], step["agent_id"], outcome, findings, evidence, reviewer
+        )
+        self._audit("omega.workflow.step.reviewed", {
+            "workflow_id": workflow_id, "step_id": step_id,
+            "task_id": step["task_id"], "outcome": outcome,
+            "review_id": review["review_id"],
+        }, reviewer)
+        if outcome == "accepted":
+            self.store.set_step(
+                workflow_id, step_id, "succeeded",
+                result=task.get("result"), error=None,
+            )
+            return self.reconcile(workflow_id)
+        self.store.set_step(
+            workflow_id, step_id, "blocked",
+            clear_task=True,
+            error=findings.strip() or "Independent auditor requested revision",
+        )
+        return self.pause_for_conflict(
+            workflow_id,
+            findings.strip() or "Independent auditor requested revision",
+            "high" if outcome == "rejected" else "medium",
+        )
 
     def retry_step(self, workflow_id: str, step_id: str) -> dict[str, Any]:
         workflow = self.get_workflow(workflow_id)
