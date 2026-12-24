@@ -23,6 +23,9 @@ except ImportError:  # pragma: no cover - POSIX fallback
     msvcrt = None
 
 
+_MAX_REPAIR_SNAPSHOT_BYTES = 16 * 1024 * 1024
+
+
 def _validate_timestamp(value: object, field: str) -> str:
     """Require an ISO-8601 timestamp with an explicit UTC offset."""
     if not isinstance(value, str) or not value.strip():
@@ -1217,6 +1220,8 @@ class KernelStore:
             raise ValueError("plan_id must be a non-empty string")
         if not isinstance(ciphertext, bytes) or not ciphertext:
             raise ValueError("encrypted snapshot must be non-empty bytes")
+        if len(ciphertext) > _MAX_REPAIR_SNAPSHOT_BYTES:
+            raise ValueError("encrypted snapshot exceeds the 16 MiB storage limit")
         digest = hashlib.sha256(ciphertext).hexdigest()
         with self._lock, self._connect() as connection:
             exists = connection.execute(
