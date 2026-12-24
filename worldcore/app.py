@@ -5,6 +5,7 @@ import hmac
 import ipaddress
 import os
 import sqlite3
+import tempfile
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1152,6 +1153,43 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
             "execution_recovery_enabled": application.state.execution_recovery_enabled,
             "worker_pool": application.state.kernel_worker_pool.snapshot(),
         }
+
+    @application.post("/kernel/backup", tags=["kernel"])
+    def create_kernel_backup(request: Request) -> Response:
+        """Return a verified, point-in-time SQLite backup to an authenticated operator."""
+        operator = require_kernel_operator(request)
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        filename = f"worldcore-kernel-{timestamp}.sqlite3"
+        with tempfile.TemporaryDirectory(prefix="worldcore-kernel-backup-") as directory:
+            destination = Path(directory) / filename
+            try:
+                report = kernel.store.backup_to(destination)
+                if report.get("ok") is not True:
+                    raise RuntimeError("Kernel backup verification did not succeed")
+                payload = destination.read_bytes()
+                if not payload:
+                    raise RuntimeError("Kernel backup produced an empty file")
+                kernel.record_event(
+                    "kernel.admin.backup.created",
+                    {
+                        "filename": filename,
+                        "size_bytes": len(payload),
+                        "integrity": report.get("integrity"),
+                        "foreign_key_errors": report.get("foreign_key_errors"),
+                    },
+                    actor_id=str(operator["user_id"]),
+                )
+            except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                raise HTTPException(status_code=500, detail=f"Kernel backup failed: {exc}") from exc
+        return Response(
+            content=payload,
+            media_type="application/vnd.sqlite3",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+                "X-WORLDCORE-Backup-Verified": "true",
+            },
+        )
 
     @application.get("/kernel/modules", tags=["kernel"])
     def list_kernel_modules(request: Request) -> dict[str, list[dict[str, object]]]:
