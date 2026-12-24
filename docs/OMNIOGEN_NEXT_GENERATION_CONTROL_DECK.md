@@ -114,10 +114,15 @@ The frontend entry point now presents OMNIOGEN as the primary control center and
 - **Mission Contracts:** create a bounded mission, inspect stored contracts, request a server authorization check, and revoke an active contract.
 - **Evidence Ledger:** inspect hash-chained receipts and re-run integrity verification.
 - **AI Workforce:** inspect actual task records and their provider/model/status.
-- **Plugin Control:** inspect registered plugins and distinguish requested permissions from granted permissions.
+- **Plugin Control:** register and unregister declarative plugin manifests, enable/disable plugins, and grant/revoke declared permissions through the existing kernel API. The panel keeps requested and granted permissions separate; registration does not execute plugin code.
 
 The overview also shows the intended Proof-Carrying Execution pipeline and marks architecture-only modules separately from partially implemented backend features. UI presence is not treated as proof that a backend capability is complete. Frontend type-check/build and backend test execution are still required before release.
 
 ### Mission Governor panel controls
 
 The Mission Contracts view exposes configurable step, cost-unit, and impact-unit ceilings when creating a contract. It displays used-versus-maximum values for all three budgets and allows a controlled authorization check to submit test cost and impact values. The check consumes one step only when accepted; denied over-budget requests must leave all budget counters unchanged. The authorization-check action uses the first capability declared by the selected contract rather than assuming `ai.execute`. Regression coverage was extended for cost/impact exhaustion and expired-contract rejection. These changes are committed on the implementation branch; test execution and frontend build remain unverified.
+
+
+### Plugin Control panel wiring
+
+The Plugin Control view now calls the existing `/plugins` lifecycle endpoints: register, enable, disable, grant permission, revoke permission, and unregister. Permission input is checked by the backend against the plugin manifest; undeclared permissions are rejected. The catalog remains metadata-only: this panel does not claim that external plugin code is executed or that every external tool invocation is yet guarded by Mission Contracts. Backend lifecycle and permission-gate tests already exist in `tests/test_plugins.py`; the frontend build and a browser-level interaction test still need to run.
