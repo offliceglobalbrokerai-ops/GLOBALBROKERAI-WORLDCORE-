@@ -400,7 +400,7 @@ class KernelStore:
     def save_module_with_event(
         self, module_id: str, version: str, state: str, dependencies: tuple[str, ...],
         *, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
-        dependency_constraints: tuple[tuple[str, str], ...] = (),
+        dependency_constraints: tuple[tuple[str, str], ...] = (), actor_id: str = "system",
     ) -> bool:
         encoded = json.dumps(dependencies, separators=(",", ":"))
         encoded_constraints = json.dumps(dict(dependency_constraints), sort_keys=True, separators=(",", ":"))
@@ -417,12 +417,12 @@ class KernelStore:
                 (module_id, version, state, encoded, encoded_constraints),
             )
             return self._append_event_transaction(
-                connection, event_id, event_name, payload, occurred_at
+                connection, event_id, event_name, payload, occurred_at, actor_id
             )
 
     def delete_module_with_event(
         self, module_id: str, *, event_id: str, event_name: str,
-        payload: dict[str, object], occurred_at: str,
+        payload: dict[str, object], occurred_at: str, actor_id: str = "system",
     ) -> tuple[bool, bool]:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -434,7 +434,7 @@ class KernelStore:
             if cursor.rowcount != 1:
                 return False, False
             inserted = self._append_event_transaction(
-                connection, event_id, event_name, payload, occurred_at
+                connection, event_id, event_name, payload, occurred_at, actor_id
             )
             return True, inserted
 
