@@ -22,6 +22,7 @@ from worldcore.kernel.licensing import (
     KernelLicenseVerifier,
     LicenseVerification,
 )
+from worldcore.kernel.revocation import KernelLicenseRevocationVerifier
 
 
 def _lifecycle_synchronized(method):
@@ -49,6 +50,7 @@ class Kernel:
         database_path: str | Path = "data/worldcore.db",
         *,
         license_verifier: KernelLicenseVerifier | None = None,
+        license_revocation_verifier: KernelLicenseRevocationVerifier | None = None,
         repair_snapshot_codec: Any | None = None,
     ) -> None:
         self._lifecycle_lock = RLock()
@@ -63,15 +65,23 @@ class Kernel:
         self.self_doctor = KernelSelfDoctor(self)
         self.repair_planner = KernelRepairPlanner(self, snapshot_codec=repair_snapshot_codec)
         self.license_manager = (
-            KernelLicenseManager(license_verifier)
+            KernelLicenseManager(
+                license_verifier, revocation_verifier=license_revocation_verifier
+            )
             if license_verifier is not None else None
         )
         try:
             self._restore()
             saved_license = self.config.get("kernel.license.document")
             if self.license_manager is not None and saved_license is not None:
+                saved_revocations = self.config.get("kernel.license.revocations")
                 self.license_manager = KernelLicenseManager(
-                    license_verifier, saved_license["value"]
+                    license_verifier,
+                    saved_license["value"],
+                    revocation_verifier=license_revocation_verifier,
+                    revocation_document=(
+                        saved_revocations["value"] if saved_revocations is not None else None
+                    ),
                 )
         except Exception:
             self._closed = True
@@ -392,6 +402,29 @@ class Kernel:
                 "tenant_id": installed.tenant_id,
                 "expires_at": installed.expires_at,
             },
+        )
+        return installed
+
+    @_lifecycle_synchronized
+    def install_license_revocations(self, document: object):
+        """Install and persist a newer signed offline revocation snapshot."""
+        if self.license_manager is None:
+            raise RuntimeError("Kernel license verification is not configured")
+        candidate = self.license_manager.verify_revocations(document)
+        if candidate is None:
+            raise RuntimeError("Kernel license revocation verification is not configured")
+        if not candidate.valid:
+            self.record_event(
+                "kernel.license.revocations_rejected", {"reason": candidate.reason}
+            )
+            raise PermissionError(f"revocation manifest rejected: {candidate.reason}")
+        self.config.set("kernel.license.revocations", document)
+        installed = self.license_manager.install_revocations(document)
+        if installed is None or not installed.valid:
+            raise RuntimeError("revocation manifest changed during installation")
+        self.record_event(
+            "kernel.license.revocations_installed",
+            {"sequence": installed.sequence, "revoked_count": len(installed.revoked_license_ids)},
         )
         return installed
 
