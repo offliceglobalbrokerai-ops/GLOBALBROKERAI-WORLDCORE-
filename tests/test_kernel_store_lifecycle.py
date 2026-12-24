@@ -437,3 +437,28 @@ def test_recovery_lock_rejects_a_second_store_instance(tmp_path) -> None:
 
     with second.exclusive_recovery_lock():
         assert second.integrity_check()["ok"] is True
+
+
+def test_backup_and_restore_reject_symbolic_link_destinations(tmp_path) -> None:
+    store = KernelStore(tmp_path / "live-symlink.sqlite3")
+    backup = tmp_path / "verified-backup.sqlite3"
+    store.save_module("core", "1.0.0", "registered", ())
+    store.backup_to(backup)
+
+    backup_target = tmp_path / "backup-target.sqlite3"
+    backup_link = tmp_path / "backup-link.sqlite3"
+    restore_target = tmp_path / "restore-target.sqlite3"
+    restore_link = tmp_path / "restore-link.sqlite3"
+    try:
+        backup_link.symlink_to(backup_target)
+        restore_link.symlink_to(restore_target)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links are unavailable: {exc}")
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        store.backup_to(backup_link)
+    with pytest.raises(ValueError, match="symbolic link"):
+        KernelStore.restore_from_backup(backup, restore_link)
+
+    assert not backup_target.exists()
+    assert not restore_target.exists()
