@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type OmegaBrainPlan, type OmegaStatus } from "./api";
+import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaStatus } from "./api";
 
 export default function OmegaPanel() {
   const [status, setStatus] = useState<OmegaStatus | null>(null);
@@ -10,11 +10,17 @@ export default function OmegaPanel() {
   const [objective, setObjective] = useState("");
   const [brainPlan, setBrainPlan] = useState<OmegaBrainPlan | null>(null);
   const [brainBusy, setBrainBusy] = useState(false);
+  const [conflicts, setConflicts] = useState<OmegaContextConflict[]>([]);
+  const [decisionSubject, setDecisionSubject] = useState("");
+  const [decisionText, setDecisionText] = useState("");
+  const [decisionBusy, setDecisionBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     setError("");
     try {
-      setStatus(await api.omegaStatus());
+      const [nextStatus, conflictResult] = await Promise.all([api.omegaStatus(), api.omegaContextConflicts()]);
+      setStatus(nextStatus);
+      setConflicts(conflictResult.conflicts);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "OMEGA status unavailable");
       setStatus(null);
@@ -35,6 +41,27 @@ export default function OmegaPanel() {
       setError(reason instanceof Error ? reason.message : "Central Brain planning failed");
     } finally {
       setBrainBusy(false);
+    }
+  };
+
+  const recordDecision = async () => {
+    setDecisionBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api.omegaRecordDecision({
+        subject: decisionSubject.trim(),
+        decision: decisionText.trim(),
+        actor: "operator",
+      });
+      setNotice(result.conflict ? "Decision saved; a conflicting prior decision was flagged for review." : "Decision saved to OMEGA context memory.");
+      setDecisionSubject("");
+      setDecisionText("");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save OMEGA decision");
+    } finally {
+      setDecisionBusy(false);
     }
   };
 
@@ -88,6 +115,27 @@ export default function OmegaPanel() {
           {brainPlan.steps.map((step) => <div className="status-row" key={step.step_id}><span><strong>{step.title}</strong><small>{step.purpose}</small></span><strong>{step.owner_agent_id}{step.requires_human_approval ? " · approval" : ""}</strong></div>)}
           <p className="muted">Execution authorized: NO</p>
         </div>}
+        <div className="subheading">CONTEXT INTELLIGENCE · persistent memory</div>
+        <div className="status-list">
+          <div className="status-row"><span>Saved decisions</span><strong>{status.context_intelligence.decisions}</strong></div>
+          <div className="status-row"><span>Recorded module relations</span><strong>{status.context_intelligence.module_relations}</strong></div>
+          <div className="status-row"><span>Agent reviews</span><strong>{status.context_intelligence.agent_reviews}</strong></div>
+          <div className="status-row"><span>Open conflicts</span><strong className={status.context_intelligence.open_conflicts ? "status-bad" : "status-good"}>{status.context_intelligence.open_conflicts}</strong></div>
+        </div>
+        <p className="muted">Rozhodnutí se ukládají do trvalé paměti. Rozpor s předchozím rozhodnutím se označí k lidskému přezkoumání; sám nic neaktivuje.</p>
+        <div className="form-grid">
+          <label>Oblast / předmět<input value={decisionSubject} onChange={(event) => setDecisionSubject(event.target.value)} maxLength={300} placeholder="Např. worldcore.identity" /></label>
+          <label>Rozhodnutí<textarea value={decisionText} onChange={(event) => setDecisionText(event.target.value)} maxLength={2000} placeholder="Zapiš rozhodnutí, které má OMEGA uchovat..." /></label>
+        </div>
+        <button className="secondary" onClick={() => void recordDecision()} disabled={decisionBusy || !decisionSubject.trim() || !decisionText.trim()}>{decisionBusy ? "Saving..." : "Save decision to OMEGA memory"}</button>
+        <div className="subheading">Open conflicts · requires review</div>
+        {conflicts.length ? <div className="table-wrap"><table><thead><tr><th>Subject</th><th>Severity</th><th>Conflict</th><th>Status</th></tr></thead><tbody>
+          {conflicts.map((conflict) => <tr key={conflict.conflict_id}><td><strong>{conflict.subject}</strong><small>{conflict.source_type} · {conflict.source_id.slice(0, 12)}</small></td><td><span className="state">{conflict.severity.toUpperCase()}</span></td><td>{conflict.description}</td><td><span className="status-bad">OPEN</span></td></tr>)}
+        </tbody></table></div> : <p className="muted">No open context conflicts.</p>}
+        <div className="subheading">Live module dependency graph</div>
+        <p className="muted">Tato mapa se čte z aktuálního registru kernelu, nikoli z ručně zadaného seznamu.</p>
+        <div className="status-row"><span>Graph source</span><strong>Kernel module registry</strong></div>
+        <div className="status-row"><span>Dependency edges</span><strong>{status.modules.reduce((total, module) => total + module.dependencies.length, 0)}</strong></div>
         <div className="subheading">Module command center</div>
         <p className="muted">OMEGA controls registered module lifecycle. The kernel validates dependencies and persists audited state changes.</p>
         <div className="table-wrap"><table><thead><tr><th>Module</th><th>Version</th><th>State</th><th>Command</th></tr></thead><tbody>
