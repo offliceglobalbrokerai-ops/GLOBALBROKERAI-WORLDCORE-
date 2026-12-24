@@ -929,7 +929,7 @@ def create_app(
                     {"mission_id": mission_id, "task_id": task_id},
                     actor_id=application.state.ai_runtime_module_id,
                 )
-        except (PermissionError, KeyError) as exc:
+        except (PermissionError, KeyError, ValueError) as exc:
             store.release_task_claim(task_id)
             denied_mission_id = task.get("mission_contract_id")
             if denied_mission_id:
