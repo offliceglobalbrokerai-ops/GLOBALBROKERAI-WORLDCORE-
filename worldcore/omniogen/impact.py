@@ -290,11 +290,20 @@ class ImpactApprovalStore:
                 db.execute("UPDATE omniogen_impact_previews SET approval_status='expired' WHERE preview_id=?", (preview_id,))
                 db.commit()
                 raise ValueError("Impact Preview approval has expired")
-            db.execute(
-                "UPDATE omniogen_impact_previews SET approval_status=?,decided_by=? WHERE preview_id=? AND approval_status='pending'",
-                (decision, actor_id, preview_id),
-            )
-            updated = db.execute("SELECT * FROM omniogen_impact_previews WHERE preview_id=?", (preview_id,)).fetchone()
+            updated_count = db.execute(
+                """UPDATE omniogen_impact_previews
+                   SET approval_status=?,decided_by=?
+                   WHERE preview_id=? AND tenant_id IS ? AND approval_status='pending'""",
+                (decision, actor_id, preview_id, tenant_id),
+            ).rowcount
+            if updated_count != 1:
+                raise ValueError("Impact Preview decision was already processed")
+            updated = db.execute(
+                "SELECT * FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
+                (preview_id, tenant_id),
+            ).fetchone()
+            if updated is None:
+                raise ValueError("Impact Preview disappeared during decision")
             return dict(updated)
 
     def consume_approval(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
