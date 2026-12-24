@@ -1,0 +1,139 @@
+"""Approval, risk-gating and rollback tests for Kernel Repair Planner."""
+import pytest
+
+from worldcore.kernel import Kernel, RepairHandler
+
+
+def _diagnostic(check="module_dependencies"):
+    return {
+        "status": "attention_required",
+        "findings": [{
+            "check": check,
+            "severity": "high",
+            "recommendation": "Review and reconcile the reported dependency.",
+        }],
+    }
+
+
+def _handler(*, verified=True, fail_apply=False):
+    calls = []
+    def backup(context):
+        calls.append(("backup", context["plan_id"]))
+        return {"before": "known-good"}
+    def apply(context):
+        calls.append(("apply", context["operation"]))
+        if fail_apply:
+            raise OSError("private path")
+        return {"changed": True}
+    def verify(context):
+        calls.append(("verify", context["finding"]))
+        return verified
+    def rollback(snapshot, context):
+        calls.append(("rollback", snapshot["before"]))
+    return RepairHandler(backup, apply, verify, rollback), calls
+
+
+def _approved_plan(kernel):
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+    approved = kernel.repair_planner.approve(
+        plan["plan_id"], approver_id="operator-1", plan_digest=plan["plan_digest"]
+    )
+    return plan, approved
+
+
+def test_repair_plan_is_read_only_and_marks_missing_adapter_non_executable(tmp_path):
+    kernel = Kernel(tmp_path / "repair-plan.sqlite3")
+    before_events = kernel.list_events()
+    before_audit = kernel.list_audit()
+
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+
+    assert plan["status"] == "pending_approval"
+    assert plan["proposals"][0]["risk"] == "high"
+    assert plan["proposals"][0]["requires_approval"] is True
+    assert plan["proposals"][0]["executable"] is False
+    assert kernel.list_events() == before_events
+    assert kernel.list_audit() == before_audit
+
+
+def test_repair_plan_rejects_tampered_digest_and_wrong_actor(tmp_path):
+    kernel = Kernel(tmp_path / "repair-approval.sqlite3")
+    plan, _ = _approved_plan(kernel)
+    with pytest.raises(ValueError, match="only a pending"):
+        kernel.repair_planner.approve(
+            plan["plan_id"], approver_id="operator-2", plan_digest=plan["plan_digest"]
+        )
+    plan2 = kernel.repair_planner.create_plan(_diagnostic())
+    with pytest.raises(ValueError, match="digest mismatch"):
+        kernel.repair_planner.approve(
+            plan2["plan_id"], approver_id="operator-1", plan_digest="0" * 64
+        )
+
+
+def test_repair_execution_requires_registered_handler_and_matching_approver(tmp_path):
+    kernel = Kernel(tmp_path / "repair-execution-gate.sqlite3")
+    plan, _ = _approved_plan(kernel)
+    with pytest.raises(PermissionError, match="does not match"):
+        kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-2")
+    with pytest.raises(ValueError, match="reviewed handler"):
+        kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+
+
+def test_repair_execution_backs_up_verifies_and_supports_explicit_rollback(tmp_path):
+    kernel = Kernel(tmp_path / "repair-rollback.sqlite3")
+    handler, calls = _handler()
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+    assert plan["proposals"][0]["executable"] is True
+    kernel.repair_planner.approve(
+        plan["plan_id"], approver_id="operator-1", plan_digest=plan["plan_digest"]
+    )
+
+    applied = kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+    assert applied["status"] == "applied"
+    assert applied["execution"]["verified"] is True
+    assert calls[:3] == [
+        ("backup", plan["plan_id"]),
+        ("apply", "module_dependency_reconciliation"),
+        ("verify", "module_dependencies"),
+    ]
+
+    rolled_back = kernel.repair_planner.rollback(
+        plan["plan_id"], approver_id="operator-1"
+    )
+    assert rolled_back["status"] == "rolled_back"
+    assert calls[-1] == ("rollback", "known-good")
+
+
+def test_failed_post_repair_verification_triggers_rollback(tmp_path):
+    kernel = Kernel(tmp_path / "repair-verification-failure.sqlite3")
+    handler, calls = _handler(verified=False)
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan, _ = _approved_plan(kernel)
+
+    result = kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+
+    assert result["status"] == "rolled_back"
+    assert result["execution"]["rollback"] == "completed"
+    assert calls[-1] == ("rollback", "known-good")
+
+
+def test_apply_exception_is_redacted_and_compensated(tmp_path):
+    kernel = Kernel(tmp_path / "repair-apply-failure.sqlite3")
+    handler, calls = _handler(fail_apply=True)
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan, _ = _approved_plan(kernel)
+
+    result = kernel.repair_planner.execute(plan["plan_id"], approver_id="operator-1")
+
+    assert result["status"] == "rolled_back"
+    assert result["execution"]["error_type"] == "OSError"
+    assert "private path" not in str(result)
+    assert calls[-1] == ("rollback", "known-good")
+
+
+def test_unknown_repair_operation_cannot_be_registered(tmp_path):
+    kernel = Kernel(tmp_path / "repair-allowlist.sqlite3")
+    handler, _ = _handler()
+    with pytest.raises(ValueError, match="allowlist"):
+        kernel.repair_planner.register_handler("run_shell", handler)
