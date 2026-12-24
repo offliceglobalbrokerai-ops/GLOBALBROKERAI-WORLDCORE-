@@ -6,6 +6,7 @@ operator-configured external sandbox process supervisor.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,24 @@ from worldcore.plugins.sandbox import (
     SandboxResult,
     SandboxUnavailableError,
 )
+
+
+_TENANT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PRINCIPAL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,159}$")
+
+
+def validate_execution_identity(tenant_id: str, principal_id: str | None) -> None:
+    """Validate bounded identity selectors before any filesystem or policy side effect.
+
+    This checks syntax only. Authentication and tenant membership must be
+    established by the host service; caller-supplied IDs are not credentials.
+    """
+    if not isinstance(tenant_id, str) or not _TENANT_ID.fullmatch(tenant_id):
+        raise ValueError("tenant_id must be a canonical ASCII identifier")
+    if principal_id is not None and (
+        not isinstance(principal_id, str) or not _PRINCIPAL_ID.fullmatch(principal_id)
+    ):
+        raise ValueError("principal_id must be a canonical ASCII identifier")
 
 
 @dataclass(frozen=True)
@@ -86,8 +105,7 @@ class KernelExecutionGateway:
             or len(execution_id) > 128
         ):
             raise ValueError("execution_id must be a non-empty string of at most 128 characters")
-        if not isinstance(request.tenant_id, str) or not request.tenant_id.strip() or len(request.tenant_id) > 128:
-            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
+        validate_execution_identity(request.tenant_id, request.principal_id)
         for field_name in ("module_id", "plugin_id", "version", "permission", "package_root", "entrypoint"):
             value = getattr(request, field_name)
             if not isinstance(value, str) or not value.strip() or len(value) > 1024:
