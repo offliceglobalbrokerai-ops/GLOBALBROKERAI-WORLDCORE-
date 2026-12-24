@@ -302,3 +302,15 @@ def test_kernel_shutdown_closes_worker_pool_supervisor_and_store(tmp_path, monke
     assert supervisor._unsubscribe_events == []
     with pytest.raises(RuntimeError, match="closed"):
         kernel.list_modules()
+
+
+def test_kernel_status_includes_live_database_and_audit_integrity(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    response = client.get("/kernel/status", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["health"]["ok"] is True
+    assert body["database_integrity"]["ok"] is True
+    assert body["audit_integrity"]["ok"] is True
+    assert body["worker_pool"]["bounded"] is True
