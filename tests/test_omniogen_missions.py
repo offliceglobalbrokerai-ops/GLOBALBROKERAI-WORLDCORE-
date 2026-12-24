@@ -721,3 +721,16 @@ def test_dependency_graph_target_must_match_unique_node():
     graph = {"nodes": [{"id": "a", "label": "Shared"}, {"id": "b", "label": "Shared"}], "edges": []}
     assert DependencyGraph.analyze(graph, "Shared")["status"] == "target_not_in_graph"
     assert DependencyGraph.analyze(None, "anything")["status"] == "not_provided"
+
+def test_dependency_graph_flags_cycles_and_rejects_malformed_field_types():
+    cyclic = {
+        "nodes": [{"id": "a"}, {"id": "b"}],
+        "edges": [{"source": "a", "target": "b"}, {"source": "b", "target": "a"}],
+    }
+    result = DependencyGraph.analyze(cyclic, "a")
+    assert result["status"] == "analyzed"
+    assert "dependency_graph_contains_cycle" in result["warnings"]
+    malformed = {"nodes": [{"id": "a", "kind": []}], "edges": []}
+    assert DependencyGraph.analyze(malformed, "a")["status"] == "invalid"
+    malformed_edge = {"nodes": [{"id": "a"}], "edges": [{"source": [], "target": "a"}]}
+    assert DependencyGraph.analyze(malformed_edge, "a")["status"] == "invalid"
