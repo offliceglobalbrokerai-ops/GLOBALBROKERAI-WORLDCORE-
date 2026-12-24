@@ -186,3 +186,97 @@ def test_tenant_plugin_execution_requires_contract_and_uses_configured_superviso
     evidence = app.state.mission_store.list_receipts(tenant_id=organization_id)
     assert any(item["event_type"] == "plugin.execution.succeeded" for item in evidence)
     assert app.state.mission_store.verify_receipts(tenant_id=organization_id)["valid"] is True
+
+
+
+def test_tenant_mission_lifecycle_and_evidence_are_organization_scoped(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    app = create_app(tmp_path / "tenant-missions.sqlite3")
+    client = TestClient(app)
+    user = app.state.auth_service.register(
+        email="mission-owner@example.com", display_name="Owner",
+        password="a-long-secure-password",
+    )
+    logged = app.state.auth_service.login(
+        email="mission-owner@example.com", password="a-long-secure-password",
+    )
+    assert logged is not None
+    headers = {"Authorization": f"Bearer {logged[1]}"}
+    organization_a = app.state.organization_access.create("Tenant A", user["user_id"])["organization_id"]
+    organization_b = app.state.organization_access.create("Tenant B", user["user_id"])["organization_id"]
+
+    def create_plugin(organization_id):
+        response = client.post(
+            f"/organizations/{organization_id}/plugins",
+            headers=headers,
+            json={"plugin_id": "crm.connector", "version": "1.0.0", "permissions": ["crm.read"]},
+        )
+        assert response.status_code == 201, response.text
+        response = client.post(
+            f"/organizations/{organization_id}/plugins/crm.connector/permissions/grant",
+            headers=headers, json={"permission": "crm.read"},
+        )
+        assert response.status_code == 200, response.text
+
+    def create_mission(organization_id):
+        response = client.post(
+            f"/organizations/{organization_id}/missions",
+            headers=headers,
+            json={
+                "module_id": "crm.connector",
+                "purpose": "Read tenant CRM data",
+                "capabilities": ["crm.read"],
+                "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+                "max_steps": 3,
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["mission_id"]
+
+    create_plugin(organization_a)
+    create_plugin(organization_b)
+    mission_a = create_mission(organization_a)
+    mission_b = create_mission(organization_b)
+
+    listed = client.get(f"/organizations/{organization_a}/missions", headers=headers)
+    assert listed.status_code == 200
+    assert [item["mission_id"] for item in listed.json()["missions"]] == [mission_a]
+
+    cross_tenant = client.get(
+        f"/organizations/{organization_a}/missions/{mission_b}", headers=headers
+    )
+    assert cross_tenant.status_code == 404
+
+    evidence = client.get(
+        f"/organizations/{organization_a}/missions/evidence", headers=headers
+    )
+    assert evidence.status_code == 200
+    assert evidence.json()["verification"]["valid"] is True
+    assert all(item.get("tenant_id") == organization_a for item in evidence.json()["receipts"])
+
+    revoked = client.post(
+        f"/organizations/{organization_a}/missions/{mission_a}/revoke",
+        headers=headers,
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] is True
+    detail = client.get(
+        f"/organizations/{organization_a}/missions/{mission_a}", headers=headers
+    )
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "revoked"
+
+    verified = client.get(
+        f"/organizations/{organization_a}/missions/evidence/verify", headers=headers
+    )
+    assert verified.status_code == 200
+    assert verified.json()["valid"] is True
+
+    other_tenant_detail = client.get(
+        f"/organizations/{organization_b}/missions/{mission_b}", headers=headers
+    )
+    assert other_tenant_detail.status_code == 200
+    assert other_tenant_detail.json()["status"] == "active"
