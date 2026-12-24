@@ -10,6 +10,7 @@ export type OmegaStatus = {
   external_component_count: number;
   agent_count: number;
   central_brain: { version: string; mode: string; execution_enabled: boolean };
+  context_intelligence: { decisions: number; module_relations: number; agent_reviews: number; open_conflicts: number };
   agent_fleet: { agent_count: number; configured_handler_count: number; max_concurrency: number; queued_count: number; execution_mode: string };
   external_components: Array<{
     path: string;
@@ -20,6 +21,8 @@ export type OmegaStatus = {
   }>;
   services: Record<string, { initialized: boolean; implementation: string | null }>;
 };
+
+export type OmegaContextConflict = { conflict_id: string; subject: string; description: string; severity: string; source_type: string; source_id: string; status: string; resolution: string | null; created_at: string; resolved_at: string | null };
 
 export type OmegaBrainPlan = {
   objective: string; domain: string; risk_level: string; decision: string;
@@ -113,6 +116,9 @@ export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
+  omegaContextConflicts: () => request<{ conflicts: OmegaContextConflict[] }>("/omega/context/conflicts?status=open&limit=50"),
+  omegaModuleGraph: () => request<{ nodes: Array<{ module_id: string; version: string; state: string }>; edges: Array<{ source_module: string; target_module: string; relation: string }>; source: string }>("/omega/context/module-graph"),
+  omegaRecordDecision: (payload: { subject: string; decision: string; rationale?: string; actor?: string }) => request<{ decision_id: string; conflict: OmegaContextConflict | null }>("/omega/context/decisions", { method: "POST", body: JSON.stringify(payload) }),
   omegaSetModuleState: (moduleId: string, enabled: boolean) =>
     request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
