@@ -96,7 +96,11 @@ def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> 
 
     local_client = TestClient(create_app(tmp_path / "kernel-deps.sqlite3"))
     headers = kernel_admin_headers(local_client)
-    local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"}, headers=headers)
+    local_client.post(
+        "/kernel/modules",
+        json={"module_id": "api-base", "version": "1.0.0"},
+        headers=headers,
+    )
     local_client.post(
         "/kernel/modules",
         json={
@@ -207,7 +211,11 @@ def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
 
     client = TestClient(create_app(tmp_path / "kernel-version-mismatch.sqlite3"))
     headers = kernel_admin_headers(client)
-    client.post("/kernel/modules", json={"module_id": "versioned-base", "version": "2.0.0"}, headers=headers)
+    client.post(
+        "/kernel/modules",
+        json={"module_id": "versioned-base", "version": "2.0.0"},
+        headers=headers,
+    )
     client.post(
         "/kernel/modules",
         json={
@@ -252,3 +260,40 @@ def test_kernel_self_doctor_api_returns_read_only_diagnosis(tmp_path):
     assert report["read_only"] is True
     assert report["status"] in {"healthy", "advisory"}
     assert all(item["automatic_repair"] is False for item in report["findings"])
+
+
+
+def test_kernel_control_api_requires_account_and_global_role(tmp_path, monkeypatch):
+    from worldcore.app import create_app
+
+    monkeypatch.delenv("WORLDCORE_JURISDICTION_ADMINS", raising=False)
+    client = TestClient(create_app(tmp_path / "kernel-control-auth.sqlite3"))
+    assert client.get("/kernel/status").status_code == 401
+
+    created = client.post("/auth/register", json={
+        "email": "kernel-reader@example.com",
+        "display_name": "Kernel Reader",
+        "password": "kernel-test-password-2026",
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "kernel-reader@example.com",
+        "password": "kernel-test-password-2026",
+    })
+    reader = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/kernel/status", headers=reader).status_code == 403
+    denied = client.put(
+        "/kernel/config/example.setting",
+        headers=reader,
+        json={"value": "not-allowed"},
+    )
+    assert denied.status_code == 403
+
+    admin = kernel_admin_headers(client)
+    assert client.get("/kernel/status", headers=admin).status_code == 200
+    updated = client.put(
+        "/kernel/config/example.setting",
+        headers=admin,
+        json={"value": "allowed"},
+    )
+    assert updated.status_code == 200
