@@ -825,6 +825,14 @@ def create_app(
                     actor_id=application.state.ai_runtime_module_id,
                 )
         except (PermissionError, KeyError) as exc:
+            denied_mission_id = task.get("mission_contract_id")
+            if denied_mission_id:
+                denied_mission = application.state.mission_store.get(str(denied_mission_id))
+                if denied_mission is not None:
+                    application.state.mission_store.append_receipt(
+                        str(denied_mission_id), "action.denied", denied_mission["module_id"],
+                        {"action": "ai.task.execute", "reason": str(exc)},
+                    )
             kernel.record_event(
                 "omniogen.mission.task_denied",
                 {"task_id": task_id, "reason": str(exc)},
@@ -1017,6 +1025,11 @@ def create_app(
                 tenant_id=context.organization_id,
             )
         except (PermissionError, KeyError) as exc:
+            application.state.mission_store.append_receipt(
+                str(mission_id), "action.denied", mission["module_id"],
+                {"action": "ai.task.execute", "reason": str(exc)},
+                tenant_id=context.organization_id,
+            )
             kernel.record_event("omniogen.tenant_mission.task_denied", {"task_id": task_id, "reason": str(exc)}, actor_id="omniogen")
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         kernel.record_event("omniogen.tenant_mission.task_authorized", {"task_id": task_id, "mission_id": mission_id, "organization_id": context.organization_id}, actor_id=application.state.ai_runtime_module_id)
