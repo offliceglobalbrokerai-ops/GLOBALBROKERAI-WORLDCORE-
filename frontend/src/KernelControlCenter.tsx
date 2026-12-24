@@ -3,6 +3,9 @@ import { api } from "./api";
 
 type KernelModule = { module_id: string; version: string; state: string; dependencies?: string[]; dependency_constraints?: Record<string, string> };
 type ConfigItem = { key: string; value: unknown; updated_at?: string };
+type InstallationProfile = { name: string; environment: "local" | "development" | "staging" | "production" };
+const installationKey = "control_center.installation";
+const defaultInstallation: InstallationProfile = { name: "WORLDCORE Kernel", environment: "local" };
 type KernelSnapshot = {
   health: Record<string, unknown> | null;
   status: Record<string, unknown> | null;
@@ -37,7 +40,9 @@ export default function KernelControlCenter() {
   const [capability, setCapability] = useState("");
   const [configKey, setConfigKey] = useState("");
   const [configValue, setConfigValue] = useState("{}");
-  const [activeTab, setActiveTab] = useState<"modules" | "access" | "config" | "audit">("modules");
+  const [activeTab, setActiveTab] = useState<"installation" | "modules" | "access" | "config" | "audit">("installation");
+  const [installationName, setInstallationName] = useState(defaultInstallation.name);
+  const [installationEnvironment, setInstallationEnvironment] = useState<InstallationProfile["environment"]>(defaultInstallation.environment);
   const [authChecking, setAuthChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [email, setEmail] = useState("");
@@ -64,6 +69,17 @@ export default function KernelControlCenter() {
       events: events.status === "fulfilled" ? events.value.events : [],
       auditIntegrity: integrity.status === "fulfilled" ? integrity.value : null
     });
+    if (config.status === "fulfilled") {
+      const saved = config.value.settings.find((item) => item.key === installationKey)?.value;
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        const profile = saved as Partial<InstallationProfile>;
+        setInstallationName(typeof profile.name === "string" ? profile.name : defaultInstallation.name);
+        setInstallationEnvironment(profile.environment && ["local", "development", "staging", "production"].includes(profile.environment) ? profile.environment : defaultInstallation.environment);
+      } else {
+        setInstallationName(defaultInstallation.name);
+        setInstallationEnvironment(defaultInstallation.environment);
+      }
+    }
     if (failed.length) setError(failed.map((item) => item.status === "rejected" ? (item.reason instanceof Error ? item.reason.message : "API request failed") : "").join(" · "));
     setLoading(false);
   }, []);
@@ -165,6 +181,13 @@ export default function KernelControlCenter() {
     }
   }
 
+  async function saveInstallation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = installationName.trim();
+    if (!name || name.length > 100) { setError("Název instalace musí mít 1 až 100 znaků."); return; }
+    await perform("installation", () => api.kernelSetConfig(installationKey, { name, environment: installationEnvironment }));
+  }
+
   async function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     let value: unknown;
@@ -244,11 +267,29 @@ export default function KernelControlCenter() {
       </div>
 
       <div className="kernel-tabs" role="tablist" aria-label="Kernel administration">
+        <button className={activeTab === "installation" ? "active" : ""} onClick={() => setActiveTab("installation")}>Instalace</button>
         <button className={activeTab === "modules" ? "active" : ""} onClick={() => setActiveTab("modules")}>Moduly</button>
         <button className={activeTab === "access" ? "active" : ""} onClick={() => setActiveTab("access")}>Oprávnění</button>
         <button className={activeTab === "config" ? "active" : ""} onClick={() => setActiveTab("config")}>Konfigurace</button>
         <button className={activeTab === "audit" ? "active" : ""} onClick={() => setActiveTab("audit")}>Audit a události</button>
       </div>
+
+      {activeTab === "installation" && <div className="kernel-tab-content">
+        <div className="kernel-health-card">
+          <div className="kernel-subhead"><strong>Identita této instalace</strong><span className="status-good">LOKÁLNÍ KONFIGURACE</span></div>
+          <p>Grafické rozhraní je společné pro všechny distribuce Kernelu. Tento profil se ukládá do databáze právě této instalace, nikoli do GitHubu ani do databází jiných zákazníků.</p>
+        </div>
+        <form className="kernel-form kernel-installation-form" onSubmit={(event) => void saveInstallation(event)}>
+          <div><label htmlFor="kernel-installation-name">Název instalace</label><input id="kernel-installation-name" value={installationName} onChange={(event) => setInstallationName(event.target.value)} maxLength={100} required placeholder="Např. WORLDCORE – firma A" /></div>
+          <div><label htmlFor="kernel-installation-environment">Prostředí</label><select id="kernel-installation-environment" value={installationEnvironment} onChange={(event) => setInstallationEnvironment(event.target.value as InstallationProfile["environment"])}><option value="local">Lokální</option><option value="development">Vývojové</option><option value="staging">Testovací</option><option value="production">Produkční</option></select></div>
+          <button className="primary" type="submit" disabled={!!busy || !installationName.trim()}>{busy === "installation" ? "Ukládám…" : "Uložit profil instalace"}</button>
+        </form>
+        <div className="kernel-health-grid">
+          <div className="kernel-health-card"><strong>Zdrojový kód</strong><p>Společná verze distribuovaná z repozitáře.</p></div>
+          <div className="kernel-health-card"><strong>Databáze a audit</strong><p>Samostatné pro tuto instalaci a její provozovatele.</p></div>
+          <div className="kernel-health-card"><strong>Účty a oprávnění</strong><p>Řízené místní autentizací a seznamem WORLDCORE_KERNEL_ADMINS.</p></div>
+        </div>
+      </div>}
 
       {activeTab === "modules" && <div className="kernel-tab-content">
         <form className="kernel-form" onSubmit={(event) => void registerModule(event)}>
