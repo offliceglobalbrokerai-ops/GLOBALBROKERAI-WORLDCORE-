@@ -31,6 +31,7 @@ class OMEGAControlPlane:
         )
         self._lock = RLock()
         self._kernel: Any | None = None
+        self._decision_service: Any | None = None
 
     def bind_kernel(self, kernel: Any) -> None:
         """Attach the local kernel as OMEGA's authoritative module/policy/event plane.
@@ -44,6 +45,31 @@ class OMEGAControlPlane:
             if self._kernel is not None and self._kernel is not kernel:
                 raise RuntimeError("OMEGA is already bound to another kernel instance")
             self._kernel = kernel
+
+    def bind_decision_service(self, decision_service: Any) -> None:
+        """Attach the durable central policy decision point; binding is inert."""
+        if not callable(getattr(decision_service, "evaluate", None)):
+            raise TypeError("decision service must expose evaluate(request)")
+        with self._lock:
+            if self._decision_service is not None and self._decision_service is not decision_service:
+                raise RuntimeError("OMEGA is already bound to another decision service")
+            self._decision_service = decision_service
+
+    def evaluate_policy(self, policy_request: Any) -> dict[str, Any]:
+        """Evaluate one policy request through the central fail-closed decision point."""
+        with self._lock:
+            service = self._decision_service
+        if service is None:
+            raise RuntimeError("OMEGA central decision service is not bound")
+        decision = service.evaluate(policy_request, record=True)
+        return {
+            "authority": "OMEGA",
+            "allowed": bool(decision.allowed),
+            "effect": decision.effect,
+            "reason": decision.reason,
+            "obligations": list(decision.obligations),
+            "decision_id": decision.decision_id,
+        }
 
     def module_inventory(self) -> dict[str, Any]:
         """Return metadata-only module inventory; never imports or executes modules."""
