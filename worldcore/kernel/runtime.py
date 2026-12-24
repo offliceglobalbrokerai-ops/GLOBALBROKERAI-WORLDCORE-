@@ -17,6 +17,7 @@ from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
 from worldcore.kernel.self_doctor import KernelSelfDoctor
 from worldcore.kernel.repair_planner import KernelRepairPlanner
+from worldcore.kernel.snapshot_codec import KernelAeadSnapshotCodec
 from worldcore.kernel.recovery import KernelRecoveryManager
 from worldcore.kernel.licensing import (
     KernelLicenseManager,
@@ -64,7 +65,14 @@ class Kernel:
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
-        self.repair_planner = KernelRepairPlanner(self, snapshot_codec=repair_snapshot_codec)
+        configured_snapshot_codec = (
+            repair_snapshot_codec
+            if repair_snapshot_codec is not None
+            else KernelAeadSnapshotCodec.from_environment()
+        )
+        self.repair_planner = KernelRepairPlanner(
+            self, snapshot_codec=configured_snapshot_codec,
+        )
         self.recovery_manager = KernelRecoveryManager(self)
         self.license_manager = (
             KernelLicenseManager(
