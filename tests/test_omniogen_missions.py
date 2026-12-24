@@ -620,6 +620,7 @@ def test_impact_preview_records_real_request_actor_in_approval_evidence(tmp_path
     })
     assert preview.status_code == 200
     preview_id = preview.json()["preview_id"]
+    assert preview.json()["requested_by"].startswith("api-admin:")
     expected_actor = "api-admin:" + hashlib.sha256(b"impact-admin-test-token").hexdigest()[:16]
     with app.state.impact_approval_store._connect() as db:
         saved = db.execute(
