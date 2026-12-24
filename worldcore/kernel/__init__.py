@@ -18,6 +18,11 @@ from worldcore.kernel.supervisor import (
     ExecutionAlreadyInProgress, ExecutionLeaseLost, ExecutionSupervisor,
 )
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
+from worldcore.kernel.self_doctor import KernelFinding, KernelSelfDoctor
+from worldcore.kernel.repair_planner import (
+    RepairApprovalError, RepairError, RepairExecutor, RepairOperation,
+    RepairOperationError, RepairPlan, RepairPlanItem, RepairPlanner, RepairProposal,
+)
 
 __all__ = [
     "CapabilityPolicy",
@@ -49,4 +54,15 @@ __all__ = [
     "KernelWorkerPool",
     "WorkerPoolClosed",
     "WorkerPoolFull",
+    "KernelFinding",
+    "KernelSelfDoctor",
+    "RepairApprovalError",
+    "RepairError",
+    "RepairExecutor",
+    "RepairOperation",
+    "RepairOperationError",
+    "RepairPlan",
+    "RepairPlanItem",
+    "RepairPlanner",
+    "RepairProposal",
 ]
