@@ -109,6 +109,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     {result && <div className="omni-contract" aria-live="polite">
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" && result.approval_status === "approved" ? "SCHVÁLENO – PŘIPRAVENO KE SPUŠTĚNÍ" : result.decision === "approval_required" && result.approval_status === "rejected" ? "SCHVÁLENÍ ZAMÍTNUTO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
+      {result.risk_factors.length > 0 && <><h4>Faktory rizika</h4><ul>{result.risk_factors.map(factor => <li key={factor}>{factor.replace(/_/g, " ")}</li>)}</ul></>}
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
       <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
