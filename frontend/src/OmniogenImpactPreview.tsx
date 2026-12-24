@@ -156,6 +156,27 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     <div className="omni-domain">02 / PRE-ACTION CONSEQUENCE REVIEW</div>
     <h3>Impact Preview · analýza před akcí</h3>
     <p>Server vyhodnotí navrženou akci proti aktivnímu kontraktu, oprávněním a zbývajícím rozpočtům. Náhled nic nespouští a nespotřebovává rozpočet.</p>
+    <section className="omni-contract" aria-label="Historie Impact Preview">
+      <div className="omni-row"><strong>Historie posouzení</strong><button className="omni-button" type="button" disabled={historyBusy} onClick={() => void refreshHistory()}>{historyBusy ? "Načítám…" : "Obnovit historii"}</button></div>
+      {historyError && <div className="omni-alert" role="alert">{historyError}</div>}
+      {history.length === 0 && !historyBusy && <p className="omni-note">Zatím nejsou uložena žádná posouzení.</p>}
+      {history.map(item => <button key={item.preview_id} className="omni-row" type="button" onClick={() => void openHistoryItem(item.preview_id)} style={{ width: "100%", textAlign: "left", cursor: "pointer" }}>
+        <span>{new Date(item.created_at).toLocaleString()} · {item.mission_id.slice(0, 12)}</span>
+        <strong>{item.approval_status.toUpperCase()} · {item.decision.toUpperCase()}</strong>
+      </button>)}
+      {selectedHistory && <div className="omni-contract">
+        <h4>Detail uloženého posouzení</h4>
+        <div className="omni-row"><span>ID</span><strong>{selectedHistory.preview_id}</strong></div>
+        <div className="omni-row"><span>Mission Contract</span><strong>{selectedHistory.mission_id}</strong></div>
+        <div className="omni-row"><span>Stav</span><strong>{selectedHistory.approval_status.toUpperCase()}</strong></div>
+        <div className="omni-row"><span>Vyžádal</span><strong>{selectedHistory.requested_by}</strong></div>
+        <div className="omni-row"><span>Rozhodl</span><strong>{selectedHistory.decided_by ?? "—"}</strong></div>
+        <div className="omni-row"><span>Vytvořeno</span><strong>{new Date(selectedHistory.created_at).toLocaleString()}</strong></div>
+        <div className="omni-row"><span>Platnost do</span><strong>{new Date(selectedHistory.expires_at).toLocaleString()}</strong></div>
+        <div className="omni-row"><span>SHA-256</span><strong>{selectedHistory.plan_hash}</strong></div>
+        <p className="omni-note">Historie obsahuje pouze metadata; citlivý obsah zadání ani původní plán se nevydává.</p>
+      </div>}
+    </section>
     <label className="omni-field">Mission Contract<select value={selectedMissionId} onChange={event => { onMissionChange(event.target.value); setResult(null); }}>
       <option value="">Vyber kontrakt</option>{missions.map(m => <option key={m.mission_id} value={m.mission_id}>{m.status.toUpperCase()} · {m.purpose.slice(0, 55)}</option>)}
     </select></label>
