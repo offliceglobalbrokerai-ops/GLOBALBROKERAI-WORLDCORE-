@@ -71,7 +71,7 @@ class KernelRepairPlanner:
                 "severity": str(finding.get("severity", "unknown")),
                 "operation": operation,
                 "risk": risk,
-                "reversible": reversible,
+                "reversible": operation in self._handlers,
                 "executable": operation in self._handlers,
                 "requires_approval": True,
                 "recommendation": str(finding.get("recommendation", ""))[:1000],
@@ -93,6 +93,11 @@ class KernelRepairPlanner:
         body["plan_digest"] = self._digest(body)
         with self._lock:
             self._plans[plan_id] = body
+        self._kernel.record_event(
+            "kernel.repair.plan_created",
+            {"plan_id": plan_id, "proposal_count": len(proposals),
+             "plan_digest": body["plan_digest"]},
+        )
         return deepcopy(body)
 
     def get_plan(self, plan_id: str) -> dict[str, object] | None:
@@ -114,7 +119,13 @@ class KernelRepairPlanner:
                 raise ValueError("plan digest mismatch; review the current plan again")
             plan["approval"] = {"approver_id": approver_id, "plan_digest": plan_digest}
             plan["status"] = "approved"
-            return deepcopy(plan)
+            approved = deepcopy(plan)
+        self._kernel.record_event(
+            "kernel.repair.plan_approved",
+            {"plan_id": plan_id, "approver_id": approver_id, "plan_digest": plan_digest},
+            actor_id=approver_id,
+        )
+        return approved
 
     def execute(self, plan_id: str, *, approver_id: str) -> dict[str, object]:
         """Execute a single approved proposal with backup, verification and compensation."""
@@ -139,8 +150,10 @@ class KernelRepairPlanner:
             }
             plan["status"] = "executing"
         snapshot = None
+        backup_completed = False
         try:
             snapshot = handler.backup(operation_context)
+            backup_completed = True
             self._snapshots[plan_id] = snapshot
             result = handler.apply(operation_context)
             if handler.verify(operation_context):
@@ -151,7 +164,7 @@ class KernelRepairPlanner:
             raise RuntimeError("post-repair verification failed")
         except Exception as exc:
             rollback_status = "not_available"
-            if snapshot is not None:
+            if backup_completed:
                 try:
                     handler.rollback(snapshot, operation_context)
                     rollback_status = "completed"
@@ -164,7 +177,14 @@ class KernelRepairPlanner:
                     "error_type": type(exc).__name__,
                     "rollback": rollback_status,
                 }
-                return deepcopy(plan)
+                failed = deepcopy(plan)
+            self._kernel.record_event(
+                "kernel.repair.execution_failed",
+                {"plan_id": plan_id, "error_type": type(exc).__name__,
+                 "rollback": rollback_status},
+                actor_id=approver_id,
+            )
+            return failed
 
     def rollback(self, plan_id: str, *, approver_id: str) -> dict[str, object]:
         """Compensate a verified repair; requires the original approving operator."""
@@ -188,7 +208,11 @@ class KernelRepairPlanner:
             with self._lock:
                 plan["status"] = "rolled_back"
                 plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
-                return deepcopy(plan)
+                rolled_back = deepcopy(plan)
+            self._kernel.record_event(
+                "kernel.repair.rolled_back", {"plan_id": plan_id}, actor_id=approver_id,
+            )
+            return rolled_back
         except Exception as exc:
             with self._lock:
                 plan["status"] = "rollback_failed"
@@ -197,7 +221,13 @@ class KernelRepairPlanner:
                     "rollback": "failed",
                     "rollback_error_type": type(exc).__name__,
                 }
-                return deepcopy(plan)
+                failed = deepcopy(plan)
+            self._kernel.record_event(
+                "kernel.repair.rollback_failed",
+                {"plan_id": plan_id, "error_type": type(exc).__name__},
+                actor_id=approver_id,
+            )
+            return failed
 
     def _require_plan(self, plan_id: str) -> dict[str, object]:
         plan = self._plans.get(plan_id)
