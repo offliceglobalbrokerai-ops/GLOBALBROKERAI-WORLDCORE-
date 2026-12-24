@@ -144,6 +144,10 @@ export const api = {
     request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/revoke`, { method: "POST", body: JSON.stringify({ permission }) }),
   authorizePlugin: (pluginId: string, payload: { mission_id: string; permission: string; action: string; steps?: number; cost_units?: number; impact_units?: number }) =>
     request<{ authorized: boolean; execution_started: false; message: string; mission: MissionContract; receipt: { receipt_id: string; event_type: string; receipt_hash: string } }>(`/plugins/${encodeURIComponent(pluginId)}/authorize`, { method: "POST", body: JSON.stringify(payload) }),
+  createTenantPluginMission: (organizationId: string, payload: { module_id: string; purpose: string; capabilities: string[]; forbidden_actions?: string[]; expires_at: string; max_steps?: number; max_cost_units?: number; max_impact_units?: number }) =>
+    request<MissionContract>(`/organizations/${encodeURIComponent(organizationId)}/missions`, { method: "POST", body: JSON.stringify(payload) }),
+  executeTenantPlugin: (organizationId: string, pluginId: string, payload: { mission_id: string; version: string; permission: string; action: string; payload?: Record<string, unknown> }) =>
+    request<{ executed: boolean; sandbox_launcher_used: boolean; os_isolation_verified: boolean; return_code: number; output: Record<string, unknown>; mission: MissionContract; receipt: { receipt_id: string; event_type: string; receipt_hash: string } }>(`/organizations/${encodeURIComponent(organizationId)}/plugins/${encodeURIComponent(pluginId)}/execute`, { method: "POST", body: JSON.stringify(payload) }),
   unregisterPlugin: (pluginId: string) =>
     request<{ plugin_id: string; unregistered: boolean }>(`/plugins/${encodeURIComponent(pluginId)}`, { method: "DELETE" }),
   createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string; impact_approval_id?: string }) =>
