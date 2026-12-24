@@ -26,7 +26,7 @@ for finding in report["findings"]:
     print(finding["recommendation"])
 ```
 
-The report contains a UTC generation timestamp, overall status, check/finding counts, prioritized findings, and the underlying health snapshot.
+The report contains a UTC generation timestamp, overall status, check/finding counts, deterministically prioritized findings, priority-band counts, and the underlying health snapshot. See [Self-Doctor Finding Prioritization](30_SELF_DOCTOR_FINDING_PRIORITIZATION.md) for the fixed-severity model and its limitations.
 
 ## Safety boundary
 
