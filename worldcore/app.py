@@ -1043,15 +1043,18 @@ def create_app(
         return state
 
     @application.get("/kernel/health", tags=["kernel"])
-    def kernel_health() -> dict[str, object]:
+    def kernel_health(request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         return kernel.health.report()
 
     @application.get("/kernel/config", tags=["kernel"])
-    def list_kernel_config() -> dict[str, object]:
+    def list_kernel_config(request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         return {"settings": kernel.config.list()}
 
     @application.get("/kernel/config/{key}", tags=["kernel"])
-    def get_kernel_config(key: str) -> dict[str, object]:
+    def get_kernel_config(key: str, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             setting = kernel.config.get(key)
         except ValueError as exc:
@@ -1061,14 +1064,16 @@ def create_app(
         return setting
 
     @application.put("/kernel/config/{key}", tags=["kernel"])
-    def set_kernel_config(key: str, payload: KernelConfigUpdate) -> dict[str, object]:
+    def set_kernel_config(key: str, payload: KernelConfigUpdate, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             return kernel.config.set(key, payload.value)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.delete("/kernel/config/{key}", tags=["kernel"])
-    def delete_kernel_config(key: str) -> dict[str, object]:
+    def delete_kernel_config(key: str, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             deleted = kernel.config.delete(key)
         except ValueError as exc:
@@ -1078,7 +1083,8 @@ def create_app(
         return {"key": key, "deleted": True}
 
     @application.get("/kernel/status", tags=["kernel"])
-    def kernel_status() -> dict[str, object]:
+    def kernel_status(request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         modules = [
             item for item in kernel.list_modules()
             if item.module_id != application.state.ai_runtime_module_id
@@ -1103,7 +1109,8 @@ def create_app(
         }
 
     @application.get("/kernel/modules", tags=["kernel"])
-    def list_kernel_modules() -> dict[str, list[dict[str, object]]]:
+    def list_kernel_modules(request: Request) -> dict[str, list[dict[str, object]]]:
+        require_kernel_operator(request)
         return {
             "modules": [
                 {
@@ -1119,7 +1126,8 @@ def create_app(
         }
 
     @application.post("/kernel/modules", status_code=201, tags=["kernel"])
-    def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
+    def register_kernel_module(payload: KernelModuleCreate, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             item = kernel.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies),
@@ -1136,7 +1144,8 @@ def create_app(
         }
 
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
-    def enable_kernel_module(module_id: str) -> dict[str, object]:
+    def enable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             item = kernel.enable_module(module_id)
         except KeyError as exc:
@@ -1146,7 +1155,8 @@ def create_app(
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
-    def disable_kernel_module(module_id: str) -> dict[str, object]:
+    def disable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             item = kernel.disable_module(module_id)
         except KeyError as exc:
@@ -1156,21 +1166,25 @@ def create_app(
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/audit", tags=["kernel"])
-    def list_kernel_audit(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    def list_kernel_audit(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        require_kernel_operator(request)
         return {"entries": kernel.list_audit(limit)}
 
     @application.get("/kernel/audit/integrity", tags=["kernel"])
-    def kernel_audit_integrity() -> dict[str, object]:
+    def kernel_audit_integrity(request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         return kernel.audit_integrity()
 
     @application.get("/kernel/events", tags=["kernel"])
     def list_kernel_events(
-        limit: int = Query(default=100, ge=1, le=500)
+        request: Request, limit: int = Query(default=100, ge=1, le=500)
     ) -> dict[str, object]:
+        require_kernel_operator(request)
         return {"events": kernel.list_events(limit)}
 
     @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
-    def unregister_kernel_module(module_id: str) -> dict[str, object]:
+    def unregister_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             item = kernel.unregister_module(module_id)
         except KeyError as exc:
@@ -1180,7 +1194,8 @@ def create_app(
         return {"module_id": item.module_id, "unregistered": True}
 
     @application.get("/kernel/capabilities", tags=["kernel"])
-    def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
+    def list_kernel_capabilities(request: Request, module_id: str | None = None) -> dict[str, object]:
+        require_kernel_operator(request)
         grants = kernel.list_capabilities(module_id)
         internal_id = application.state.ai_runtime_module_id
         if module_id == internal_id:
@@ -1190,8 +1205,9 @@ def create_app(
 
     @application.post("/kernel/modules/{module_id}/capabilities/grant", tags=["kernel"])
     def grant_kernel_capability(
-        module_id: str, payload: KernelCapabilityRequest
+        module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             changed = kernel.grant_capability(module_id, payload.capability)
         except KeyError as exc:
@@ -1202,8 +1218,9 @@ def create_app(
 
     @application.post("/kernel/modules/{module_id}/capabilities/revoke", tags=["kernel"])
     def revoke_kernel_capability(
-        module_id: str, payload: KernelCapabilityRequest
+        module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
+        require_kernel_operator(request)
         try:
             changed = kernel.revoke_capability(module_id, payload.capability)
         except KeyError as exc:
@@ -2593,6 +2610,22 @@ def create_app(
             raise HTTPException(
                 status_code=403,
                 detail="Platform OMEGA operator permission required",
+            )
+        return user
+
+
+    def require_kernel_operator(request: Request) -> dict[str, object]:
+        """Require an explicitly configured operator for kernel administration."""
+        user, _ = require_account(request)
+        configured = {
+            value.strip()
+            for value in os.environ.get("WORLDCORE_KERNEL_ADMINS", "").split(",")
+            if value.strip()
+        }
+        if str(user["user_id"]) not in configured:
+            raise HTTPException(
+                status_code=403,
+                detail="Kernel operator permission required",
             )
         return user
 
