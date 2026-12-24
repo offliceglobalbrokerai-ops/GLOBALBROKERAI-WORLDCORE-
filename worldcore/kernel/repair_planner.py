@@ -47,8 +47,14 @@ class KernelRepairPlanner:
         "execution": ("sandbox_readiness_review", "medium", False),
     }
 
-    def __init__(self, kernel: Any) -> None:
+    def __init__(self, kernel: Any, snapshot_codec: Any | None = None) -> None:
         self._kernel = kernel
+        if snapshot_codec is not None and (
+            not callable(getattr(snapshot_codec, "seal", None))
+            or not callable(getattr(snapshot_codec, "open", None))
+        ):
+            raise TypeError("snapshot_codec must provide callable seal and open methods")
+        self._snapshot_codec = snapshot_codec
         self._prioritizer = KernelFindingPrioritizer()
         self._handlers: dict[str, RepairHandler] = {}
         self._plans: dict[str, dict[str, object]] = {}
@@ -81,20 +87,33 @@ class KernelRepairPlanner:
                         "No trusted repair handler is registered in this process; "
                         "create and review a new plan after handler registration."
                     )
-                if stored_plan.get("status") in {
-                    "executing", "applied", "rolling_back",
-                    "execution_failed", "rollback_failed"
+                status = stored_plan.get("status")
+                if status in {
+                    "executing", "rolling_back", "execution_failed", "rollback_failed"
                 }:
                     stored_plan["status"] = "recovery_required"
                     stored_plan["execution"] = {
                         **(stored_plan.get("execution") or {}),
-                        "rollback": "snapshot_not_persisted",
+                        "rollback": "manual_recovery_required",
                         "recovery_note": (
-                            "The process restarted; the recovery snapshot is not stored. "
-                            "Do not retry or roll back automatically."
+                            "The process restarted during an uncertain repair transition. "
+                            "Automatic retry and rollback are blocked."
                         ),
                     }
                     availability_changed = True
+                elif status == "applied":
+                    restored = self._restore_snapshot(stored_plan)
+                    if restored is None:
+                        stored_plan["status"] = "recovery_required"
+                        stored_plan["execution"] = {
+                            **(stored_plan.get("execution") or {}),
+                            "rollback": "snapshot_unavailable",
+                            "recovery_note": (
+                                "No usable encrypted recovery snapshot is available. "
+                                "Manual recovery is required."
+                            ),
+                        }
+                        availability_changed = True
                 if availability_changed:
                     self._persist_plan(stored_plan)
             self._plans[plan_id] = stored_plan
@@ -250,6 +269,18 @@ class KernelRepairPlanner:
             snapshot = handler.backup(operation_context)
             backup_completed = True
             self._snapshots[plan_id] = snapshot
+            snapshot_metadata = {"storage": "process_memory"}
+            if self._snapshot_codec is not None:
+                ciphertext = self._snapshot_codec.seal(snapshot, operation_context)
+                if not isinstance(ciphertext, bytes) or not ciphertext:
+                    raise TypeError("snapshot codec seal() must return non-empty bytes")
+                digest = self._kernel.store.save_repair_snapshot(
+                    plan_id, ciphertext, datetime.now(timezone.utc).isoformat(),
+                )
+                snapshot_metadata = {
+                    "storage": "encrypted_sqlite",
+                    "ciphertext_sha256": digest,
+                }
             result = handler.apply(operation_context)
             json.dumps(result, sort_keys=True, allow_nan=False)
             if handler.verify(operation_context):
@@ -259,6 +290,7 @@ class KernelRepairPlanner:
                         "result": result,
                         "verified": True,
                         "rollback": "available",
+                        "snapshot": snapshot_metadata,
                     }
                     self._persist_plan(plan)
                     applied = deepcopy(plan)
@@ -277,6 +309,9 @@ class KernelRepairPlanner:
                     rollback_status = "completed"
                 except Exception:
                     rollback_status = "failed"
+            if rollback_status == "completed":
+                self._kernel.store.delete_repair_snapshot(plan_id)
+                self._snapshots.pop(plan_id, None)
             with self._lock:
                 plan["status"] = (
                     "rolled_back"
@@ -319,6 +354,8 @@ class KernelRepairPlanner:
             self._persist_plan(plan)
         try:
             handler.rollback(snapshot, context)
+            self._kernel.store.delete_repair_snapshot(plan_id)
+            self._snapshots.pop(plan_id, None)
             with self._lock:
                 plan["status"] = "rolled_back"
                 plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
@@ -344,6 +381,32 @@ class KernelRepairPlanner:
                 actor_id=approver_id,
             )
             return failed
+
+    def _restore_snapshot(self, plan: dict[str, object]) -> object | None:
+        """Restore a snapshot only through the explicitly supplied trusted codec."""
+        if self._snapshot_codec is None:
+            return None
+        plan_id = str(plan.get("plan_id", ""))
+        try:
+            stored = self._kernel.store.get_repair_snapshot(plan_id)
+            if stored is None:
+                return None
+            proposal_list = plan.get("proposals")
+            if not isinstance(proposal_list, list) or len(proposal_list) != 1:
+                return None
+            proposal = proposal_list[0]
+            if not isinstance(proposal, dict):
+                return None
+            context = {
+                "plan_id": plan_id,
+                "operation": proposal.get("operation"),
+                "finding": proposal.get("finding"),
+            }
+            snapshot = self._snapshot_codec.open(stored["ciphertext"], context)
+            self._snapshots[plan_id] = snapshot
+            return snapshot
+        except Exception:
+            return None
 
     def _persist_plan(self, plan: dict[str, object]) -> None:
         """Durably store plan/approval metadata, never a recovery snapshot."""
