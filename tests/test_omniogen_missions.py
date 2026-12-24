@@ -596,3 +596,50 @@ def test_ai_impact_preview_rejects_prompt_over_utf8_byte_limit(tmp_path):
     assert response.status_code == 422
     with app.state.impact_approval_store._connect() as db:
         assert db.execute("SELECT COUNT(*) FROM omniogen_impact_previews").fetchone()[0] == 0
+
+
+def test_impact_preview_records_real_request_actor_in_approval_evidence(tmp_path, monkeypatch):
+    import hashlib
+
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "impact-admin-test-token")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    app = create_app(tmp_path / "impact-actor.sqlite3")
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer impact-admin-test-token"}
+    mission = client.post("/omniogen/missions", headers=headers, json={
+        "module_id": "worldcore.ai-runtime", "purpose": "Actor attribution test",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 2,
+    })
+    assert mission.status_code == 201
+    preview = client.post("/omniogen/impact-preview", headers=headers, json={
+        "mission_id": mission.json()["mission_id"], "action": "ai.task.execute",
+        "target": "ollama:small", "capability": "ai.execute",
+        "external_side_effect": True, "context": {"task_prompt": "actor audit"},
+    })
+    assert preview.status_code == 200
+    preview_id = preview.json()["preview_id"]
+    expected_actor = "api-admin:" + hashlib.sha256(b"impact-admin-test-token").hexdigest()[:16]
+    with app.state.impact_approval_store._connect() as db:
+        saved = db.execute(
+            "SELECT requested_by, decided_by FROM omniogen_impact_previews WHERE preview_id=?",
+            (preview_id,),
+        ).fetchone()
+    assert saved["requested_by"] == expected_actor
+    assert saved["decided_by"] is None
+
+    decision = client.post(
+        f"/omniogen/impact-preview/{preview_id}/decision",
+        headers=headers, json={"decision": "approved"},
+    )
+    assert decision.status_code == 200
+    assert decision.json()["decided_by"] == expected_actor
+    with app.state.impact_approval_store._connect() as db:
+        saved = db.execute(
+            "SELECT requested_by, decided_by FROM omniogen_impact_previews WHERE preview_id=?",
+            (preview_id,),
+        ).fetchone()
+    assert saved["requested_by"] == expected_actor
+    assert saved["decided_by"] == expected_actor
+
