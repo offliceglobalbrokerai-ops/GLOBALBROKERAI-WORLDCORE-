@@ -10,7 +10,6 @@ from typing import Any, Callable
 
 from worldcore.omega_function_registry import (
     PICO_OMEGA_CENTRAL_BRAIN_ID,
-    OmegaFunctionRegistry,
 )
 
 
