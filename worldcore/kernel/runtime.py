@@ -54,7 +54,7 @@ class Kernel:
     @_lifecycle_synchronized
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = (),
-        dependency_constraints: dict[str, str] | None = None,
+        dependency_constraints: dict[str, str] | None = None, *, actor_id: str = "system",
     ) -> RegisteredModule:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies),
@@ -74,7 +74,7 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
-                dependency_constraints=entry.dependency_constraints,
+                dependency_constraints=entry.dependency_constraints, actor_id=actor_id,
             )
         except Exception:
             self.registry.unregister(module_id)
@@ -84,7 +84,7 @@ class Kernel:
         return entry
 
     @_lifecycle_synchronized
-    def enable_module(self, module_id: str) -> RegisteredModule:
+    def enable_module(self, module_id: str, *, actor_id: str = "system") -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.enable(module_id)
         event = Event("kernel.module.enabled", {"module_id": module_id})
@@ -104,7 +104,7 @@ class Kernel:
         return entry
 
     @_lifecycle_synchronized
-    def disable_module(self, module_id: str) -> RegisteredModule:
+    def disable_module(self, module_id: str, *, actor_id: str = "system") -> RegisteredModule:
         previous = self.registry.get(module_id)
         entry = self.registry.disable(module_id)
         event = Event("kernel.module.disabled", {"module_id": module_id})
@@ -124,7 +124,9 @@ class Kernel:
         return entry
 
     @_lifecycle_synchronized
-    def grant_capability(self, module_id: str, capability: str) -> bool:
+    def grant_capability(
+        self, module_id: str, capability: str, *, actor_id: str = "system"
+    ) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         CapabilityPolicy._validate(module_id, capability)
@@ -135,7 +137,7 @@ class Kernel:
         changed, inserted = self.store.mutate_module_grant_with_event(
             module_id, capability, grant=True,
             event_id=event.event_id, event_name=event.name, payload=event.payload,
-            occurred_at=event.occurred_at.isoformat(),
+            occurred_at=event.occurred_at.isoformat(), actor_id=actor_id,
         )
         if changed:
             self.policy.grant(module_id, capability)
@@ -144,7 +146,9 @@ class Kernel:
         return changed
 
     @_lifecycle_synchronized
-    def revoke_capability(self, module_id: str, capability: str) -> bool:
+    def revoke_capability(
+        self, module_id: str, capability: str, *, actor_id: str = "system"
+    ) -> bool:
         if self.registry.get(module_id) is None:
             raise KeyError(f"unknown module: {module_id}")
         CapabilityPolicy._validate(module_id, capability)
@@ -244,7 +248,7 @@ class Kernel:
             raise ValueError("tenant_id must be a canonical ASCII identifier (1-128 characters)")
 
     @_lifecycle_synchronized
-    def unregister_module(self, module_id: str) -> RegisteredModule:
+    def unregister_module(self, module_id: str, *, actor_id: str = "system") -> RegisteredModule:
         if any(
             item["plugin_id"] == module_id for item in self.store.list_plugin_manifests()
         ):
