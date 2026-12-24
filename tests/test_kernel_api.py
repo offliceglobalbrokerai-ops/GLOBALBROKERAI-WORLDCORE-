@@ -297,3 +297,110 @@ def test_kernel_control_api_requires_account_and_global_role(tmp_path, monkeypat
         json={"value": "allowed"},
     )
     assert updated.status_code == 200
+
+
+def test_omniogen_license_api_installs_and_enforces_revocation(tmp_path):
+    import base64
+    from datetime import datetime, timedelta, timezone
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from worldcore.app import create_app
+    from worldcore.kernel import KernelLicenseRevocationVerifier, KernelLicenseVerifier
+    from worldcore.kernel.licensing import canonical_license_payload
+
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    claims = {
+        "license_id": "license-api-revoke",
+        "product_id": "globalbrokerai.kernel",
+        "edition": "professional",
+        "issued_at": (now - timedelta(minutes=2)).isoformat(),
+        "not_before": (now - timedelta(minutes=1)).isoformat(),
+        "expires_at": (now + timedelta(days=30)).isoformat(),
+        "customer_id": "customer-api-test",
+        "tenant_id": "tenant-api-test",
+        "features": ["kernel.repair.planner"],
+    }
+    license_document = {
+        "key_id": "api-test-key",
+        "payload": claims,
+        "signature": base64.b64encode(
+            private.sign(canonical_license_payload(claims))
+        ).decode("ascii"),
+    }
+    revocation_claims = {
+        "product_id": "globalbrokerai.kernel",
+        "sequence": 1,
+        "issued_at": now.isoformat(),
+        "revoked_license_ids": ["license-api-revoke"],
+    }
+    revocation_document = {
+        "key_id": "api-test-key",
+        "payload": revocation_claims,
+        "signature": base64.b64encode(
+            private.sign(canonical_license_payload(revocation_claims))
+        ).decode("ascii"),
+    }
+    client = TestClient(create_app(
+        tmp_path / "license-api.sqlite3",
+        license_verifier=KernelLicenseVerifier({"api-test-key": public}),
+        license_revocation_verifier=KernelLicenseRevocationVerifier(
+            {"api-test-key": public}
+        ),
+    ))
+    headers = kernel_admin_headers(client)
+
+    initial = client.get("/kernel/license/status", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["configured"] is True
+    assert initial.json()["installed"] is False
+
+    installed = client.post(
+        "/kernel/license/install",
+        headers=headers,
+        json={"document": license_document, "tenant_id": "tenant-api-test"},
+    )
+    assert installed.status_code == 200
+    assert installed.json()["installed"] is True
+
+    active = client.get("/kernel/license/status", headers=headers)
+    assert active.json()["features"] == [
+        {"feature": "kernel.repair.planner", "allowed": True, "reason": "valid"}
+    ]
+
+    revoked = client.post(
+        "/kernel/license/revocations",
+        headers=headers,
+        json={"document": revocation_document},
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["sequence"] == 1
+
+    after_revocation = client.get("/kernel/license/status", headers=headers)
+    assert after_revocation.json()["features"] == [
+        {"feature": "kernel.repair.planner", "allowed": False, "reason": "license_revoked"}
+    ]
+
+
+def test_omniogen_license_status_requires_global_operator_role(tmp_path):
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(tmp_path / "license-api-auth.sqlite3"))
+    created = client.post("/auth/register", json={
+        "email": "license-reader@example.com",
+        "display_name": "License Reader",
+        "password": "kernel-test-password-2026",
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "license-reader@example.com",
+        "password": "kernel-test-password-2026",
+    })
+    reader = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.get("/kernel/license/status", headers=reader).status_code == 403
