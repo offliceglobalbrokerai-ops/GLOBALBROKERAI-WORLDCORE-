@@ -69,12 +69,14 @@ environment before opening the control center:
 export WORLDCORE_KERNEL_ADMINS="user-id-1,user-id-2"
 ```
 
-The account must be created through the account registration flow. The
-operator signs in through the Kernel Control Center; MFA login challenges are
-supported by the interface. An authenticated account that is not in the
-allowlist receives HTTP 403. Missing or invalid sessions receive HTTP 401.
-Successful module, capability and configuration mutations add a separate
-audit event attributed to the operator's account ID.
+Create the operator account through the account registration flow, then
+authenticate and read its `user_id` from `GET /auth/me`. Add that exact ID
+to `WORLDCORE_KERNEL_ADMINS` and restart the backend service. The operator
+signs in through the Kernel Control Center; MFA login challenges are supported
+by the interface. An authenticated account that is not in the allowlist
+receives HTTP 403. Missing or invalid sessions receive HTTP 401. Successful
+module, capability and configuration mutations add a separate audit event
+attributed to the operator's account ID.
 
 Do not put passwords, bearer tokens or API credentials in kernel configuration.
 
