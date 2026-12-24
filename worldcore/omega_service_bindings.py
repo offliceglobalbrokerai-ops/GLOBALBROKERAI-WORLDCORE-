@@ -387,6 +387,11 @@ class ReleaseService:
 
 def build_native_service_bindings(omega: Any) -> dict[str, object]:
     """Return only real service objects with implemented adapter methods."""
+    from worldcore.omega_external_services import (
+        ApiGateway, ExtendedReleaseService, ExtendedWorkflowService,
+        FunctionRegistryService, IdentityService, IntegrationGateway,
+        PluginEngineService, ServiceGateway, TestService,
+    )
     return {
         "agent_fleet": AgentFleetService(omega),
         "decision_engine": DecisionService(omega),
@@ -403,5 +408,13 @@ def build_native_service_bindings(omega: Any) -> dict[str, object]:
         "scheduler": SchedulerService(omega),
         "recovery_service": RecoveryService(omega),
         "backup_service": BackupService(omega),
-        "release_service": ReleaseService(omega),
+        "release_service": ExtendedReleaseService(omega),
+        "workflow_service": ExtendedWorkflowService(omega),
+        "function_registry": FunctionRegistryService(omega),
+        "identity_service": IdentityService(omega),
+        "service_gateway": ServiceGateway(omega),
+        "api_gateway": ApiGateway(omega),
+        "plugin_engine": PluginEngineService(omega),
+        "integration_gateway": IntegrationGateway(omega),
+        "test_service": TestService(omega),
     }
