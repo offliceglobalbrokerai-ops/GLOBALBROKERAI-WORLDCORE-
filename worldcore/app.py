@@ -4229,4 +4229,6 @@ def create_app(
     return application
 
 
-app = create_app()
+# Allow service managers to place persistent state outside the release directory.
+# The value is read once at process startup; each deployment owns its database.
+app = create_app(database_path=os.environ.get("WORLDCORE_DATABASE_PATH", "data/worldcore.db"))
