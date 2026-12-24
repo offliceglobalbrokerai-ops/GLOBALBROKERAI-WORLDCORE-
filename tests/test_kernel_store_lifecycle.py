@@ -1,6 +1,7 @@
 """Regression tests for SQLite connection ownership and in-memory stores."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -611,3 +612,64 @@ def test_kernel_store_refuses_newer_schema_without_modifying_database(tmp_path):
     assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
     assert connection.execute("SELECT value FROM preserve_me").fetchone()[0] == "keep"
     connection.close()
+
+
+def test_kernel_store_creates_verified_backup_before_schema_upgrade(tmp_path, monkeypatch):
+    database = tmp_path / "upgrade.sqlite3"
+    original = KernelStore(database)
+    original.save_module("upgrade-preserve", "1.0.0", "registered", ())
+    original.close()
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+
+    upgraded = KernelStore(database)
+    report = upgraded.integrity_check()
+    backup_path = report["last_migration_backup"]
+    assert report["schema_version"] == 2
+    assert backup_path
+    assert Path(backup_path).is_file()
+    assert Path(backup_path).stat().st_mode & 0o077 == 0
+    assert upgraded.list_modules()[0]["module_id"] == "upgrade-preserve"
+
+    backup = sqlite3.connect(backup_path)
+    assert backup.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert backup.execute(
+        "SELECT module_id FROM kernel_modules WHERE module_id='upgrade-preserve'"
+    ).fetchone()[0] == "upgrade-preserve"
+    assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    backup.close()
+    upgraded.close()
+
+
+def test_failed_schema_upgrade_rolls_back_and_keeps_pre_migration_backup(tmp_path, monkeypatch):
+    database = tmp_path / "failed-upgrade.sqlite3"
+    original = KernelStore(database)
+    original.save_module("rollback-preserve", "1.0.0", "registered", ())
+    original.close()
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+
+    def fail_during_migration(self):
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._create_migration_backup(1)
+            connection.execute("CREATE TABLE migration_must_rollback (value TEXT)")
+            raise RuntimeError("simulated migration failure")
+
+    monkeypatch.setattr(KernelStore, "_initialize", fail_during_migration)
+    with pytest.raises(RuntimeError, match="simulated migration failure"):
+        KernelStore(database)
+
+    connection = sqlite3.connect(database)
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute(
+        "SELECT module_id FROM kernel_modules WHERE module_id='rollback-preserve'"
+    ).fetchone()[0] == "rollback-preserve"
+    assert connection.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='migration_must_rollback'"
+    ).fetchone() is None
+    connection.close()
+
+    backups = list(tmp_path.glob("failed-upgrade.sqlite3.pre-migration-v1-to-v2-*.sqlite3"))
+    assert len(backups) == 1
+    backup = sqlite3.connect(backups[0])
+    assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    backup.close()
