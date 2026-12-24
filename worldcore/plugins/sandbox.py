@@ -351,9 +351,11 @@ class PluginProcessSupervisor:
                 text=False, shell=False, cwd=root,
                 env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
                 close_fds=True, start_new_session=(os.name == "posix"),
+                creationflags=0x00000004 if windows_job is not None else 0,
             )
             if windows_job is not None:
                 windows_job.assign(int(process._handle))
+                windows_job.resume_primary_thread(int(process._thread))
         except BaseException as launch_error:
             if process is not None and process.poll() is None:
                 try:
