@@ -55,3 +55,14 @@ The status field `module_execution_mode=declarative_metadata_only` describes
 OMEGA's module lifecycle authority only. It does not mean that all WORLDCORE
 features are non-executing: the separately controlled AI task worker executes
 explicitly requested AI tasks through the selected provider.
+
+
+## Interactive operator panel
+
+The frontend OMEGA panel consumes the typed `GET /omega/status` inventory and
+exposes enable/disable commands for registered modules through OMEGA's own
+lifecycle endpoints. The OMEGA authority module is deliberately protected from
+self-disable in the UI and backend. The panel also displays the initialized
+service bindings and pinned external-component integration states. These
+inventories remain descriptive: a bound object or enabled module is not a
+substitute for a service-level health probe or production certification.
