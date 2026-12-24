@@ -60,3 +60,28 @@ def test_kernel_cli_refuses_restore_over_existing_database(tmp_path, capsys):
     ]) == 2
     assert destination.read_text(encoding="utf-8") == "preserve"
     assert "FileExistsError" in capsys.readouterr().err
+
+def test_kernel_cli_manages_module_lifecycle_and_capabilities(tmp_path, capsys):
+    database = tmp_path / "kernel.sqlite3"
+
+    assert main(["--database", str(database), "register", "module.demo", "1.2.0"]) == 0
+    registered = json.loads(capsys.readouterr().out)
+    assert registered["module_id"] == "module.demo"
+    assert registered["state"] == "registered"
+
+    assert main(["--database", str(database), "grant", "module.demo", "demo.read"]) == 0
+    assert json.loads(capsys.readouterr().out)["changed"] is True
+
+    assert main(["--database", str(database), "enable", "module.demo"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "enabled"
+
+    assert main(["--database", str(database), "disable", "module.demo"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "disabled"
+
+    assert main(["--database", str(database), "revoke", "module.demo", "demo.read"]) == 0
+    assert json.loads(capsys.readouterr().out)["changed"] is True
+
+    assert main(["--database", str(database), "unregister", "module.demo"]) == 0
+    assert json.loads(capsys.readouterr().out)["module_id"] == "module.demo"
+    assert main(["--database", str(database), "modules"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
