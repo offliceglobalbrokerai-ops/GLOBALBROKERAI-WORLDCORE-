@@ -619,7 +619,7 @@ def test_kernel_store_creates_verified_backup_before_schema_upgrade(tmp_path, mo
     original = KernelStore(database)
     original.save_module("upgrade-preserve", "1.0.0", "registered", ())
     original.close()
-    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 3)
 
     upgraded = KernelStore(database)
     report = upgraded.integrity_check()
@@ -645,7 +645,7 @@ def test_failed_schema_upgrade_rolls_back_and_keeps_pre_migration_backup(tmp_pat
     original = KernelStore(database)
     original.save_module("rollback-preserve", "1.0.0", "registered", ())
     original.close()
-    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 3)
 
     def fail_during_migration(self):
         with self._lock, self._connect() as connection:
@@ -680,7 +680,7 @@ def test_kernel_store_refuses_migration_when_backup_creation_fails(tmp_path, mon
     original = KernelStore(database)
     original.save_module("must-remain", "1.0.0", "registered", ())
     original.close()
-    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 3)
 
     def fail_backup(self, schema_version):
         raise OSError("simulated backup storage failure")
