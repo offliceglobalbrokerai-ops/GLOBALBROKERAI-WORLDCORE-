@@ -194,7 +194,7 @@ def test_kernel_admin_mutations_are_attributed_in_audit_log(tmp_path, monkeypatc
     audit = client.get("/kernel/audit", headers=headers)
     assert audit.status_code == 200
     assert any(
-        item["action"] == "kernel.admin.module.registered"
+        item["action"] == "kernel.module.registered"
         and item["actor_id"] == client.get("/auth/me", headers=headers).json()["user_id"]
         for item in audit.json()["entries"]
     )
@@ -260,4 +260,27 @@ def test_kernel_config_mutation_and_audit_are_atomic(tmp_path, monkeypatch):
         client.delete("/kernel/config/runtime.mode", headers=headers)
     assert client.get("/kernel/config/runtime.mode", headers=headers).json()["value"] == "delete-me"
     assert client.get("/kernel/audit", headers=headers).json()["entries"] == audit_before_delete
+
+def test_kernel_module_registration_rolls_back_when_audit_fails(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch, "kernel-module-atomic.sqlite3")
+    kernel = client.app.state.kernel
+    original_append = kernel.store._append_event_transaction
+
+    def fail_module_audit(connection, event_id, event_name, payload, occurred_at, actor_id="system"):
+        if event_name == "kernel.module.registered":
+            raise OSError("module audit unavailable")
+        return original_append(connection, event_id, event_name, payload, occurred_at, actor_id)
+
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", fail_module_audit)
+    with pytest.raises(OSError, match="module audit unavailable"):
+        client.post(
+            "/kernel/modules", headers=headers,
+            json={"module_id": "must-rollback", "version": "1.0.0"},
+        )
+    assert all(item.module_id != "must-rollback" for item in kernel.list_modules())
+    assert not any(
+        item["action"] == "kernel.module.registered"
+        and item["payload"].get("module_id") == "must-rollback"
+        for item in kernel.list_audit()
+    )
 
