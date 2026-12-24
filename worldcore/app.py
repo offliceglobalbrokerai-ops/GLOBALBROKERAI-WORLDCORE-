@@ -21,6 +21,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omniogen.missions import MissionAuthorization, MissionCreate, MissionStore, create_mission_router
+from worldcore.omniogen.impact import ImpactPlan, ImpactPreview
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -780,6 +781,22 @@ def create_app(
     def list_ai_providers() -> dict[str, list[str]]:
         return {"providers": list(application.state.ai_orchestrator.available_providers())}
 
+    @application.post("/omniogen/impact-preview", tags=["omniogen"])
+    def preview_impact(payload: ImpactPlan):
+        mission = application.state.mission_store.get(payload.mission_id)
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=404, detail="Mission Contract not found for this runtime")
+        try:
+            kernel.require_capability(mission["module_id"], payload.capability)
+        except PermissionError:
+            mission = {**mission, "capabilities": []}
+        result = ImpactPreview.assess(payload, mission)
+        application.state.mission_store.append_receipt(
+            payload.mission_id, "impact.preview", "omniogen",
+            {key: value for key, value in result.items() if key not in {"mission_id"}},
+        )
+        return result
+
     @application.post("/tasks", status_code=201, tags=["tasks"])
     def create_task(payload: TaskCreate) -> dict[str, object]:
         """Persist only tasks bound to a contract owned by the AI runtime."""
@@ -811,6 +828,22 @@ def create_app(
                 mission = application.state.mission_store.get(str(mission_id))
                 if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
                     raise PermissionError("Mission contract is not valid for the AI runtime")
+                execution_preview = ImpactPreview.assess(
+                    ImpactPlan(
+                        mission_id=str(mission_id), action="ai.task.execute",
+                        target=f"{task['provider']}:{task['model']}",
+                        capability=application.state.ai_runtime_capability,
+                        estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
+                        reversibility="reversible", external_side_effect=False,
+                        data_sensitivity="internal",
+                    ), mission,
+                )
+                if execution_preview["decision"] != "allow":
+                    raise PermissionError("Impact Preview blocked task execution: " + ",".join(execution_preview["reasons"] or ["approval_required"]))
+                application.state.mission_store.append_receipt(
+                    str(mission_id), "impact.execution_gate", application.state.ai_runtime_module_id,
+                    {"task_id": task_id, "decision": execution_preview["decision"], "risk": execution_preview["risk"]},
+                )
                 application.state.mission_store.consume(
                     str(mission_id),
                     MissionAuthorization(
@@ -960,6 +993,28 @@ def create_app(
         return {"mission_id": mission_id, "revoked": revoked}
 
 
+    @application.post("/organizations/{organization_id}/omniogen/impact-preview", tags=["tenant-omniogen"])
+    def preview_tenant_impact(organization_id: str, payload: ImpactPlan, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        mission = application.state.mission_store.get(payload.mission_id, tenant_id=context.organization_id)
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=404, detail="Mission Contract not found for this organization")
+        try:
+            kernel.require_capability(mission["module_id"], payload.capability)
+        except PermissionError:
+            mission = {**mission, "capabilities": []}
+        result = ImpactPreview.assess(payload, mission)
+        application.state.mission_store.append_receipt(
+            payload.mission_id, "impact.preview", str(user["user_id"]),
+            {key: value for key, value in result.items() if key != "mission_id"},
+            tenant_id=context.organization_id,
+        )
+        return result
+
     @application.post("/organizations/{organization_id}/tasks", status_code=201, tags=["tenant-tasks"])
     def create_tenant_task(organization_id: str, payload: TaskCreate, request: Request):
         user, _ = require_account(request)
@@ -1019,6 +1074,23 @@ def create_app(
             raise HTTPException(status_code=403, detail="Mission Contract is not valid for this organization and AI runtime")
         try:
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
+            execution_preview = ImpactPreview.assess(
+                ImpactPlan(
+                    mission_id=str(mission_id), action="ai.task.execute",
+                    target=f"{task['provider']}:{task['model']}",
+                    capability=application.state.ai_runtime_capability,
+                    estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
+                    reversibility="reversible", external_side_effect=False,
+                    data_sensitivity="internal",
+                ), mission,
+            )
+            if execution_preview["decision"] != "allow":
+                raise PermissionError("Impact Preview blocked task execution: " + ",".join(execution_preview["reasons"] or ["approval_required"]))
+            application.state.mission_store.append_receipt(
+                str(mission_id), "impact.execution_gate", str(user["user_id"]),
+                {"task_id": task_id, "decision": execution_preview["decision"], "risk": execution_preview["risk"]},
+                tenant_id=context.organization_id,
+            )
             application.state.mission_store.consume(
                 str(mission_id),
                 MissionAuthorization(capability=application.state.ai_runtime_capability, action="ai.task.execute", steps=1),
