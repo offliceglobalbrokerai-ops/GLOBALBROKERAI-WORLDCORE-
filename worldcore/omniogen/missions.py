@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -43,6 +44,19 @@ class MissionStore:
             Path(self.path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""
+                CREATE TABLE IF NOT EXISTS omniogen_execution_receipts (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    receipt_id TEXT NOT NULL UNIQUE,
+                    occurred_at TEXT NOT NULL,
+                    mission_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    details TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL,
+                    receipt_hash TEXT NOT NULL
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS omniogen_missions (
                     mission_id TEXT PRIMARY KEY,
                     module_id TEXT NOT NULL,
@@ -64,6 +78,69 @@ class MissionStore:
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
+
+    @staticmethod
+    def _receipt_hash(payload: dict[str, Any]) -> str:
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _append_receipt(db: sqlite3.Connection, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any]) -> dict[str, Any]:
+        previous = db.execute("SELECT receipt_hash FROM omniogen_execution_receipts ORDER BY sequence DESC LIMIT 1").fetchone()
+        payload = {
+            "receipt_id": str(uuid4()),
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+            "mission_id": mission_id,
+            "event_type": event_type,
+            "actor_id": actor_id,
+            "details": details,
+            "previous_hash": previous["receipt_hash"] if previous else "0" * 64,
+        }
+        receipt_hash = MissionStore._receipt_hash(payload)
+        db.execute("""
+            INSERT INTO omniogen_execution_receipts
+            (receipt_id,occurred_at,mission_id,event_type,actor_id,details,previous_hash,receipt_hash)
+            VALUES (?,?,?,?,?,?,?,?)
+        """, (payload["receipt_id"], payload["occurred_at"], mission_id, event_type, actor_id,
+              json.dumps(details, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+              payload["previous_hash"], receipt_hash))
+        return {**payload, "receipt_hash": receipt_hash}
+
+    def append_receipt(self, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any]) -> dict[str, Any]:
+        with self.lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return self._append_receipt(db, mission_id, event_type, actor_id, details)
+
+    def list_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.lock, self._connect() as db:
+            rows = db.execute("SELECT * FROM omniogen_execution_receipts ORDER BY sequence DESC LIMIT ?", (max(1, min(limit, 500)),)).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item["details"])
+            result.append(item)
+        return result
+
+    def verify_receipts(self) -> dict[str, Any]:
+        with self.lock, self._connect() as db:
+            rows = db.execute("SELECT * FROM omniogen_execution_receipts ORDER BY sequence ASC").fetchall()
+        previous_hash = "0" * 64
+        for expected, row in enumerate(rows, start=1):
+            if row["sequence"] != expected:
+                return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "sequence_gap"}
+            if row["previous_hash"] != previous_hash:
+                return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "previous_hash_mismatch"}
+            payload = {
+                "receipt_id": row["receipt_id"], "occurred_at": row["occurred_at"],
+                "mission_id": row["mission_id"], "event_type": row["event_type"],
+                "actor_id": row["actor_id"], "details": json.loads(row["details"]),
+                "previous_hash": row["previous_hash"],
+            }
+            calculated = MissionStore._receipt_hash(payload)
+            if calculated != row["receipt_hash"]:
+                return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "receipt_hash_mismatch"}
+            previous_hash = row["receipt_hash"]
+        return {"valid": True, "checked": len(rows), "head_hash": previous_hash, "reason": None}
 
     @staticmethod
     def _public(row: sqlite3.Row) -> dict[str, Any]:
@@ -96,6 +173,11 @@ class MissionStore:
                  max_steps,max_cost_units,max_impact_units,status)
                 VALUES (?,?,?,?,?,?,?,?,?,'active')
             """, values)
+            self._append_receipt(db, mission_id, "mission.created", payload.module_id, {
+                "capabilities": sorted(payload.capabilities),
+                "expires_at": expiry.astimezone(timezone.utc).isoformat(),
+                "max_steps": payload.max_steps,
+            })
             row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
         return self._public(row)
 
@@ -139,14 +221,24 @@ class MissionStore:
                 WHERE mission_id=? AND status='active'
             """, (next_steps, next_cost, next_impact, mission_id))
             updated = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
+            self._append_receipt(db, mission_id, "action.authorized", mission["module_id"], {
+                "action": request.action, "capability": request.capability,
+                "steps": request.steps, "cost_units": request.cost_units,
+                "impact_units": request.impact_units, "used_steps": next_steps,
+                "used_cost_units": next_cost, "used_impact_units": next_impact,
+            })
         return self._public(updated)
 
     def revoke(self, mission_id: str) -> bool:
         with self.lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
                 "UPDATE omniogen_missions SET status='revoked' WHERE mission_id=? AND status='active'",
                 (mission_id,),
             )
+            if cursor.rowcount == 1:
+                mission = db.execute("SELECT module_id FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
+                self._append_receipt(db, mission_id, "mission.revoked", mission["module_id"], {})
         return cursor.rowcount == 1
 
 
@@ -174,6 +266,14 @@ def create_mission_router(database_path: str | Path, kernel: Any, store: Mission
     def list_missions():
         return {"missions": store.list()}
 
+    @router.get("/evidence")
+    def list_execution_evidence(limit: int = 100):
+        return {"receipts": store.list_receipts(limit), "verification": store.verify_receipts()}
+
+    @router.get("/evidence/verify")
+    def verify_execution_evidence():
+        return store.verify_receipts()
+
     @router.get("/{mission_id}")
     def get_mission(mission_id: str):
         mission = store.get(mission_id)
@@ -192,6 +292,9 @@ def create_mission_router(database_path: str | Path, kernel: Any, store: Mission
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except PermissionError as exc:
+            store.append_receipt(mission_id, "action.denied", mission["module_id"], {
+                "capability": payload.capability, "action": payload.action, "reason": str(exc),
+            })
             kernel.record_event("omniogen.mission.denied", {"mission_id": mission_id, "capability": payload.capability, "action": payload.action, "reason": str(exc)}, actor_id=mission["module_id"])
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         kernel.record_event("omniogen.mission.authorized", {"mission_id": mission_id, "capability": payload.capability, "action": payload.action, "usage": {"steps": consumed["used_steps"], "cost_units": consumed["used_cost_units"], "impact_units": consumed["used_impact_units"]}}, actor_id=mission["module_id"])
