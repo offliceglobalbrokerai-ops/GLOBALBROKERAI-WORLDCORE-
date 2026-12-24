@@ -106,6 +106,18 @@ def test_tenant_mission_contract_is_scoped_and_governs_task_execution(tmp_path):
     )
     assert refreshed.json()["used_steps"] == 1
 
+    tenant_evidence = client.get(
+        f"/organizations/{org_a}/omniogen/missions/evidence",
+        headers=owner_a,
+    )
+    assert tenant_evidence.status_code == 200
+    assert tenant_evidence.json()["verification"]["valid"] is True
+    assert any(item["mission_id"] == mission_id for item in tenant_evidence.json()["receipts"])
+
+    global_evidence = client.get("/omniogen/missions/evidence")
+    assert global_evidence.status_code == 200
+    assert all(item["mission_id"] != mission_id for item in global_evidence.json()["receipts"])
+
 
 def test_tenant_ai_task_requires_a_tenant_scoped_mission(tmp_path):
     client = TestClient(create_app(tmp_path / "tenant-required.sqlite3"))
