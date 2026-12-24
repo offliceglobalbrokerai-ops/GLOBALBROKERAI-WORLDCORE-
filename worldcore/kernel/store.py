@@ -54,6 +54,7 @@ class KernelStore:
         self._memory_recovery_lock = RLock()
         self._memory_connection: sqlite3.Connection | None = None
         self._closed = False
+        self._last_migration_backup: str | None = None
         if self.database_path == ":memory:":
             self._memory_connection = sqlite3.connect(
                 ":memory:", timeout=10, check_same_thread=False
@@ -158,6 +159,17 @@ class KernelStore:
             # Serialize schema inspection and migration across independent store instances.
             connection.execute("BEGIN IMMEDIATE")
             schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            existing_tables = {
+                row["name"] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                ).fetchall()
+            }
+            if (
+                schema_version < self.SCHEMA_VERSION
+                and existing_tables
+                and self.database_path != ":memory:"
+            ):
+                self._create_migration_backup(schema_version)
             if schema_version > self.SCHEMA_VERSION:
                 raise RuntimeError(
                     f"database schema version {schema_version} is newer than supported "
@@ -366,6 +378,60 @@ class KernelStore:
             )
             # The version marker is committed atomically with every schema change.
             connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
+
+
+    def _create_migration_backup(self, schema_version: int) -> str:
+        """Create and verify a private SQLite snapshot before changing an existing schema."""
+        source_path = Path(self.database_path).expanduser().resolve(strict=True)
+        timestamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%f%z")
+        target = source_path.with_name(
+            f"{source_path.name}.pre-migration-v{schema_version}-to-v{self.SCHEMA_VERSION}-{timestamp}.sqlite3"
+        )
+        flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(target, flags, 0o600)
+        try:
+            if os.name == "posix":
+                os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
+
+        source = None
+        backup = None
+        try:
+            # The initialization connection holds BEGIN IMMEDIATE to fence writers.
+            # A separate reader copies the committed pre-migration snapshot.
+            source = sqlite3.connect(str(source_path), timeout=10)
+            source.execute("PRAGMA busy_timeout = 10000")
+            backup = sqlite3.connect(str(target), timeout=10)
+            backup.execute("PRAGMA busy_timeout = 10000")
+            source.backup(backup)
+            integrity = str(backup.execute("PRAGMA integrity_check").fetchone()[0])
+            foreign_key_errors = backup.execute("PRAGMA foreign_key_check").fetchall()
+            tables = {
+                row[0] for row in backup.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if {"kernel_audit_log", "kernel_events"}.issubset(tables):
+                audit = self._audit_integrity_connection(backup)
+                if not audit.get("ok"):
+                    raise RuntimeError("pre-migration backup audit verification failed")
+            if integrity != "ok" or foreign_key_errors:
+                raise RuntimeError("pre-migration backup integrity verification failed")
+            backup.commit()
+            with target.open("rb+") as stream:
+                stream.flush()
+                os.fsync(stream.fileno())
+            self._last_migration_backup = str(target)
+            return str(target)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        finally:
+            if backup is not None:
+                backup.close()
+            if source is not None:
+                source.close()
 
     @staticmethod
     def _append_event_transaction(
@@ -1487,6 +1553,7 @@ class KernelStore:
         return {
             "ok": result == "ok" and not foreign_key_errors,
             "schema_version": schema_version,
+            "last_migration_backup": self._last_migration_backup,
             "integrity": result,
             "foreign_key_errors": len(foreign_key_errors),
             "counts": counts,
