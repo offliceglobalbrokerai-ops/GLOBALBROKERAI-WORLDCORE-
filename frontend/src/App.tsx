@@ -8,6 +8,7 @@ import GlobalEntry from "./GlobalEntry";
 import WorkforcePanel from "./WorkforcePanel";
 import BusinessOSPanel from "./BusinessOSPanel";
 import Core1Explorer from "./Core1Explorer";
+import KernelRuntimePanel from "./KernelRuntimePanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -24,6 +25,7 @@ function Dashboard() {
   const [data, setData] = useState<Snapshot>(empty);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [kernelRuntimeOpen, setKernelRuntimeOpen] = useState(false);
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState("");
   const [provider, setProvider] = useState("ollama");
@@ -165,6 +167,14 @@ function Dashboard() {
 
       <PicoPanel />
       <IntelligencePanel />
+
+      <section className="panel" style={{ marginTop: 16, marginBottom: 16 }}>
+        <div className="panel-heading">
+          <div><p className="eyebrow">KERNEL CONTROL</p><h2>Kernel Runtime</h2><p className="muted">Centrální provozní jádro, diagnostika, integrita, události a správa modulů.</p></div>
+          <button className="primary" onClick={() => setKernelRuntimeOpen((open) => !open)}>{kernelRuntimeOpen ? "Skrýt Kernel Runtime" : "Otevřít Kernel Runtime X"}</button>
+        </div>
+      </section>
+      {kernelRuntimeOpen && <KernelRuntimePanel onClose={() => setKernelRuntimeOpen(false)} />}
 
       <section className="lower-grid">
         <div className="panel"><div className="panel-heading"><div><p className="eyebrow">KERNEL</p><h2>Modules</h2></div></div>{data.modules.length ? data.modules.map((item) => <div className="list-row" key={item.module_id}><strong>{item.module_id}</strong><span>{item.version} · {item.state}</span></div>) : <p className="muted">No kernel modules registered.</p>}</div>
