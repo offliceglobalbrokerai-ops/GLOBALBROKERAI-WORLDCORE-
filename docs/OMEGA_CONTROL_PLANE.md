@@ -213,3 +213,42 @@ agent execution remains governed by the existing workforce and Kernel
 authorization paths. The registry persists in the application's SQLite
 database. Focused source tests cover seeding, persistence, lifecycle changes
 and invalid/duplicate profile rejection; tests have not been run here.
+
+
+## OMEGA end-to-end coordination, approvals, journal and recovery
+
+The six additional control-plane capabilities are now represented by durable
+SQLite-backed workflows and operator-only APIs:
+
+1. **Agent coordination:** `POST /omega/agent-tasks` matches enabled agents
+   to declared task types, creates a transparent three-step plan, and records
+   assignments. It does not invoke models or execute agent code.
+2. **Priority scheduler:** `GET /omega/agent-tasks` lists the persistent
+   queue; `POST /omega/agent-tasks/{id}/claim` atomically claims queued work
+   with a five-minute coordinator lease. Priorities are bounded to -1000..1000.
+3. **Result review:** `POST /omega/agent-tasks/{id}/review` records accepted,
+   rework or rejected outcomes. Rework returns a task to the queue.
+4. **Risk approvals:** `POST /omega/approvals` records sensitive-operation
+   requests (payments, transfers, publication, deletion, deployment and
+   similar actions); `GET /omega/approvals` lists them and
+   `POST /omega/approvals/{id}/decision` records an explicit operator
+   approval or rejection. Approval is not execution.
+5. **Durable command journal:** `POST /omega/commands` and
+   `GET /omega/commands` persist command metadata and outcomes, with
+   idempotency-key protection against duplicate submission.
+6. **Monitoring and recovery:** `GET /omega/monitor` aggregates worker,
+   agent-task, approval, command and recovery states. `POST /omega/recovery`
+   records a bounded recovery plan; `POST /omega/recovery/{id}/advance`
+   records recovered/retryable/terminal outcomes with capped exponential
+   backoff. It deliberately does not restart components automatically.
+
+Every endpoint is restricted to configured OMEGA platform operators and
+mutations emit actor-attributed Kernel audit events. The task coordinator
+creates plans and assignments only: no specialist model execution is implied.
+A recorded approval never triggers a payment or other side effect. Recovery
+records never restart a worker or module. These explicit boundaries prevent
+administrative metadata from being mistaken for execution authority.
+
+Focused source tests cover assignment, claim, review, journal idempotency,
+approval gates, bounded recovery and monitoring. Tests have not been run in
+the target environment; no production readiness claim is made.
