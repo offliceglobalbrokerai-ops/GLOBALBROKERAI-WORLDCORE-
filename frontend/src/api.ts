@@ -49,6 +49,7 @@ export type Task = {
   result?: string | null;
   error?: string | null;
   created_at?: string;
+  mission_contract_id?: string | null;
 };
 
 export type MissionContract = {
