@@ -68,3 +68,31 @@ def test_catalog_corruption_is_rejected(tmp_path):
     path.write_text(json.dumps({"catalog_id": "OMEGA_MASTER_500", "functions": []}))
     with pytest.raises(OmegaCapabilityError, match="exactly 500"):
         OmegaCapabilityRegistry(path).list_functions()
+
+@pytest.mark.parametrize("function_id", ["001", "250", "500"])
+def test_second_subfunction_validates_result_envelope(function_id):
+    registry = OmegaCapabilityRegistry()
+    result = registry.validate_subfunction_result(
+        function_id, "req-2", "tenant-1", {"accepted": True, "score": 1}
+    )
+    assert result["valid"] is True
+    assert result["subfunction_id"] == f"{function_id}.02"
+    assert result["checks"]["json_serializable"] is True
+    assert result["domain_execution_status"] == "not_implemented"
+
+
+@pytest.mark.parametrize(
+    "request_id,scope_id,result",
+    [
+        ("", "tenant", {}),
+        ("req", "", {}),
+        ("req", "tenant", []),
+        ("req", "tenant", {"bad": object()}),
+    ],
+)
+def test_second_subfunction_rejects_invalid_results(request_id, scope_id, result):
+    with pytest.raises(OmegaCapabilityError):
+        OmegaCapabilityRegistry().validate_subfunction_result(
+            "001", request_id, scope_id, result
+        )
+
