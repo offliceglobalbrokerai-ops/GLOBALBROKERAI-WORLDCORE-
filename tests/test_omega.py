@@ -358,3 +358,44 @@ def test_omega_plugin_commit_is_not_reported_failed_by_subscriber_exception(tmp_
     assert plugins.get("durable.plugin") is not None
     assert kernel.store.list_plugin_manifests()[0]["plugin_id"] == "durable.plugin"
     assert kernel.event_delivery_status()["ok"] is False
+
+
+
+def test_omega_central_brain_routes_objective_and_never_authorizes_execution(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-brain.sqlite3"))
+    plan = omega.plan_objective("Review the frontend panel and its API integration")
+
+    assert plan["domain"] == "api"
+    assert plan["decision"] == "plan_ready_for_review"
+    assert plan["execution_authorized"] is False
+    assert plan["steps"][0]["owner_agent_id"] == "agent-11"
+    assert plan["steps"][2]["owner_agent_id"] == "agent-40"
+
+
+def test_omega_central_brain_flags_irreversible_actions_for_human_approval(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-brain-risk.sqlite3"))
+    plan = omega.plan_objective("Delete the production database")
+
+    assert plan["risk_level"] == "high"
+    assert plan["approval_required"] is True
+    assert plan["decision"] == "requires_human_approval"
+    assert plan["execution_authorized"] is False
+    assert plan["steps"][2]["requires_human_approval"] is True
+
+
+def test_omega_central_brain_rejects_empty_or_oversized_objectives(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-brain-validation.sqlite3"))
+    with pytest.raises(ValueError, match="must not be empty"):
+        omega.plan_objective("   ")
+    with pytest.raises(ValueError, match="at most 4000"):
+        omega.plan_objective("x" * 4001)
+
+
+def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
+    client = TestClient(create_app(database_path=str(tmp_path / "omega-brain-api.sqlite3")))
+    response = client.post("/omega/brain/plan", json={"objective": "Review security incident response"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["domain"] == "security"
+    assert payload["execution_authorized"] is False
+
