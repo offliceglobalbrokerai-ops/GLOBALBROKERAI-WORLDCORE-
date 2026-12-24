@@ -228,6 +228,7 @@ class ImpactPreview:
                     "requested": plan.estimated_impact_units,
                 },
             } if mission is not None else None),
+            "dependency_graph": dependency_graph,
             "approval_policy": {
                 "medium_risk_or_higher_requires_human_approval": True,
                 "risk_thresholds": {"low": "0", "medium": "1-2", "high": "3-5", "critical": "6+"},
