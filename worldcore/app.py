@@ -45,7 +45,7 @@ class OmegaDecisionRequest(BaseModel):
     decision: str = Field(min_length=1, max_length=2000)
     rationale: str = Field(default="", max_length=4000)
     evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
-    actor: str = Field(default="operator", min_length=1, max_length=200)
+    actor: str = Field(default="operator", min_length=1, max_length=128)
 
 
 class OmegaModuleRelationRequest(BaseModel):
@@ -59,7 +59,7 @@ class OmegaAgentReviewRequest(BaseModel):
     outcome: str = Field(pattern="^(accepted|rejected|needs_revision|pending)$")
     findings: str = Field(default="", max_length=5000)
     evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
-    reviewer: str = Field(default="operator", min_length=1, max_length=200)
+    reviewer: str = Field(default="operator", min_length=1, max_length=128)
 
 
 class OmegaConflictRequest(BaseModel):
