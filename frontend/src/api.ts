@@ -144,6 +144,16 @@ export const api = {
     request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/revoke`, { method: "POST", body: JSON.stringify({ permission }) }),
   authorizePlugin: (pluginId: string, payload: { mission_id: string; permission: string; action: string; steps?: number; cost_units?: number; impact_units?: number }) =>
     request<{ authorized: boolean; execution_started: false; message: string; mission: MissionContract; receipt: { receipt_id: string; event_type: string; receipt_hash: string } }>(`/plugins/${encodeURIComponent(pluginId)}/authorize`, { method: "POST", body: JSON.stringify(payload) }),
+  tenantMissions: (organizationId: string) =>
+    request<{ missions: MissionContract[] }>(`/organizations/${encodeURIComponent(organizationId)}/missions`),
+  tenantMission: (organizationId: string, missionId: string) =>
+    request<MissionContract>(`/organizations/${encodeURIComponent(organizationId)}/missions/${encodeURIComponent(missionId)}`),
+  revokeTenantMission: (organizationId: string, missionId: string) =>
+    request<{ mission_id: string; revoked: boolean }>(`/organizations/${encodeURIComponent(organizationId)}/missions/${encodeURIComponent(missionId)}/revoke`, { method: "POST" }),
+  tenantMissionEvidence: (organizationId: string, limit = 100) =>
+    request<{ receipts: Array<{ sequence: number; receipt_id: string; tenant_id?: string | null; occurred_at: string; mission_id: string; event_type: string; actor_id: string; details: Record<string, unknown>; previous_hash: string; receipt_hash: string }>; verification: { valid: boolean; checked: number; head_hash?: string; broken_at?: number; reason?: string | null } }>(`/organizations/${encodeURIComponent(organizationId)}/missions/evidence?limit=${Math.max(1, Math.min(500, Math.floor(limit)))}`),
+  verifyTenantMissionEvidence: (organizationId: string) =>
+    request<{ valid: boolean; checked: number; head_hash?: string; broken_at?: number; reason?: string | null }>(`/organizations/${encodeURIComponent(organizationId)}/missions/evidence/verify`),
   createTenantPluginMission: (organizationId: string, payload: { module_id: string; purpose: string; capabilities: string[]; forbidden_actions?: string[]; expires_at: string; max_steps?: number; max_cost_units?: number; max_impact_units?: number }) =>
     request<MissionContract>(`/organizations/${encodeURIComponent(organizationId)}/missions`, { method: "POST", body: JSON.stringify(payload) }),
   executeTenantPlugin: (organizationId: string, pluginId: string, payload: { mission_id: string; version: string; permission: string; action: string; payload?: Record<string, unknown> }) =>
