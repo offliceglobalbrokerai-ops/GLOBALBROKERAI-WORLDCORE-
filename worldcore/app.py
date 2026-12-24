@@ -885,6 +885,7 @@ def create_app(
                         reversibility="reversible",
                         external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                         data_sensitivity="internal",
+                        context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
                     )
                     if not application.state.impact_approval_store.consume_approval(
                         task.get("impact_approval_id"), approval_plan, tenant_id=None,
@@ -1179,6 +1180,7 @@ def create_app(
                     reversibility="reversible",
                     external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                     data_sensitivity="internal",
+                    context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
                 )
                 if not application.state.impact_approval_store.consume_approval(
                     task.get("impact_approval_id"), approval_plan, tenant_id=context.organization_id,
