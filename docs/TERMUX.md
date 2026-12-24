@@ -29,8 +29,17 @@ silently pull or replace an existing checkout.
 bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"
 ```
 
-Open `http://127.0.0.1:8000/health` on the same device. The launcher uses the guarded `worldcore-serve` command and binds to loopback. Stop the service with
-Ctrl+C. Data is stored locally in the repository's `data/` directory.
+Open `http://127.0.0.1:8000/health` on the same device to check the API. The launcher uses the guarded `worldcore-serve` command and binds to loopback. Stop the service with Ctrl+C. Data is stored locally in the repository's `data/` directory.
+
+## Start the visual interface
+
+Keep the API running in the first Termux session. Open a second Termux session and run:
+
+```bash
+bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start-frontend.sh"
+```
+
+The first run installs Node.js LTS if npm is unavailable and downloads the frontend packages. Then open `http://127.0.0.1:5173` in the browser on the same Android device. The interface and API both remain bound to loopback; they are not published to the internet. Stop the frontend with Ctrl+C.
 
 ## Constraints
 
