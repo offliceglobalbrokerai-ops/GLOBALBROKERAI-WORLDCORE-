@@ -47,7 +47,8 @@ def test_shutdown_terminates_registered_processes(tmp_path, monkeypatch):
     assert "active-exec" in supervisor._cancelled_ids
 
 
-def test_shutdown_is_idempotent_and_blocks_new_launches():
+def test_shutdown_is_idempotent_and_blocks_new_launches(tmp_path):
+    (tmp_path / "main.py").write_text("pass\\n", encoding="utf-8")
     supervisor = PluginProcessSupervisor(["sandbox-launcher"])
     first = supervisor.shutdown()
     second = supervisor.shutdown()
@@ -58,7 +59,7 @@ def test_shutdown_is_idempotent_and_blocks_new_launches():
         supervisor.execute(
             plugin_id="plugin.sample",
             version="1.0.0",
-            package_root=".",
+            package_root=tmp_path,
             entrypoint="main.py",
             payload={},
             execution_id="after-shutdown",
