@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "OMNIOGEN Control Center",
+  "short_name": "OMNIOGEN",
+  "description": "Mobilní řídicí panel OMNIOGEN – GLOBALBROKERAI WORLD CORE X",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#0b1422",
+  "theme_color": "#102B50",
+  "lang": "cs",
+  "icons": [
+    {
+      "src": "/omniogen-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
