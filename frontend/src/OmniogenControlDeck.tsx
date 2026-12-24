@@ -60,6 +60,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [permissionDraft, setPermissionDraft] = useState("");
   const [retryPreviews, setRetryPreviews] = useState<Record<string, ImpactPreviewResult>>({});
   const [retryPreviewBusyId, setRetryPreviewBusyId] = useState("");
+  const [taskAttemptViews, setTaskAttemptViews] = useState<Record<string, Array<{ attempt_id: number; attempt_number: number; status: string; started_at: string; finished_at?: string | null; error?: string | null }>>>({});
+  const [attemptsBusyId, setAttemptsBusyId] = useState("");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -150,6 +152,15 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Opakování úlohy selhalo.");
     } finally { setBusy(false); }
+  }
+
+  async function loadTaskAttempts(task: Task) {
+    setAttemptsBusyId(task.task_id); setError("");
+    try {
+      const response = await api.taskAttempts(task.task_id);
+      setTaskAttemptViews(current => ({ ...current, [task.task_id]: response.attempts }));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Historii pokusů se nepodařilo načíst."); }
+    finally { setAttemptsBusyId(""); }
   }
 
   async function createExternalRetryPreview(task: Task) {
@@ -314,6 +325,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       <div className="omni-row"><span>Selhané úlohy</span><strong>{tasks.filter((item) => item.status === "failed").length}</strong></div>
       <div className="omni-contract">{tasks.slice(0, 12).map((task) => <div className="omni-evidence-item" key={task.task_id}>
         <div className="omni-row"><span>{task.prompt.slice(0, 72)}<br />{task.provider} · {task.model}<br /><small>ID {task.task_id} · pokusy {task.attempt_count ?? 0}</small></span><strong>{task.status.toUpperCase()}</strong></div>
+        <button className="omni-button" type="button" disabled={attemptsBusyId === task.task_id} onClick={() => void loadTaskAttempts(task)}>{attemptsBusyId === task.task_id ? "Načítám historii…" : "Zobrazit historii pokusů"}</button>
+        {taskAttemptViews[task.task_id] && <div className="omni-contract"><strong>Historie spuštění</strong>{taskAttemptViews[task.task_id].length === 0 ? <p className="omni-note">Zatím nebyl zaznamenán žádný pokus.</p> : taskAttemptViews[task.task_id].map(attempt => <div className="omni-row" key={attempt.attempt_id}><span>Pokus {attempt.attempt_number}<br />{new Date(attempt.started_at).toLocaleString()} {attempt.finished_at ? "→ " + new Date(attempt.finished_at).toLocaleString() : ""}{attempt.error ? <><br />{attempt.error}</> : ""}</span><strong>{attempt.status.toUpperCase()}</strong></div>)}</div>}
         {task.status === "failed" && (() => {
           const provider = task.provider.toLowerCase();
           const isLocal = provider === "ollama" || provider === "local" || provider.endsWith("-local");
