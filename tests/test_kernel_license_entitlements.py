@@ -94,3 +94,15 @@ def test_tenant_scoped_license_does_not_authorize_another_tenant(tmp_path):
         kernel.require_license_feature(
             "kernel.repair.planner", tenant_id="tenant-other"
         )
+
+
+def test_installed_entitlement_isolated_from_caller_mutation(tmp_path):
+    verifier, document = _signed_license()
+    kernel = Kernel(tmp_path / "license-copy.sqlite3", license_verifier=verifier)
+    kernel.install_license(document, tenant_id="tenant-runtime-test")
+
+    document["payload"]["features"] = []
+
+    kernel.require_license_feature(
+        "kernel.repair.planner", tenant_id="tenant-runtime-test"
+    )
