@@ -178,8 +178,10 @@ class OmegaApprovalStore:
         return [self._decode(row) for row in rows]
 
     def record_approver(self, case_id, approver_id, scopes):
-        if not isinstance(approver_id, str) or not approver_id.strip() or not isinstance(scopes, list):
-            raise ValueError("verified approver identity and scopes are required")
+        if (not isinstance(approver_id, str) or not approver_id.strip()
+                or not isinstance(scopes, list)
+                or any(not isinstance(scope, str) or not scope.strip() for scope in scopes)):
+            raise ValueError("verified approver identity and string scopes are required")
         now = self._now()
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -198,6 +200,8 @@ class OmegaApprovalStore:
     def transition(self, case_id, action, actor, target, scope=None, note=""):
         if target not in self._STATES or not isinstance(actor, str) or not actor.strip():
             raise ValueError("valid target state and authenticated actor are required")
+        if not isinstance(note, str):
+            raise ValueError("approval note must be text")
         now = self._now()
         allowed = {"approved": {"pending"}, "rejected": {"pending"},
             "changes_requested": {"pending"}, "paused": {"pending", "changes_requested"},
@@ -445,8 +449,9 @@ class OmegaDecisionFunctionRuntime:
         if not isinstance(assertion, dict) or assertion.get("verified") is not True:
             raise PermissionError("Approval identity assertion was not verified")
         actor, scopes = assertion.get("approver_id"), assertion.get("scopes", [])
-        if not isinstance(actor, str) or not actor.strip() or not isinstance(scopes, list):
-            raise PermissionError("Verified assertion is missing approver identity or scopes")
+        if (not isinstance(actor, str) or not actor.strip() or not isinstance(scopes, list)
+                or any(not isinstance(scope, str) or not scope.strip() for scope in scopes)):
+            raise PermissionError("Verified assertion is missing approver identity or valid scopes")
         if sequence == 67:
             case = self.approvals.get(case_id)
             if case is None:
@@ -458,9 +463,13 @@ class OmegaDecisionFunctionRuntime:
             return {"case_id": case_id, "approver_id": actor, "identity_verified": True,
                     "registered": True, "case": case, "execution_authorized": False}
         if sequence == 68:
+            if self.approvals.get(case_id) is None:
+                raise KeyError("Approval case not found")
             return {"approver_id": actor, "identity_verified": True,
                     "provider": type(provider).__name__, "execution_authorized": False}
         if sequence == 69:
+            if self.approvals.get(case_id) is None:
+                raise KeyError("Approval case not found")
             scope = data.get("approval_scope")
             if not isinstance(scope, str) or not scope.strip() or scope not in scopes:
                 raise PermissionError("Approver is not authorized for the requested scope")
