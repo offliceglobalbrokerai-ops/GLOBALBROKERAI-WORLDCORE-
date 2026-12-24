@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from threading import RLock
-from uuid import uuid4
 from typing import Any, Callable
+from uuid import uuid4
 
 from worldcore.kernel.prioritization import KernelFindingPrioritizer
 
