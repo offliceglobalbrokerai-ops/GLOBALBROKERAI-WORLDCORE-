@@ -1,0 +1,186 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api } from "./api";
+
+type KernelModule = { module_id: string; version: string; state: string; dependencies?: string[]; dependency_constraints?: Record<string, string> };
+type ConfigItem = { key: string; value: unknown; updated_at?: string };
+type KernelSnapshot = {
+  health: Record<string, unknown> | null;
+  status: Record<string, unknown> | null;
+  modules: KernelModule[];
+  settings: ConfigItem[];
+  grants: Record<string, string[]>;
+  audit: Array<Record<string, unknown>>;
+  events: Array<Record<string, unknown>>;
+  auditIntegrity: Record<string, unknown> | null;
+};
+const empty: KernelSnapshot = { health: null, status: null, modules: [], settings: [], grants: {}, audit: [], events: [], auditIntegrity: null };
+
+function pretty(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+function display(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
+export default function KernelControlCenter() {
+  const [snapshot, setSnapshot] = useState<KernelSnapshot>(empty);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [moduleId, setModuleId] = useState("");
+  const [moduleVersion, setModuleVersion] = useState("1.0.0");
+  const [dependencies, setDependencies] = useState("");
+  const [selectedModule, setSelectedModule] = useState("");
+  const [capability, setCapability] = useState("");
+  const [configKey, setConfigKey] = useState("");
+  const [configValue, setConfigValue] = useState("{}");
+  const [activeTab, setActiveTab] = useState<"modules" | "access" | "config" | "audit">("modules");
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const results = await Promise.allSettled([
+      api.kernelHealth(), api.kernelStatus(), api.modules(), api.kernelConfig(),
+      api.kernelCapabilities(), api.kernelAudit(), api.kernelEvents(), api.kernelAuditIntegrity()
+    ]);
+    const [health, status, modules, config, grants, audit, events, integrity] = results;
+    const failed = results.filter((item) => item.status === "rejected");
+    setSnapshot({
+      health: health.status === "fulfilled" ? health.value : null,
+      status: status.status === "fulfilled" ? status.value : null,
+      modules: modules.status === "fulfilled" ? (modules.value.modules as KernelModule[]) : [],
+      settings: config.status === "fulfilled" ? config.value.settings : [],
+      grants: grants.status === "fulfilled" ? grants.value.grants : {},
+      audit: audit.status === "fulfilled" ? audit.value.entries : [],
+      events: events.status === "fulfilled" ? events.value.events : [],
+      auditIntegrity: integrity.status === "fulfilled" ? integrity.value : null
+    });
+    if (failed.length) setError(failed.map((item) => item.status === "rejected" ? (item.reason instanceof Error ? item.reason.message : "API request failed") : "").join(" · "));
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function perform(label: string, action: () => Promise<unknown>) {
+    setBusy(label);
+    setError("");
+    setNotice("");
+    try {
+      await action();
+      setNotice("Změna byla potvrzena serverem.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Operace selhala.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function registerModule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = moduleId.trim();
+    if (!id || !moduleVersion.trim()) return;
+    await perform("register", () => api.kernelRegisterModule({
+      module_id: id,
+      version: moduleVersion.trim(),
+      dependencies: dependencies.split(",").map((item) => item.trim()).filter(Boolean),
+      dependency_constraints: {}
+    }));
+    setModuleId("");
+    setDependencies("");
+  }
+
+  async function saveConfig(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let value: unknown;
+    try { value = JSON.parse(configValue); }
+    catch { setError("Hodnota konfigurace musí být validní JSON."); return; }
+    await perform("config", () => api.kernelSetConfig(configKey.trim(), value));
+    setConfigKey("");
+  }
+
+  const healthy = snapshot.health?.status === "healthy" && snapshot.health?.ok === true;
+  const checks = (snapshot.health?.checks ?? {}) as Record<string, Record<string, unknown>>;
+  const status = snapshot.status ?? {};
+  const execution = checks.execution ?? {};
+
+  return (
+    <section className="panel kernel-center" aria-label="Kernel Control Center">
+      <div className="panel-heading kernel-heading">
+        <div><p className="eyebrow">WORLDCORE / SYSTEM LAYER</p><h2>Kernel Control Center</h2><p className="muted">Řízení jádra, modulů, oprávnění, konfigurace a auditní stopy.</p></div>
+        <div className="kernel-heading-actions">
+          <span className={healthy ? "status-good" : "status-bad"}>{loading ? "NAČÍTÁNÍ" : healthy ? "CORE HEALTHY" : "CORE CHECK REQUIRED"}</span>
+          <button className="secondary" onClick={() => void refresh()} disabled={loading || !!busy}>Obnovit</button>
+        </div>
+      </div>
+
+      {error && <div className="alert" role="alert">{error}</div>}
+      {notice && <div className="kernel-notice" role="status">{notice}</div>}
+
+      <div className="kernel-overview">
+        <article><span>STAV JÁDRA</span><strong className={healthy ? "status-good" : "status-bad"}>{display(snapshot.health?.status ?? "unknown").toUpperCase()}</strong></article>
+        <article><span>MODULY</span><strong>{snapshot.modules.length}</strong></article>
+        <article><span>AKTIVNÍ MODULY</span><strong>{snapshot.modules.filter((item) => item.state === "enabled").length}</strong></article>
+        <article><span>CAPABILITY GRANTS</span><strong>{Object.values(snapshot.grants).reduce((sum, items) => sum + items.length, 0)}</strong></article>
+      </div>
+
+      <div className="kernel-health-grid">
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Kontrola integrity</strong><span className={snapshot.auditIntegrity?.ok === true ? "status-good" : "status-bad"}>{snapshot.auditIntegrity?.ok === true ? "VALID" : "CHECK"}</span></div><p>{display(snapshot.auditIntegrity?.message ?? snapshot.auditIntegrity?.status ?? "Audit integrity status")}</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Plugin execution</strong><span className="status-bad">{display(execution.mode ?? "unknown").toUpperCase()}</span></div><p>Izolace OS není automaticky považována za ověřenou. Metadata kernelu mohou fungovat samostatně.</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Worker pool</strong><span>{display((status.worker_pool as Record<string, unknown> | undefined)?.pending ?? 0)} pending</span></div><p>Režim vykonávání: {display(status.execution ?? "unknown")}</p></div>
+      </div>
+
+      <div className="kernel-tabs" role="tablist" aria-label="Kernel administration">
+        <button className={activeTab === "modules" ? "active" : ""} onClick={() => setActiveTab("modules")}>Moduly</button>
+        <button className={activeTab === "access" ? "active" : ""} onClick={() => setActiveTab("access")}>Oprávnění</button>
+        <button className={activeTab === "config" ? "active" : ""} onClick={() => setActiveTab("config")}>Konfigurace</button>
+        <button className={activeTab === "audit" ? "active" : ""} onClick={() => setActiveTab("audit")}>Audit a události</button>
+      </div>
+
+      {activeTab === "modules" && <div className="kernel-tab-content">
+        <form className="kernel-form" onSubmit={(event) => void registerModule(event)}>
+          <div><label htmlFor="kernel-module-id">ID modulu</label><input id="kernel-module-id" value={moduleId} onChange={(event) => setModuleId(event.target.value)} placeholder="example.analytics" required maxLength={100} /></div>
+          <div><label htmlFor="kernel-module-version">Verze</label><input id="kernel-module-version" value={moduleVersion} onChange={(event) => setModuleVersion(event.target.value)} required maxLength={100} /></div>
+          <div><label htmlFor="kernel-module-deps">Závislosti (oddělené čárkou)</label><input id="kernel-module-deps" value={dependencies} onChange={(event) => setDependencies(event.target.value)} placeholder="core.storage, core.events" /></div>
+          <button className="primary" type="submit" disabled={!!busy || !moduleId.trim()}>{busy === "register" ? "Registruji…" : "Registrovat modul"}</button>
+        </form>
+        <div className="kernel-module-list">
+          {snapshot.modules.length === 0 ? <p className="muted">{loading ? "Načítám moduly…" : "Žádné registrované moduly."}</p> : snapshot.modules.map((item) => <article className="kernel-module" key={item.module_id}>
+            <div className="kernel-module-main"><strong>{item.module_id}</strong><span>{item.version} · {item.state}</span>{item.dependencies?.length ? <small>Závislosti: {item.dependencies.join(", ")}</small> : null}</div>
+            <div className="kernel-actions">
+              {item.state === "enabled" ? <button className="secondary" disabled={!!busy} onClick={() => void perform(item.module_id, () => api.kernelDisableModule(item.module_id))}>Vypnout</button> : <button className="secondary" disabled={!!busy} onClick={() => void perform(item.module_id, () => api.kernelEnableModule(item.module_id))}>Zapnout</button>}
+              <button className="kernel-danger" disabled={!!busy || item.state === "enabled"} onClick={() => { if (window.confirm(`Odebrat modul ${item.module_id}?`)) void perform(item.module_id, () => api.kernelUnregisterModule(item.module_id)); }}>Odebrat</button>
+            </div>
+          </article>)}
+        </div>
+      </div>}
+
+      {activeTab === "access" && <div className="kernel-tab-content">
+        <form className="kernel-form kernel-access-form" onSubmit={(event) => { event.preventDefault(); if (selectedModule && capability.trim()) void perform("grant", () => api.kernelGrantCapability(selectedModule, capability.trim())); }}>
+          <div><label htmlFor="kernel-access-module">Modul</label><select id="kernel-access-module" value={selectedModule} onChange={(event) => setSelectedModule(event.target.value)}><option value="">Vyber modul</option>{snapshot.modules.map((item) => <option key={item.module_id} value={item.module_id}>{item.module_id}</option>)}</select></div>
+          <div><label htmlFor="kernel-capability">Capability</label><input id="kernel-capability" value={capability} onChange={(event) => setCapability(event.target.value)} placeholder="data.read" required /></div>
+          <button className="primary" type="submit" disabled={!!busy || !selectedModule || !capability.trim()}>Přidělit oprávnění</button>
+        </form>
+        <div className="kernel-module-list">{Object.entries(snapshot.grants).map(([id, values]) => <article className="kernel-module" key={id}><div className="kernel-module-main"><strong>{id}</strong><div className="chips">{values.map((value) => <span className="chip" key={value}>{value}<button className="chip-remove" title={`Odebrat ${value}`} onClick={() => void perform("revoke", () => api.kernelRevokeCapability(id, value))}>×</button></span>)}</div></div></article>)}{Object.keys(snapshot.grants).length === 0 && <p className="muted">Žádná oprávnění nejsou přidělena.</p>}</div>
+      </div>}
+
+      {activeTab === "config" && <div className="kernel-tab-content">
+        <form className="kernel-form kernel-config-form" onSubmit={(event) => void saveConfig(event)}>
+          <div><label htmlFor="kernel-config-key">Klíč konfigurace</label><input id="kernel-config-key" value={configKey} onChange={(event) => setConfigKey(event.target.value)} placeholder="runtime.log_level" required /></div>
+          <div><label htmlFor="kernel-config-value">Hodnota (JSON)</label><textarea id="kernel-config-value" rows={3} value={configValue} onChange={(event) => setConfigValue(event.target.value)} /></div>
+          <button className="primary" type="submit" disabled={!!busy || !configKey.trim()}>Uložit nastavení</button>
+        </form>
+        <p className="hint">Toto úložiště přijímá pouze omezená JSON nastavení. Hesla, tokeny a přihlašovací údaje do něj nepatří.</p>
+        <div className="kernel-config-list">{snapshot.settings.map((item) => <article className="kernel-config-item" key={item.key}><div><strong>{item.key}</strong><pre>{pretty(item.value)}</pre></div><button className="kernel-danger" disabled={!!busy} onClick={() => void perform("delete-config", () => api.kernelDeleteConfig(item.key))}>Smazat</button></article>)}{snapshot.settings.length === 0 && <p className="muted">Konfigurace zatím neobsahuje žádná nastavení.</p>}</div>
+      </div>}
+
+      {activeTab === "audit" && <div className="kernel-tab-content kernel-audit-grid">
+        <div><h3>Auditní záznamy</h3>{snapshot.audit.slice(0, 30).map((item, index) => <pre className="kernel-json-row" key={String(item.event_id ?? item.audit_id ?? index)}>{pretty(item)}</pre>)}{snapshot.audit.length === 0 && <p className="muted">Bez auditních záznamů.</p>}</div>
+        <div><h3>Události Kernelu</h3>{snapshot.events.slice(0, 30).map((item, index) => <pre className="kernel-json-row" key={String(item.event_id ?? index)}>{pretty(item)}</pre>)}{snapshot.events.length === 0 && <p className="muted">Bez událostí.</p>}</div>
+      </div>}
+    </section>
+  );
+}
