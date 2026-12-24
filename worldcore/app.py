@@ -410,6 +410,10 @@ def create_app(
     def omega_list_module_relations(module_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
         return {"relations": omega.list_module_relations(module_id, limit)}
 
+    @application.get("/omega/context/module-graph", tags=["omega"])
+    def omega_module_dependency_graph():
+        return omega.module_dependency_graph()
+
     @application.post("/omega/context/agent-tasks/{task_id}/review", tags=["omega"])
     def omega_review_agent_task(task_id: str, payload: OmegaAgentReviewRequest):
         try:
