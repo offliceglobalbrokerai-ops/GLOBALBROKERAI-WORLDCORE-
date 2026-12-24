@@ -177,6 +177,24 @@ class OmegaApprovalStore:
             rows = db.execute("SELECT * FROM omega_approval_cases WHERE (? IS NULL OR state=?) ORDER BY updated_at DESC LIMIT ?", (state, state, limit)).fetchall()
         return [self._decode(row) for row in rows]
 
+    def record_approver(self, case_id, approver_id, scopes):
+        if not isinstance(approver_id, str) or not approver_id.strip() or not isinstance(scopes, list):
+            raise ValueError("verified approver identity and scopes are required")
+        now = self._now()
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
+            if row is None:
+                raise KeyError("Approval case not found")
+            if row["state"] != "pending":
+                raise ValueError("Approver can only be registered on a pending case")
+            history = json.loads(row["history"])
+            history.append({"action": "approver_registered", "actor": approver_id.strip(),
+                "at": now, "scopes": sorted(set(scopes))})
+            db.execute("UPDATE omega_approval_cases SET approver_id=?, history=?, updated_at=? WHERE case_id=?",
+                (approver_id.strip(), json.dumps(history, sort_keys=True), now, case_id))
+            updated = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
+        return self._decode(updated)
     def transition(self, case_id, action, actor, target, scope=None, note=""):
         if target not in self._STATES or not isinstance(actor, str) or not actor.strip():
             raise ValueError("valid target state and authenticated actor are required")
@@ -435,8 +453,10 @@ class OmegaDecisionFunctionRuntime:
                 raise KeyError("Approval case not found")
             if "omega:approval:register" not in scopes:
                 raise PermissionError("Approver lacks registration scope")
+            case = self.approvals.record_approver(case_id, actor, scopes)
+            self._audit_approval("approver_registered", case, actor)
             return {"case_id": case_id, "approver_id": actor, "identity_verified": True,
-                    "registered": True, "execution_authorized": False}
+                    "registered": True, "case": case, "execution_authorized": False}
         if sequence == 68:
             return {"approver_id": actor, "identity_verified": True,
                     "provider": type(provider).__name__, "execution_authorized": False}
