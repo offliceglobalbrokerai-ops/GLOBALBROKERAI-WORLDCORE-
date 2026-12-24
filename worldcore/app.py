@@ -97,6 +97,13 @@ class OmegaCommandCreate(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=160)
 
 
+class OmegaCommandTransition(BaseModel):
+    model_config = {"extra": "forbid"}
+    status: str = Field(pattern="^(running|completed|failed|cancelled)$")
+    result: dict[str, object] | None = None
+    error_code: str | None = Field(default=None, max_length=80)
+
+
 class OmegaApprovalCreate(BaseModel):
     model_config = {"extra": "forbid"}
     action_type: str = Field(min_length=1, max_length=40)
@@ -1156,6 +1163,15 @@ def create_app(
         require_omega_operator(request)
         return omega.agent_task_queue()
 
+    @application.post("/omega/agent-tasks/claim-next", tags=["omega"])
+    def omega_claim_next_task(request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        result=omega.claim_next_agent_task(str(operator["user_id"]))
+        if result is None:
+            return {"authority":"OMEGA","status":"queue_empty"}
+        kernel.record_event("omega.agent_task.claimed",{"task_id":result["task_id"],"priority":result["priority"]},actor_id=str(operator["user_id"]))
+        return result
+
     @application.post("/omega/agent-tasks/{task_id}/claim", tags=["omega"])
     def omega_claim_task(task_id: str, request: Request) -> dict[str, object]:
         operator=require_omega_operator(request)
@@ -1180,6 +1196,15 @@ def create_app(
             result=omega.journal_command(payload.command_type,str(operator["user_id"]),payload.payload,payload.idempotency_key)
         except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
         kernel.record_event("omega.command.journaled",{"command_id":result["command_id"],"command_type":payload.command_type},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/commands/{command_id}/transition", tags=["omega"])
+    def omega_transition_command(command_id: str, payload: OmegaCommandTransition, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.transition_command(command_id,payload.status,payload.result,payload.error_code)
+        except (ValueError,KeyError) as exc: raise HTTPException(status_code=409,detail=str(exc)) from exc
+        kernel.record_event("omega.command.transitioned",{"command_id":command_id,"status":payload.status},actor_id=str(operator["user_id"]))
         return result
 
     @application.get("/omega/commands", tags=["omega"])
