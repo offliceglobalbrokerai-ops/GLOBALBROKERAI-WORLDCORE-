@@ -132,7 +132,7 @@ export default function KernelControlCenter() {
     window.dispatchEvent(new Event("worldcore:session-updated"));
   }
 
-  async function perform(label: string, action: () => Promise<unknown>) {
+  async function perform(label: string, action: () => Promise<unknown>): Promise<boolean> {
     setBusy(label);
     setError("");
     setNotice("");
@@ -140,8 +140,10 @@ export default function KernelControlCenter() {
       await action();
       setNotice("Změna byla potvrzena serverem.");
       await refresh();
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Operace selhala.");
+      return false;
     } finally {
       setBusy("");
     }
@@ -151,14 +153,16 @@ export default function KernelControlCenter() {
     event.preventDefault();
     const id = moduleId.trim();
     if (!id || !moduleVersion.trim()) return;
-    await perform("register", () => api.kernelRegisterModule({
+    const saved = await perform("register", () => api.kernelRegisterModule({
       module_id: id,
       version: moduleVersion.trim(),
       dependencies: dependencies.split(",").map((item) => item.trim()).filter(Boolean),
       dependency_constraints: {}
     }));
-    setModuleId("");
-    setDependencies("");
+    if (saved) {
+      setModuleId("");
+      setDependencies("");
+    }
   }
 
   async function saveConfig(event: FormEvent<HTMLFormElement>) {
