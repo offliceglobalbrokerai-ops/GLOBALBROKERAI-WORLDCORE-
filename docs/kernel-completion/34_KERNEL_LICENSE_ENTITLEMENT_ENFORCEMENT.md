@@ -43,7 +43,11 @@ must be enumerated and tested before any paid edition is offered.
 
 ## Important limits
 
-- No revocation manifest or immediate offline revocation exists.
+- Signed offline revocation snapshots are now verified, persisted and checked at
+  each paid-feature boundary when a trusted revocation public key is configured.
+  Updates are not immediate for disconnected devices. Restoring an older full
+  database can roll back the stored sequence; protected monotonic state is still
+  required for stronger rollback resistance.
 - No anti-clock-rollback guarantee exists. Expiry is evaluated against the
   host system clock.
 - No online activation, payment collection or customer account service exists.
