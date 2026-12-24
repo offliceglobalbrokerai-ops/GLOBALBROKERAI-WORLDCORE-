@@ -4,7 +4,7 @@
 
 OMNIOGEN is intended to be a governed execution environment for people and AI agents, not another agent chat window. Its design principle is **proof-carrying autonomy**: an agent may act only inside an explicit mission envelope, under bounded authority, with a pre-action consequence review, adversarial checks, a recovery path, and verifiable evidence of what actually happened.
 
-This is a product direction and implementation plan. It is not a claim that the current UI prototype enforces these controls.
+This is a product direction and implementation plan. Only the specific backend-enforced slices identified as implemented below have active controls; the broader architecture is not yet enforced as a whole.
 
 ## Control modules
 
