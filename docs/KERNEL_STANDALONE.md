@@ -45,6 +45,7 @@ Select a database for every operation. The default is
 ```bash
 worldcore-kernel --database ./data/kernel.sqlite3 init
 worldcore-kernel --database ./data/kernel.sqlite3 status
+worldcore-kernel --database ./data/kernel.sqlite3 doctor
 worldcore-kernel --database ./data/kernel.sqlite3 modules
 worldcore-kernel --database ./data/kernel.sqlite3 register example.module 1.0.0
 worldcore-kernel --database ./data/kernel.sqlite3 grant example.module example.read
@@ -60,6 +61,9 @@ worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.
 - `init` creates the database and verifies SQLite integrity.
 - `status` reports storage, module dependency, capability, event-bus,
   resource-accounting and audit health.
+- `doctor` performs a read-only installation diagnostic and reports the kernel
+  health summary, SQLite integrity and foreign-key check, and audit-chain
+  integrity together. It exits 1 if any of these checks fails.
 - `modules` prints the persisted module registry as JSON.
 - `register`, `enable`, `disable` and `unregister` manage declarative module lifecycle.
 - `grant` and `revoke` manage explicit module capability grants.
