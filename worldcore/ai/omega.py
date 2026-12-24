@@ -251,6 +251,65 @@ class OMEGAControlPlane:
             task.pop("agent_ids_json", None)
         return {"authority":"OMEGA","count":len(tasks),"tasks":tasks}
 
+    def claim_next_agent_task(self, coordinator_id: str) -> dict[str, Any] | None:
+        """Atomically claim the highest-priority queued task, FIFO within equal priority."""
+        if not coordinator_id or len(coordinator_id) > 120:
+            raise ValueError("coordinator_id is required")
+        now=datetime.now(timezone.utc)
+        until=(now+timedelta(minutes=5)).isoformat()
+        with self._coordination_connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row=connection.execute(
+                """SELECT task_id FROM omega_agent_tasks
+                   WHERE status='queued' AND attempts<max_attempts
+                   ORDER BY priority DESC,created_at ASC LIMIT 1"""
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return None
+            cursor=connection.execute(
+                """UPDATE omega_agent_tasks SET status='running',attempts=attempts+1,
+                   lease_owner=?,lease_until=?,updated_at=?
+                   WHERE task_id=? AND status='queued'""",
+                (coordinator_id,until,now.isoformat(),row["task_id"]),
+            )
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return None
+            claimed=connection.execute(
+                "SELECT * FROM omega_agent_tasks WHERE task_id=?",(row["task_id"],)
+            ).fetchone()
+            connection.commit()
+        return {"task_id":claimed["task_id"],"status":claimed["status"],
+                "attempt":claimed["attempts"],"priority":claimed["priority"],
+                "lease_owner":claimed["lease_owner"],"lease_until":claimed["lease_until"],
+                "agent_ids":json.loads(claimed["agent_ids_json"]),
+                "plan":json.loads(claimed["plan_json"])}
+
+    def transition_command(self, command_id: str, status: str, result: dict[str, Any] | None = None,
+                           error_code: str | None = None) -> dict[str, Any]:
+        """Record command progress/outcome; this journal does not execute the command."""
+        allowed={"running","completed","failed","cancelled"}
+        if status not in allowed:
+            raise ValueError("invalid command status")
+        if result is not None and len(json.dumps(result,ensure_ascii=False))>50000:
+            raise ValueError("command result exceeds 50KB")
+        now=self._utcnow()
+        with self._coordination_connect() as connection:
+            cursor=connection.execute(
+                """UPDATE omega_commands SET status=?,result_json=?,error_code=?,updated_at=?
+                   WHERE command_id=? AND status IN ('recorded','running')""",
+                (status,json.dumps(result,ensure_ascii=False) if result is not None else None,
+                 (error_code or "")[:80],now,command_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(command_id)
+            row=connection.execute(
+                "SELECT command_id,command_type,status,error_code,updated_at FROM omega_commands WHERE command_id=?",
+                (command_id,),
+            ).fetchone()
+        return dict(row)
+
     def claim_agent_task(self, task_id: str, coordinator_id: str) -> dict[str, Any]:
         if not coordinator_id or len(coordinator_id) > 120:
             raise ValueError("coordinator_id is required")
