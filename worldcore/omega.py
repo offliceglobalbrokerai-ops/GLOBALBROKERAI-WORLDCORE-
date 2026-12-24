@@ -49,6 +49,7 @@ class OmegaControlPlane:
         self.coordination = OmegaCoordinationEngine(
             self.brain,
             self.agent_fleet,
+            self.context,
             kernel.store.database_path,
             lambda name, payload, actor: self.kernel.record_event(
                 name, payload, actor_id=actor
