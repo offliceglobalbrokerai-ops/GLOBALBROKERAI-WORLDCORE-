@@ -150,6 +150,15 @@ Implemented on the OMNIOGEN work branch:
 - The current AI task adapter explicitly estimates one step and zero cost/impact units because the task runtime does not yet meter token cost or measure actual operational impact. The exact prompt is hashed before approval; only its digest is stored with the preview, not the prompt text. It treats the task as reversible/internal; externality is inferred from provider metadata conventions. These are conservative integration defaults, not measured impact data.
 - Regression coverage has been added for side-effect-free preview, risk classification, forbidden and unsupported actions, budget checks, tenant isolation, evidence integrity, external-provider dispatch blocking, exact-plan approval binding, and single-use approval consumption. These tests are committed but have not yet been executed.
 
+### Click-through workflow in the OMNIOGEN panel
+
+1. Open **Impact Preview** from the control-deck navigation and select an active Mission Contract.
+2. Keep the action as `ai.task.execute`, choose a provider/model registered in the runtime, and enter the exact AI prompt.
+3. Select **Vyhodnotit dopady před akcí**. The server checks the contract, budgets, capability, provider registration, risk factors, and the prompt digest. No task is dispatched and no mission budget is consumed.
+4. If the result is `approval_required`, an installation administrator or organization administrator (depending on scope) approves or rejects that exact preview. The approval expires after 15 minutes.
+5. After approval, **Vytvořit a spustit úlohu podle tohoto posouzení** creates the task with the same prompt/provider/model and passes the approval ID. The execution endpoint recomputes the plan and prompt digest, consumes approval once, rechecks the mission and provider, and only then dispatches.
+6. A changed prompt, provider, model, contract, or plan requires a new preview. The UI clears the previous result when plan inputs change.
+
 ### Known limits — do not overstate
 
 This is a deterministic rules engine, not an AI prediction model or a live dependency graph. Its estimates depend on values supplied by the caller; it does not yet discover actual affected resources, calculate transitive blast radius, inspect a target system, or run a sandbox simulation. The generic approval-required outcome is a hard stop until an authorized approval is recorded. Organization approval requires an authenticated organization admin; installation approval uses the installation-admin API boundary and should be protected by a configured bearer token when the service is reachable beyond localhost. Individual cryptographic signatures for approvers are not implemented. Provider locality is inferred from the configured provider identifier and must be replaced with trusted provider metadata before production. A preview is advisory and does not reserve budgets; the execution boundary rechecks the contract and budgets atomically before dispatch. The existing receipt chain remains tamper-evident, not cryptographically signed or externally immutable.
