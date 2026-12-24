@@ -40,7 +40,7 @@ NAME="globalbrokerai-worldcore-$VERSION-$STAMP"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/$NAME"
-mkdir -p "$STAGE/backend" "$STAGE/frontend" "$STAGE/docs"
+mkdir -p "$STAGE/backend" "$STAGE/frontend" "$STAGE/docs" "$STAGE/scripts/release"
 
 echo "=== Building Python wheel ==="
 "$PYTHON" -m pip wheel --disable-pip-version-check --no-deps --wheel-dir "$STAGE/backend" "$ROOT"
@@ -55,7 +55,8 @@ cp -R "$ROOT/frontend/dist/." "$STAGE/frontend/"
 
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$STAGE/"
 cp "$ROOT/pyproject.toml" "$STAGE/"
-cp "$ROOT/docs/TERMUX.md" "$ROOT/docs/ARCHITECTURE.md" "$ROOT/docs/RELEASE_AND_SECURITY_GATES.md" "$STAGE/docs/"
+cp "$ROOT/docs/TERMUX.md" "$ROOT/docs/ARCHITECTURE.md" "$ROOT/docs/RELEASE_AND_SECURITY_GATES.md" "$ROOT/docs/INSTALLING_RELEASE.md" "$STAGE/docs/"
+cp "$ROOT/scripts/release/install.sh" "$ROOT/scripts/release/start.sh" "$STAGE/scripts/release/"
 cat > "$STAGE/BUILD-INFO.txt" <<INFO
 Product: GLOBALBROKERAI – WORLD CORE X
 Version: $VERSION
