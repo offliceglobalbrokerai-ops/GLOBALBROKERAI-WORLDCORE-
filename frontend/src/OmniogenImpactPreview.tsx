@@ -209,6 +209,10 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       ? <div className="omni-note">Cíl: {effectiveTarget}. Externí účinek: {effectiveExternal ? "ano" : "ne"} (odvozeno z poskytovatele).</div>
       : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => { setExternal(event.target.checked); setResult(null); }} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
     {isAiTask && <label className="omni-field">Přesné zadání AI úlohy<textarea value={taskPrompt} onChange={event => { setTaskPrompt(event.target.value); setResult(null); }} rows={3} maxLength={60000} placeholder="Zadání, které bude následně předáno schválenému AI poskytovateli… (limit 60 000 znaků; UTF-8 limit ověřuje server)" /></label>}
+    <label className="omni-field">Dependency Graph · JSON vazby dopadu
+      <textarea value={dependencyGraphJson} onChange={event => { setDependencyGraphJson(event.target.value); setResult(null); }} rows={6} maxLength={30000} placeholder={'{"nodes":[{"id":"api","label":"API","kind":"module","criticality":"high"},{"id":"db","label":"Databáze","kind":"data","criticality":"critical"},{"id":"ui","label":"Uživatelský panel","kind":"service","criticality":"medium"}],"edges":[{"source":"api","target":"ui","relation":"calls"},{"source":"api","target":"db","relation":"writes"}]}'}/>
+    </label>
+    <p className="omni-note">Hrana source → target znamená směr možného dopadu. Nejvýše 100 uzlů a 300 vazeb. Graf je vstupní mapa, nikoli automaticky ověřený inventář běžících služeb.</p>
     <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !effectiveCapability} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
@@ -216,6 +220,19 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
       <div className="omni-row"><span>Pravidlo schválení</span><strong>{result.approval_policy.medium_risk_or_higher_requires_human_approval ? "STŘEDNÍ A VYŠŠÍ RIZIKO VYŽADUJE ČLOVĚKA" : "DLE POLITIKY"}</strong></div>
       <div className="omni-row"><span>Platnost schválení</span><strong>{result.approval_policy.approval_window_minutes} minut · přesný hash plánu</strong></div>
+      {result.dependency_graph && <div className="omni-contract">
+        <h4>Dependency Graph · analýza závislostí</h4>
+        <div className="omni-row"><span>Stav grafu</span><strong>{result.dependency_graph.status.toUpperCase()}</strong></div>
+        {result.dependency_graph.status === "analyzed" && <>
+          <div className="omni-row"><span>Změněný uzel</span><strong>{result.dependency_graph.changed_node}</strong></div>
+          <div className="omni-row"><span>Navazující dopady</span><strong>{result.dependency_graph.downstream.length}</strong></div>
+          <div className="omni-row"><span>Předpoklady / upstream</span><strong>{result.dependency_graph.upstream.length}</strong></div>
+          <div className="omni-row"><span>Dotčené kritické uzly</span><strong>{result.dependency_graph.critical_path.length}</strong></div>
+          <div className="omni-note">Řetězec dopadu: {result.dependency_graph.affected_nodes.map(id => result.dependency_graph.nodes.find(node => node.id === id)?.label ?? id).join(" → ")}</div>
+          {result.dependency_graph.critical_path.map(id => <div className="omni-row" key={id}><span>Kritická závislost</span><strong>{result.dependency_graph.nodes.find(node => node.id === id)?.label ?? id}</strong></div>)}
+        </>}
+        {result.dependency_graph.warnings.map(warning => <div className="omni-alert" key={warning}>{impactLabel(warning)}</div>)}
+      </div>}
       {result.budget_snapshot && <div className="omni-contract">
         <h4>Rozpočet Mission Contractu · před akcí</h4>
         {(["steps", "cost", "impact"] as const).map((key) => {
