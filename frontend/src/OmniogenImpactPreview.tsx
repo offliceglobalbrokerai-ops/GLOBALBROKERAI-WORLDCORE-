@@ -26,6 +26,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const isAiTask = action.trim() === "ai.task.execute";
   const providerHasExternalEffect = !["ollama", "local"].includes(provider.trim().toLowerCase()) && !provider.trim().toLowerCase().endsWith("-local");
   const effectiveTarget = isAiTask ? provider.trim() + ":" + model.trim() : target.trim();
+  const effectiveCapability = isAiTask ? "ai.execute" : capability.trim();
   const effectiveExternal = isAiTask ? providerHasExternalEffect : external;
 
   async function preview() {
@@ -33,7 +34,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     setBusy(true); setError(""); setResult(null); setTaskOutcome("");
     try {
       setResult(await api.previewImpact({
-        mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: capability.trim(),
+        mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: effectiveCapability,
         estimated_steps: isAiTask ? 1 : steps,
         estimated_cost_units: isAiTask ? 0 : cost,
         estimated_impact_units: isAiTask ? 0 : impact,
@@ -86,7 +87,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <label className="omni-field">AI poskytovatel<input value={provider} onChange={event => { setProvider(event.target.value); setResult(null); }} maxLength={100} /></label>
         <label className="omni-field">Model<input value={model} onChange={event => { setModel(event.target.value); setResult(null); }} maxLength={200} /></label>
       </> : <label className="omni-field">Cílový zdroj<input value={target} onChange={event => { setTarget(event.target.value); setResult(null); }} maxLength={500} /></label>}
-      <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => { setCapability(event.target.value); setResult(null); }} maxLength={128} /></label>
+      <label className="omni-field">Požadovaná schopnost<input value={capability} disabled={isAiTask} onChange={event => { setCapability(event.target.value); setResult(null); }} maxLength={128} /></label>
       <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} disabled={isAiTask} onChange={event => { setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1))); setResult(null); }} /></label>
       <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} disabled={isAiTask} onChange={event => { setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null); }} /></label>
       <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} disabled={isAiTask} onChange={event => { setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null); }} /></label>
@@ -101,7 +102,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       ? <div className="omni-note">Cíl: {effectiveTarget}. Externí účinek: {effectiveExternal ? "ano" : "ne"} (odvozeno z poskytovatele).</div>
       : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => { setExternal(event.target.checked); setResult(null); }} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
     {isAiTask && <label className="omni-field">Přesné zadání AI úlohy<textarea value={taskPrompt} onChange={event => { setTaskPrompt(event.target.value); setResult(null); }} rows={3} maxLength={100000} placeholder="Zadání, které bude následně předáno schválenému AI poskytovateli…" /></label>}
-    <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
+    <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !effectiveCapability} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" && result.approval_status === "approved" ? "SCHVÁLENO – PŘIPRAVENO KE SPUŠTĚNÍ" : result.decision === "approval_required" && result.approval_status === "rejected" ? "SCHVÁLENÍ ZAMÍTNUTO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
