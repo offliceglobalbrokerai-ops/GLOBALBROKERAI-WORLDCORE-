@@ -142,6 +142,8 @@ export const api = {
     request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/grant`, { method: "POST", body: JSON.stringify({ permission }) }),
   revokePluginPermission: (pluginId: string, permission: string) =>
     request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/revoke`, { method: "POST", body: JSON.stringify({ permission }) }),
+  authorizePlugin: (pluginId: string, payload: { mission_id: string; permission: string; action: string; steps?: number; cost_units?: number; impact_units?: number }) =>
+    request<{ authorized: boolean; execution_started: false; message: string; mission: MissionContract; receipt: { receipt_id: string; event_type: string; receipt_hash: string } }>(`/plugins/${encodeURIComponent(pluginId)}/authorize`, { method: "POST", body: JSON.stringify(payload) }),
   unregisterPlugin: (pluginId: string) =>
     request<{ plugin_id: string; unregistered: boolean }>(`/plugins/${encodeURIComponent(pluginId)}`, { method: "DELETE" }),
   createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string; impact_approval_id?: string }) =>
