@@ -11,6 +11,25 @@ A modular, local-first intelligence platform designed to run without mandatory p
 - Docker and hosted deployment are optional.
 - External integrations must be opt-in and document their cost and data handling.
 
+## WORLDCORE Kernel — standalone operations
+
+Install the package and initialize its local SQLite state:
+
+```bash
+python -m pip install -e ".[dev]"
+worldcore-kernel init
+worldcore-kernel status
+worldcore-kernel modules
+worldcore-kernel audit verify
+```
+
+The database defaults to `data/worldcore.db`. Override it with
+`--database /path/to/worldcore.db` (before the subcommand) or
+`WORLDCORE_DATABASE_PATH`. The CLI emits machine-readable JSON and returns a
+non-zero exit code when initialization, health checks or audit verification fail.
+It manages metadata and diagnostics only; registering a module never imports
+or executes its code. The API remains available through `worldcore-serve`.
+
 ## Kernel execution gateway
 
 The kernel exposes a fail-closed library gateway that checks enabled-module capability grants, accounts explicit resource reservations, validates finite JSON payloads, and delegates execution only to the configured external sandbox supervisor. It is not a public plugin invocation endpoint and does not provide OS isolation itself. See [docs/KERNEL_EXECUTION_GATEWAY.md](docs/KERNEL_EXECUTION_GATEWAY.md) and [docs/PLUGIN_SANDBOX.md](docs/PLUGIN_SANDBOX.md).
@@ -115,7 +134,7 @@ The local account API supports registration, login, bearer sessions, profile upd
 
 ## Account MFA
 
-The account service includes local TOTP enrollment, AES-256-GCM encrypted secret storage, single-use login challenges, salted recovery-code hashes, replay protection and security-sensitive reauthentication. Organization owners and administrators are restricted to MFA security endpoints until they complete enrollment. Configure `WORLDCORE_MFA_ENCRYPTION_KEY` out of band as URL-safe base64 for 32 random bytes before enabling MFA. Tests are added but not yet executed; see [docs/MFA_IMPLEMENTATION_PLAN.md](docs/MFA_IMPLEMENTATION_PLAN.md) for remaining production gates.
+The account service includes local TOTP enrollment, AES-256-GCM encrypted secret storage, single-use login challenges, salted recovery-code hashes, replay protection and security-sensitive reauthentication. Configure `WORLDCORE_MFA_ENCRYPTION_KEY` out of band as URL-safe base64 for 32 random bytes before enabling MFA. Tests are added but not yet executed; see [docs/MFA_IMPLEMENTATION_PLAN.md](docs/MFA_IMPLEMENTATION_PLAN.md) for remaining production gates.
 
 ## Authenticated organizations
 
@@ -136,120 +155,3 @@ Organization-scoped Intelligence includes discovery, matching, metadata-only age
 ## Organization plugin catalogue
 
 GLOBALBROKERAI WORLDCORE provides an organization-scoped metadata catalogue for plugin declarations, declared capabilities, explicit grants and audit history. Tenant plugin execution is now dispatched through the durable Kernel Worker Pool and Execution Supervisor; it remains fail-closed unless an operator-reviewed sandbox launcher is configured. The global process-wide plugin installer remains a separate local tool. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for the security boundary and remaining runtime work.
-
-
-## Plugin publisher trust and signing
-
-Tenant package publisher trust supports Ed25519 signature verification, key activation/revocation and tenant package signature checks. Global/local plugin trust and publisher lifecycle remain separate work; see [docs/PLUGIN_TRUST_AND_SIGNING.md](docs/PLUGIN_TRUST_AND_SIGNING.md).
-
-## Organization plugin packages
-
-Organization administrators can register plugin metadata and install matching ZIP package versions into an organization-specific local storage area. Package inventory, health checks and uninstall operations are scoped to the organization. SHA-256 integrity and archive safety checks are enforced. Installation remains metadata-only. A separate tenant execution API now uses durable kernel workers, but refuses to run until the external sandbox launcher is explicitly marked reviewed. See [docs/TENANT_ISOLATION.md](docs/TENANT_ISOLATION.md) for API routes and remaining sandbox requirements.
-
-
-## Kernel resource accounting\n\nThe kernel includes an in-memory, thread-safe resource quota accountant with explicit per-module CPU-unit and memory-MiB reservations. These are accounting limits only; they do not enforce OS resource limits or provide process isolation. See [docs/KERNEL_RESOURCE_MANAGER.md](docs/KERNEL_RESOURCE_MANAGER.md).\n\n## Kernel execution readiness
-
-A bounded static review confirms that the current kernel provides lifecycle, persistence, capability-policy and audit foundations, but its module registry remains metadata-only. Safe module execution, OS sandbox enforcement, resource quotas, supervision and distributed execution are not established. See [docs/KERNEL_EXECUTION_GAP_AUDIT.md](docs/KERNEL_EXECUTION_GAP_AUDIT.md) for priorities and acceptance evidence. The audit did not run tests or GitHub Actions.
-
-## Kernel operations and diagnostics
-
-The kernel provides `GET /kernel/health` for local SQLite and dependency diagnostics, plus a small persistent non-secret settings store through `/kernel/config`. These settings are not a secrets manager. Capability grants are application-level controls; process isolation still requires an externally configured and reviewed OS sandbox. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-Kernel events are additionally recorded in a sequential SHA-256 hash-linked audit journal. Use `GET /kernel/audit` to inspect recent entries and `GET /kernel/audit/integrity` to verify the chain. This is tamper-evident within the local database trust boundary; protected off-host backups and independent security review are still required for production assurance.
-
-## Tenant plugin runtime security
-
-A fail-closed tenant runtime policy checks organization-specific declarations, explicit grants, installed versions and package health before delegation to the external plugin supervisor. Execution is refused without a configured external sandbox launcher. The policy is wired into application state but is not itself an OS sandbox and is not exposed as a public plugin invocation endpoint; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-
-## Global platform architecture
-
-WORLD CORE X is designed as a global platform for individuals, businesses, institutions, software platforms and their customers across jurisdictions. The target architecture, commercial foundations, tenant-isolation requirements, jurisdiction model, regional scaling stages and Free Core guarantees are documented in [docs/GLOBAL_PLATFORM_ARCHITECTURE.md](docs/GLOBAL_PLATFORM_ARCHITECTURE.md). This is a target specification, not a claim that global production scale or complete compliance is already implemented.
-
-
-## Commercial catalogue
-
-The provider-neutral product catalogue and current sale-readiness states are documented in [docs/COMMERCE_CATALOGUE.md](docs/COMMERCE_CATALOGUE.md) and implemented in [worldcore/commerce_catalog.py](worldcore/commerce_catalog.py). Planned offerings are explicitly blocked from sale; the permanent Free Core remains free.
-
-## Global jurisdiction registry
-
-The versioned country and subnational metadata registry is implemented in [worldcore/jurisdictions.py](worldcore/jurisdictions.py). Its evidence, legal-review, capability-status and coverage boundaries are documented in [docs/GLOBAL_JURISDICTION_REGISTRY.md](docs/GLOBAL_JURISDICTION_REGISTRY.md). Registry metadata does not gate the permanently free core. The registry starts empty and does not claim global jurisdiction coverage.
-
-
-## Jurisdiction rule approvals
-
-A separate two-person approval ledger records proposed rule changes, prevents self-approval, and retains reviewer decisions. Approval does not automatically activate a rule or certify legal compliance. See [docs/JURISDICTION_GOVERNANCE.md](docs/JURISDICTION_GOVERNANCE.md) and [worldcore/jurisdiction_governance.py](worldcore/jurisdiction_governance.py).
-
-## Jurisdiction rule governance
-
-Versioned jurisdiction rules use evidence and review metadata with fail-safe decisions: missing, unverified, expired or overdue rules require manual review. This registry is separate from Free Core entitlements and does not certify legal compliance. A read-only review schedule reports overdue/upcoming reviews and rule expirations; governance changes also create durable audit-outbox events dispatched idempotently to the kernel hash-chain journal with authenticated actor attribution. The governance API requires authenticated accounts and persisted global roles (`global_admin`, `reviewer`, `auditor`). Protected environment variables `WORLDCORE_JURISDICTION_ADMINS` and `WORLDCORE_JURISDICTION_REVIEWERS` bootstrap existing active account IDs; global administrators manage subsequent role changes through the API. See [docs/JURISDICTION_RULES.md](docs/JURISDICTION_RULES.md) and [worldcore/jurisdiction_rules.py](worldcore/jurisdiction_rules.py).
-
-## ISO country catalogue
-
-The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
-
-- [Organization-scoped jurisdiction governance](docs/ORGANIZATION_JURISDICTION_GOVERNANCE.md)
-
-
-## META-2700 – Global resilience and continuity
-
-The META-2700 documentation defines ten proposed modules for regional resilience, service dependencies, SLOs, incident coordination, backup governance, disaster recovery, capacity controls and operational evidence. The specifications are design documents; they do not claim implementation, testing or deployment. See [META-2700 overview](docs/META_2700_GLOBAL_RESILIENCE/README.md).
-
-
-## META-2800 – Global security, trust and identity
-
-The META-2800 documentation defines ten proposed modules for global identity, authentication, federation, authorization, cryptographic key lifecycle, secrets, privacy, consent, trust attestations and security response. These are specifications, not claims of implementation or certification. See [META-2800 overview](docs/META_2800_GLOBAL_SECURITY_TRUST_IDENTITY/README.md).
-
-
-## META-2900 – Global data intelligence
-
-Ten proposed modules for global data fabric, ingestion, quality, metadata, knowledge graph, search, analytics, interoperability, governance and explainability. Documentation only; implementation and testing are not confirmed. See [META-2900 overview](docs/META_2900_GLOBAL_DATA_INTELLIGENCE/README.md).
-
-
-## Bounded kernel worker pool
-
-The kernel includes an in-process bounded dispatcher for concurrent durable execution requests. It limits running plus queued submissions and rejects overload rather than allowing an unbounded queue. Plugin code remains delegated to an external sandbox launcher. See [Kernel Worker Pool](docs/KERNEL_WORKER_POOL.md).
-
-## WORLD CORE X project controls
-
-- [Master implementation map](docs/WORLD_CORE_X_MASTER_IMPLEMENTATION_MAP.md)
-- [Product module acceptance matrix](docs/PRODUCT_MODULE_ACCEPTANCE_MATRIX.md)
-- [Commercial launch playbook](docs/COMMERCIAL_LAUNCH_PLAYBOOK.md)
-- [Release and security gates](docs/RELEASE_AND_SECURITY_GATES.md)
-
-These documents define target behavior and release evidence. They do not mark planned features as implemented or production-ready.
-
-## WORLD CORE X — integrated architecture package
-
-The six consolidated engineering deliverables define one canonical architecture, logical data model, versioned API contract, security/jurisdiction controls, implementation sequence and external acceptance evidence:
-
-- [Canonical architecture](docs/WORLD_CORE_X_CANONICAL_ARCHITECTURE.md)
-- [Global data model and migration blueprint](docs/WORLD_CORE_X_GLOBAL_DATA_MODEL.md)
-- [API contract blueprint](docs/WORLD_CORE_X_API_CONTRACTS.md)
-- [Security and jurisdiction control matrix](docs/WORLD_CORE_X_SECURITY_JURISDICTION_MATRIX.md)
-- [Implementation master plan](docs/WORLD_CORE_X_IMPLEMENTATION_MASTER_PLAN.md)
-- [External acceptance package](docs/WORLD_CORE_X_EXTERNAL_ACCEPTANCE_PACKAGE.md)
-
-These are architecture and delivery-control documents. Proposed entities and endpoints are not claims of implementation. The acceptance package is a test plan; its checks remain NOT RUN until executed in the separate test environment. See each document for scope and current limitations.
-
-## Etapa 4 — WORLD BUSINESS OS
-
-- [Rozsah 20 funkčních částí a implementační hranice](docs/ETAPA_04_WORLD_BUSINESS_OS.md)
-- [Externí akceptační matice](docs/ETAPA_04_WORLD_BUSINESS_OS_ACCEPTANCE.md)
-- [Implementační balík a aktuální omezení](docs/ETAPA_04_WORLD_BUSINESS_OS_IMPLEMENTATION.md)
-
-
-## AI Orchestrator
-
-The provider-neutral orchestrator supports bounded asynchronous local
-submissions, explicit provider selection, overload rejection and lifecycle
-shutdown. Streaming remains deferred. Durable transient-failure retries are
-implemented in the persistent task worker with bounded backoff and
-idempotency-aware at-least-once semantics. See
-[docs/AI_ORCHESTRATOR.md](docs/AI_ORCHESTRATOR.md) and
-[docs/AI_WORKFORCE_RELIABILITY.md](docs/AI_WORKFORCE_RELIABILITY.md).
-
-
-## Global account localization
-
-Accounts can set a language tag, ISO country preference, display currency, IANA timezone and customer entry type during registration or later in account preferences. The bundled 249-entry ISO 3166-1 reference catalogue is presented as unverified reference data; choosing a country or currency does not activate a market, enable payments, or establish legal/tax support. See [docs/GLOBAL_ACCOUNT_LOCALIZATION.md](docs/GLOBAL_ACCOUNT_LOCALIZATION.md).
