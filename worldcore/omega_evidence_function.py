@@ -242,7 +242,7 @@ class OmegaEvidenceFunctionRuntime:
             "parent_function_id": self.registry.parent["function_id"],
             "managed_scope": "all_omega_subfunctions",
             "registry_subfunctions": 100,
-            "supported_operations": ["register", "list", "get", "status_transition", "history"],
+            "supported_operations": ["register", "list", "get", "status_transition", "history", "record_activity", "list_activity"],
             "persistent_store": "sqlite",
             "external_dispatch": False,
         }
