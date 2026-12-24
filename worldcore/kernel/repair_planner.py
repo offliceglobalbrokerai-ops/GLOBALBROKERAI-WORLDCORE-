@@ -213,13 +213,13 @@ class RepairExecutor:
                 })
             run.status = "succeeded"
         except Exception as exc:
-            run.status = "failed"
+            # Preserve evidence of irreversible work: it cannot be rolled back by
+            # this framework and must never be reported as fully reverted.
             self._audit("kernel.repair.execution_failed", {
                 "plan_id": plan_id, "error_type": type(exc).__name__,
             })
-            # Conservative automatic rollback applies only to operations explicitly
-            # registered as reversible. Irreversible operations are never guessed at.
-            self._rollback_completed(run)
+            rolled_back, retained = self._rollback_completed(run)
+            run.status = "failed" if retained == 0 else "failed_partial"
             raise
         return {"plan_id": plan_id, "status": run.status, "completed": len(run.completed)}
 
@@ -227,14 +227,27 @@ class RepairExecutor:
         run = self._runs.get(plan_id)
         if run is None or run.status not in {"succeeded", "failed"}:
             raise RepairError("only a completed or failed plan can be rolled back")
-        self._rollback_completed(run)
-        run.status = "rolled_back"
-        self._audit("kernel.repair.rollback_completed", {"plan_id": plan_id})
-        return {"plan_id": plan_id, "status": run.status, "rolled_back": len(run.completed)}
+        rolled_back, retained = self._rollback_completed(run)
+        run.status = "rolled_back" if retained == 0 else "partially_rolled_back"
+        self._audit("kernel.repair.rollback_completed", {
+            "plan_id": plan_id, "rolled_back": rolled_back,
+            "not_rolled_back": retained,
+        })
+        return {
+            "plan_id": plan_id, "status": run.status,
+            "rolled_back": rolled_back, "not_rolled_back": retained,
+        }
 
-    def _rollback_completed(self, run: _Execution) -> None:
+    def _rollback_completed(self, run: _Execution) -> tuple[int, int]:
+        retained: list[tuple[RepairOperation, Any]] = []
+        rolled_back = 0
         for operation, result in reversed(run.completed):
             if not operation.reversible or operation.rollback is None:
+                retained.append((operation, result))
                 continue
             operation.rollback(result)
-        run.completed.clear()
+            rolled_back += 1
+        # Keep irreversible operations in the journal so a caller cannot mistake
+        # a partial rollback for a complete restoration.
+        run.completed = list(reversed(retained))
+        return rolled_back, len(retained)
