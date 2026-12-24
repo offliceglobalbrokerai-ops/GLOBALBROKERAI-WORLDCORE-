@@ -75,6 +75,8 @@ def test_impact_preview_requires_approval_for_external_or_irreversible_actions(t
     assert result.json()["decision"] == "approval_required"
     assert result.json()["approval_required"] is True
     assert result.json()["risk"] in {"high", "critical"}
+    assert "external_side_effect" in result.json()["risk_factors"]
+    assert "irreversible_action" in result.json()["risk_factors"]
     assert result.json()["execution_started"] is False
     current = client.get(f"/omniogen/missions/{mission['mission_id']}").json()
     assert current["used_steps"] == 0
