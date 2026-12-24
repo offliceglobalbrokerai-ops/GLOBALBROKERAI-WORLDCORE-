@@ -40,9 +40,22 @@ class TaskStore:
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("mission_contract_id", "TEXT"), ("impact_approval_id", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("mission_contract_id", "TEXT"), ("impact_approval_id", "TEXT"), ("attempt_count", "INTEGER NOT NULL DEFAULT 0")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS task_attempts (
+                    attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL,
+                    attempt_number INTEGER NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('running', 'succeeded', 'failed')),
+                    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    finished_at TEXT,
+                    error TEXT,
+                    UNIQUE(task_id, attempt_number),
+                    FOREIGN KEY(task_id) REFERENCES tasks(task_id)
+                )
+            """)
 
     def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None, mission_contract_id: str | None = None, impact_approval_id: str | None = None) -> dict[str, Any]:
         task_id = str(uuid4())
@@ -71,13 +84,20 @@ class TaskStore:
             if row is None:
                 return None
             claimed = connection.execute(
-                """UPDATE tasks SET status = 'running',
+                """UPDATE tasks SET status = 'running', attempt_count = attempt_count + 1,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND status = 'queued'""",
                 (row["task_id"],),
             )
             if claimed.rowcount != 1:
                 return None
+            attempt = connection.execute(
+                "SELECT attempt_count FROM tasks WHERE task_id = ?", (row["task_id"],)
+            ).fetchone()
+            connection.execute(
+                "INSERT INTO task_attempts(task_id, attempt_number, status) VALUES (?, ?, 'running')",
+                (row["task_id"], attempt["attempt_count"]),
+            )
             task = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
             ).fetchone()
@@ -109,8 +129,58 @@ class TaskStore:
             )
             if cursor.rowcount != 1:
                 return None
+            connection.execute(
+                """UPDATE task_attempts SET status = ?, error = ?,
+                   finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND attempt_number = (
+                       SELECT attempt_count FROM tasks WHERE task_id = ?
+                   ) AND status = 'running'""",
+                (status, error, task_id, task_id),
+            )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
+
+    def retry_failed_task(
+        self, task_id: str, *, impact_approval_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Requeue a failed task without changing its identity or replaying approval."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if tenant_id is None:
+                row = connection.execute(
+                    "SELECT * FROM tasks WHERE task_id = ? AND tenant_id IS NULL",
+                    (task_id,),
+                ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?",
+                    (task_id, tenant_id),
+                ).fetchone()
+            if row is None or row["status"] != "failed":
+                return None
+            if impact_approval_id and impact_approval_id == row["impact_approval_id"]:
+                raise ValueError("A consumed Impact Preview approval cannot be reused for retry")
+            changed = connection.execute(
+                """UPDATE tasks SET status='queued', result=NULL, error=NULL,
+                   impact_approval_id=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id=? AND status='failed'""",
+                (impact_approval_id, task_id),
+            )
+            if changed.rowcount != 1:
+                return None
+            updated = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+        return dict(updated)
+
+    def list_task_attempts(self, task_id: str) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM task_attempts WHERE task_id=? ORDER BY attempt_number",
+                (task_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
