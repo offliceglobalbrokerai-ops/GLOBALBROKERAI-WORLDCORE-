@@ -262,15 +262,16 @@ class RepairExecutor:
         }
 
     def _rollback_completed(self, run: _Execution) -> tuple[int, int]:
-        retained: list[tuple[RepairOperation, Any]] = []
         rolled_back = 0
-        for operation, result in reversed(run.completed):
+        # Remove each item from the in-memory journal only after its rollback
+        # handler succeeds. If rollback itself fails, remaining entries still
+        # accurately identify work that may need operator attention.
+        for index in range(len(run.completed) - 1, -1, -1):
+            operation, result = run.completed[index]
             if not operation.reversible or operation.rollback is None:
-                retained.append((operation, result))
                 continue
             operation.rollback(result)
+            run.completed.pop(index)
             rolled_back += 1
-        # Keep irreversible operations in the journal so a caller cannot mistake
-        # a partial rollback for a complete restoration.
-        run.completed = list(reversed(retained))
-        return rolled_back, len(retained)
+        # Irreversible operations remain recorded and are never described as reverted.
+        return rolled_back, len(run.completed)
