@@ -70,7 +70,7 @@ worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.
 - `init` creates the database and verifies SQLite integrity.
 - `status` reports storage, module dependency, capability, event-bus,
   resource-accounting and audit health.
-- `upgrade` opens the database, applies any pending schema migration, then reports the resulting schema version, pre-migration backup path (if a migration was needed), SQLite integrity and audit-chain integrity. Schema migrations also run automatically when another command first opens an older database.
+- `upgrade` opens the database and applies any pending schema migration. It reports the resulting schema version, pre-migration backup path (if needed), SQLite integrity and audit-chain integrity. Other commands also migrate older databases when they first open them.
 - `doctor` performs a read-only installation diagnostic and reports the kernel
   health summary, SQLite integrity and foreign-key check, schema version, and
   audit-chain integrity together. It exits 1 if any of these checks fails.
