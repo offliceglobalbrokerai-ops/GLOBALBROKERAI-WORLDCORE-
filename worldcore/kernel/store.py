@@ -1315,7 +1315,10 @@ class KernelStore:
         """Create a new consistent SQLite backup and verify its integrity and audit chain."""
         if self.database_path == ":memory:":
             raise ValueError("online backup requires a persistent file-backed kernel database")
-        target = Path(destination).expanduser().resolve(strict=False)
+        requested_target = Path(destination).expanduser()
+        if requested_target.is_symlink():
+            raise ValueError("backup destination must not be a symbolic link")
+        target = requested_target.resolve(strict=False)
         source_path = Path(self.database_path).expanduser().resolve(strict=True)
         if target == source_path:
             raise ValueError("backup destination must differ from the live database")
@@ -1362,7 +1365,10 @@ class KernelStore:
     ) -> dict[str, object]:
         """Restore a verified backup to a new file without overwriting existing data."""
         source_path = Path(backup_path).expanduser().resolve(strict=True)
-        target = Path(destination).expanduser().resolve(strict=False)
+        requested_target = Path(destination).expanduser()
+        if requested_target.is_symlink():
+            raise ValueError("restore destination must not be a symbolic link")
+        target = requested_target.resolve(strict=False)
         if not source_path.is_file():
             raise ValueError("backup source must be a regular file")
         if source_path == target:
