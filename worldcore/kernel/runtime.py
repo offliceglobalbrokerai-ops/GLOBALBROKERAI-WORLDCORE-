@@ -342,6 +342,16 @@ class Kernel:
             entry.dependency_constraints,
         )
 
+    @_lifecycle_synchronized
+    def recover_interrupted_executions(
+        self, updated_at: str, *, older_than: str | None = None,
+    ) -> int:
+        """Recover stale persisted work under the store's cross-process lock."""
+        with self.store.exclusive_recovery_lock():
+            return self.store.recover_interrupted_executions(
+                updated_at, older_than=older_than,
+            )
+
     def _restore(self) -> None:
         saved = self.store.list_modules()
         pending_registration = {item["module_id"]: item for item in saved}
