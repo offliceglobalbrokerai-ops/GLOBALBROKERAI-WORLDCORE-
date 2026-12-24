@@ -26,6 +26,16 @@ class ImpactPreview:
 
     HIGH_IMPACT = 50
     CRITICAL_ACTIONS = {"financial_transfer", "credential_export", "security_disable", "mass_delete"}
+    ACTION_CAPABILITIES = {
+        "ai.task.execute": "ai.execute",
+        "files.read": "files.read",
+        "files.write": "files.write",
+        "calendar.read": "calendar.read",
+        "calendar.write": "calendar.write",
+        "email.read": "email.read",
+        "email.send": "email.send",
+        "plugin.invoke": "plugin.invoke",
+    }
 
     @staticmethod
     def assess(plan: ImpactPlan, mission: dict[str, Any] | None) -> dict[str, Any]:
@@ -45,6 +55,11 @@ class ImpactPreview:
                 reasons.append("mission_expiry_invalid")
             if plan.capability not in mission.get("capabilities", []):
                 reasons.append("capability_not_in_mission")
+            required_capability = ImpactPreview.ACTION_CAPABILITIES.get(plan.action)
+            if required_capability is None:
+                reasons.append("action_not_supported_by_generic_preview")
+            elif required_capability != plan.capability:
+                reasons.append("action_capability_mismatch")
             if plan.action in mission.get("forbidden_actions", []):
                 reasons.append("action_explicitly_forbidden")
             if mission.get("used_steps", 0) + plan.estimated_steps > mission.get("max_steps", 0):
