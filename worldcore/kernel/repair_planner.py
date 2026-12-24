@@ -183,9 +183,11 @@ class RepairExecutor:
             raise RepairApprovalError("approved_by must identify the approving operator")
         if run.status != "planned":
             raise RepairApprovalError("plan is not awaiting approval")
+        # Persist the approval audit record before making the in-memory approval
+        # effective. If auditing fails, execution remains blocked.
+        self._audit("kernel.repair.approved", {"plan_id": plan_id, "approved_by": approved_by})
         run.approved_by = approved_by
         run.status = "approved"
-        self._audit("kernel.repair.approved", {"plan_id": plan_id, "approved_by": approved_by})
 
     def execute(self, plan_id: str) -> dict[str, Any]:
         run = self._runs.get(plan_id)
