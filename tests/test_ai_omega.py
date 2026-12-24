@@ -330,3 +330,51 @@ def test_omega_rejects_rebinding_policy_decision_authority(tmp_path):
             omega.bind_decision_service(second)
     finally:
         orchestrator.shutdown()
+
+
+def test_omega_persists_agent_registry_and_seeds_workforce_profiles(tmp_path):
+    orchestrator = AIOrchestrator()
+    database = tmp_path / "omega-agents.sqlite3"
+    try:
+        omega = OMEGAControlPlane(
+            IdleWorker(), orchestrator, agent_registry_path=database
+        )
+        inventory = omega.agent_inventory()
+        assert inventory["count"] >= 12
+        assert any(a["agent_id"] == "research-analyst" for a in inventory["agents"])
+        created = omega.register_agent(
+            "compliance-reviewer", "Compliance Reviewer",
+            "Reviews structured compliance evidence.",
+            ["document-review", "risk-classification"],
+            ["compliance", "analysis"], "L0", "1.0.0",
+        )
+        assert created["state"] == "enabled"
+        assert created["source"] == "operator"
+        assert omega.set_agent_enabled("compliance-reviewer", False)["state"] == "disabled"
+        restarted = OMEGAControlPlane(
+            IdleWorker(), orchestrator, agent_registry_path=database
+        )
+        restored = next(
+            a for a in restarted.agent_inventory()["agents"]
+            if a["agent_id"] == "compliance-reviewer"
+        )
+        assert restored["state"] == "disabled"
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_agent_registry_rejects_invalid_profiles_and_duplicate_ids(tmp_path):
+    orchestrator = AIOrchestrator()
+    try:
+        omega = OMEGAControlPlane(
+            IdleWorker(), orchestrator, agent_registry_path=tmp_path / "agents.sqlite3"
+        )
+        with pytest.raises(ValueError):
+            omega.register_agent(
+                "Invalid ID", "Bad", "", ["x"], ["y"]
+            )
+        omega.register_agent("unique-agent", "Unique", "", ["review"], ["analysis"])
+        with pytest.raises(Exception):
+            omega.register_agent("unique-agent", "Duplicate", "", ["review"], ["analysis"])
+    finally:
+        orchestrator.shutdown()
