@@ -12,6 +12,7 @@ export type OmegaStatus = {
   central_brain: { version: string; mode: string; execution_enabled: boolean };
   context_intelligence: { decisions: number; module_relations: number; agent_reviews: number; open_conflicts: number };
   agent_fleet: { agent_count: number; configured_handler_count: number; max_concurrency: number; queued_count: number; execution_mode: string };
+  agent_coordination: { workflow_count: number; status_counts: Record<string, number>; max_step_attempts: number; execution_mode: string; configured_handler_count: number; automatic_execution: boolean };
   external_components: Array<{
     path: string;
     repository: string;
