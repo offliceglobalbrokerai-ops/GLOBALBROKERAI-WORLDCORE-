@@ -91,8 +91,9 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     if (!result || !selectedMissionId || !isAiTask || !taskPrompt.trim()) return;
     if (result.decision !== "allow" && !(result.decision === "approval_required" && result.approval_status === "approved")) return;
     setTaskBusy(true); setTaskStarted(true); setError(""); setTaskOutcome("");
+    // Keep the ID in this invocation as well as React state: state updates are asynchronous.
+    let taskId = queuedTaskId;
     try {
-      let taskId = queuedTaskId;
       if (!taskId) {
         const task = await api.createTask({
           prompt: taskPrompt.trim(), provider: provider.trim(), model: model.trim(),
@@ -107,9 +108,11 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       setTaskStarted(true);
       setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
     } catch (reason) {
-      if (queuedTaskId) {
+      if (taskId) {
+        // Persist the ID even when createTask succeeded before a later request failed.
+        setQueuedTaskId(taskId);
         try {
-          const recovered = await api.getTask(queuedTaskId);
+          const recovered = await api.getTask(taskId);
           if (recovered.status !== "queued") {
             setTaskStarted(true);
             setTaskOutcome(
