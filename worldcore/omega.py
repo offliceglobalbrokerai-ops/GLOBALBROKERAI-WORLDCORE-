@@ -15,6 +15,10 @@ from worldcore.omega_function_runtime import OmegaSubfunctionRuntime
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
+from worldcore.omega_decision_function import (
+    OmegaDecisionFunctionRegistry,
+    OmegaDecisionFunctionRuntime,
+)
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -42,6 +46,7 @@ class OmegaControlPlane:
         self.brain = OmegaCentralBrain()
         self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
+        self.decision_function_registry = OmegaDecisionFunctionRegistry()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -68,6 +73,7 @@ class OmegaControlPlane:
             kernel.enable_module(self.module_id)
         self._services = build_native_service_bindings(self)
         self.subfunction_runtime = OmegaSubfunctionRuntime(self)
+        self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
@@ -288,6 +294,25 @@ class OmegaControlPlane:
             end_sequence=end_sequence,
             stop_on_error=stop_on_error,
         )
+
+    def list_decision_functions(self) -> dict[str, Any]:
+        """List the second OMEGA main function and its 100 linked subfunctions."""
+        self._require_authority()
+        return {
+            "parent": dict(self.decision_function_registry.parent),
+            "subfunctions": self.decision_function_registry.list_subfunctions(),
+            "validation": self.decision_function_registry.validate(),
+        }
+
+    def list_decision_function_capabilities(self) -> dict[str, Any]:
+        self._require_authority()
+        return self.decision_function_runtime.list_capabilities()
+
+    def execute_decision_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        self._require_authority()
+        return self.decision_function_runtime.execute(function_id, payload)
 
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
