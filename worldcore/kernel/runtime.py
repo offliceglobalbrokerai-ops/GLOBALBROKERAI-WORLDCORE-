@@ -21,6 +21,8 @@ from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
+from worldcore.kernel.self_doctor import KernelSelfDoctor
+from worldcore.kernel.repair_planner import RepairExecutor, RepairOperation, RepairPlanner
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,19 @@ class Kernel:
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self._restore()
+        self.self_doctor = KernelSelfDoctor(self)
+        self.repair_planner = RepairPlanner()
+        self.repair_executor = RepairExecutor(
+            {},
+            audit=lambda event, payload: self.record_event(
+                event, dict(payload), actor_id="kernel-self-doctor"
+            ),
+        )
+
+    def register_repair_operation(self, operation: RepairOperation) -> None:
+        """Register one explicit repair handler in both planning and execution gates."""
+        self.repair_planner.register_operation(operation)
+        self.repair_executor.register_operation(operation)
 
     @_lifecycle_synchronized
     def register_module(
