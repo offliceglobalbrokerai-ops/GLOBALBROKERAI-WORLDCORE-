@@ -55,7 +55,15 @@ class KernelStore:
             )
         else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        self._initialize()
+        try:
+            self._initialize()
+        except BaseException:
+            # Construction failed: no caller can close this retained in-memory handle.
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
+            self._closed = True
+            raise
 
     @contextmanager
     def exclusive_recovery_lock(self) -> Iterator[None]:
