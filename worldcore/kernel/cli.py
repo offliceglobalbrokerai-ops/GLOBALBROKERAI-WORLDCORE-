@@ -25,7 +25,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="initialize the kernel database")
     commands.add_parser("status", help="show kernel health and storage integrity")
     commands.add_parser("doctor", help="run a complete read-only installation diagnostic")
-    commands.add_parser("upgrade", help="apply pending schema migration and verify the upgraded database")
+    commands.add_parser(
+        "upgrade", help="apply pending schema migration and verify the upgraded database"
+    )
     commands.add_parser("modules", help="list registered kernel modules")
     register = commands.add_parser("register", help="register a declarative module")
     register.add_argument("module_id")
