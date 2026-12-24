@@ -19,6 +19,7 @@ from worldcore.kernel.supervisor import (
 )
 from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, WorkerPoolFull
 from worldcore.kernel.self_doctor import KernelSelfDoctor
+from worldcore.kernel.repair_planner import KernelRepairPlanner, RepairHandler
 
 __all__ = [
     "CapabilityPolicy",
@@ -41,6 +42,8 @@ __all__ = [
     "KernelHealthMonitor",
     "KernelStore",
     "KernelSelfDoctor",
+    "KernelRepairPlanner",
+    "RepairHandler",
     "ModuleDescriptor",
     "ModuleRegistry",
     "ModuleState",
