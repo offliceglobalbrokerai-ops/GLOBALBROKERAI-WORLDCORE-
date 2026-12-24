@@ -62,14 +62,15 @@ def test_decision_center_analysis_is_implemented_and_approval_is_gated(tmp_path)
         approval = omega.execute_decision_subfunction(
             f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": "case-1", "approver": "operator"}
         )
-        assert approval["status"] == "approval_adapter_required"
+        assert approval["status"] == "identity_provider_required"
         assert approval["executed"] is False
         assert approval["execution_authorized"] is False
         coverage = omega.list_decision_function_capabilities()
         assert coverage["total"] == 100
-        assert coverage["implemented"] == 85
-        assert coverage["adapter_required"] == 15
-        assert coverage["approval_gated"] == 15
+        assert coverage["implemented"] == 100
+        assert coverage["adapter_required"] == 0
+        assert coverage["approval_gated"] == 13
+        assert coverage["external_identity_provider_required"] == 9
     finally:
         kernel.close()
 
@@ -145,5 +146,60 @@ def test_decision_center_rejects_invalid_payloads(tmp_path):
             pass
         else:
             raise AssertionError("invalid criteria payload must be rejected")
+    finally:
+        kernel.close()
+
+
+def test_decision_center_persists_approval_case_and_requires_identity_provider(tmp_path):
+    kernel = Kernel(tmp_path / "omega-approval-persistence.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        created = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.066",
+            {"subject": "Production release", "decision_id": "decision-42"},
+        )
+        assert created["status"] == "completed"
+        case_id = created["result"]["case"]["case_id"]
+        readback = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.076", {"case_id": case_id}
+        )
+        assert readback["result"]["case"]["state"] == "pending"
+        assert readback["result"]["valid"] is True
+        blocked = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": case_id}
+        )
+        assert blocked["status"] == "identity_provider_required"
+        assert blocked["executed"] is False
+        assert blocked["execution_authorized"] is False
+    finally:
+        kernel.close()
+
+
+def test_decision_center_approval_requires_verified_scoped_identity(tmp_path):
+    class VerifiedApprovalProvider:
+        def verify_approval(self, payload):
+            return {"verified": True, "approver_id": "reviewer-1",
+                    "scopes": ["omega:approval:approve"]}
+
+    kernel = Kernel(tmp_path / "omega-approval-verified.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        created = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.066", {"subject": "Release approval"}
+        )
+        case_id = created["result"]["case"]["case_id"]
+        omega.bind_services({"approval_identity_provider": VerifiedApprovalProvider()})
+        approved = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": case_id}
+        )
+        assert approved["status"] == "completed"
+        assert approved["result"]["status"] == "approved"
+        assert approved["result"]["identity_verified"] is True
+        assert approved["execution_authorized"] is False
+        audit = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.078", {"case_id": case_id}
+        )
+        assert audit["result"]["case"]["state"] == "approved"
+        assert len(audit["result"]["history"]) == 2
     finally:
         kernel.close()
