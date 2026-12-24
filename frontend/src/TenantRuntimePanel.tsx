@@ -56,7 +56,7 @@ export default function TenantRuntimePanel() {
       ? current : pluginResponse.plugins[0]?.plugin_id ?? "");
     setMissionId((current) => current && missionResponse.missions.some((item) => item.mission_id === current)
       ? current : missionResponse.missions.find((item) => item.status === "active")?.mission_id ?? "");
-  }, []);
+  }, [account?.user_id]);
 
   useEffect(() => {
     if (!window.sessionStorage.getItem("worldcore_access_token")) return;
@@ -235,7 +235,7 @@ export default function TenantRuntimePanel() {
               <div className="subheading">Mission Contract</div>
               <form onSubmit={createMission}>
                 <div className="field-row">
-                  <div><label htmlFor="tenant-plugin">Plugin</label><select id="tenant-plugin" value={pluginId} onChange={(event) => { setPluginId(event.target.value); setPermission(""); }}><option value="">Vyber plugin</option>{plugins.map((item) => <option key={item.plugin_id} value={item.plugin_id}>{item.plugin_id} · {item.version}</option>)}</select></div>
+                  <div><label htmlFor="tenant-plugin">Plugin</label><select id="tenant-plugin" value={pluginId} onChange={(event) => { const nextPlugin = event.target.value; setPluginId(nextPlugin); setPermission(""); setMissionId(missions.find((item) => item.status === "active" && item.module_id === nextPlugin)?.mission_id ?? ""); }}><option value="">Vyber plugin</option>{plugins.map((item) => <option key={item.plugin_id} value={item.plugin_id}>{item.plugin_id} · {item.version}</option>)}</select></div>
                   <div><label htmlFor="tenant-permission">Udělené oprávnění</label><select id="tenant-permission" value={permission} onChange={(event) => setPermission(event.target.value)}><option value="">Vyber oprávnění</option>{(selectedPlugin?.granted_permissions ?? []).map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
                 </div>
                 <label htmlFor="tenant-purpose">Účel kontraktu</label><input id="tenant-purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} required maxLength={4000} />
