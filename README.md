@@ -86,7 +86,7 @@ identifiers under `worldcore/kernel/` remain unchanged during the branding
 transition to preserve compatibility. They are implementation identifiers,
 not the customer-facing product name. Kernel module lifecycle, tenant-aware
 capability policy, durable execution coordination, local persistence, audit,
-health, Self-Doctor and Repair Planner foundations remain in that package.
+health, Self-Doctor, Repair Planner and the read-only Recovery Manager foundations remain in that package. The Recovery Manager is exposed to authorized operators through `GET /kernel/recovery-assessment` and is also surfaced in the OMNIOGEN Runtime Control Center. It reports stale executions and quarantined repair plans without replaying jobs, restoring databases or running repairs automatically. See [the OMNIOGEN Kernel Recovery Manager chapter](docs/kernel-completion/35_OMNIOGEN_KERNEL_RECOVERY_MANAGER.md).
 
 The customer Control Center is management tooling; it is not the core runtime.
 The local metadata/governance core does not claim that third-party plugin code
