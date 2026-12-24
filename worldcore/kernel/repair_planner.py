@@ -98,6 +98,18 @@ class RepairPlanner:
             raise ValueError("reversible operations must provide rollback")
         self._operations[operation.name] = operation
 
+    def list_operations(self) -> list[dict[str, Any]]:
+        """Return safe metadata for the explicitly registered repair handlers."""
+        return [
+            {
+                "name": item.name,
+                "risk": item.risk,
+                "reversible": item.reversible,
+                "has_rollback": item.rollback is not None,
+            }
+            for item in sorted(self._operations.values(), key=lambda value: value.name)
+        ]
+
     def build_plan(
         self,
         findings: list[Mapping[str, Any]],
