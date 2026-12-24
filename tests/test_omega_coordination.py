@@ -32,6 +32,10 @@ def test_workflow_dispatches_steps_only_after_dependencies_succeed(tmp_path):
         assert steps[0]["state"] == "ready"
         assert steps[1]["state"] == "blocked"
         assert steps[1]["depends_on"] == ["step-1"]
+        assert steps[0]["contract"]["agent_id"] == steps[0]["agent_id"]
+        assert steps[0]["contract"]["deliverables"]
+        assert steps[0]["contract"]["kernel_capabilities_granted"] == []
+        assert steps[2]["contract"]["requires_operator_review"] is True
 
         used_agents = {step["agent_id"] for step in steps}
         for agent_id in used_agents:
