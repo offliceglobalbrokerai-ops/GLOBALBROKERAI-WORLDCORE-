@@ -1,5 +1,7 @@
 """Regression tests for SQLite connection ownership and in-memory stores."""
 
+import sqlite3
+
 import pytest
 
 from worldcore.kernel.store import KernelStore
@@ -218,3 +220,90 @@ def test_generic_transition_cannot_finish_an_owned_running_execution(tmp_path) -
     assert record is not None
     assert record["status"] == "running"
     assert record["owner_token"] == "worker-a"
+
+
+def test_execution_schema_migration_preserves_retry_and_dependency_relations(tmp_path) -> None:
+    database = tmp_path / "legacy-kernel.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute(
+        """CREATE TABLE kernel_executions (
+            execution_id TEXT PRIMARY KEY,
+            tenant_id TEXT NOT NULL,
+            module_id TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN (
+                'queued','running','succeeded','failed','interrupted'
+            )),
+            request_hash TEXT NOT NULL,
+            result TEXT,
+            error_code TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            started_at TEXT,
+            owner_token TEXT,
+            heartbeat_at TEXT,
+            lease_expires_at TEXT
+        )"""
+    )
+    for execution_id, status in (
+        ("parent", "failed"), ("retry", "queued"), ("dependent", "queued")
+    ):
+        connection.execute(
+            """INSERT INTO kernel_executions
+               (execution_id,tenant_id,module_id,status,request_hash,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (
+                execution_id, "tenant.example", "plugin.sample", status,
+                "f" * 64, "2026-12-20T10:00:00+00:00",
+                "2026-12-20T10:00:00+00:00",
+            ),
+        )
+    connection.execute(
+        """CREATE TABLE kernel_execution_retries (
+            parent_execution_id TEXT PRIMARY KEY,
+            retry_execution_id TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(parent_execution_id) REFERENCES kernel_executions(execution_id),
+            FOREIGN KEY(retry_execution_id) REFERENCES kernel_executions(execution_id)
+        )"""
+    )
+    connection.execute(
+        """CREATE TABLE kernel_execution_dependencies (
+            execution_id TEXT NOT NULL,
+            depends_on_execution_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(execution_id, depends_on_execution_id),
+            FOREIGN KEY(execution_id) REFERENCES kernel_executions(execution_id),
+            FOREIGN KEY(depends_on_execution_id) REFERENCES kernel_executions(execution_id)
+        )"""
+    )
+    connection.execute(
+        "INSERT INTO kernel_execution_retries VALUES (?,?,?)",
+        ("parent", "retry", "2026-12-20T10:01:00+00:00"),
+    )
+    connection.execute(
+        "INSERT INTO kernel_execution_dependencies VALUES (?,?,?)",
+        ("dependent", "parent", "2026-12-20T10:02:00+00:00"),
+    )
+    connection.commit()
+    connection.close()
+
+    store = KernelStore(database)
+
+    with sqlite3.connect(database) as migrated:
+        retry_rows = migrated.execute(
+            "SELECT parent_execution_id,retry_execution_id,created_at FROM kernel_execution_retries"
+        ).fetchall()
+        dependency_rows = migrated.execute(
+            "SELECT execution_id,depends_on_execution_id,created_at FROM kernel_execution_dependencies"
+        ).fetchall()
+        foreign_key_errors = migrated.execute("PRAGMA foreign_key_check").fetchall()
+        execution_schema = migrated.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
+        ).fetchone()[0]
+
+    assert retry_rows == [("parent", "retry", "2026-12-20T10:01:00+00:00")]
+    assert dependency_rows == [("dependent", "parent", "2026-12-20T10:02:00+00:00")]
+    assert foreign_key_errors == []
+    assert "'cancelled'" in execution_schema
+    assert store.integrity_check()["ok"] is True
