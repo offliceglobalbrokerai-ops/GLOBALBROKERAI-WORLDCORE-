@@ -214,6 +214,11 @@ class OmegaControlPlane:
         self._require_authority()
         if self.agent_fleet.status()["configured_handler_count"] == 0:
             raise RuntimeError("No explicitly configured agent runtime handlers are available")
+        missing_handlers = self.agent_fleet.queued_agents_without_handlers()
+        if missing_handlers:
+            raise RuntimeError(
+                "Queued tasks have no configured handlers for: " + ", ".join(missing_handlers)
+            )
         completed = await self.agent_fleet.run_pending()
         self.kernel.record_event(
             "omega.agent_fleet.batch_finished",
