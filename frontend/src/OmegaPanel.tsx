@@ -103,6 +103,8 @@ export default function OmegaPanel() {
           <div className="status-row"><span>Configured runtime handlers</span><strong>{status.agent_fleet.configured_handler_count} / {status.agent_count}</strong></div>
           <div className="status-row"><span>Queued agent tasks</span><strong>{status.agent_fleet.queued_count}</strong></div>
           <div className="status-row"><span>Maximum handler concurrency</span><strong>{status.agent_fleet.max_concurrency}</strong></div>
+          <div className="status-row"><span>Coordinated workflows</span><strong>{status.agent_coordination.workflow_count}</strong></div>
+          <div className="status-row"><span>Workflow execution</span><strong>{status.agent_coordination.automatic_execution ? "AUTOMATIC" : "EXPLICIT HOST DISPATCH"}</strong></div>
           <div className="status-row"><span>Linked external components</span><strong>{status.external_component_count}</strong></div>
         </div>
         <div className="subheading">CENTRAL BRAIN · objective planner</div>
