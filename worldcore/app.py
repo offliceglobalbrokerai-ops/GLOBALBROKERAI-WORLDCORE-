@@ -491,8 +491,12 @@ class JurisdictionRoleGrant(BaseModel):
     role: str = Field(pattern="^(global_admin|reviewer|auditor)$")
 
 
-def create_app(
-    database_path: str | Path = "data/worldcore.db",
+def configured_database_path() -> str:
+    """Return the persistent database path selected for this process."""
+    return os.environ.get("WORLDCORE_DATABASE_PATH", "data/worldcore.db")
+
+
+def create_app(    database_path: str | Path = "data/worldcore.db",
     ai_orchestrator: AIOrchestrator | None = None,
 ) -> FastAPI:
     """Create an API instance with local SQLite and explicit AI provider routing."""
@@ -4231,4 +4235,4 @@ def create_app(
 
 # Allow service managers to place persistent state outside the release directory.
 # The value is read once at process startup; each deployment owns its database.
-app = create_app(database_path=os.environ.get("WORLDCORE_DATABASE_PATH", "data/worldcore.db"))
+app = create_app(database_path=configured_database_path())
