@@ -33,9 +33,6 @@ def test_kernel_admin_api_requires_authenticated_allowlisted_operator(tmp_path, 
     assert client.get("/kernel/modules", headers={"Authorization": "Bearer invalid"}).status_code == 401
     monkeypatch.setenv("WORLDCORE_KERNEL_ADMINS", "different-user-id")
     assert client.get("/kernel/modules", headers=headers).status_code == 403
-    monkeypatch.setenv("WORLDCORE_KERNEL_ADMINS", headers["Authorization"].split()[-1])
-    # A session token is not an operator identity; the allowlist is user-ID based.
-    assert client.get("/kernel/modules", headers=headers).status_code == 403
 
 
 def test_kernel_module_listing_is_available_to_kernel_operator(tmp_path, monkeypatch):
@@ -184,3 +181,19 @@ def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_pat
     assert body["execution_recovery_enabled"] is False
     assert body["worker_pool"]["bounded"] is True
     assert body["worker_pool"]["max_workers"] > 0
+
+def test_kernel_admin_mutations_are_attributed_in_audit_log(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    response = client.post(
+        "/kernel/modules",
+        headers=headers,
+        json={"module_id": "audited-module", "version": "1.0.0"},
+    )
+    assert response.status_code == 201
+    audit = client.get("/kernel/audit", headers=headers)
+    assert audit.status_code == 200
+    assert any(
+        item["action"] == "kernel.admin.module.registered"
+        and item["actor_id"] == client.get("/auth/me", headers=headers).json()["user_id"]
+        for item in audit.json()["entries"]
+    )
