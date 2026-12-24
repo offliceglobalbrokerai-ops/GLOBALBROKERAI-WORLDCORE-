@@ -66,3 +66,20 @@ def test_supervisor_enforces_timeout(tmp_path):
             entrypoint="main.py",
             payload={},
         )
+
+
+
+def test_supervisor_rejects_oversized_protocol_input_before_launch(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "raise SystemExit(99)"],
+        max_input_bytes=256,
+    )
+    with pytest.raises(ValueError, match="input limit"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={"value": "x" * 1024},
+        )
