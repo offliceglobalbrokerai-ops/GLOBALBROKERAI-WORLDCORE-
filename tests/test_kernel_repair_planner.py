@@ -244,7 +244,12 @@ def test_repair_plan_keeps_optional_sandbox_advisory_informational(tmp_path):
 def test_repair_plan_and_approval_survive_kernel_restart(tmp_path):
     database = tmp_path / "repair-plan-persistence.sqlite3"
     first_kernel = Kernel(database)
+    handler, _ = _handler()
+    first_kernel.repair_planner.register_handler(
+        "module_dependency_reconciliation", handler
+    )
     plan = first_kernel.repair_planner.create_plan(_diagnostic())
+    assert plan["proposals"][0]["executable"] is True
     approved = first_kernel.repair_planner.approve(
         plan["plan_id"],
         approver_id="operator-1",
@@ -258,7 +263,8 @@ def test_repair_plan_and_approval_survive_kernel_restart(tmp_path):
     assert restored["status"] == "approved"
     assert restored["approval"]["approver_id"] == "operator-1"
     assert restored["plan_digest"] == plan["plan_digest"]
-    with pytest.raises(ValueError, match="reviewed handler"):
+    assert restored["proposals"][0]["executable"] is False
+    with pytest.raises(ValueError, match="exactly one proposal"):
         restarted_kernel.repair_planner.execute(
             plan["plan_id"], approver_id="operator-1"
         )
