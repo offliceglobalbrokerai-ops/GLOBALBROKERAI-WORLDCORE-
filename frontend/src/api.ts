@@ -68,6 +68,24 @@ export type MissionContract = {
   status: "active" | "revoked" | string;
 };
 
+export type ImpactPreviewResult = {
+  decision: "allow" | "approval_required" | "block";
+  risk: "low" | "medium" | "high" | "critical";
+  risk_points: number;
+  approval_required: boolean;
+  reasons: string[];
+  mitigations: string[];
+  mission_id: string;
+  action: string;
+  target: string;
+  estimated_steps: number;
+  estimated_cost_units: number;
+  estimated_impact_units: number;
+  budget_consumed: false;
+  execution_started: false;
+  model: string;
+};
+
 export type Plugin = {
   plugin_id: string;
   version: string;
@@ -120,6 +138,8 @@ export const api = {
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}/run`, { method: "POST" }),
+  previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted" }) =>
+    request<ImpactPreviewResult>("/omniogen/impact-preview", { method: "POST", body: JSON.stringify(payload) }),
   missions: () => request<{ missions: MissionContract[] }>("/omniogen/missions"),
   createMission: (payload: { module_id: string; purpose: string; capabilities: string[]; forbidden_actions: string[]; expires_at: string; max_steps: number; max_cost_units: number; max_impact_units: number }) =>
     request<MissionContract>("/omniogen/missions", { method: "POST", body: JSON.stringify(payload) }),
