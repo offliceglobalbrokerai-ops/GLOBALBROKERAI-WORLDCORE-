@@ -128,3 +128,17 @@ advisories, plan/approval persistence across restart, fail-closed recovery state
 and quarantine of tampered persisted plans. `tests/test_auth_api.py` also covers
 unauthenticated and non-privileged Self-Doctor access. These tests are source
 additions; they have not been executed in this environment.
+
+ 
+## In-process integrity revalidation
+
+The immutable plan digest is revalidated immediately before approval, execution
+and rollback, not only when plans are loaded after restart. If in-memory plan
+content differs from the digest, the planner clears approval, persists an
+`integrity_error` quarantine state, emits `kernel.repair.plan_integrity_rejected`,
+and blocks the requested action. This protects the action boundary against
+unexpected in-process mutation between plan creation/review and later use.
+The digest is an integrity consistency check, not a cryptographic signature or
+protection against an attacker who can rewrite both the database and application
+process memory. The new tampering tests are source additions and have not been
+executed in this environment.
