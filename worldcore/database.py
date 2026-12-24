@@ -40,16 +40,16 @@ class TaskStore:
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("mission_contract_id", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("mission_contract_id", "TEXT"), ("impact_approval_id", "TEXT")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
-    def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None, mission_contract_id: str | None = None) -> dict[str, Any]:
+    def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None, mission_contract_id: str | None = None, impact_approval_id: str | None = None) -> dict[str, Any]:
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, mission_contract_id) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
-                (task_id, prompt, provider, model, tenant_id, mission_contract_id),
+                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, mission_contract_id, impact_approval_id) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
+                (task_id, prompt, provider, model, tenant_id, mission_contract_id, impact_approval_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
