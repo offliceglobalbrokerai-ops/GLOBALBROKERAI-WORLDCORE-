@@ -1,0 +1,77 @@
+# Standalone WORLDCORE Kernel
+
+## Scope
+
+The kernel is a local metadata and governance service. It persists module
+registry state, capability grants, lifecycle events, execution records and an
+integrity-checked audit chain in SQLite. It can be operated without starting
+the wider WORLDCORE API server.
+
+The command-line interface does not execute plugin code itself. Plugin
+execution remains a separate opt-in boundary and requires a separately
+reviewed OS sandbox launcher. A healthy metadata kernel is not a claim that
+plugin execution isolation is ready.
+
+## Install
+
+Use Python 3.11 or newer and install the repository package:
+
+```bash
+python -m pip install -e .
+```
+
+This installs the `worldcore-kernel` command.
+
+## Commands
+
+Select a database for every operation. The default is
+`data/worldcore-kernel.sqlite3`.
+
+```bash
+worldcore-kernel --database ./data/kernel.sqlite3 init
+worldcore-kernel --database ./data/kernel.sqlite3 status
+worldcore-kernel --database ./data/kernel.sqlite3 modules
+worldcore-kernel --database ./data/kernel.sqlite3 audit
+worldcore-kernel --database ./data/kernel.sqlite3 backup ./backups/kernel.sqlite3
+worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.sqlite3
+```
+
+- `init` creates the database and verifies SQLite integrity.
+- `status` reports storage, module dependency, capability, event-bus,
+  resource-accounting and audit health.
+- `modules` prints the persisted module registry as JSON.
+- `audit` verifies the audit hash chain and event linkage.
+- `backup` creates a new consistent backup and verifies SQLite, foreign keys
+  and audit integrity before reporting success.
+- `restore` verifies the source backup and restores it to a new destination.
+  Existing files and symbolic links are refused; restore never overwrites.
+
+All commands emit JSON. A successful command exits with status 0. A failed
+health or integrity check exits with status 1. Invalid operations and
+operational failures are reported to stderr and exit with status 2.
+
+## Operational boundaries
+
+- Keep the database and backup directories writable only by the service
+  operator.
+- Store backups on a separate protected volume for disaster recovery.
+- Do not copy a live SQLite database file as a substitute for the online
+  `backup` command.
+- Restore into a new path, verify it with `status` and `audit`, then switch
+  application configuration during a controlled maintenance window.
+- The CLI does not manage operating-system service registration, automatic
+  upgrades, GUI administration, key rotation or remote fleet management.
+- The built-in plugin sandbox remains opt-in and host-dependent. Review
+  [Linux sandbox operations](LINUX_SANDBOX.md) before enabling execution.
+
+## Verification
+
+Run the focused CLI and store lifecycle tests locally:
+
+```bash
+pytest -q tests/test_kernel_cli.py tests/test_kernel_store_lifecycle.py
+ruff check worldcore/kernel/cli.py tests/test_kernel_cli.py
+```
+
+These commands are instructions for a local operator; committing tests does
+not mean they have already been executed.
