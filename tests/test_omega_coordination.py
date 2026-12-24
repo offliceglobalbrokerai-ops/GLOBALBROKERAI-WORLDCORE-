@@ -51,7 +51,13 @@ def test_workflow_dispatches_steps_only_after_dependencies_succeed(tmp_path):
         for index in range(len(steps)):
             results = await omega.agent_fleet.run_pending()
             assert results
-            omega.reconcile_agent_workflow(workflow_id)
+            current = omega.reconcile_agent_workflow(workflow_id)
+            if index == 2:
+                assert current["steps"][2]["state"] == "review_pending"
+                omega.review_agent_workflow_step(
+                    workflow_id, current["steps"][2]["step_id"],
+                    "accepted", "Independent review verified", "test-operator",
+                )
             if index < len(steps) - 1:
                 current = await omega.dispatch_agent_workflow(workflow_id)
                 assert current["steps"][index + 1]["state"] == "dispatched"
