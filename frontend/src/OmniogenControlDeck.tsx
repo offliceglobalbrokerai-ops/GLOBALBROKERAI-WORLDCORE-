@@ -1,157 +1,219 @@
-import { useEffect, useState } from "react";
-import { api, type MissionContract } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, type MissionContract, type Plugin, type Task } from "./api";
 import OmniogenEvidenceLedger from "./OmniogenEvidenceLedger";
 
 type Props = { onMissionCreated?: () => void };
-type Module = { id: string; title: string; tag: string; description: string; state: string };
+type Module = { id: string; title: string; domain: string; description: string; advantage: string; status: "LIVE" | "PARTIAL" | "DESIGN"; capabilities: string[] };
 
 const modules: Module[] = [
-  { id: "intent", title: "Mission Envelope", tag: "ŘÍZENÍ ZÁMĚRU", description: "Účel, povolené schopnosti, zakázané akce, expirace a pevné limity. Kontrakt je uložený v SQLite a kontroluje se na serveru.", state: "LIVE API" },
-  { id: "impact", title: "Impact Preview", tag: "PŘED AKCÍ", description: "Rozpočty kroků, nákladů a dopadu. Překročení limitu server zamítne.", state: "SERVER POLICY" },
-  { id: "continuity", title: "Continuity Capsule", tag: "PŘENOSITELNOST", description: "Přenosný pracovní kontext bez hesel, tokenů a tajných klíčů.", state: "LOKÁLNÍ EXPORT" },
-  { id: "passport", title: "Proof-of-Function Passport", tag: "DŮKAZY", description: "Rozlišuje implementaci, API, testy a provozní důkaz. Neověřené funkce nejsou označeny jako hotové.", state: "EVIDENCE STATUS" },
-  { id: "twin", title: "Reality Twin", tag: "PŘEDPOVĚĎ", description: "Model dopadů a závislostí před změnou. Zatím návrhová vrstva.", state: "PLÁNOVÁNO" },
-  { id: "redteam", title: "Adversarial Rehearsal", tag: "ODOLNOST", description: "Testy podvržených instrukcí, chyb nástrojů a ztráty oprávnění.", state: "TESTY KONTRAKTU" },
-  { id: "recovery", title: "Recovery Proof", tag: "OBNOVA", description: "Kontrolní body a ověřené postupy návratu. Backendový recovery engine zatím není připojen.", state: "PLÁNOVÁNO" },
-  { id: "governor", title: "Autonomy Governor", tag: "ROZPOČET AUTONOMIE", description: "Serverové limity kroků, nákladů a dopadu bez automatického navýšení.", state: "ČÁSTEČNĚ LIVE" }
+  { id: "mission", title: "Mission Contract", domain: "INTENT & AUTHORITY", description: "Každý úkol dostane explicitní účel, seznam schopností, zakázané akce, expiraci a rozpočet.", advantage: "Oprávnění se kontrolují na serveru před autorizací a spotřeba rozpočtu se ukládá atomicky.", status: "LIVE", capabilities: ["Účel a rozsah úkolu", "Schopnosti a zakázané akce", "Expirace kontraktu", "Limity kroků, nákladů a dopadu"] },
+  { id: "evidence", title: "Execution Evidence", domain: "PROOF & AUDIT", description: "Každá životní událost kontraktu vytváří navázaný důkazní záznam.", advantage: "SHA-256 řetězec lze znovu přepočítat a odhalit pozměnění jednotlivého záznamu.", status: "PARTIAL", capabilities: ["Záznam vytvoření a autorizace", "Záznam zamítnutí a odvolání", "Ověření integrity řetězce", "Historie a hash každé události"] },
+  { id: "governor", title: "Autonomy Governor", domain: "AUTONOMY LIMITS", description: "Pevné limity autonomie, které agent nesmí sám navýšit.", advantage: "Rozpočet kroků, nákladů a dopadu vynucuje serverová autorizační vrstva.", status: "PARTIAL", capabilities: ["Počet kroků", "Nákladové jednotky", "Jednotky dopadu", "Zamítnutí překročení limitu"] },
+  { id: "impact", title: "Impact Preview", domain: "PRE-ACTION ANALYSIS", description: "Před akcí vyhodnotí dopady, vedlejší účinky a vratnost.", advantage: "Budoucí consequence graph propojí změnu s jejími závislostmi a provozními důsledky.", status: "DESIGN", capabilities: ["Graf závislostí", "Klasifikace vedlejších účinků", "Vratnost operace", "Vyžádání schválení"] },
+  { id: "rehearsal", title: "Adversarial Rehearsal", domain: "RED TEAM", description: "Provádí zkoušky odolnosti agentů, politik a nástrojů.", advantage: "Stejné scénáře lze přehrávat při každé změně politiky a porovnávat výsledky.", status: "DESIGN", capabilities: ["Podvržené instrukce", "Rozšíření oprávnění", "Chybné výstupy nástrojů", "Souběžné změny a ztráta identity"] },
+  { id: "recovery", title: "Recovery Proof", domain: "RESILIENCE", description: "Ověřuje, zda existuje skutečně použitelný postup obnovy.", advantage: "Dokončení úlohy lze podmínit ověřeným checkpointem a obnovovacím postupem.", status: "DESIGN", capabilities: ["Kontrolní body", "Test obnovy", "Kompenzační akce", "Blokace neověřeného nasazení"] },
+  { id: "workforce", title: "AI Workforce", domain: "AGENT ORCHESTRATION", description: "Řízení agentů, jejich úkolů a delegovaných pravomocí.", advantage: "Každá delegace bude podřízena původnímu kontraktu a nesmí rozšiřovat jeho rozsah.", status: "PARTIAL", capabilities: ["Evidence AI úloh", "Přiřazení poskytovatele a modelu", "Navázání Mission Contractu", "Kontrola delegovaných schopností"] },
+  { id: "plugins", title: "Plugin Control Plane", domain: "TOOLS & CONNECTORS", description: "Centrální správa pluginů, oprávnění a přístupů k externím nástrojům.", advantage: "Každé volání nástroje má být kontrolováno proti kontraktu i aktuálnímu oprávnění.", status: "PARTIAL", capabilities: ["Registr pluginů", "Požadovaná oprávnění", "Udělená oprávnění", "Stav integrace"] },
+  { id: "continuity", title: "Continuity Capsule", domain: "PORTABLE CONTEXT", description: "Přenositelný kontext práce bez přenosu tajných klíčů a přístupových tokenů.", advantage: "Projekt lze bezpečně předat jinému runtime bez ztráty omezení a rozhodnutí.", status: "DESIGN", capabilities: ["Cíle a rozhodnutí", "Otevřené úkoly", "Závislosti a omezení", "Podepsaný export"] },
+  { id: "reality", title: "Reality Twin", domain: "SCENARIO ENGINE", description: "Simuluje změny systému a jejich dopady před nasazením.", advantage: "Porovnání předpokládaného a skutečného výsledku vytvoří zpětnou vazbu pro řízení.", status: "DESIGN", capabilities: ["Scénáře změn", "Model závislostí", "Predikce dopadu", "Porovnání s realitou"] },
+  { id: "passport", title: "Proof-of-Function Passport", domain: "FUNCTIONAL PROOF", description: "Každá funkce má stav návrhu, implementace, API, testu a provozního důkazu.", advantage: "Systém nedovolí zaměnit existenci obrazovky za ověřenou funkčnost.", status: "DESIGN", capabilities: ["Implementační důkaz", "API důkaz", "Testovací důkaz", "Provozní potvrzení"] },
+  { id: "release", title: "Release Gate", domain: "DEPLOYMENT CONTROL", description: "Kontrolní brána pro vydání změn a bezpečný návrat.", advantage: "Nasazení může být blokováno při chybějících důkazech, selhání testů nebo neověřené obnově.", status: "DESIGN", capabilities: ["Testovací brána", "Kontrola politik", "Schválení vydání", "Rollback evidence"] }
 ];
 
-const css = `
-.omni-deck{color:#eaf2ff;background:linear-gradient(145deg,#071426,#0b1e35 60%,#102b49);border:1px solid #244767;border-radius:22px;padding:24px;margin:26px 0;box-shadow:0 18px 55px #02091666}
-.omni-deck *{box-sizing:border-box}.omni-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.omni-kicker{font-size:10px;letter-spacing:2px;color:#70b9ee;font-weight:800}.omni-deck h2{font-size:clamp(23px,3vw,34px);margin:7px 0;color:#f5f9ff}.omni-sub{color:#a8bdd2;font-size:13px;max-width:680px;line-height:1.6}
-.omni-live{border:1px solid #315675;border-radius:999px;padding:8px 12px;color:#a8d7f7;font-size:10px;letter-spacing:1px}
-.omni-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
-.omni-card,.omni-detail{background:#0d223a;border:1px solid #294966;border-radius:15px;padding:17px;min-width:0}
-.omni-card h3,.omni-detail h3{margin:8px 0;color:#f2f7fc;font-size:17px}.omni-card p,.omni-detail p{color:#a9bfd3;font-size:12px;line-height:1.6;margin:7px 0 13px}
-.omni-tag{font-size:9px;color:#7dc9f7;letter-spacing:1.3px;font-weight:800}.omni-state{font-size:9px;color:#c6d9e8;border:1px solid #3b5b75;border-radius:99px;padding:5px 8px;display:inline-block}
-.omni-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
-.omni-nav{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid #29445f;padding-bottom:13px;margin:18px 0}
-.omni-nav button,.omni-action{border:1px solid #345674;background:#102944;color:#c9dced;border-radius:10px;padding:9px 13px;font-size:12px;cursor:pointer}
-.omni-nav button[aria-pressed=true]{background:#d5ecff;color:#09213a;border-color:#d5ecff;font-weight:800}
-.omni-action{background:#d7edff;color:#09223b;border:0;font-weight:800;margin:8px 8px 0 0}
-.omni-field{display:block;color:#d7e7f5;font-size:12px;margin:12px 0}.omni-field input,.omni-field textarea{display:block;width:100%;margin-top:6px;background:#07182a;color:#eaf2ff;border:1px solid #365673;border-radius:9px;padding:10px}
-.omni-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #203b54;padding:10px 0;font-size:12px}.omni-row span{color:#9db6cc}.omni-row strong{color:#eaf5ff;text-align:right;overflow-wrap:anywhere}
-.omni-note{font-size:10px;color:#819db6;line-height:1.6;margin-top:16px}.omni-alert{background:#42252b;border:1px solid #84434c;color:#ffdce0;padding:10px;border-radius:10px;font-size:12px;margin:12px 0}
-.omni-success{background:#12372f;border:1px solid #286453;color:#c9f5e5;padding:10px;border-radius:10px;font-size:12px;margin:12px 0}
-.omni-contract{border:1px solid #3a5c78;background:#091b2d;padding:13px;border-radius:12px;margin-top:12px}
-@media(max-width:700px){.omni-deck{padding:16px}.omni-grid{grid-template-columns:1fr}.omni-row{align-items:flex-start}}
+const styles = `
+.omni-deck{--bg:#07182b;--panel:#0d243c;--line:#244761;--muted:#9db6ca;--ink:#edf6ff;color:var(--ink);background:radial-gradient(ellipse at 82% 0%,#153d60 0,transparent 42%),linear-gradient(145deg,#061426,#0a1e34 65%,#102d49);border:1px solid #244967;border-radius:22px;padding:clamp(16px,2.4vw,28px);margin:24px 0;box-shadow:0 20px 60px #020b1666;font-family:inherit}
+.omni-deck *{box-sizing:border-box}.omni-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}.omni-brand{font-size:10px;letter-spacing:2px;color:#7dc9f7;font-weight:800}.omni-title{font-size:clamp(24px,3vw,36px);font-weight:750;margin:8px 0;color:#f5faff;letter-spacing:-.7px}.omni-subtitle{color:#a9c0d4;font-size:13px;line-height:1.65;max-width:760px}.omni-indicator{border:1px solid #386080;border-radius:99px;padding:8px 12px;color:#b9e2ff;font-size:10px;letter-spacing:1px;white-space:nowrap}
+.omni-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:22px 0}.omni-stat{border:1px solid #24445e;background:#0b2138;border-radius:14px;padding:14px}.omni-stat strong{display:block;font-size:25px;color:#f2f8ff}.omni-stat span{font-size:10px;color:#9eb8ce;letter-spacing:.7px}
+.omni-tabs{display:flex;gap:7px;flex-wrap:wrap;border-bottom:1px solid #24435d;padding-bottom:14px;margin-bottom:17px}.omni-tabs button,.omni-button{border:1px solid #365a77;background:#102b46;color:#d4e6f4;border-radius:10px;padding:10px 14px;font-size:12px;cursor:pointer}.omni-tabs button[aria-pressed=true]{background:#d7efff;color:#08213a;border-color:#d7efff;font-weight:800}.omni-button.primary{background:#d7efff;color:#09223a;border:0;font-weight:800}.omni-button:disabled{opacity:.5;cursor:not-allowed}
+.omni-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}.omni-module{border:1px solid #294b67;background:linear-gradient(155deg,#102a44,#0b2036);border-radius:15px;padding:15px;min-width:0;text-align:left;color:inherit;cursor:pointer;transition:border-color .15s,transform .15s}.omni-module:hover{border-color:#65b8ec;transform:translateY(-1px)}.omni-module[aria-pressed=true]{border-color:#8bd2ff;box-shadow:inset 0 0 0 1px #8bd2ff}.omni-module h3{font-size:15px;margin:10px 0 6px;color:#f1f7fc}.omni-module p{font-size:11px;color:#a9bfd2;line-height:1.55;margin:0 0 12px}.omni-domain{font-size:9px;color:#78c7f7;letter-spacing:1px;font-weight:800}.omni-status{display:inline-flex;border:1px solid #41627c;border-radius:99px;padding:4px 7px;font-size:9px;color:#d4e5f1}.omni-status.live{border-color:#287e65;color:#a8f0d7}.omni-status.partial{border-color:#8b7041;color:#ffdf9c}.omni-status.design{border-color:#52657a;color:#c2d0dd}
+.omni-detail{border:1px solid #2d506d;background:#0c2239;border-radius:16px;padding:18px;margin-top:14px}.omni-detail h3{font-size:19px;margin:7px 0;color:#f2f8ff}.omni-detail p{font-size:12px;color:#a9bfd2;line-height:1.65}.omni-detail ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;list-style:none;padding:0;margin:13px 0}.omni-detail li{font-size:11px;color:#d3e2ef;padding:9px 10px;background:#102b45;border:1px solid #254762;border-radius:9px}.omni-row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #203e57;padding:10px 0;font-size:12px}.omni-row span{color:#9db6ca}.omni-row strong{color:#edf6ff;text-align:right;overflow-wrap:anywhere}.omni-field{display:block;color:#d6e6f2;font-size:12px;margin:12px 0}.omni-field input,.omni-field textarea,.omni-field select{display:block;width:100%;margin-top:6px;background:#07182a;color:#edf6ff;border:1px solid #365673;border-radius:9px;padding:11px;font:inherit}.omni-contract{border:1px solid #355875;background:#091d31;padding:14px;border-radius:12px;margin-top:13px}.omni-alert{background:#42252b;border:1px solid #84434c;color:#ffdce0;padding:10px;border-radius:10px;font-size:12px;margin:12px 0}.omni-success{background:#12372f;border:1px solid #286453;color:#c9f5e5;padding:10px;border-radius:10px;font-size:12px;margin:12px 0}.omni-note{font-size:10px;color:#819db6;line-height:1.6;margin-top:14px}
+@media(max-width:850px){.omni-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.omni-grid{grid-template-columns:1fr}.omni-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.omni-detail ul{grid-template-columns:1fr}.omni-deck{border-radius:15px}}
 `;
 
 export default function OmniogenControlDeck({ onMissionCreated }: Props) {
-  const [view, setView] = useState("overview");
-  const [purpose, setPurpose] = useState("Bezpečně dokončit úkol bez rozšíření oprávnění.");
+  const [tab, setTab] = useState<"overview" | "missions" | "evidence" | "workforce" | "integrations">("overview");
+  const [selectedModule, setSelectedModule] = useState("mission");
+  const [health, setHealth] = useState("checking");
+  const [runtimeModules, setRuntimeModules] = useState<Array<{ module_id: string; version: string; state: string }>>([]);
+  const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [missions, setMissions] = useState<MissionContract[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [receiptCount, setReceiptCount] = useState<number | null>(null);
+  const [ledgerValid, setLedgerValid] = useState<boolean | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [purpose, setPurpose] = useState("Bezpečně dokončit úkol bez rozšíření oprávnění.");
+  const [selectedMissionId, setSelectedMissionId] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
 
-  async function loadMissions() {
-    try {
-      const result = await api.missions();
-      setMissions(result.missions);
-      if (!selectedId && result.missions.length) setSelectedId(result.missions[0].mission_id);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Nelze načíst mission contracts.");
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    setError("");
+    const results = await Promise.allSettled([api.health(), api.modules(), api.plugins(), api.tasks(), api.missions(), api.executionEvidence()]);
+    const [h, m, p, t, ms, ev] = results;
+    if (h.status === "fulfilled") setHealth(h.value.status === "ok" ? "online" : "degraded"); else setHealth("offline");
+    if (m.status === "fulfilled") setRuntimeModules(m.value.modules); else setRuntimeModules([]);
+    if (p.status === "fulfilled") setPlugins(p.value.plugins); else setPlugins([]);
+    if (t.status === "fulfilled") setTasks(t.value.tasks); else setTasks([]);
+    if (ms.status === "fulfilled") {
+      setMissions(ms.value.missions);
+      setSelectedMissionId((current) => current && ms.value.missions.some((x) => x.mission_id === current) ? current : ms.value.missions[0]?.mission_id ?? "");
     }
-  }
+    if (ev.status === "fulfilled") {
+      setReceiptCount(ev.value.verification.checked);
+      setLedgerValid(ev.value.verification.valid);
+    } else { setReceiptCount(null); setLedgerValid(null); }
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed) setError(`${failed} datové služby nejsou dostupné. Zobrazené počty se vztahují pouze na úspěšně načtené zdroje.`);
+    setRefreshing(false);
+  }, []);
 
-  useEffect(() => { void loadMissions(); }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
 
-  const selected = missions.find((item) => item.mission_id === selectedId) ?? null;
+  const selected = modules.find((item) => item.id === selectedModule) ?? modules[0];
+  const selectedMission = missions.find((item) => item.mission_id === selectedMissionId) ?? null;
+  const enabledModules = useMemo(() => runtimeModules.filter((item) => item.state === "enabled").length, [runtimeModules]);
+  const activeMissions = missions.filter((item) => item.status === "active").length;
+  const succeeded = tasks.filter((item) => item.status === "succeeded").length;
+  const queued = tasks.filter((item) => item.status === "queued" || item.status === "running").length;
 
   async function createMission() {
-    setLoading(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setNotice("");
     try {
-      const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const created = await api.createMission({
-        module_id: "worldcore.ai-runtime",
-        purpose,
-        capabilities: ["ai.execute"],
+        module_id: "worldcore.ai-runtime", purpose: purpose.trim(), capabilities: ["ai.execute"],
         forbidden_actions: ["external_write", "financial_transfer", "delete"],
-        expires_at: expiry,
-        max_steps: 8,
-        max_cost_units: 0,
-        max_impact_units: 0
+        expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        max_steps: 8, max_cost_units: 0, max_impact_units: 0
       });
-      setMissions((current) => [created, ...current]);
-      setSelectedId(created.mission_id);
-      setMessage("Mission Contract uložen. Server ověřil aktivní modul a udělenou schopnost ai.execute.");
+      setNotice("Kontrakt byl vytvořen a uložen serverem. Kernel ověřil aktivní modul a udělenou schopnost.");
+      setSelectedMissionId(created.mission_id);
+      await refresh();
       onMissionCreated?.();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Vytvoření kontraktu selhalo.");
-    } finally { setLoading(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Vytvoření kontraktu selhalo."); }
+    finally { setBusy(false); }
   }
 
-  async function authorize() {
-    if (!selected) return;
-    setLoading(true); setError(""); setMessage("");
+  async function authorizeMission() {
+    if (!selectedMission) return;
+    setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api.authorizeMission(selected.mission_id, {
-        capability: "ai.execute", action: "ai.task.execute", steps: 1
-      });
-      setMissions((current) => current.map((item) => item.mission_id === selected.mission_id ? result.mission : item));
-      setMessage("Server povolil akci a atomicky odečetl jeden krok z rozpočtu.");
-      onMissionCreated?.();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Server akci zamítl.");
-      await loadMissions();
-    } finally { setLoading(false); }
+      await api.authorizeMission(selectedMission.mission_id, { capability: "ai.execute", action: "ai.task.execute", steps: 1 });
+      setNotice("Kernel povolil kontrolní akci a odečetl jeden krok z rozpočtu. Tímto se nespustil samostatný AI úkol.");
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Autorizace byla zamítnuta."); await refresh(); }
+    finally { setBusy(false); }
   }
 
-  async function revoke() {
-    if (!selected) return;
-    setLoading(true); setError(""); setMessage("");
+  async function revokeMission() {
+    if (!selectedMission) return;
+    setBusy(true); setError(""); setNotice("");
     try {
-      await api.revokeMission(selected.mission_id);
-      await loadMissions();
-      setMessage("Kontrakt byl odvolán. Další autorizace bude zamítnuta.");
+      await api.revokeMission(selectedMission.mission_id);
+      setNotice("Kontrakt byl odvolán.");
+      await refresh();
       onMissionCreated?.();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Odvolání kontraktu selhalo.");
-    } finally { setLoading(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Odvolání kontraktu selhalo."); }
+    finally { setBusy(false); }
   }
 
-  return <section className="omni-deck" aria-label="OMNIOGEN control deck">
-    <style>{css}</style>
-    <div className="omni-top">
-      <div><div className="omni-kicker">OMNIOGEN / WORLD CORE X</div><h2>Autonomní řídicí centrum</h2><div className="omni-sub">Záměr, oprávnění a limity se kontrolují na serveru. Každý AI úkol lze navázat na uložený Mission Contract; bez něj zůstává standardní kernelové oprávnění.</div></div>
-      <span className="omni-live">LIVE API · SQLITE · KERNEL POLICY</span>
+  return <section className="omni-deck" aria-label="OMNIOGEN technical operations control panel">
+    <style>{styles}</style>
+    <div className="omni-header">
+      <div><div className="omni-brand">GLOBALBROKERAI / WORLD CORE X</div><h2 className="omni-title">OMNIOGEN · Technické operační centrum</h2><p className="omni-subtitle">Řídicí vrstva pro autonomní agenty. Každý úkol má omezený záměr, každé oprávnění se kontroluje na serveru a každá podporovaná událost zanechá ověřitelnou stopu.</p></div>
+      <span className="omni-indicator">{health === "online" ? "● KERNEL API ONLINE" : health === "degraded" ? "● KERNEL DEGRADED" : health === "offline" ? "● API OFFLINE" : "● CONNECTING"}</span>
     </div>
-    <OmniogenEvidenceLedger />
-    <div className="omni-nav" aria-label="OMNIOGEN moduly">
-      <button type="button" aria-pressed={view === "overview"} onClick={() => setView("overview")}>Přehled</button>
-      <button type="button" aria-pressed={view === "intent"} onClick={() => setView("intent")}>Mission Contract</button>
+
+    <div className="omni-stats">
+      <div className="omni-stat"><strong>{runtimeModules.length}</strong><span>MODULY KERNELU</span></div>
+      <div className="omni-stat"><strong>{activeMissions}</strong><span>AKTIVNÍ KONTRAKTY</span></div>
+      <div className="omni-stat"><strong>{receiptCount ?? "—"}</strong><span>OVĚŘOVANÉ DŮKAZY</span></div>
+      <div className="omni-stat"><strong>{plugins.length}</strong><span>REGISTROVANÉ PLUGINY</span></div>
     </div>
-    {view === "overview" && <div className="omni-grid">{modules.map((item) => <article className="omni-card" key={item.id}>
-      <div className="omni-card-head"><span className="omni-tag">{item.tag}</span><span className="omni-state">{item.state}</span></div>
-      <h3>{item.title}</h3><p>{item.description}</p>
-      <button className="omni-action" type="button" onClick={() => setView(item.id === "intent" || item.id === "governor" ? "intent" : "overview")}>{item.id === "intent" || item.id === "governor" ? "Otevřít řízení →" : "Přehled modulu"}</button>
-    </article>)}</div>}
-    {view === "intent" && <div className="omni-detail">
-      <div className="omni-tag">01 / SERVER-ENFORCED MISSION ENVELOPE</div>
-      <h3>Vytvořit omezený kontrakt pro AI runtime</h3>
-      <label className="omni-field">Účel úkolu<textarea rows={3} value={purpose} onChange={(event) => setPurpose(event.target.value)} /></label>
-      <div className="omni-row"><span>Modul</span><strong>worldcore.ai-runtime</strong></div>
-      <div className="omni-row"><span>Povolená schopnost</span><strong>ai.execute</strong></div>
-      <div className="omni-row"><span>Zakázané akce</span><strong>externí zápis · finance · mazání</strong></div>
-      <div className="omni-row"><span>Expirace</span><strong>60 minut od vytvoření</strong></div>
-      <div className="omni-row"><span>Limity</span><strong>8 kroků · náklady 0 · dopad 0</strong></div>
-      <button className="omni-action" type="button" disabled={loading || !purpose.trim()} onClick={() => void createMission()}>{loading ? "Pracuji…" : "Vytvořit a uložit kontrakt"}</button>
-      {missions.length > 0 && <div className="omni-contract">
-        <label className="omni-field">Uložené kontrakty<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>{missions.map((item) => <option key={item.mission_id} value={item.mission_id}>{item.status.toUpperCase()} · {item.purpose.slice(0, 55)}</option>)}</select></label>
-        {selected && <>
-          <div className="omni-row"><span>Stav</span><strong>{selected.status.toUpperCase()}</strong></div>
-          <div className="omni-row"><span>Využité kroky</span><strong>{selected.used_steps}/{selected.max_steps}</strong></div>
-          <div className="omni-row"><span>ID kontraktu</span><strong>{selected.mission_id}</strong></div>
-          <button className="omni-action" type="button" disabled={loading || selected.status !== "active"} onClick={() => void authorize()}>Otestovat serverové povolení</button>
-          <button className="omni-action" type="button" disabled={loading || selected.status !== "active"} onClick={() => void revoke()}>Odvolat kontrakt</button>
-        </>}
-      </div>}
-      {error && <div className="omni-alert" role="alert">{error}</div>}
-      {message && <div className="omni-success" role="status">{message}</div>}
-      <p className="omni-note">AI úloha navázaná na tento kontrakt se před spuštěním znovu ověří proti aktuálnímu stavu kernelu a atomicky spotřebuje krok. Odebrání kernelového oprávnění nebo odvolání kontraktu další spuštění zablokuje.</p>
+
+    <div className="omni-tabs" role="tablist" aria-label="Sekce OMNIOGEN">
+      <button type="button" role="tab" aria-selected={tab === "overview"} aria-pressed={tab === "overview"} onClick={() => setTab("overview")}>Operační přehled</button>
+      <button type="button" role="tab" aria-selected={tab === "missions"} aria-pressed={tab === "missions"} onClick={() => setTab("missions")}>Mission Contracts</button>
+      <button type="button" role="tab" aria-selected={tab === "evidence"} aria-pressed={tab === "evidence"} onClick={() => setTab("evidence")}>Evidence Ledger</button>
+      <button type="button" role="tab" aria-selected={tab === "workforce"} aria-pressed={tab === "workforce"} onClick={() => setTab("workforce")}>AI Workforce</button>
+      <button type="button" role="tab" aria-selected={tab === "integrations"} aria-pressed={tab === "integrations"} onClick={() => setTab("integrations")}>Plugin Control</button>
+      <button type="button" className="omni-button" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? "Načítám…" : "↻ Obnovit"}</button>
+    </div>
+
+    {error && <div className="omni-alert" role="alert">{error}</div>}
+    {notice && <div className="omni-success" role="status">{notice}</div>}
+
+    {tab === "overview" && <>
+      <div className="omni-grid">
+        {modules.map((item) => <button key={item.id} className="omni-module" type="button" aria-pressed={selectedModule === item.id} onClick={() => setSelectedModule(item.id)}>
+          <div className="omni-domain">{item.domain}</div><h3>{item.title}</h3><p>{item.description}</p><span className={`omni-status ${item.status.toLowerCase()}`}>{item.status === "LIVE" ? "SERVER LIVE" : item.status === "PARTIAL" ? "ČÁSTEČNĚ NAPOJENO" : "ARCHITEKTURA"}</span>
+        </button>)}
+      </div>
+      <div className="omni-detail">
+        <div className="omni-domain">TECHNICKÁ SPECIFIKACE / {selected.domain}</div><h3>{selected.title}</h3><p>{selected.advantage}</p>
+        <ul>{selected.capabilities.map((capability) => <li key={capability}>{capability}</li>)}</ul>
+        <div className="omni-row"><span>Stav implementace</span><strong>{selected.status}</strong></div>
+        {selected.id === "mission" && <button className="omni-button primary" type="button" onClick={() => setTab("missions")}>Otevřít správu kontraktů →</button>}
+        {selected.id === "evidence" && <button className="omni-button primary" type="button" onClick={() => setTab("evidence")}>Otevřít ověřování důkazů →</button>}
+        {selected.id === "workforce" && <button className="omni-button primary" type="button" onClick={() => setTab("workforce")}>Otevřít AI Workforce →</button>}
+        {selected.id === "plugins" && <button className="omni-button primary" type="button" onClick={() => setTab("integrations")}>Otevřít Plugin Control →</button>}
+      </div>
+      <div className="omni-detail">
+        <div className="omni-domain">PROOF-CARRYING EXECUTION PIPELINE</div><h3>Řetězec kontroly každé akce</h3>
+        <ul><li>01 · Mission Contract</li><li>02 · Server Policy Check</li><li>03 · Bounded Execution</li><li>04 · Execution Receipt</li><li>05 · Independent Verification</li><li>06 · Outcome Evaluation</li></ul>
+        <p>Aktuálně jsou implementované části kontraktu, serverové autorizace, limitů a hash-chain evidence. Nezávislé hodnocení výsledku a kontrola všech hranic pluginů zůstávají dalšími implementačními kroky.</p>
+      </div>
+      <div className="omni-row"><span>Kernel modules enabled</span><strong>{enabledModules} / {runtimeModules.length}</strong></div>
+      <div className="omni-row"><span>AI úlohy dokončené</span><strong>{succeeded}</strong></div>
+      <div className="omni-row"><span>AI úlohy čekající / běžící</span><strong>{queued}</strong></div>
+      <div className="omni-row"><span>Integrita evidence</span><strong>{ledgerValid === null ? "NEDOSTUPNÁ" : ledgerValid ? "VALID" : "INTEGRITY ERROR"}</strong></div>
+    </>}
+
+    {tab === "missions" && <div className="omni-detail">
+      <div className="omni-domain">01 / SERVER-ENFORCED AUTHORITY</div><h3>Mission Contract Control</h3>
+      <p>Vytvoř omezený kontrakt pro lokální AI runtime. Před vytvořením server ověří, že vlastnický modul je aktivní a požadovaná schopnost je kernelu udělena.</p>
+      <label className="omni-field">Účel úkolu<textarea rows={3} maxLength={4000} value={purpose} onChange={(event) => setPurpose(event.target.value)} /></label>
+      <div className="omni-row"><span>Modul / schopnost</span><strong>worldcore.ai-runtime / ai.execute</strong></div>
+      <div className="omni-row"><span>Zakázané operace</span><strong>externí zápis · finanční převod · mazání</strong></div>
+      <div className="omni-row"><span>Expirace / rozpočet</span><strong>60 minut / 8 kroků</strong></div>
+      <button className="omni-button primary" type="button" disabled={busy || !purpose.trim()} onClick={() => void createMission()}>{busy ? "Provádím…" : "Vytvořit serverový kontrakt"}</button>
+      <div className="omni-contract">
+        <label className="omni-field">Uložené kontrakty<select value={selectedMissionId} onChange={(event) => setSelectedMissionId(event.target.value)}><option value="">Vyber kontrakt</option>{missions.map((item) => <option key={item.mission_id} value={item.mission_id}>{item.status.toUpperCase()} · {item.purpose.slice(0, 60)}</option>)}</select></label>
+        {selectedMission ? <>
+          <div className="omni-row"><span>Stav</span><strong>{selectedMission.status.toUpperCase()}</strong></div>
+          <div className="omni-row"><span>Spotřebované kroky</span><strong>{selectedMission.used_steps} / {selectedMission.max_steps}</strong></div>
+          <div className="omni-row"><span>Kontrakt ID</span><strong>{selectedMission.mission_id}</strong></div>
+          <button className="omni-button primary" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void authorizeMission()}>Otestovat serverové povolení</button>
+          <button className="omni-button" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void revokeMission()}>Odvolat kontrakt</button>
+        </> : <p>Vyber existující kontrakt nebo vytvoř nový.</p>}
+      </div>
+      <p className="omni-note">Test povolení ověřuje kontrakt a spotřebuje krok. Nespouští skutečný AI task. AI úloha se spouští samostatně přes orchestrátor.</p>
+    </div>}
+
+    {tab === "evidence" && <OmniogenEvidenceLedger />}
+
+    {tab === "workforce" && <div className="omni-detail">
+      <div className="omni-domain">AGENT EXECUTION / TASK RUNTIME</div><h3>AI Workforce · přehled běhu</h3>
+      <div className="omni-row"><span>Celkem úloh</span><strong>{tasks.length}</strong></div>
+      <div className="omni-row"><span>Dokončené úlohy</span><strong>{succeeded}</strong></div>
+      <div className="omni-row"><span>Čekající / běžící</span><strong>{queued}</strong></div>
+      <div className="omni-row"><span>Selhané úlohy</span><strong>{tasks.filter((item) => item.status === "failed").length}</strong></div>
+      <div className="omni-contract">{tasks.slice(0, 12).map((task) => <div className="omni-row" key={task.task_id}><span>{task.prompt.slice(0, 72)}<br />{task.provider} · {task.model}</span><strong>{task.status.toUpperCase()}</strong></div>)}{tasks.length === 0 && <p>Zatím nejsou dostupné žádné úlohy.</p>}</div>
+      <p className="omni-note">Tato obrazovka zobrazuje skutečné tasky z API. Centrální delegování více agentů a zděděné scope kontraktů zatím nejsou dokončené.</p>
+    </div>}
+
+    {tab === "integrations" && <div className="omni-detail">
+      <div className="omni-domain">TOOL ACCESS / PLUGIN GOVERNANCE</div><h3>Plugin Control Plane</h3>
+      <p>Seznam pluginů načtený z kernelového API. Požadovaná a udělená oprávnění jsou zobrazena odděleně.</p>
+      {plugins.map((plugin) => <div className="omni-contract" key={plugin.plugin_id}>
+        <div className="omni-row"><span>{plugin.plugin_id} · {plugin.version}</span><strong>{plugin.state.toUpperCase()}</strong></div>
+        <p>{plugin.description}</p>
+        <div className="omni-row"><span>Požadovaná oprávnění</span><strong>{plugin.permissions.join(", ") || "Žádná"}</strong></div>
+        <div className="omni-row"><span>Udělená oprávnění</span><strong>{plugin.granted_permissions.join(", ") || "Žádná"}</strong></div>
+      </div>)}
+      {plugins.length === 0 && <p>API nevrátilo žádné registrované pluginy.</p>}
+      <p className="omni-note">Zobrazení pluginů není důkazem, že jsou všechna jejich volání chráněna Mission Contractem. Úplné serverové vynucení na každé hranici nástroje je samostatný implementační cíl.</p>
     </div>}
   </section>;
 }
