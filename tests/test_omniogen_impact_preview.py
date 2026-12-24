@@ -131,6 +131,12 @@ def test_impact_preview_blocks_missing_capability_forbidden_action_and_budget_ov
     ))
     assert missing_prompt.status_code == 422
 
+    oversized_context = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], context={"task_prompt": "approved task", **{f"key-{i}": i for i in range(31)}}
+    ))
+    assert oversized_context.json()["decision"] == "block"
+    assert "context_key_limit_exceeded" in oversized_context.json()["reasons"]
+
 
 def test_impact_preview_blocks_critical_action_class(tmp_path):
     client = TestClient(create_app(tmp_path / "impact-critical.sqlite3"))
