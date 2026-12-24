@@ -1145,7 +1145,7 @@ def create_app(
             }
         claims = document.get("payload", {})
         tenant_id = claims.get("tenant_id") if isinstance(claims, dict) else None
-        verification = manager.verify_document(document, tenant_id=tenant_id)
+        verification = manager.verify_installed_license(tenant_id=tenant_id)
         feature_status: list[dict[str, object]] = []
         features = claims.get("features", []) if isinstance(claims, dict) else []
         if isinstance(features, list):
