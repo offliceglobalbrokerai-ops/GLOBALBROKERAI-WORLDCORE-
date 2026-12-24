@@ -24,7 +24,8 @@ def test_self_doctor_is_read_only_and_returns_stable_findings(tmp_path):
     assert kernel.list_events() == before
 
 
-def test_self_doctor_identifies_metadata_only_execution_as_info(tmp_path):
+def test_self_doctor_identifies_metadata_only_execution_as_info(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", raising=False)
     report = KernelSelfDoctor(Kernel(tmp_path / "doctor.sqlite3")).diagnose()
     execution = next(
         item for item in report["findings"] if item["component"] == "execution"
