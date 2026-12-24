@@ -1,0 +1,212 @@
+"""Approval-gated repair planning with explicit backup and rollback adapters.
+
+The planner never infers executable code from diagnostic evidence. Operations must
+be registered by trusted application code and provide backup, apply, verify and
+rollback callables. Plans and approvals are process-local in this first release.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+from threading import RLock
+from uuid import uuid4
+from typing import Any, Callable
+
+
+@dataclass(frozen=True)
+class RepairHandler:
+    """Trusted, allowlisted implementation for one repair operation."""
+
+    backup: Callable[[dict[str, object]], object]
+    apply: Callable[[dict[str, object]], object]
+    verify: Callable[[dict[str, object]], bool]
+    rollback: Callable[[object, dict[str, object]], object]
+
+
+class KernelRepairPlanner:
+    """Create reviewable plans and execute only explicitly approved allowlisted work."""
+
+    _PROPOSALS = {
+        "sqlite": ("database_recovery_review", "critical", False),
+        "audit_chain": ("audit_chain_recovery_review", "critical", False),
+        "module_dependencies": ("module_dependency_reconciliation", "high", False),
+        "capability_grants": ("orphaned_grant_reconciliation", "high", False),
+        "execution": ("sandbox_readiness_review", "medium", False),
+    }
+
+    def __init__(self, kernel: Any) -> None:
+        self._kernel = kernel
+        self._handlers: dict[str, RepairHandler] = {}
+        self._plans: dict[str, dict[str, object]] = {}
+        self._snapshots: dict[str, object] = {}
+        self._lock = RLock()
+
+    def register_handler(self, operation: str, handler: RepairHandler) -> None:
+        """Register trusted application code; never accept handlers from API input."""
+        if operation not in {item[0] for item in self._PROPOSALS.values()}:
+            raise ValueError("repair operation is not in the built-in allowlist")
+        if not isinstance(handler, RepairHandler):
+            raise TypeError("handler must be a RepairHandler")
+        with self._lock:
+            self._handlers[operation] = handler
+
+    def create_plan(self, diagnostic: dict[str, object] | None = None) -> dict[str, object]:
+        """Build a bounded plan from a Self-Doctor report; performs no mutations."""
+        report = diagnostic if diagnostic is not None else self._kernel.self_doctor.diagnose()
+        if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
+            raise ValueError("diagnostic report must contain a findings list")
+        proposals = []
+        for finding in report["findings"]:
+            if not isinstance(finding, dict):
+                continue
+            check = finding.get("check")
+            proposal = self._PROPOSALS.get(str(check))
+            if proposal is None:
+                continue
+            operation, risk, reversible = proposal
+            proposals.append({
+                "finding": str(check),
+                "severity": str(finding.get("severity", "unknown")),
+                "operation": operation,
+                "risk": risk,
+                "reversible": reversible,
+                "executable": operation in self._handlers,
+                "requires_approval": True,
+                "recommendation": str(finding.get("recommendation", ""))[:1000],
+                "execution_note": (
+                    "Trusted repair adapter is registered."
+                    if operation in self._handlers
+                    else "No reviewed repair adapter is registered; manual recovery only."
+                ),
+            })
+        plan_id = str(uuid4())
+        body = {
+            "plan_id": plan_id,
+            "status": "pending_approval",
+            "diagnostic_status": str(report.get("status", "unknown")),
+            "proposals": proposals,
+            "approval": None,
+            "execution": None,
+        }
+        body["plan_digest"] = self._digest(body)
+        with self._lock:
+            self._plans[plan_id] = body
+        return deepcopy(body)
+
+    def get_plan(self, plan_id: str) -> dict[str, object] | None:
+        with self._lock:
+            plan = self._plans.get(plan_id)
+            return deepcopy(plan) if plan is not None else None
+
+    def approve(
+        self, plan_id: str, *, approver_id: str, plan_digest: str,
+    ) -> dict[str, object]:
+        """Approve the exact reviewed plan; approval is bound to its digest."""
+        if not isinstance(approver_id, str) or not approver_id.strip() or len(approver_id) > 128:
+            raise ValueError("approver_id must be a non-empty identifier of at most 128 characters")
+        with self._lock:
+            plan = self._require_plan(plan_id)
+            if plan["status"] != "pending_approval":
+                raise ValueError("only a pending plan can be approved")
+            if not isinstance(plan_digest, str) or plan_digest != plan["plan_digest"]:
+                raise ValueError("plan digest mismatch; review the current plan again")
+            plan["approval"] = {"approver_id": approver_id, "plan_digest": plan_digest}
+            plan["status"] = "approved"
+            return deepcopy(plan)
+
+    def execute(self, plan_id: str, *, approver_id: str) -> dict[str, object]:
+        """Execute a single approved proposal with backup, verification and compensation."""
+        with self._lock:
+            plan = self._require_plan(plan_id)
+            approval = plan.get("approval")
+            if plan["status"] != "approved" or not isinstance(approval, dict):
+                raise ValueError("plan must be explicitly approved before execution")
+            if approval.get("approver_id") != approver_id:
+                raise PermissionError("execution actor does not match the approving operator")
+            executable = [p for p in plan["proposals"] if p["executable"]]
+            if len(executable) != 1 or len(plan["proposals"]) != 1:
+                raise ValueError("execution requires exactly one proposal with a reviewed handler")
+            proposal = executable[0]
+            handler = self._handlers.get(str(proposal["operation"]))
+            if handler is None:
+                raise ValueError("reviewed repair handler is no longer registered")
+            operation_context = {
+                "plan_id": plan_id,
+                "operation": proposal["operation"],
+                "finding": proposal["finding"],
+            }
+            plan["status"] = "executing"
+        snapshot = None
+        try:
+            snapshot = handler.backup(operation_context)
+            self._snapshots[plan_id] = snapshot
+            result = handler.apply(operation_context)
+            if handler.verify(operation_context):
+                with self._lock:
+                    plan["status"] = "applied"
+                    plan["execution"] = {"result": result, "verified": True, "rollback": "available"}
+                    return deepcopy(plan)
+            raise RuntimeError("post-repair verification failed")
+        except Exception as exc:
+            rollback_status = "not_available"
+            if snapshot is not None:
+                try:
+                    handler.rollback(snapshot, operation_context)
+                    rollback_status = "completed"
+                except Exception:
+                    rollback_status = "failed"
+            with self._lock:
+                plan["status"] = "rolled_back" if rollback_status == "completed" else "execution_failed"
+                plan["execution"] = {
+                    "verified": False,
+                    "error_type": type(exc).__name__,
+                    "rollback": rollback_status,
+                }
+                return deepcopy(plan)
+
+    def rollback(self, plan_id: str, *, approver_id: str) -> dict[str, object]:
+        """Compensate a verified repair; requires the original approving operator."""
+        with self._lock:
+            plan = self._require_plan(plan_id)
+            approval = plan.get("approval")
+            if plan["status"] != "applied" or not isinstance(approval, dict):
+                raise ValueError("only an applied plan can be rolled back")
+            if approval.get("approver_id") != approver_id:
+                raise PermissionError("rollback actor does not match the approving operator")
+            proposal = plan["proposals"][0]
+            handler = self._handlers.get(str(proposal["operation"]))
+            if handler is None or plan_id not in self._snapshots:
+                raise ValueError("rollback snapshot or trusted handler is unavailable")
+            snapshot = self._snapshots[plan_id]
+            context = {"plan_id": plan_id, "operation": proposal["operation"],
+                       "finding": proposal["finding"]}
+            plan["status"] = "rolling_back"
+        try:
+            handler.rollback(snapshot, context)
+            with self._lock:
+                plan["status"] = "rolled_back"
+                plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
+                return deepcopy(plan)
+        except Exception as exc:
+            with self._lock:
+                plan["status"] = "rollback_failed"
+                plan["execution"] = {
+                    **(plan.get("execution") or {}),
+                    "rollback": "failed",
+                    "rollback_error_type": type(exc).__name__,
+                }
+                return deepcopy(plan)
+
+    def _require_plan(self, plan_id: str) -> dict[str, object]:
+        plan = self._plans.get(plan_id)
+        if plan is None:
+            raise KeyError("repair plan not found in this process")
+        return plan
+
+    @staticmethod
+    def _digest(plan: dict[str, object]) -> str:
+        unsigned = {key: value for key, value in plan.items() if key != "plan_digest"}
+        encoded = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), default=str)
+        return sha256(encoded.encode("utf-8")).hexdigest()
