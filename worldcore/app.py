@@ -24,6 +24,7 @@ from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.ai.omega import OMEGAControlPlane
+from worldcore.api.omega_capabilities import router as omega_capabilities_router
 from worldcore.ai.workforce import SIDE_EFFECT_ACTIONS, WorkforceStore, list_workers, plan_work
 from worldcore.ai.providers import LlamaCppProvider, OllamaProvider
 from worldcore.ai.worker import TaskWorker
@@ -4573,3 +4574,4 @@ def create_app(
 
 
 app = create_app()
+app.include_router(omega_capabilities_router)
