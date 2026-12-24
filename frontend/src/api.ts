@@ -41,6 +41,22 @@ export type OmegaAuditIntegrity = {
   ok: boolean; entries: number; invalid_sequence: number | null; reason: string | null;
 };
 
+export type OmegaAgentRole = {
+  agent_id: string; name: string; domain: string; mission: string;
+  instructions: string; reports_to: string;
+};
+export type OmegaWorkflowStep = {
+  step_id: string; sequence: number; title: string; agent_id: string;
+  purpose: string; depends_on: string[]; state: string; task_id: string | null;
+  attempts: number; max_attempts: number; result: unknown; error: string | null;
+};
+export type OmegaWorkflow = {
+  workflow_id: string; objective: string; domain: string; risk_level: string;
+  status: string; approval_required: boolean; approved_by: string | null;
+  plan: OmegaBrainPlan; steps: OmegaWorkflowStep[]; created_at: string; updated_at: string;
+  pause_conflict?: OmegaContextConflict;
+};
+
 export type OmegaBrainPlan = {
   objective: string; domain: string; risk_level: string; decision: string;
   rationale: string; approval_required: boolean; execution_authorized: boolean;
@@ -133,6 +149,17 @@ export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
+  omegaAgents: () => request<{ agents: OmegaAgentRole[] }>("/omega/agents"),
+  omegaWorkflows: () => request<{ workflows: OmegaWorkflow[] }>("/omega/workflows?limit=100"),
+  omegaCreateWorkflow: (objective: string, max_attempts = 3) => request<OmegaWorkflow>("/omega/workflows", { method: "POST", body: JSON.stringify({ objective, max_attempts }) }),
+  omegaWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}`),
+  omegaApproveWorkflow: (workflowId: string, approved_by: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/approve`, { method: "POST", body: JSON.stringify({ approved_by }) }),
+  omegaDispatchWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/dispatch`, { method: "POST" }),
+  omegaReconcileWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/reconcile`, { method: "POST" }),
+  omegaRetryWorkflowStep: (workflowId: string, stepId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/retry`, { method: "POST" }),
+  omegaPauseWorkflow: (workflowId: string, description: string, severity = "high") => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/pause`, { method: "POST", body: JSON.stringify({ description, severity }) }),
+  omegaResumeWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/resume`, { method: "POST" }),
+  omegaCancelWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/cancel`, { method: "POST" }),
   omegaContextConflicts: () => request<{ conflicts: OmegaContextConflict[] }>("/omega/context/conflicts?status=open&limit=50"),
   omegaAuditHistory: (filters: { limit?: number; action?: string; actor?: string; search?: string } = {}) => {
     const params = new URLSearchParams();
