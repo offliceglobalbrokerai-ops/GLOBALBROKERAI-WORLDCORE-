@@ -10,7 +10,29 @@ This chapter extends existing kernel-completion chapters 01–05. It must integr
 
 ## Architecture and requirements
 
-undefined
+Maintain one row per requirement from chapters 01–21 with these fields:
+requirement ID, customer-visible capability, source owner, enforcement point,
+test file/test name, evidence artifact, supported platform, risk, status,
+known limitation and approving reviewer.
+
+Allowed statuses are NOT_IMPLEMENTED, IMPLEMENTED_UNVERIFIED, TESTED, ACCEPTED
+and BLOCKED. A source file or authored test is IMPLEMENTED_UNVERIFIED. TESTED
+requires a recorded command and successful exit on a named environment.
+ACCEPTED additionally requires review of the security boundary and evidence.
+A skip is never a pass. A test on Termux cannot accept Linux-only sandbox
+enforcement; a unit test cannot accept a process-isolation claim.
+
+Acceptance is split into independent gates: local metadata/governance core,
+authenticated API and tenant boundaries, durable execution/recovery, Linux
+sandbox enforcement, install/upgrade/rollback, customer panel, commercial
+license verification/enforcement, and legal/distribution review. The overall
+product cannot inherit the strongest subcomponent status: its release status
+is the lowest status among mandatory gates.
+
+The current detailed licensing and evidence gaps are tracked in
+[32_KERNEL_LICENSE_READINESS_MATRIX.md](32_KERNEL_LICENSE_READINESS_MATRIX.md).
+Record exact commit SHA, OS/kernel/device, Python and Node versions, dependency
+origins, commands, exit codes, pass/fail/skip counts and retained output.
 
 ## Cross-cutting invariants
 
