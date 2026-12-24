@@ -197,3 +197,28 @@ def test_kernel_admin_mutations_are_attributed_in_audit_log(tmp_path, monkeypatc
         and item["actor_id"] == client.get("/auth/me", headers=headers).json()["user_id"]
         for item in audit.json()["entries"]
     )
+
+def test_kernel_configuration_api_is_operator_only_and_rejects_secret_values(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    assert client.get("/kernel/config").status_code == 401
+    saved = client.put(
+        "/kernel/config/runtime.log_level",
+        headers=headers,
+        json={"value": {"level": "info", "structured": True}},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["value"] == {"level": "info", "structured": True}
+
+    rejected = client.put(
+        "/kernel/config/runtime.connection",
+        headers=headers,
+        json={"value": {"api_token": "must-not-be-stored"}},
+    )
+    assert rejected.status_code == 422
+
+    listed = client.get("/kernel/config", headers=headers)
+    assert listed.status_code == 200
+    assert len(listed.json()["settings"]) == 1
+    deleted = client.delete("/kernel/config/runtime.log_level", headers=headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
