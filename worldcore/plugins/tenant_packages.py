@@ -119,6 +119,21 @@ class TenantPluginPackageManager:
             raise KeyError("Plugin package not found")
         return row
 
+    def execution_info(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, Any]:
+        """Return the installed package root and immutable manifest for a guarded launch."""
+        row = self._record(tenant_id, plugin_id, version)
+        install_path = Path(row["install_path"]).resolve(strict=True)
+        tenant_root = self._tenant_root(tenant_id).resolve(strict=True)
+        if tenant_root not in install_path.parents or not install_path.is_dir():
+            raise ValueError("plugin package path is outside the tenant installation root")
+        manifest = json.loads(row["manifest"])
+        if manifest.get("plugin_id") != plugin_id or manifest.get("version") != version:
+            raise ValueError("installed package manifest does not match package identity")
+        entrypoint = manifest.get("entrypoint")
+        if not isinstance(entrypoint, str) or not entrypoint.strip():
+            raise ValueError("plugin package has no declared entrypoint")
+        return {"package_root": str(install_path), "entrypoint": entrypoint, "manifest": manifest}
+
     def health(self, tenant_id: str, plugin_id: str, version: str) -> dict[str, object]:
         row = self._record(tenant_id, plugin_id, version)
         result = check_plugin_directory(row["install_path"], plugin_id)
