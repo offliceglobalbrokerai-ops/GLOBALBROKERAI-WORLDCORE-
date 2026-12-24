@@ -462,3 +462,35 @@ def test_backup_and_restore_reject_symbolic_link_destinations(tmp_path) -> None:
 
     assert not backup_target.exists()
     assert not restore_target.exists()
+
+
+
+def test_backup_restore_round_trip_preserves_kernel_data_and_audit(tmp_path) -> None:
+    database = tmp_path / "live-round-trip.sqlite3"
+    backup = tmp_path / "round-trip-backup.sqlite3"
+    restored_path = tmp_path / "restored-round-trip.sqlite3"
+    store = KernelStore(database)
+    store.save_module("round-trip-core", "1.0.0", "registered", ())
+    store.save_grant("round-trip-core", "storage.read")
+
+    backup_result = store.backup_to(backup)
+    restore_result = KernelStore.restore_from_backup(backup, restored_path)
+    restored = KernelStore(restored_path)
+
+    assert backup_result["ok"] is True
+    assert restore_result["ok"] is True
+    assert restored.list_modules()[0]["module_id"] == "round-trip-core"
+    assert restored.list_grants() == [("round-trip-core", "storage.read")]
+    assert restored.audit_integrity()["ok"] is True
+    assert restored.integrity_check()["ok"] is True
+
+
+def test_restore_rejects_corrupt_backup_without_creating_destination(tmp_path) -> None:
+    backup = tmp_path / "corrupt-backup.sqlite3"
+    destination = tmp_path / "must-not-exist.sqlite3"
+    backup.write_bytes(b"not a sqlite database")
+
+    with pytest.raises(sqlite3.DatabaseError):
+        KernelStore.restore_from_backup(backup, destination)
+
+    assert not destination.exists()
