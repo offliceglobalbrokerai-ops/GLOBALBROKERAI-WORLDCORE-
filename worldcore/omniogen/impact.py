@@ -1,9 +1,13 @@
 """Deterministic, side-effect-free pre-action impact assessment for OMNIOGEN."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any
-from uuid import uuid4, Literal
+import hashlib
+import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
