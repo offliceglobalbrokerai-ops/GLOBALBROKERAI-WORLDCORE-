@@ -283,3 +283,22 @@ def test_revoke_all_sessions_api_invalidates_current_and_other_sessions(tmp_path
     assert client.get(
         "/auth/me", headers={"Authorization": f"Bearer {two}"}
     ).status_code == 401
+
+def test_kernel_self_doctor_requires_account_and_operator_role(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "operator-secret-that-is-long-enough-123456")
+    client = TestClient(create_app(tmp_path / "kernel-self-doctor-auth.sqlite3"))
+    created = client.post("/auth/register", json={
+        "email": "kernel-reader@example.com",
+        "display_name": "Kernel Reader",
+        "password": "a-long-secure-password",
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "kernel-reader@example.com",
+        "password": "a-long-secure-password",
+    })
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    assert client.get("/kernel/self-doctor").status_code == 401
+    assert client.get("/kernel/self-doctor", headers=headers).status_code == 403
+
