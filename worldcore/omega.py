@@ -93,7 +93,11 @@ class OmegaControlPlane:
                 "state": authority.state.value,
             },
             "health": health,
-            "central_brain": {"version": self.brain.version, "mode": "deterministic_policy_planner", "execution_enabled": False},
+            "central_brain": {
+                "version": self.brain.version,
+                "mode": "deterministic_policy_planner",
+                "execution_enabled": False,
+            },
             "modules": [
                 {
                     "module_id": item.module_id,
