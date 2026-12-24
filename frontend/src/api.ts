@@ -105,6 +105,19 @@ export type ImpactPreviewResult = {
   expires_at: string;
 };
 
+export type ImpactPreviewHistoryRecord = {
+  preview_id: string;
+  tenant_id: string | null;
+  mission_id: string;
+  plan_hash: string;
+  decision: string;
+  approval_status: string;
+  created_at: string;
+  expires_at: string;
+  requested_by: string;
+  decided_by: string | null;
+};
+
 export type KernelEvent = { event_id: string; name: string; payload: Record<string, unknown>; occurred_at: string };
 
 export type Plugin = {
@@ -209,6 +222,10 @@ export const api = {
     request<{ task_id: string; attempts: Array<{ attempt_id: number; attempt_number: number; status: string; started_at: string; finished_at?: string | null; error?: string | null }> }>(`/tasks/${encodeURIComponent(taskId)}/attempts`),
   getTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}`),
+  impactPreviewHistory: (limit = 50) =>
+    request<{ previews: ImpactPreviewHistoryRecord[] }>(`/omniogen/impact-previews?limit=${Math.max(1, Math.min(200, Math.floor(limit)))}`),
+  getImpactPreviewHistoryItem: (previewId: string) =>
+    request<ImpactPreviewHistoryRecord>(`/omniogen/impact-previews/${encodeURIComponent(previewId)}`),
   previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted"; context?: Record<string, unknown> }) =>
     request<ImpactPreviewResult>("/omniogen/impact-preview", { method: "POST", body: JSON.stringify(payload) }),
   decideImpactPreview: (previewId: string, decision: "approved" | "rejected") =>
