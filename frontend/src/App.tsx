@@ -33,7 +33,8 @@ function App() {
         api.health(), api.providers(), api.tasks(), api.modules(), api.plugins(), api.entitlements(), api.missions()
       ]);
       setMissionContracts(missions.missions);
-      if (missionContractId && !missions.missions.some((mission) => mission.mission_id === missionContractId && mission.status === "active")) setMissionContractId("");
+      const activeMissions = missions.missions.filter((mission) => mission.status === "active");
+      if (!missionContractId || !activeMissions.some((mission) => mission.mission_id === missionContractId)) setMissionContractId(activeMissions[0]?.mission_id ?? "");
       setData({ healthy: health.status === "ok", providers: providers.providers, tasks: tasks.tasks, modules: modules.modules, plugins: plugins.plugins, entitlements });
       if (providers.providers.length && !providers.providers.includes(provider)) setProvider(providers.providers[0]);
     } catch (reason) {
@@ -48,11 +49,11 @@ function App() {
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!prompt.trim() || !provider || !model.trim()) return;
+    if (!prompt.trim() || !provider || !model.trim() || !missionContractId) return;
     setBusy(true);
     setError("");
     try {
-      const task = await api.createTask({ prompt: prompt.trim(), provider, model: model.trim(), ...(missionContractId ? { mission_contract_id: missionContractId } : {}) });
+      const task = await api.createTask({ prompt: prompt.trim(), provider, model: model.trim(), mission_contract_id: missionContractId });
       setPrompt("");
       await api.runTask(task.task_id);
       await refresh();
@@ -134,10 +135,11 @@ function App() {
               <div><label htmlFor="model">Model</label><input id="model" value={model} onChange={(event) => setModel(event.target.value)} required /></div>
             </div>
             <div className="field-row">
-              <div><label htmlFor="mission-contract">OMNIOGEN Mission Contract</label><select id="mission-contract" value={missionContractId} onChange={(event) => setMissionContractId(event.target.value)}><option value="">Bez smlouvy (standardní oprávnění kernelu)</option>{missionContracts.filter((mission) => mission.status === "active").map((mission) => <option key={mission.mission_id} value={mission.mission_id}>{mission.purpose.slice(0, 70)} · {mission.used_steps}/{mission.max_steps}</option>)}</select></div>
+              <div><label htmlFor="mission-contract">OMNIOGEN Mission Contract</label><select id="mission-contract" value={missionContractId} onChange={(event) => setMissionContractId(event.target.value)} required><option value="">Vyber aktivní kontrakt</option>{missionContracts.filter((mission) => mission.status === "active").map((mission) => <option key={mission.mission_id} value={mission.mission_id}>{mission.purpose.slice(0, 70)} · {mission.used_steps}/{mission.max_steps}</option>)}</select></div>
             </div>
-            <button className="primary" type="submit" disabled={busy || !data.providers.length || !prompt.trim()}>{busy ? "Working..." : "Create and run task"}</button>
+            <button className="primary" type="submit" disabled={busy || !data.providers.length || !prompt.trim() || !missionContractId}>{busy ? "Working..." : "Create and run governed task"}</button>
             {!data.providers.length && <p className="hint">No provider registered. Configure a local provider in the backend first.</p>}
+            {!missionContracts.some((mission) => mission.status === "active") && <p className="hint">Nejdříve vytvoř aktivní Mission Contract v OMNIOGEN Control Center. Úkol bez kontraktu nelze spustit.</p>}
           </form>
         </div>
 
