@@ -1286,6 +1286,26 @@ class KernelStore:
                 (key, encoded, updated_at),
             )
 
+    def save_config_with_event(
+        self, key: str, value: object, updated_at: str, *,
+        event_id: str, event_name: str, payload: dict[str, object],
+        occurred_at: str, actor_id: str,
+    ) -> bool:
+        """Persist a configuration change and its attributed audit event atomically."""
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """INSERT INTO kernel_config(config_key, config_value, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(config_key) DO UPDATE SET
+                   config_value=excluded.config_value, updated_at=excluded.updated_at""",
+                (key, encoded, updated_at),
+            )
+            return self._append_event_transaction(
+                connection, event_id, event_name, payload, occurred_at, actor_id
+            )
+
     def get_config(self, key: str) -> dict[str, object] | None:
         with self._lock, self._connect() as connection:
             row = connection.execute(
@@ -1295,6 +1315,23 @@ class KernelStore:
         if row is None:
             return None
         return {"key": row["config_key"], "value": json.loads(row["config_value"]), "updated_at": row["updated_at"]}
+
+    def delete_config_with_event(
+        self, key: str, *, event_id: str, event_name: str,
+        payload: dict[str, object], occurred_at: str, actor_id: str,
+    ) -> tuple[bool, bool]:
+        """Delete a configuration value and append its audit event atomically."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM kernel_config WHERE config_key = ?", (key,)
+            )
+            if cursor.rowcount != 1:
+                return False, False
+            inserted = self._append_event_transaction(
+                connection, event_id, event_name, payload, occurred_at, actor_id
+            )
+            return True, inserted
 
     def list_config(self) -> list[dict[str, object]]:
         with self._lock, self._connect() as connection:
