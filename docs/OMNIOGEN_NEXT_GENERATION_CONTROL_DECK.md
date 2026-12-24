@@ -73,3 +73,21 @@ Enforce budgets centrally at the execution boundary, including across child agen
 The frontend component `frontend/src/OmniogenControlDeck.tsx` contains interactive local scenarios for the eight modules. These controls are not yet connected to server-side enforcement. The sliders, checkboxes, and scenario lists do not create real security boundaries, snapshots, receipts, backups, or rollbacks.
 
 Do not mark a module production-ready until its backend enforcement, automated tests, runtime evidence, and recovery behavior are verified. No GitHub Actions workflow is required or introduced by this work.
+
+
+## Implemented vertical slice — Mission Contract (2026-12-24)
+
+The first backend slice is now present on the implementation branch:
+
+- `worldcore/omniogen/missions.py` stores mission contracts in the existing local SQLite database.
+- `POST /omniogen/missions` accepts a contract only when its owner module is enabled and every requested capability is already explicitly granted by the kernel.
+- `POST /omniogen/missions/{mission_id}/authorize` rechecks the live kernel capability, contract status, expiry, allowed capability, forbidden action and budgets. Budget consumption is performed atomically in SQLite.
+- `POST /omniogen/missions/{mission_id}/revoke` revokes a contract; subsequent authorization is denied.
+- `TaskStore` stores an optional `mission_contract_id`. An AI task bound to a contract rechecks the AI runtime capability and consumes one contract step before execution. A revoked, expired, wrong-owner or over-budget contract blocks that task.
+- The OMNIOGEN control deck now creates, lists, authorizes and revokes contracts through the API. The main task form can bind an AI task to an active contract.
+- Kernel events record mission creation, authorization, denial, task authorization and revocation.
+- Regression tests were added in `tests/test_omniogen_missions.py`.
+
+### Verification boundary
+
+The GitHub branch contains the implementation and tests, but no test suite or frontend build was executed in this editing session. Do not describe the slice as test-passing or production-ready until the tests, build, concurrency checks, tenant isolation review and security review have actually run. Mission contracts are currently local database records and are not yet tenant/owner scoped; this must be completed before exposing the API to multiple users or organizations. AI tasks remain backward-compatible: attaching a mission contract is currently optional, while tasks without one continue to use the existing kernel capability check.
