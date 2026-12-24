@@ -178,6 +178,20 @@ def test_tenant_impact_preview_is_organization_scoped(tmp_path):
     )
     assert allowed.status_code == 200
     assert allowed.json()["decision"] == "allow"
+
+    pending = client.post(
+        f"/organizations/{org_a}/omniogen/impact-preview", headers=owner_a,
+        json=_plan(mission_id, external_side_effect=True),
+    )
+    assert pending.status_code == 200
+    assert pending.json()["approval_status"] == "pending"
+    approved = client.post(
+        f"/organizations/{org_a}/omniogen/impact-preview/{pending.json()['preview_id']}/decision",
+        headers=owner_a, json={"decision": "approved"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["approval_status"] == "approved"
+
     evidence = client.get(
         f"/organizations/{org_a}/omniogen/missions/evidence", headers=owner_a,
     ).json()
