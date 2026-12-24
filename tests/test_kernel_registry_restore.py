@@ -40,3 +40,21 @@ def test_registry_restore_rejects_unknown_module():
 
     with pytest.raises(KeyError, match="unknown module"):
         registry.restore("missing", ModuleState.REGISTERED)
+
+
+@pytest.mark.parametrize("target_state", [ModuleState.REGISTERED, ModuleState.DISABLED])
+def test_registry_restore_cannot_deactivate_dependency_of_enabled_module(target_state):
+    registry = ModuleRegistry()
+    registry.register(ExampleModule(module_id="base"))
+    registry.register(
+        ExampleModule(module_id="extension"),
+        dependencies=("base",),
+    )
+    registry.enable("base")
+    registry.enable("extension")
+
+    with pytest.raises(ValueError, match="enabled dependents"):
+        registry.restore("base", target_state)
+
+    assert registry.get("base").state is ModuleState.ENABLED
+    assert registry.get("extension").state is ModuleState.ENABLED
