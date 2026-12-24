@@ -25,6 +25,10 @@ const impactLabels: Record<string, string> = {
   restricted_data: "Práce s omezenými daty.",
   high_estimated_impact: "Vysoký odhadovaný dopad.",
   high_estimated_cost: "Vysoký odhadovaný náklad.",
+  dependency_cycle_detected: "Graf obsahuje cyklické vazby; pořadí dopadu není jednoznačné.",
+  dependency_graph_contains_cycle: "Graf obsahuje cyklické vazby.",
+  dependency_graph_not_supplied: "Nebyl zadán dependency graph.",
+  target_not_found_in_dependency_graph: "Cílový uzel nebyl v grafu jednoznačně nalezen.",
 };
 
 function impactLabel(code: string): string {
