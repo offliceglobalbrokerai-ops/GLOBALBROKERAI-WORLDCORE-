@@ -1,6 +1,7 @@
 """Tests for the declarative 40-agent fleet and bounded dispatcher."""
 
 import asyncio
+import sqlite3
 
 import pytest
 
@@ -144,3 +145,40 @@ def test_agent_task_store_bounds_queue_and_result_payloads(tmp_path, monkeypatch
             "bounded-1", claim["claim_token"], "succeeded",
             result={"payload": "x" * (1024 * 1024)},
         )
+
+
+def test_agent_task_store_migrates_legacy_schema_and_fences_cancellation(tmp_path):
+    from worldcore.agent_store import AgentTaskStore
+
+    database = tmp_path / "legacy-agent-tasks.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute("""CREATE TABLE omega_agent_tasks (
+        task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, objective TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
+        result TEXT, error TEXT,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        claimed_at TEXT, claim_token TEXT
+    )""")
+    connection.execute(
+        "INSERT INTO omega_agent_tasks(task_id,agent_id,objective,state) VALUES ('legacy-1','agent-03','Legacy work','queued')"
+    )
+    connection.commit()
+    connection.close()
+
+    store = AgentTaskStore(database)
+    migrated = store.get_task("legacy-1")
+    assert migrated["state"] == "queued"
+    assert migrated["attempt_count"] == 0
+    assert migrated["cancel_requested"] is False
+    assert store.request_cancel("legacy-1")["state"] == "cancelled"
+
+    store.create_task("running-1", "agent-03", "Running work")
+    claim = store.claim_next()
+    assert claim["task_id"] == "running-1"
+    store.request_cancel("running-1")
+    finished = store.finish_task(
+        "running-1", claim["claim_token"], "succeeded", result={"should_not_publish": True}
+    )
+    assert finished["state"] == "cancelled"
+    assert finished["result"] is None
