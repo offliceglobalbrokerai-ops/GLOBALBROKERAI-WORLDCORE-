@@ -77,6 +77,27 @@ def test_evidence_sync_refreshes_metadata_without_resetting_lifecycle(tmp_path):
         kernel.close()
 
 
+def test_decision_governance_and_execution_are_recorded_in_shared_evidence(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-activity.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        decision_id = "omega.decision_center.002"
+        governance_id = "omega.governance_security_center.001"
+        execution_id = "omega.execution_operations_center.001"
+
+        omega.execute_decision_subfunction(decision_id, {"subject": "Evidence integration"})
+        omega.execute_governance_subfunction(governance_id, {"subject": "Evidence integration"})
+        omega.execute_execution_subfunction(execution_id, {"title": "Evidence integration task"})
+
+        for function_id in (decision_id, governance_id, execution_id):
+            activity = omega.subfunction_evidence_activity(function_id)
+            assert len(activity) == 1
+            assert activity[0]["function_id"] == function_id
+            assert activity[0]["outcome"] == "completed"
+    finally:
+        kernel.close()
+
+
 def test_evidence_rejects_invalid_transitions_and_unknown_ids(tmp_path):
     kernel = Kernel(tmp_path / "evidence-invalid.db")
     try:
