@@ -118,7 +118,7 @@ class AgentTaskStore:
                 """UPDATE omega_agent_tasks SET state='running',
                    claimed_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                    claim_token=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id=? AND state='queued'""",
+                   WHERE task_id=? AND state='queued' AND cancel_requested=0""",
                 (token, row["task_id"]),
             )
             if cursor.rowcount != 1:
@@ -209,8 +209,11 @@ class AgentTaskStore:
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
             cursor = self._connection.execute(
-                """UPDATE omega_agent_tasks SET state='queued', claimed_at=NULL,
-                   claim_token=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                """UPDATE omega_agent_tasks SET
+                   state=CASE WHEN cancel_requested=1 THEN 'cancelled' ELSE 'queued' END,
+                   error=CASE WHEN cancel_requested=1 THEN 'Cancelled after worker lease expired' ELSE error END,
+                   claimed_at=NULL, claim_token=NULL,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE state='running' AND
                    (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
                 (cutoff,),
