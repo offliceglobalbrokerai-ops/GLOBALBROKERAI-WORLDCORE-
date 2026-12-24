@@ -73,6 +73,7 @@ export type ImpactPreviewResult = {
   decision: "allow" | "approval_required" | "block";
   risk: "low" | "medium" | "high" | "critical";
   risk_points: number;
+  risk_factors: string[];
   approval_required: boolean;
   reasons: string[];
   mitigations: string[];
