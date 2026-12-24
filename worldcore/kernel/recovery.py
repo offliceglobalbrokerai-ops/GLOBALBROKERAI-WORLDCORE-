@@ -183,6 +183,7 @@ class KernelRecoveryManager:
             "as_of": current_text,
             "status": "attention_required" if findings else "clear",
             "read_only": True,
+            "consistency": "best_effort_non_atomic",
             "automatic_recovery_performed": False,
             "automatic_actions_enabled": False,
             "health_status": (
