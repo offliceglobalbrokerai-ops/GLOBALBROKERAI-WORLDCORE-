@@ -580,3 +580,35 @@ def test_kernel_recovers_stale_executions_under_recovery_lock(tmp_path, monkeypa
     row = kernel.store.get_execution("stale-job")
     assert row["status"] == "interrupted"
     assert row["error_code"] == "process_restart"
+
+
+def test_kernel_closes_store_when_restore_fails(monkeypatch) -> None:
+    from worldcore.kernel.store import KernelStore
+
+    closed_stores = []
+    original_close = KernelStore.close
+
+    def track_close(store):
+        closed_stores.append(store)
+        original_close(store)
+
+    def fail_restore(self) -> None:
+        raise RuntimeError("restore failed")
+
+    monkeypatch.setattr(KernelStore, "close", track_close)
+    monkeypatch.setattr(Kernel, "_restore", fail_restore)
+
+    with pytest.raises(RuntimeError, match="restore failed"):
+        Kernel(":memory:")
+
+    assert len(closed_stores) == 1
+    assert closed_stores[0]._closed is True
+
+
+def test_kernel_context_manager_closes_and_rejects_reuse() -> None:
+    with Kernel(":memory:") as kernel:
+        assert kernel.list_modules() == []
+
+    kernel.close()
+    with pytest.raises(RuntimeError, match="kernel is closed"):
+        kernel.list_modules()
