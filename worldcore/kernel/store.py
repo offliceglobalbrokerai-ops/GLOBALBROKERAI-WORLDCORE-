@@ -127,10 +127,10 @@ class KernelStore:
         owns_connection = connection is None
         if connection is None:
             connection = sqlite3.connect(self.database_path, timeout=10)
-        connection.execute("PRAGMA busy_timeout = 10000")
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.row_factory = sqlite3.Row
         try:
+            connection.execute("PRAGMA busy_timeout = 10000")
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.row_factory = sqlite3.Row
             yield connection
             connection.commit()
         except BaseException:
