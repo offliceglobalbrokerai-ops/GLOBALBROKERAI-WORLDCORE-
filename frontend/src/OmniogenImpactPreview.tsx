@@ -160,12 +160,25 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     {isAiTask
       ? <div className="omni-note">Cíl: {effectiveTarget}. Externí účinek: {effectiveExternal ? "ano" : "ne"} (odvozeno z poskytovatele).</div>
       : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => { setExternal(event.target.checked); setResult(null); }} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
-    {isAiTask && <label className="omni-field">Přesné zadání AI úlohy<textarea value={taskPrompt} onChange={event => { setTaskPrompt(event.target.value); setResult(null); }} rows={3} maxLength={100000} placeholder="Zadání, které bude následně předáno schválenému AI poskytovateli…" /></label>}
+    {isAiTask && <label className="omni-field">Přesné zadání AI úlohy<textarea value={taskPrompt} onChange={event => { setTaskPrompt(event.target.value); setResult(null); }} rows={3} maxLength={60000} placeholder="Zadání, které bude následně předáno schválenému AI poskytovateli… (limit 60 000 znaků; UTF-8 limit ověřuje server)" /></label>}
     <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !effectiveCapability} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" && result.approval_status === "approved" ? "SCHVÁLENO – PŘIPRAVENO KE SPUŠTĚNÍ" : result.decision === "approval_required" && result.approval_status === "rejected" ? "SCHVÁLENÍ ZAMÍTNUTO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
+      <div className="omni-row"><span>Pravidlo schválení</span><strong>{result.approval_policy.medium_risk_or_higher_requires_human_approval ? "STŘEDNÍ A VYŠŠÍ RIZIKO VYŽADUJE ČLOVĚKA" : "DLE POLITIKY"}</strong></div>
+      <div className="omni-row"><span>Platnost schválení</span><strong>{result.approval_policy.approval_window_minutes} minut · přesný hash plánu</strong></div>
+      {result.budget_snapshot && <div className="omni-contract">
+        <h4>Rozpočet Mission Contractu · před akcí</h4>
+        {(["steps", "cost", "impact"] as const).map((key) => {
+          const item = result.budget_snapshot?.[key];
+          if (!item) return null;
+          const label = key === "steps" ? "Kroky" : key === "cost" ? "Náklady" : "Dopad";
+          const fits = item.requested <= item.remaining;
+          return <div className="omni-row" key={key}><span>{label} · zbývá {item.remaining} / {item.maximum}</span><strong>{item.used} využito · požadavek {item.requested} {fits ? "· V LIMITU" : "· PŘEKROČENO"}</strong></div>;
+        })}
+        <p className="omni-note">Náhled je pouze kontrolní snímek. Rozpočet se odečte až při skutečné autorizaci/spuštění na serveru.</p>
+      </div>}
       {result.risk_factors.length > 0 && <><h4>Faktory rizika</h4><ul>{result.risk_factors.map(factor => <li key={factor}>{impactLabel(factor)}</li>)}</ul></>}
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
@@ -185,7 +198,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <button className="omni-button primary" type="button" disabled={taskBusy || taskStarted || !taskPrompt.trim()} onClick={() => void executeApprovedTask()}>{taskBusy ? "Spouštím…" : "Vytvořit a spustit úlohu podle tohoto posouzení"}</button>
         {taskOutcome && <div className="omni-alert" role="status">{taskOutcome}</div>}
       </>}
-      <p className="omni-note">U AI úlohy jsou odhad kroku, nákladů a dopadu nastaveny na 1 / 0 / 0, protože současný task runtime ještě neměří skutečnou spotřebu tokenů ani dopad. Vratnost a citlivost jsou v tomto runtime pevně nastaveny na vratnou / interní. Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení je uloženo pro přesný hash plánu, organizaci a 15minutové okno. Pro spuštění AI úlohy musí být její požadavek navázán na stejné ID schválení; změna plánu schválení zneplatní.</p>
+      <p className="omni-note">Výsledek je deterministické předběžné posouzení z deklarovaných údajů; není to simulace skutečného dependency graphu ani záruka bezpečnosti. AI runtime nyní odhaduje 1 krok, 0 nákladových a 0 dopadových jednotek; skutečná spotřeba tokenů a dopad se zatím neměří. AI prompt je svázán SHA-256 hashem a jeho text se do preview evidence neukládá. Schválení platí 15 minut pouze pro tento přesný plán a lze ho spotřebovat jednou. Jakákoli změna plánu vyžaduje nové posouzení. Samotné schválení není spuštění.</p>
     </div>}
   </div>;
 }
