@@ -1,0 +1,106 @@
+# Kernel Licensing Readiness Matrix
+
+Snapshot branch: `kernel/runtime-hardening-20261224`
+Snapshot source commit before this matrix: `17eaa3a066908b4e44d1b7a89ff1e158ece8634c`
+Disposition: **NOT READY FOR COMMERCIAL LICENSING OR FINAL CERTIFICATION**.
+
+This matrix is deliberately evidence-based. A source implementation or test file
+is not marked tested until it has actually run on a named supported environment.
+
+## Product boundary
+
+The product is one shared Kernel Core that can be embedded into GLOBALBROKERAI
+or installed and licensed independently. Keep three deliverables separate:
+
+1. Kernel Core — lifecycle, policy, storage, execution coordination and stable
+   developer interfaces.
+2. Kernel Control Center — customer/operator panel for configuration,
+   monitoring, diagnostics and approved actions.
+3. Distribution and licensing — installer, versioned artifacts, license
+   verification, release manifest, SBOM, upgrade and rollback.
+
+The control panel is not the kernel itself. Commercial entitlements do not
+replace authentication, tenant authorization or OS sandbox enforcement.
+
+## Evidence status
+
+| Area | Source foundation found | Current status | Release blocker / acceptance evidence |
+|---|---|---|---|
+| Module registry and lifecycle | `registry.py`, `runtime.py`, registry tests | IMPLEMENTED_UNVERIFIED | Full lifecycle/dependency and concurrent mutation suites on frozen commit |
+| Capabilities and tenant grants | `capabilities.py`, `permissions.py`, runtime/store | IMPLEMENTED_UNVERIFIED | Adversarial tenant/principal tests at every API and service boundary |
+| Durable execution | `execution.py`, `store.py`, `supervisor.py`, `worker_pool.py` | IMPLEMENTED_UNVERIFIED | Crash/restart, lease fencing, idempotency, cancellation and no-blind-replay drills |
+| Linux sandbox | cgroups, namespaces, seccomp and filesystem helpers | BLOCKED | Real host-level isolation, process-tree, filesystem/network and resource-limit evidence per supported Linux target |
+| Termux/local metadata core | Termux installer and local API | IMPLEMENTED_UNVERIFIED | Clean install, uninstall, upgrade and supported-device test; no sandbox parity claim |
+| Resource quotas | `resources.py` | IMPLEMENTED_UNVERIFIED | Current accounting is not OS enforcement; production limits require independently measured cgroups/host enforcement |
+| Persistence and migrations | `store.py`, migration tests | IMPLEMENTED_UNVERIFIED | Fresh/legacy/concurrent migration, disk-full, read-only, corruption and compatibility runs |
+| Backup and restore | Store backup/restore primitives | IMPLEMENTED_UNVERIFIED | Restore drill, protected backup handling, retention/rotation and audit verification |
+| Audit and event journal | hash-linked SQLite audit and event records | IMPLEMENTED_UNVERIFIED | Tamper/failure tests, external checkpoint policy and documented threat-model boundary |
+| Health and Self-Doctor | `health.py`, `self_doctor.py` | IMPLEMENTED_UNVERIFIED | API access control, redaction, health-failure and readiness tests |
+| Finding prioritization | `prioritization.py` | IMPLEMENTED_UNVERIFIED | Deterministic ordering and malformed/unknown severity regression tests |
+| Repair Planner | `repair_planner.py` | IMPLEMENTED_UNVERIFIED | Persistent plans/snapshots, adapter safety, approval separation and real rollback drills |
+| Kernel Control Center | `KernelRuntimePanel.tsx` | IMPLEMENTED_UNVERIFIED | Frontend build, API contract tests, browser smoke/accessibility and visual regression |
+| Offline license verification | `licensing.py`, schema and tests | IMPLEMENTED_UNVERIFIED | Run tests; add key lifecycle, activation policy, clock rollback and entitlement enforcement |
+| License issuance and revocation | No controlled issuer or signed revocation distribution | NOT_IMPLEMENTED | Separate offline issuer, key custody/rotation, signed revocation/update policy and audit |
+| Commercial feature enforcement | No complete Kernel edition/feature matrix wired to all operations | NOT_IMPLEMENTED | Define editions and enforce paid features at every operation boundary, not in UI alone |
+| Packaging | Python project metadata and installer foundations | IMPLEMENTED_UNVERIFIED | Reproducible wheel/sdist, package-content audit and clean install/uninstall/upgrade |
+| Release provenance and SBOM | No complete Kernel release manifest/SBOM evidence identified | NOT_IMPLEMENTED | Reproducible build, hashes, signed manifest, dependency and license inventory |
+| Documentation and SDK | Kernel completion chapters and public exports | IMPLEMENTED_UNVERIFIED | Replace remaining placeholders, publish supported API/version policy and run contract tests |
+| Legal and ownership review | MIT source LICENSE present | BLOCKED | Confirm rights ownership, contributor provenance, dependency/data licenses, marks and commercial terms |
+
+## Non-negotiable security boundaries
+
+- Free Core must start and remain useful offline without billing, cloud,
+  external AI or a remote license server.
+- Public-key verification is not authorization. A signed license cannot grant
+  a module capability, tenant permission, administrator role or sandbox access.
+- Private signing keys must remain outside source control and customer builds.
+- A license feature must be enforced at the service/operation boundary.
+- Unknown or invalid licenses fail closed for paid features; Free Core remains
+  available.
+- Plugin code remains inert unless the host OS sandbox is independently proven.
+- An informational or configured-but-unverified sandbox state must never be
+  described as enforced isolation.
+- The approved first-run visual design is preserved; only behavior may change
+  unless a separate visual change is explicitly authorized.
+- No GitHub Actions are required or to be added for this release process.
+
+## Required local acceptance sequence
+
+1. Freeze the candidate commit and record its full SHA.
+2. Create a clean isolated Python 3.11+ environment from declared project
+   dependencies; prove that system site-packages are not inherited.
+3. Build wheel and source distribution; inspect their file manifests.
+4. Compile source; run Ruff and focused Kernel/security tests.
+5. Run the full repository pytest suite.
+6. Build the customer panel and run API contract/browser smoke tests.
+7. Execute tenant authorization, audit failure, migration, backup/restore,
+   process-restart, lease, cancellation and recovery fault-injection suites.
+8. Execute sandbox adversarial tests on each claimed Linux host. Termux results
+   cannot substitute for Linux isolation evidence.
+9. Generate dependency/license inventory and SBOM; review source/data provenance.
+10. Run install, upgrade, backup-before-upgrade, rollback and uninstall drills.
+11. Review threat model, supported-platform matrix, known limitations and
+    commercial/legal terms.
+12. Retain command, exit code, versions, pass/fail/skip counts and raw output.
+    A skipped check is not a pass.
+
+The existing `scripts/prepare_kernel_pretest.sh` is the starting local runner.
+It must be executed by the owner in the target environment; GitHub repository
+access cannot execute tests inside the user's Termux/Ubuntu installation.
+
+## Definition of release status
+
+- **Development complete:** required source and tests exist.
+- **Pre-test assembled:** clean build/install instructions and test suites are
+  ready, but no claim is made that they passed.
+- **Technically accepted:** mandatory tests and security evidence pass on the
+  declared supported platforms.
+- **Licensable:** edition/feature enforcement, issuer/key custody, signed
+  license lifecycle, packaging, SBOM, ownership and commercial terms are
+  reviewed and accepted.
+- **Certified:** only use this word when a named independent certification or
+  audit has actually been completed.
+
+Current disposition remains **NOT READY**. No customer license should be issued
+from this branch until all BLOCKED and NOT_IMPLEMENTED rows are closed and all
+mandatory IMPLEMENTED_UNVERIFIED rows have evidence.
