@@ -534,6 +534,8 @@ def create_app(
                     "/tasks",
                     "/pico/",
                 )
+            or request.url.path == "/kernel/self-doctor"
+            or request.url.path.startswith("/kernel/repair-plans")
             )
         )
         token_required = bool(admin_token or read_token) or remote_client
@@ -1052,8 +1054,12 @@ def create_app(
         return kernel.health.report()
 
     @application.get("/kernel/self-doctor", tags=["kernel"])
-    def kernel_self_doctor() -> dict[str, object]:
-        """Return a read-only diagnosis with prioritized, actionable findings."""
+    def kernel_self_doctor(request: Request) -> dict[str, object]:
+        """Return diagnosis only to authenticated kernel operators and auditors."""
+        user, _ = require_account(request)
+        require_jurisdiction_role(
+            str(user["user_id"]), "global_admin", "reviewer", "auditor"
+        )
         return kernel.self_doctor.diagnose()
 
     @application.post("/kernel/repair-plans", tags=["kernel"])
@@ -1071,7 +1077,7 @@ def create_app(
         require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
         plan = kernel.repair_planner.get_plan(plan_id)
         if plan is None:
-            raise HTTPException(status_code=404, detail="Repair plan not found in this process")
+            raise HTTPException(status_code=404, detail="Repair plan not found")
         return plan
 
     @application.post("/kernel/repair-plans/{plan_id}/approve", tags=["kernel"])
