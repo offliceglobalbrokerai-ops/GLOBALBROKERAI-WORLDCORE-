@@ -205,3 +205,117 @@ def test_decision_center_approval_requires_verified_scoped_identity(tmp_path):
         assert len(audit["result"]["history"]) == 2
     finally:
         kernel.close()
+
+
+def test_approval_store_enforces_transition_matrix_and_terminal_states(tmp_path):
+    from worldcore.omega_decision_function import OmegaApprovalStore
+
+    store = OmegaApprovalStore(str(tmp_path / "approval-transitions.db"))
+    case = store.create("Transition test", {"source": "test"})
+    case_id = case["case_id"]
+
+    paused = store.transition(case_id, "pause", "reviewer", "paused")
+    assert paused["state"] == "paused"
+    resumed = store.transition(case_id, "resume", "reviewer", "pending")
+    assert resumed["state"] == "pending"
+    approved = store.transition(case_id, "approve", "reviewer", "approved")
+    assert approved["state"] == "approved"
+
+    import pytest
+    with pytest.raises(ValueError, match="Invalid approval transition"):
+        store.transition(case_id, "reject", "reviewer", "rejected")
+    with pytest.raises(ValueError, match="Invalid approval transition"):
+        store.transition(case_id, "resume", "reviewer", "pending")
+
+
+def test_approval_expiration_is_timezone_aware_and_enforced_by_expiry_step(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    import pytest
+    from worldcore.omega_decision_function import OmegaApprovalStore
+
+    store = OmegaApprovalStore(str(tmp_path / "approval-expiry.db"))
+    with pytest.raises(ValueError, match="timezone"):
+        store.create("Naive expiry", {}, (datetime.now() + timedelta(days=1)).isoformat())
+
+    expired_at = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    case = store.create("Expired approval", {}, expired_at)
+    # The expiry worker is the explicit state transition; a read alone is non-mutating.
+    assert case["state"] == "pending"
+    assert datetime.fromisoformat(case["expires_at"]) <= datetime.now(timezone.utc)
+    expired = store.transition(case["case_id"], "expired", "omega", "expired")
+    assert expired["state"] == "expired"
+    with pytest.raises(ValueError, match="Invalid approval transition"):
+        store.transition(case["case_id"], "approve", "reviewer", "approved")
+
+
+def test_approval_identity_scope_is_required_for_each_transition(tmp_path):
+    import pytest
+
+    class ScopedProvider:
+        def verify_approval(self, payload):
+            return {"verified": True, "approver_id": "reviewer-2",
+                    "scopes": ["omega:approval:reject"]}
+
+    kernel = Kernel(tmp_path / "approval-scope.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        created = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.066", {"subject": "Scoped decision"}
+        )
+        case_id = created["result"]["case"]["case_id"]
+        omega.bind_services({"approval_identity_provider": ScopedProvider()})
+        with pytest.raises(PermissionError, match="lacks required scope"):
+            omega.execute_decision_subfunction(
+                f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": case_id}
+            )
+        rejected = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.071", {"case_id": case_id}
+        )
+        assert rejected["result"]["status"] == "rejected"
+        assert rejected["result"]["approver_id"] == "reviewer-2"
+        assert rejected["execution_authorized"] is False
+    finally:
+        kernel.close()
+
+
+def test_approval_events_are_attributed_and_audit_chain_remains_valid(tmp_path):
+    class VerifiedProvider:
+        def verify_approval(self, payload):
+            return {"verified": True, "approver_id": "audited-reviewer",
+                    "scopes": ["omega:approval:approve"]}
+
+    kernel = Kernel(tmp_path / "approval-audit.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        omega.bind_services({"approval_identity_provider": VerifiedProvider()})
+        created = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.066", {"subject": "Audited approval"}
+        )
+        case_id = created["result"]["case"]["case_id"]
+        approved = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": case_id}
+        )
+        assert approved["result"]["status"] == "approved"
+
+        audit = omega.kernel.list_audit(limit=20)
+        approval_entries = [item for item in audit
+                            if str(item["action"]).startswith("omega.approval.")]
+        assert {item["action"] for item in approval_entries} >= {
+            "omega.approval.created", "omega.approval.approve"
+        }
+        assert all(item["actor_id"] in {"omega", "audited-reviewer"}
+                   for item in approval_entries)
+        assert omega.audit_integrity()["ok"] is True
+    finally:
+        kernel.close()
+
+
+def test_approval_store_rejects_non_json_and_non_object_payloads(tmp_path):
+    import pytest
+    from worldcore.omega_decision_function import OmegaApprovalStore
+
+    store = OmegaApprovalStore(str(tmp_path / "approval-payload.db"))
+    with pytest.raises((TypeError, ValueError)):
+        store.create("Invalid payload", {"not_json": object()})
+    with pytest.raises((TypeError, ValueError)):
+        store.create("NaN payload", {"not_finite": float("nan")})
