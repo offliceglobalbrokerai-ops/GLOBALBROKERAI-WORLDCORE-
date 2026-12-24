@@ -160,6 +160,8 @@ def test_decision_center_persists_approval_case_and_requires_identity_provider(t
         )
         assert created["status"] == "completed"
         case_id = created["result"]["case"]["case_id"]
+        assert omega.get_approval_case(case_id)["state"] == "pending"
+        assert len(omega.list_approval_cases(state="pending")) == 1
         readback = omega.execute_decision_subfunction(
             f"{OMEGA_DECISION_CENTER_ID}.076", {"case_id": case_id}
         )
