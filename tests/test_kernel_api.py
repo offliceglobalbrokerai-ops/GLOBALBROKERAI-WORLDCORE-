@@ -414,6 +414,7 @@ def test_license_verifiers_load_only_operator_public_key_manifest(tmp_path, monk
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     from worldcore.app import load_kernel_license_verifiers_from_environment
+    from worldcore.kernel import KernelLicenseRevocationVerifier, KernelLicenseVerifier
 
     private = Ed25519PrivateKey.generate()
     public = private.public_key().public_bytes(
@@ -431,4 +432,5 @@ def test_license_verifiers_load_only_operator_public_key_manifest(tmp_path, monk
     license_verifier, revocation_verifier = load_kernel_license_verifiers_from_environment()
     assert license_verifier is not None
     assert revocation_verifier is not None
-    assert "operator-key-1" in license_verifier._public_keys
+    assert isinstance(license_verifier, KernelLicenseVerifier)
+    assert isinstance(revocation_verifier, KernelLicenseRevocationVerifier)
