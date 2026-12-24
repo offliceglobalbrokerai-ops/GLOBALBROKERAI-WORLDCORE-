@@ -107,6 +107,24 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       setTaskStarted(true);
       setTaskOutcome("Úloha " + completed.task_id + ": " + completed.status + (completed.result ? " — " + completed.result : ""));
     } catch (reason) {
+      if (queuedTaskId) {
+        try {
+          const recovered = await api.getTask(queuedTaskId);
+          if (recovered.status !== "queued") {
+            setTaskStarted(true);
+            setTaskOutcome(
+              "Stav úlohy " + recovered.task_id + ": " + recovered.status
+              + (recovered.result ? " — " + recovered.result : "")
+              + (recovered.error ? " — " + recovered.error : "")
+              + ". Stav byl obnoven ze serveru."
+            );
+            setError("");
+            return;
+          }
+        } catch {
+          // Keep the original error; a later retry will reuse the same task ID.
+        }
+      }
       setTaskStarted(false);
       setError(reason instanceof Error ? reason.message : "Spuštění úlohy se nezdařilo.");
     } finally { setTaskBusy(false); }
