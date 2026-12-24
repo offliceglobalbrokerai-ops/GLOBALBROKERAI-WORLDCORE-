@@ -145,6 +145,22 @@ or validated on a target machine. The template does not configure a reverse
 proxy, firewall, TLS certificates, OS account, package installation or secret
 provisioning.
 
+## First local operator bootstrap
+
+For a single local application installation, the repository includes
+`scripts/bootstrap_kernel_admin.py`. Run it once from the repository root
+after installing the package:
+
+```bash
+python scripts/bootstrap_kernel_admin.py --database data/worldcore.db --env-file data/kernel-admin.env
+```
+
+It creates an account locally, prompts for the password without echo, and
+writes that account's ID to a private mode-0600 allowlist file. The command
+refuses to overwrite an existing allowlist. The service launcher must load
+that file before starting. This is a trusted local installation command, not
+an API endpoint; do not expose bootstrap functionality to remote users.
+
 ## Kernel operator access
 
 Kernel administration endpoints require a valid account bearer session and an
