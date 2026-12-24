@@ -63,3 +63,23 @@ def test_recovery_clears_stale_worker_ownership_and_heartbeat(tmp_path) -> None:
     assert record["owner_token"] is None
     assert record["heartbeat_at"] is None
     assert record["lease_expires_at"] is None
+
+
+
+def test_in_memory_store_close_is_idempotent_and_rejects_reuse() -> None:
+    store = KernelStore(":memory:")
+    store.save_module("core", "1.0.0", "registered", ())
+
+    store.close()
+    store.close()
+
+    with pytest.raises(RuntimeError, match="kernel store is closed"):
+        store.list_modules()
+
+
+def test_store_context_manager_closes_in_memory_database() -> None:
+    with KernelStore(":memory:") as store:
+        store.save_module("core", "1.0.0", "registered", ())
+
+    with pytest.raises(RuntimeError, match="kernel store is closed"):
+        store.list_modules()
