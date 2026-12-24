@@ -103,6 +103,8 @@ OMEGA now provides a durable workflow layer above the existing 40-role AgentFlee
 
 Workflow and step state are persisted in a dedicated SQLite coordination store. Agent execution state remains in the existing AgentTaskStore; the coordinator does not duplicate agent task records. The task store migration adds attempt counters and cancellation fencing and migrates the prior four-state task table to include a terminal cancelled state.
 
+The workflow database, agent-task database and kernel audit database are separate persistence boundaries. This version does not claim a single atomic transaction across all three; after an interrupted cross-store operation, workflow reconciliation and audit review are required. The `approved_by` value is an operator label supplied with the authenticated API request; it is not independently resolved to a verified human identity by the workflow engine.
+
 ### Execution and safety boundary
 
 The workflow engine is a scheduler and coordinator, not an autonomous execution authority. The application can register role-prompted asynchronous adapters for all 40 specialist roles when both `WORLDCORE_AGENT_PROVIDER` and `WORLDCORE_AGENT_MODEL` are explicitly configured and the named provider is registered with the AI orchestrator. There is no implicit provider or model selection. Without both settings, no OMEGA agent handlers are registered and dispatched work remains queued until a host supplies handlers. The default local Ollama provider is available only when the application creates its own orchestrator; the configured model must still exist in the local runtime. The engine does not grant kernel capabilities, access credentials, execute arbitrary code, or perform external transactions.
