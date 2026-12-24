@@ -11,6 +11,7 @@ const impactLabels: Record<string, string> = {
   capability_not_in_mission: "Požadovaná schopnost není v kontraktu.",
   action_capability_mismatch: "Schopnost neodpovídá typu akce.",
   action_not_supported_by_generic_preview: "Tento typ akce nemá podporovaný adaptér.",
+  provider_not_available: "Poskytovatel není registrován v AI runtime.",
   action_explicitly_forbidden: "Akce je v kontraktu výslovně zakázána.",
   step_budget_exceeded: "Překročen limit kroků.",
   cost_budget_exceeded: "Překročen nákladový limit.",
