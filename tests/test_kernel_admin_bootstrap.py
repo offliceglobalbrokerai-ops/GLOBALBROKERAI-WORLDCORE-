@@ -11,6 +11,7 @@ from worldcore.auth.service import AuthService
 
 
 def test_bootstrap_creates_operator_and_private_allowlist(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_KERNEL_ADMINS", raising=False)
     database = tmp_path / "worldcore.sqlite3"
     env_file = tmp_path / "data" / "kernel-admin.env"
     answers = iter(["owner@example.test", "Local Owner"])
@@ -40,6 +41,7 @@ def test_bootstrap_creates_operator_and_private_allowlist(tmp_path, monkeypatch)
 
 
 def test_bootstrap_refuses_to_overwrite_existing_allowlist(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_KERNEL_ADMINS", raising=False)
     env_file = tmp_path / "kernel-admin.env"
     env_file.write_text("WORLDCORE_KERNEL_ADMINS='existing-user'\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["bootstrap_kernel_admin.py", "--env-file", str(env_file)])
