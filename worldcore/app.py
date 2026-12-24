@@ -536,6 +536,7 @@ def create_app(
                 )
             )
             or request.url.path == "/kernel/self-doctor"
+            or request.url.path == "/kernel/recovery-assessment"
             or request.url.path == "/kernel/repair-plans"
             or request.url.path.startswith("/kernel/repair-plans/")
         )
@@ -1055,6 +1056,23 @@ def create_app(
         user, _ = require_account(request)
         require_jurisdiction_role(str(user["user_id"]), "global_admin", "reviewer", "auditor")
         return kernel.health.report()
+
+    @application.get("/kernel/recovery-assessment", tags=["kernel"])
+    def kernel_recovery_assessment(
+        request: Request,
+        stale_after_seconds: int = Query(default=300, ge=1, le=604800),
+    ) -> dict[str, object]:
+        """Return a read-only recovery assessment to authenticated kernel operators."""
+        user, _ = require_account(request)
+        require_jurisdiction_role(
+            str(user["user_id"]), "global_admin", "reviewer", "auditor"
+        )
+        try:
+            return kernel.recovery_manager.assess(
+                stale_after_seconds=stale_after_seconds,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/kernel/self-doctor", tags=["kernel"])
     def kernel_self_doctor(request: Request) -> dict[str, object]:
