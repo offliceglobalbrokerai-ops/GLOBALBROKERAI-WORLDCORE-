@@ -98,7 +98,8 @@ OMEGA now provides a durable workflow layer above the existing 40-role AgentFlee
 - `POST /omega/workflows/{workflow_id}/pause` records a workflow conflict, pauses future dispatch and requests cancellation of queued/running tasks.
 - `POST /omega/workflows/{workflow_id}/resume` requires the associated conflict to be resolved before dispatch can continue.
 - `POST /omega/workflows/{workflow_id}/cancel` prevents further workflow dispatch and requests cancellation of pending/running task records.
-- `GET /omega/agents` exposes the declarative specialist directory.\n- `POST /omega/agents/run` explicitly runs the durable queued batch, but rejects the request when no handlers have been configured.
+- `GET /omega/agents` exposes the declarative specialist directory.
+- `POST /omega/agents/run` explicitly runs the durable queued batch, but rejects the request when no handlers have been configured.
 
 Workflow and step state are persisted in a dedicated SQLite coordination store. Agent execution state remains in the existing AgentTaskStore; the coordinator does not duplicate agent task records. The task store migration adds attempt counters and cancellation fencing and migrates the prior four-state task table to include a terminal cancelled state.
 
