@@ -5,7 +5,8 @@
 The Repair Planner is an approval-gated orchestration component attached to
 `Kernel.repair_planner`. Plan and approval metadata is persisted in the kernel SQLite database. Recovery
 snapshots are stored separately as opaque ciphertext only when a trusted snapshot
-codec is explicitly configured. The codec must provide authenticated encryption,
+codec is explicitly configured. The storage layer rejects ciphertext larger than
+16 MiB before writing it to SQLite. The codec must provide authenticated encryption,
 key management outside the customer database, and context binding to the plan and
 operation. The kernel stores a SHA-256 digest of ciphertext for corruption detection;
 that digest is not a substitute for authenticated encryption. It converts Self-Doctor findings into bounded,
@@ -68,7 +69,12 @@ ciphertext bytes are stored in the separate `kernel_repair_snapshots` table.
 The codec is responsible for authenticated encryption, key lifecycle, and binding
 the ciphertext to the supplied plan/operation context. If ciphertext integrity or
 decryption fails, the plan is quarantined as `recovery_required` and rollback is
-blocked. A successful rollback deletes the stored ciphertext. In-flight states
+blocked. A successful rollback persists the `rolled_back` state before attempting ciphertext
+cleanup. If cleanup fails, the truthful rollback state is preserved and the plan
+records `snapshot_cleanup: pending`; the leftover ciphertext is inert and can be
+removed by a later maintenance process. Ciphertext input is capped at 16 MiB. The
+restore path uses an explicit failure sentinel, so a codec may legitimately restore
+a snapshot whose value is `None`. In-flight states
 remain manual-recovery cases after restart because the exact point of interruption
 is uncertain.
 On load, each persisted plan is checked against its immutable-content digest.
@@ -83,7 +89,7 @@ trusted handler registration; a stale approval cannot activate a newly registere
 handler. Durable plan state is not a substitute
 for transactional event/audit coupling; expiry, retention, cross-process
 concurrency controls, transactional coupling between plan writes and audit events,
-and encrypted snapshot storage remain future hardening work.
+and production codec/key lifecycle remain future hardening work.
 
 ## HTTP API
 
@@ -135,7 +141,8 @@ post-repair verification, automatic compensation on failure, explicit rollback,
 Self-Doctor priority order and explanations, unknown-severity handling, minimum-
 severity floors for critical checks, preservation of informational sandbox
 advisories, plan/approval persistence across restart, fail-closed recovery state,
-and quarantine of tampered persisted plans. `tests/test_auth_api.py` also covers
+quarantine of tampered persisted plans, snapshot size-limit enforcement, cleanup
+failure handling, and restoration of a legitimate `None` snapshot. `tests/test_auth_api.py` also covers
 unauthenticated and non-privileged Self-Doctor access. These tests are source
 additions; they have not been executed in this environment.
 
