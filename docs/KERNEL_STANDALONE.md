@@ -58,6 +58,26 @@ All commands emit JSON. A successful command exits with status 0. A failed
 health or integrity check exits with status 1. Invalid operations and
 operational failures are reported to stderr and exit with status 2.
 
+
+## Kernel operator access
+
+Kernel administration endpoints require a valid account bearer session and an
+explicit user-ID allowlist. Configure the local operator IDs in the backend
+environment before opening the control center:
+
+```bash
+export WORLDCORE_KERNEL_ADMINS="user-id-1,user-id-2"
+```
+
+The account must be created through the account registration flow. The
+operator signs in through the Kernel Control Center; MFA login challenges are
+supported by the interface. An authenticated account that is not in the
+allowlist receives HTTP 403. Missing or invalid sessions receive HTTP 401.
+Successful module, capability and configuration mutations add a separate
+audit event attributed to the operator's account ID.
+
+Do not put passwords, bearer tokens or API credentials in kernel configuration.
+
 ## Operational boundaries
 
 - Keep the database and backup directories writable only by the service
