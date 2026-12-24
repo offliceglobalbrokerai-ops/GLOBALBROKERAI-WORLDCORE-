@@ -33,9 +33,15 @@ def _now() -> str:
 class OmegaExecutionTaskStore:
     def __init__(self, database_path: str) -> None:
         self.database_path = database_path
+        self._memory_connection = None
         self._initialize()
 
     def _connect(self):
+        if self.database_path == ":memory:":
+            if self._memory_connection is None:
+                self._memory_connection = sqlite3.connect(":memory:", timeout=10)
+                self._memory_connection.row_factory = sqlite3.Row
+            return self._memory_connection
         connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
         return connection
