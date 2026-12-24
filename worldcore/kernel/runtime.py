@@ -54,6 +54,7 @@ class Kernel:
             ),
         )
 
+    @_lifecycle_synchronized
     def register_repair_operation(self, operation: RepairOperation) -> None:
         """Register one explicit repair handler in both planning and execution gates."""
         self.repair_planner.register_operation(operation)
