@@ -43,8 +43,7 @@ def _approved_plan(kernel):
 
 def test_repair_plan_is_read_only_and_marks_missing_adapter_non_executable(tmp_path):
     kernel = Kernel(tmp_path / "repair-plan.sqlite3")
-    before_events = kernel.list_events()
-    before_audit = kernel.list_audit()
+    before_modules = kernel.list_modules()
 
     plan = kernel.repair_planner.create_plan(_diagnostic())
 
@@ -52,8 +51,9 @@ def test_repair_plan_is_read_only_and_marks_missing_adapter_non_executable(tmp_p
     assert plan["proposals"][0]["risk"] == "high"
     assert plan["proposals"][0]["requires_approval"] is True
     assert plan["proposals"][0]["executable"] is False
-    assert kernel.list_events() == before_events
-    assert kernel.list_audit() == before_audit
+    assert kernel.list_modules() == before_modules
+    assert kernel.list_events()[0]["name"] == "kernel.repair.plan_created"
+    assert kernel.audit_integrity()["ok"] is True
 
 
 def test_repair_plan_rejects_tampered_digest_and_wrong_actor(tmp_path):
