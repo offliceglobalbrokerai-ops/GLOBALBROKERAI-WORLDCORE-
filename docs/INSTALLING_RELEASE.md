@@ -18,6 +18,19 @@ The installer creates a private virtual environment and installs the backend
 wheel and its declared Python dependencies. Package-index access is required
 unless those dependencies are already available to pip.
 
+## Initial administrator
+
+Before the first start, create the initial local Kernel operator:
+
+```bash
+.venv/bin/python scripts/bootstrap_kernel_admin.py --database data/worldcore.sqlite3 --env-file data/kernel-admin.env
+```
+
+The command prompts for account details, reads the password without echo,
+creates the account in the local database, and writes the operator allowlist
+to a private mode-0600 file. It refuses to overwrite an existing allowlist.
+The launcher loads this file automatically. Do not share or commit it.
+
 ## Start
 
 ```bash
