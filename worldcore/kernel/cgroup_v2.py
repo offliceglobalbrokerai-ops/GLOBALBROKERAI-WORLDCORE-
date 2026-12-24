@@ -184,11 +184,13 @@ class CgroupV2Manager:
         while holding the kernel store's exclusive recovery lock. The deterministic
         group name prevents cleanup from targeting an unrelated cgroup.
         """
-        group = self.root / self._group_name(execution_id)
-        if not group.exists():
+        group_name = self._group_name(execution_id)
+        group = self.root / group_name
+        if not group.exists() and not group.is_symlink():
             return False
-        if group.name != self._group_name(execution_id):
+        if group.name != group_name:
             raise ValueError("execution cgroup identity does not match execution ID")
+        self._validate_group(group)
         self.terminate_and_remove(group)
         return True
 
@@ -201,9 +203,22 @@ class CgroupV2Manager:
             raise CgroupV2UnavailableError("execution cgroup is not empty or cannot be removed") from exc
 
     def _validate_group(self, group: Path) -> None:
+        if not isinstance(group, Path):
+            raise TypeError("group must be a pathlib.Path")
+        # Validate the lexical child path before resolving it. Resolving first
+        # would allow a symlink named for execution A to redirect cleanup into
+        # execution B's otherwise-valid cgroup directory.
+        if group.parent != self.root or not (
+            len(group.name) == len("worldcore-") + 32
+            and group.name.startswith("worldcore-")
+            and all(char in "0123456789abcdef" for char in group.name[len("worldcore-"):])
+        ):
+            raise ValueError("group is outside the managed execution cgroup namespace")
         try:
+            if group.is_symlink():
+                raise ValueError("execution cgroup path must not be a symbolic link")
             resolved = group.resolve(strict=True)
         except (OSError, RuntimeError) as exc:
             raise CgroupV2UnavailableError("execution cgroup does not exist") from exc
-        if resolved.parent != self.root or not resolved.name.startswith("worldcore-"):
-            raise ValueError("group is outside the managed execution cgroup namespace")
+        if resolved != group or resolved.parent != self.root:
+            raise ValueError("execution cgroup path does not match its managed identity")
