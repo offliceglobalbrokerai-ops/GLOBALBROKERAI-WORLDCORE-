@@ -136,16 +136,18 @@ class OmegaWorkflowStore:
 
     def set_step(self, workflow_id: str, step_id: str, state: str, *,
                  task_id: str | None = None, attempts: int | None = None,
-                 result: Any = None, error: str | None = None) -> dict[str, Any]:
+                 result: Any = None, error: str | None = None,
+                 clear_task: bool = False) -> dict[str, Any]:
         encoded = json.dumps(result, ensure_ascii=False, sort_keys=True) if result is not None else None
         with self._lock, self._db:
             cursor = self._db.execute(
                 """UPDATE omega_workflow_steps SET state=?,
-                task_id=COALESCE(?,task_id), attempts=COALESCE(?,attempts),
+                task_id=CASE WHEN ? THEN NULL ELSE COALESCE(?,task_id) END,
+                attempts=COALESCE(?,attempts),
                 result_json=CASE WHEN ? THEN ? ELSE result_json END,
                 error=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                 WHERE workflow_id=? AND step_id=?""",
-                (state, task_id, attempts, int(result is not None), encoded, error, workflow_id, step_id),
+                (state, int(clear_task), task_id, attempts, int(result is not None), encoded, error, workflow_id, step_id),
             )
             if cursor.rowcount != 1:
                 raise KeyError("Workflow step not found")
@@ -402,7 +404,10 @@ class OmegaCoordinationEngine:
             if step["state"] in {"blocked", "cancelled"}:
                 dependency_states = {item["step_id"]: item["state"] for item in workflow["steps"]}
                 if all(dependency_states.get(dep) == "succeeded" for dep in step["depends_on"]):
-                    self.store.set_step(workflow_id, step["step_id"], "ready")
+                    self.store.set_step(
+                        workflow_id, step["step_id"], "ready",
+                        clear_task=step["state"] == "cancelled",
+                    )
         updated = self.store.set_workflow(workflow_id, "queued")
         self._audit("omega.workflow.resumed", {"workflow_id": workflow_id}, "omega")
         return updated
