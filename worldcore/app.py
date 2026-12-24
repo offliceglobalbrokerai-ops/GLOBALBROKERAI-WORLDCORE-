@@ -834,7 +834,8 @@ def create_app(
                         target=f"{task['provider']}:{task['model']}",
                         capability=application.state.ai_runtime_capability,
                         estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
-                        reversibility="reversible", external_side_effect=False,
+                        reversibility="reversible",
+                        external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                         data_sensitivity="internal",
                     ), mission,
                 )
@@ -1080,7 +1081,8 @@ def create_app(
                     target=f"{task['provider']}:{task['model']}",
                     capability=application.state.ai_runtime_capability,
                     estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
-                    reversibility="reversible", external_side_effect=False,
+                    reversibility="reversible",
+                    external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                     data_sensitivity="internal",
                 ), mission,
             )
