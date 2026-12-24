@@ -79,6 +79,27 @@ export type KernelDoctorReport = {
   findings: Array<{ check: string; severity: string; title: string; recommendation: string; evidence: Record<string, unknown>; automatic_repair: boolean }>;
   health: KernelHealthReport | null;
 };
+export type KernelRepairProposal = {
+  finding: string;
+  severity: string;
+  operation: string;
+  risk: string;
+  reversible: boolean;
+  executable: boolean;
+  requires_approval: boolean;
+  recommendation: string;
+  execution_note: string;
+};
+export type KernelRepairPlan = {
+  plan_id: string;
+  status: string;
+  diagnostic_status: string;
+  proposals: KernelRepairProposal[];
+  plan_digest: string;
+  approval: { approver_id: string; plan_digest: string } | null;
+  execution: Record<string, unknown> | null;
+};
+
 export type KernelAuditEntry = Record<string, unknown>;
 export type KernelEventEntry = Record<string, unknown>;
 export type KernelStatus = {
@@ -143,6 +164,14 @@ export const api = {
   kernelStatus: () => request<KernelStatus>("/kernel/status"),
   kernelHealth: () => request<KernelHealthReport>("/kernel/health"),
   kernelSelfDoctor: () => request<KernelDoctorReport>("/kernel/self-doctor"),
+  kernelCreateRepairPlan: () => request<KernelRepairPlan>("/kernel/repair-plans", { method: "POST" }),
+  kernelGetRepairPlan: (id: string) => request<KernelRepairPlan>(`/kernel/repair-plans/${encodeURIComponent(id)}`),
+  kernelApproveRepairPlan: (id: string, plan_digest: string) =>
+    request<KernelRepairPlan>(`/kernel/repair-plans/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ plan_digest }) }),
+  kernelExecuteRepairPlan: (id: string) =>
+    request<KernelRepairPlan>(`/kernel/repair-plans/${encodeURIComponent(id)}/execute`, { method: "POST" }),
+  kernelRollbackRepairPlan: (id: string) =>
+    request<KernelRepairPlan>(`/kernel/repair-plans/${encodeURIComponent(id)}/rollback`, { method: "POST" }),
   kernelAuditIntegrity: () => request<Record<string, unknown>>("/kernel/audit/integrity"),
   kernelAudit: () => request<{ entries: KernelAuditEntry[] }>("/kernel/audit?limit=20"),
   kernelEvents: () => request<{ events: KernelEventEntry[] }>("/kernel/events?limit=20"),
