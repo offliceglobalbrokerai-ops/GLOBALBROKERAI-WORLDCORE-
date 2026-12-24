@@ -35,10 +35,12 @@ class ModuleDescriptor:
 class Kernel:
     """Local kernel service; module registration remains declarative and inert."""
 
+    API_VERSION = "1.0.0"
+
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self._lifecycle_lock = RLock()
         self._closed = False
-        self.registry = ModuleRegistry()
+        self.registry = ModuleRegistry(kernel_api_version=self.API_VERSION)
         self.policy = CapabilityPolicy()
         self.events = EventBus()
         self.store = KernelStore(database_path)
@@ -54,11 +56,13 @@ class Kernel:
     @_lifecycle_synchronized
     def register_module(
         self, module_id: str, version: str, dependencies: tuple[str, ...] = (),
-        dependency_constraints: dict[str, str] | None = None, *, actor_id: str = "system",
+        dependency_constraints: dict[str, str] | None = None, *,
+        kernel_api_constraint: str = "*", actor_id: str = "system",
     ) -> RegisteredModule:
         entry = self.registry.register(
             ModuleDescriptor(module_id, version, dependencies),
             dependencies=dependencies, dependency_constraints=dependency_constraints,
+            kernel_api_constraint=kernel_api_constraint,
         )
         event = Event(
             "kernel.module.registered",
@@ -67,6 +71,7 @@ class Kernel:
                 "version": version,
                 "dependencies": list(entry.dependencies),
                 "dependency_constraints": dict(entry.dependency_constraints),
+                "kernel_api_constraint": entry.kernel_api_constraint,
             },
         )
         try:
@@ -74,7 +79,8 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
-                dependency_constraints=entry.dependency_constraints, actor_id=actor_id,
+                dependency_constraints=entry.dependency_constraints,
+                kernel_api_constraint=entry.kernel_api_constraint, actor_id=actor_id,
             )
         except Exception:
             self.registry.unregister(module_id)
@@ -270,6 +276,7 @@ class Kernel:
                 ModuleDescriptor(entry.module_id, entry.version, entry.dependencies),
                 dependencies=entry.dependencies,
                 dependency_constraints=dict(entry.dependency_constraints),
+                kernel_api_constraint=entry.kernel_api_constraint,
             )
             if entry.state is not ModuleState.REGISTERED:
                 self.registry.restore(module_id, entry.state)
@@ -402,6 +409,7 @@ class Kernel:
                     ),
                     dependencies=item["dependencies"],
                     dependency_constraints=dict(item.get("dependency_constraints", ())),
+                    kernel_api_constraint=item.get("kernel_api_constraint", "*"),
                 )
                 pending_registration.pop(module_id)
                 progressed = True
@@ -422,8 +430,10 @@ class Kernel:
                 try:
                     state = ModuleState(item["state"])
                     self.registry.restore(module_id, state)
-                except ValueError:
-                    continue
+                except ValueError as exc:
+                    if "requires Kernel API" not in str(exc):
+                        continue
+                    self.registry.restore(module_id, ModuleState.REGISTERED)
                 pending.pop(module_id)
                 progressed = True
             if not progressed:
