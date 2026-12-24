@@ -123,12 +123,16 @@
 .kernel-installation-form{grid-template-columns:1.4fr 1fr auto}
 
 
-/* KERNEL RED THEME — user-selected background */
-body{background:radial-gradient(ellipse at 18% -10%,#9b2636 0,transparent 42%),#4a0b12}
-.metric,.panel{background:#651521;border-color:#a13a47}
-.kernel-center{background:linear-gradient(145deg,#8e1b2b,#5a101a);border-color:#c94b5a}
-.kernel-overview article,.kernel-health-card,.kernel-form,.kernel-module,.kernel-config-item,.kernel-detail,.kernel-login-form{background:#4b1019;border-color:#9c3442}
-.kernel-tabs{border-bottom-color:#a13a47}
-.kernel-tabs button.active{border-bottom-color:#ff9aa5;color:#fff0f1}
-.kernel-tab-content input,.kernel-tab-content select,.kernel-tab-content textarea{background:#350a11;border-color:#a13a47;color:#fff0f1}
-.kernel-notice{border-color:#d16b79;background:#57131e;color:#ffe1e4}
+/* KERNEL BLUE THEME — approved first-run visual direction */
+body{background:radial-gradient(ellipse at 18% -10%,#164cae 0,transparent 42%),#061735}
+.metric,.panel{background:#102b59;border-color:#2859a8}
+.kernel-center{background:linear-gradient(145deg,#0755c9,#08285f);border-color:#2878ed}
+.kernel-overview article,.kernel-health-card,.kernel-form,.kernel-module,.kernel-config-item,.kernel-detail,.kernel-login-form{background:#0b2450;border-color:#2859a8}
+.kernel-tabs{border-bottom-color:#2859a8}
+.kernel-tabs button.active{border-bottom-color:#63b5ff;color:#eaf5ff}
+.kernel-tab-content input,.kernel-tab-content select,.kernel-tab-content textarea{background:#071a3a;border-color:#2859a8;color:#edf6ff}
+.kernel-notice{border-color:#3688e8;background:#0b326b;color:#e3f2ff}
+.kernel-center .eyebrow,.kernel-center .text-button{color:#8fcaff}
+.kernel-center .primary{background:linear-gradient(100deg,#075be8,#08a5f5);color:#fff}
+.kernel-center .secondary{background:#12366d;border-color:#3979ce;color:#eaf5ff}
+.kernel-center input:focus,.kernel-center select:focus,.kernel-center textarea:focus{border-color:#63b5ff;box-shadow:0 0 0 2px #63b5ff2b}
