@@ -36,4 +36,5 @@ cd "$INSTALL_DIR"
 
 printf '\nWORLDCORE installation and frontend build completed.\n'
 printf 'Start the local API with: bash "%s/scripts/termux/start.sh"\n' "$INSTALL_DIR"
+printf 'Create the first Kernel operator: "%s/.venv/bin/python" "%s/scripts/bootstrap_kernel_admin.py" --database "%s/data/worldcore.sqlite3" --env-file "%s/data/kernel-admin.env"\n' "$INSTALL_DIR" "$INSTALL_DIR" "$INSTALL_DIR" "$INSTALL_DIR"
 printf '%s\n' "The API binds to 127.0.0.1 only. No paid AI service is configured."
