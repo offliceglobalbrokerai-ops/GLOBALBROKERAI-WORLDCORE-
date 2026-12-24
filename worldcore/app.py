@@ -701,18 +701,20 @@ def create_app(
     )
 
     def shutdown_kernel_execution() -> None:
-        # Drain/cancel queued work before releasing the supervisor subscriptions
-        # and persistent kernel store. Worker-pool shutdown waits for active
-        # executions, so the store remains available until all workers finish.
+        # Fence plugin launches and terminate process groups before waiting for
+        # worker threads. Queued work is then durably cancelled by the pool.
         try:
-            application.state.kernel_worker_pool.shutdown(
-                wait=True, cancel_pending=True
-            )
+            application.state.plugin_process_supervisor.shutdown()
         finally:
             try:
-                application.state.execution_supervisor.close()
+                application.state.kernel_worker_pool.shutdown(
+                    wait=True, cancel_pending=True
+                )
             finally:
-                kernel.close()
+                try:
+                    application.state.execution_supervisor.close()
+                finally:
+                    kernel.close()
 
     application.add_event_handler("shutdown", shutdown_kernel_execution)
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
