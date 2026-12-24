@@ -40,15 +40,18 @@ class OmegaCapabilityRegistry:
                 raise OmegaCapabilityError("OMEGA function IDs must be unique")
             for item in functions:
                 subs = item.get("subfunctions")
-                if not isinstance(subs, list) or len(subs) != 1:
+                if not isinstance(subs, list) or len(subs) != 2:
                     raise OmegaCapabilityError(
-                        f"Function {item.get('function_id')} must define exactly one baseline subfunction"
+                        f"Function {item.get('function_id')} must define exactly two subfunctions"
                     )
-                expected = f"{item['function_id']}.01"
-                if subs[0].get("subfunction_id") != expected:
-                    raise OmegaCapabilityError(f"Invalid subfunction ID for {item['function_id']}")
+                expected_ids = [f"{item['function_id']}.01", f"{item['function_id']}.02"]
+                actual_ids = [sub.get("subfunction_id") for sub in subs if isinstance(sub, dict)]
+                if actual_ids != expected_ids:
+                    raise OmegaCapabilityError(f"Invalid subfunction IDs for {item['function_id']}")
                 if subs[0].get("operation") != "validate_request":
-                    raise OmegaCapabilityError(f"Unsupported baseline operation for {item['function_id']}")
+                    raise OmegaCapabilityError(f"Unsupported request validator for {item['function_id']}")
+                if subs[1].get("operation") != "validate_result":
+                    raise OmegaCapabilityError(f"Unsupported result validator for {item['function_id']}")
             self._catalog = data
         return self._catalog
 
@@ -66,12 +69,20 @@ class OmegaCapabilityRegistry:
             for item in self._load()["functions"]
         ]
 
-    def get_subfunction(self, function_id: str) -> dict[str, Any]:
+    def get_function(self, function_id: str) -> dict[str, Any]:
         normalized = str(function_id).zfill(3)
         for item in self._load()["functions"]:
             if item["function_id"] == normalized:
-                return dict(item["subfunctions"][0])
+                return dict(item)
         raise OmegaCapabilityError(f"Unknown OMEGA function: {function_id}")
+
+    def get_subfunction(self, function_id: str, subfunction_id: str | None = None) -> dict[str, Any]:
+        function = self.get_function(function_id)
+        target = subfunction_id or f"{str(function_id).zfill(3)}.01"
+        for item in function["subfunctions"]:
+            if item["subfunction_id"] == target:
+                return dict(item)
+        raise OmegaCapabilityError(f"Unknown OMEGA subfunction: {target}")
 
     def validate_subfunction_request(
         self, function_id: str, request: Mapping[str, Any]
@@ -117,18 +128,8 @@ class OmegaCapabilityRegistry:
     ) -> dict[str, Any]:
         """Validate a JSON result envelope for the selected capability's .02 subfunction."""
         normalized_id = str(function_id).zfill(3)
-        subfunction = self.get_subfunction(normalized_id)
-        # Ensure the catalog declares the second, result-validation subfunction.
-        function = next(
-            item for item in self._load()["functions"]
-            if item["function_id"] == normalized_id
-        )
-        second = next(
-            (item for item in function["subfunctions"]
-             if item["subfunction_id"] == f"{normalized_id}.02"),
-            None,
-        )
-        if second is None or second.get("operation") != "validate_result":
+        second = self.get_subfunction(normalized_id, f"{normalized_id}.02")
+        if second.get("operation") != "validate_result":
             raise OmegaCapabilityError(f"Result validator is not registered for {normalized_id}")
         if not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 128:
             raise OmegaCapabilityError("request_id must be a non-empty string of at most 128 characters")
