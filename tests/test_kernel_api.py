@@ -199,3 +199,18 @@ def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_pat
     assert body["execution_recovery_enabled"] is False
     assert body["worker_pool"]["bounded"] is True
     assert body["worker_pool"]["max_workers"] > 0
+
+
+
+def test_kernel_self_doctor_api_returns_read_only_diagnosis(tmp_path):
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(tmp_path / "kernel-self-doctor-api.sqlite3"))
+    response = client.get("/kernel/self-doctor")
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["component"] == "kernel-self-doctor"
+    assert report["read_only"] is True
+    assert report["status"] in {"healthy", "advisory"}
+    assert report["automatic_repair"] is False
