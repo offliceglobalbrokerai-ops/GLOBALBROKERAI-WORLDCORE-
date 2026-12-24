@@ -138,6 +138,8 @@ def test_workflow_cancel_marks_pending_tasks_cancelled(tmp_path):
 def test_workflow_api_creates_and_lists_coordinated_work(tmp_path, monkeypatch):
     monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
     monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_AGENT_PROVIDER", raising=False)
+    monkeypatch.delenv("WORLDCORE_AGENT_MODEL", raising=False)
     client = TestClient(create_app(tmp_path / "workflow-api.sqlite3"))
 
     created = client.post("/omega/workflows", json={
@@ -154,3 +156,4 @@ def test_workflow_api_creates_and_lists_coordinated_work(tmp_path, monkeypatch):
     assert listed.status_code == 200
     assert listed.json()["workflows"][0]["workflow_id"] == workflow["workflow_id"]
     assert client.get("/omega/agents").json()["agents"]
+    assert client.post("/omega/agents/run").status_code == 409
