@@ -427,6 +427,9 @@ class Kernel:
                     self.registry.get(dependency).state is not ModuleState.ENABLED
                     for dependency in dependencies
                 ):
+                    self.registry.restore(module_id, ModuleState.REGISTERED)
+                    pending.pop(module_id)
+                    progressed = True
                     continue
                 try:
                     state = ModuleState(item["state"])
