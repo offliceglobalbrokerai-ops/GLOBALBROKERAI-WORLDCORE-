@@ -531,3 +531,54 @@ def test_backup_and_restore_refuse_existing_destinations(tmp_path) -> None:
     with pytest.raises(FileExistsError):
         KernelStore.restore_from_backup(valid_backup, destination)
     assert destination.read_bytes() == b"preserve-existing-target"
+
+
+def test_independent_installations_keep_configuration_and_audit_separate(tmp_path) -> None:
+    first_database = tmp_path / "customer-a" / "kernel.sqlite3"
+    second_database = tmp_path / "customer-b" / "kernel.sqlite3"
+    first_database.parent.mkdir()
+    second_database.parent.mkdir()
+    first = KernelStore(first_database)
+    second = KernelStore(second_database)
+
+    first.save_config_with_event(
+        "control_center.installation",
+        {"name": "Customer A", "environment": "production"},
+        "2026-12-24T09:00:00+00:00",
+        event_id="installation-a-profile",
+        event_name="kernel.admin.config.updated",
+        payload={"key": "control_center.installation"},
+        occurred_at="2026-12-24T09:00:00+00:00",
+        actor_id="operator-a",
+    )
+    second.save_config_with_event(
+        "control_center.installation",
+        {"name": "Customer B", "environment": "staging"},
+        "2026-12-24T09:01:00+00:00",
+        event_id="installation-b-profile",
+        event_name="kernel.admin.config.updated",
+        payload={"key": "control_center.installation"},
+        occurred_at="2026-12-24T09:01:00+00:00",
+        actor_id="operator-b",
+    )
+
+    first.close()
+    second.close()
+    first = KernelStore(first_database)
+    second = KernelStore(second_database)
+
+    assert first.get_config("control_center.installation") == {
+        "key": "control_center.installation",
+        "value": {"environment": "production", "name": "Customer A"},
+        "updated_at": "2026-12-24T09:00:00+00:00",
+    }
+    assert second.get_config("control_center.installation") == {
+        "key": "control_center.installation",
+        "value": {"environment": "staging", "name": "Customer B"},
+        "updated_at": "2026-12-24T09:01:00+00:00",
+    }
+    assert first.list_audit(10)[0]["actor_id"] == "operator-a"
+    assert second.list_audit(10)[0]["actor_id"] == "operator-b"
+    assert first.audit_integrity()["ok"] is True
+    assert second.audit_integrity()["ok"] is True
+
