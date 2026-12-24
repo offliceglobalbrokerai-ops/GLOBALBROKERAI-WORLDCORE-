@@ -10,6 +10,7 @@ from threading import RLock
 
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
+from worldcore.kernel.tenant_config import KernelTenantConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
 from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
@@ -62,6 +63,7 @@ class Kernel:
         self.events = EventBus()
         self.store = KernelStore(database_path)
         self.config = KernelConfigManager(self.store)
+        self.tenant_config = KernelTenantConfigManager(self.store, self.events)
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
@@ -232,6 +234,31 @@ class Kernel:
         if inserted:
             self.events.publish(event)
         return changed
+
+
+    @_lifecycle_synchronized
+    def set_tenant_config(
+        self, tenant_id: str, key: str, value: object, *, actor_id: str = "system",
+    ) -> dict[str, object]:
+        """Persist a validated setting isolated to one tenant and audit the change."""
+        return self.tenant_config.set(tenant_id, key, value, actor_id=actor_id)
+
+    @_lifecycle_synchronized
+    def get_tenant_config(self, tenant_id: str, key: str) -> dict[str, object] | None:
+        """Read a setting only from the explicitly selected tenant namespace."""
+        return self.tenant_config.get(tenant_id, key)
+
+    @_lifecycle_synchronized
+    def list_tenant_config(self, tenant_id: str) -> list[dict[str, object]]:
+        """List settings belonging only to the explicitly selected tenant."""
+        return self.tenant_config.list(tenant_id)
+
+    @_lifecycle_synchronized
+    def delete_tenant_config(
+        self, tenant_id: str, key: str, *, actor_id: str = "system",
+    ) -> bool:
+        """Delete one tenant setting and append an atomic audit record."""
+        return self.tenant_config.delete(tenant_id, key, actor_id=actor_id)
 
     @_lifecycle_synchronized
     def grant_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
