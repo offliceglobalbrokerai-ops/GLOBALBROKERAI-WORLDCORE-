@@ -28,7 +28,7 @@ python -m venv "$INSTALL_DIR/.venv"
 mkdir -p "$INSTALL_DIR/data"
 chmod 700 "$INSTALL_DIR/data"
 
-printf '\\nBuilding the production WORLDCORE interface...\\n'
+printf '\nBuilding the production WORLDCORE interface...\n'
 cd "$INSTALL_DIR/frontend"
 npm install --no-audit --no-fund --package-lock=false
 npm run build
