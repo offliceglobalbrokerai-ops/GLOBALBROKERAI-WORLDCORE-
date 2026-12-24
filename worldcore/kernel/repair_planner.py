@@ -58,7 +58,19 @@ class KernelRepairPlanner:
             plan_id = stored_plan.get("plan_id")
             if not isinstance(plan_id, str) or not plan_id:
                 continue
-            if stored_plan.get("status") in {"executing", "applied", "rolling_back"}:
+            if stored_plan.get("plan_digest") != self._digest(stored_plan):
+                stored_plan["status"] = "integrity_error"
+                stored_plan["execution"] = {
+                    **(stored_plan.get("execution") or {}),
+                    "recovery_note": (
+                        "Persisted plan content does not match its approval digest. "
+                        "All plan actions are blocked."
+                    ),
+                }
+                self._persist_plan(stored_plan)
+            elif stored_plan.get("status") in {
+                "executing", "applied", "rolling_back", "execution_failed", "rollback_failed"
+            }:
                 stored_plan["status"] = "recovery_required"
                 stored_plan["execution"] = {
                     **(stored_plan.get("execution") or {}),
@@ -330,6 +342,10 @@ class KernelRepairPlanner:
 
     @staticmethod
     def _digest(plan: dict[str, object]) -> str:
-        unsigned = {key: value for key, value in plan.items() if key != "plan_digest"}
+        unsigned = {
+            key: value
+            for key, value in plan.items()
+            if key not in {"plan_digest", "status", "approval", "execution"}
+        }
         encoded = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), default=str)
         return sha256(encoded.encode("utf-8")).hexdigest()
