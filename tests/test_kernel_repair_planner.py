@@ -59,6 +59,44 @@ def test_repair_plan_is_read_only_and_marks_missing_adapter_non_executable(tmp_p
     assert kernel.audit_integrity()["ok"] is True
 
 
+def test_in_memory_plan_tampering_is_quarantined_before_approval(tmp_path):
+    kernel = Kernel(tmp_path / "repair-memory-tamper-approval.sqlite3")
+    plan = kernel.repair_planner.create_plan(_diagnostic())
+    internal = kernel.repair_planner._plans[plan["plan_id"]]
+    internal["proposals"][0]["recommendation"] = "tampered after creation"
+
+    with pytest.raises(ValueError, match="integrity check failed"):
+        kernel.repair_planner.approve(
+            plan["plan_id"],
+            approver_id="operator-1",
+            plan_digest=plan["plan_digest"],
+        )
+
+    restored = kernel.repair_planner.get_plan(plan["plan_id"])
+    assert restored["status"] == "integrity_error"
+    assert restored["approval"] is None
+    assert "All approval, execution and rollback actions are blocked." in (
+        restored["execution"]["recovery_note"]
+    )
+
+
+def test_in_memory_plan_tampering_blocks_execution_before_handler_runs(tmp_path):
+    kernel = Kernel(tmp_path / "repair-memory-tamper-execute.sqlite3")
+    handler, calls = _handler()
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan, _ = _approved_plan(kernel)
+    internal = kernel.repair_planner._plans[plan["plan_id"]]
+    internal["proposals"][0]["recommendation"] = "tampered after approval"
+
+    with pytest.raises(ValueError, match="integrity check failed"):
+        kernel.repair_planner.execute(
+            plan["plan_id"], approver_id="operator-1"
+        )
+
+    assert calls == []
+    assert kernel.repair_planner.get_plan(plan["plan_id"])["status"] == "integrity_error"
+
+
 def test_repair_plan_rejects_tampered_digest_and_wrong_actor(tmp_path):
     kernel = Kernel(tmp_path / "repair-approval.sqlite3")
     plan, _ = _approved_plan(kernel)
