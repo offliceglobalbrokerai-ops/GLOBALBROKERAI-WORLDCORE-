@@ -142,7 +142,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     setBusy(true); setError(""); setNotice("");
     try {
       await api.retryTask(task.task_id);
-      setNotice("Úloha byla zařazena k novému pokusu pod stejným ID. Před spuštěním server znovu ověří Mission Contract a rozpočet.");
+      await api.runTask(task.task_id);
+      setNotice("Lokální úloha byla úspěšně opakována pod stejným ID. Server znovu ověřil Mission Contract a rozpočet.");
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Opakování úlohy selhalo.");
