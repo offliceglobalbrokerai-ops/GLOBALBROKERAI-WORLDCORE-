@@ -969,6 +969,41 @@ def create_app(
             raise HTTPException(status_code=403, detail="A valid AI runtime Mission Contract is required")
         if mission["status"] != "active":
             raise HTTPException(status_code=403, detail="Mission Contract is not active")
+        retry_plan = ImpactPlan(
+            mission_id=str(mission_id),
+            action="ai.task.execute",
+            target=f"{task['provider']}:{task['model']}",
+            capability=application.state.ai_runtime_capability,
+            estimated_steps=1,
+            estimated_cost_units=0,
+            estimated_impact_units=0,
+            reversibility="reversible",
+            external_side_effect=(
+                str(task["provider"]).lower() not in {"ollama", "local"}
+                and not str(task["provider"]).lower().endswith("-local")
+            ),
+            data_sensitivity="internal",
+            context={
+                "prompt_sha256": hashlib.sha256(
+                    str(task["prompt"]).strip().encode("utf-8")
+                ).hexdigest()
+            },
+        )
+        retry_assessment = ImpactPreview.assess(
+            retry_plan, mission, application.state.ai_orchestrator.available_providers(),
+        )
+        if retry_assessment["decision"] == "block":
+            raise HTTPException(
+                status_code=403,
+                detail="Impact Preview blocked retry: " + ",".join(retry_assessment["reasons"]),
+            )
+        if retry_assessment["approval_required"] and not application.state.impact_approval_store.check_approval(
+            payload.impact_approval_id, retry_plan, tenant_id=None,
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="A fresh approved Impact Preview for this exact retry is required",
+            )
         try:
             retried = store.retry_failed_task(
                 task_id, impact_approval_id=payload.impact_approval_id,
