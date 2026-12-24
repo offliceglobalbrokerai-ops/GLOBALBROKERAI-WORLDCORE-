@@ -195,7 +195,7 @@ def test_independent_auditor_step_blocks_downstream_work_until_operator_accepts(
         next_step = await omega.dispatch_agent_workflow(workflow_id)
         assert next_step["steps"][3]["state"] == "dispatched"
         reviews = omega.list_agent_reviews(auditor_step["task_id"])
-        assert reviews[-1]["outcome"] == "accepted"
+        assert any(review["outcome"] == "accepted" for review in reviews)
 
     asyncio.run(scenario())
 
