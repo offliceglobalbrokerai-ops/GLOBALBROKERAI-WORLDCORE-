@@ -82,6 +82,54 @@ class OmegaAgentCreate(BaseModel):
     version: str = Field(default="1.0.0", pattern="^[0-9]+\\.[0-9]+\\.[0-9]+$")
 
 
+class OmegaAgentTaskCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    objective: str = Field(min_length=1, max_length=20000)
+    task_type: str = Field(min_length=1, max_length=80)
+    priority: int = Field(default=0, ge=-1000, le=1000)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class OmegaCommandCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    command_type: str = Field(min_length=1, max_length=80)
+    payload: dict[str, object] = Field(default_factory=dict)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class OmegaApprovalCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    action_type: str = Field(min_length=1, max_length=40)
+    summary: str = Field(min_length=1, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=160)
+
+
+class OmegaApprovalDecision(BaseModel):
+    model_config = {"extra": "forbid"}
+    decision: str = Field(pattern="^(approved|rejected)$")
+    note: str = Field(default="", max_length=2000)
+
+
+class OmegaTaskReview(BaseModel):
+    model_config = {"extra": "forbid"}
+    result: dict[str, object]
+    decision: str = Field(pattern="^(accepted|rework|rejected)$")
+    note: str = Field(default="", max_length=2000)
+
+
+class OmegaRecoveryCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    component_id: str = Field(min_length=1, max_length=100)
+    failure_code: str = Field(min_length=1, max_length=80)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class OmegaRecoveryAdvance(BaseModel):
+    model_config = {"extra": "forbid"}
+    outcome: str = Field(pattern="^(recovered|retryable_failure|terminal_failure)$")
+    error_code: str | None = Field(default=None, max_length=80)
+
+
 class OmegaPolicyEvaluation(BaseModel):
     model_config = {"extra": "forbid"}
     principal_id: str = Field(min_length=1, max_length=160)
@@ -1082,6 +1130,101 @@ def create_app(
             "omega.agent.disabled", {"agent_id": agent_id},
             actor_id=str(operator["user_id"]),
         )
+        return result
+
+    @application.get("/omega/monitor", tags=["omega"])
+    def omega_monitor(request: Request) -> dict[str, object]:
+        require_omega_operator(request)
+        return omega.operational_monitor()
+
+    @application.post("/omega/agent-tasks", status_code=201, tags=["omega"])
+    def omega_coordinate_task(payload: OmegaAgentTaskCreate, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.coordinate_agent_task(
+                **payload.model_dump(), requested_by=str(operator["user_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409,detail=str(exc)) from exc
+        kernel.record_event("omega.agent_task.queued",{
+            "task_id":result["task_id"],"assigned_agents":result["assigned_agents"],
+            "priority":result["priority"]},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.get("/omega/agent-tasks", tags=["omega"])
+    def omega_agent_tasks(request: Request) -> dict[str, object]:
+        require_omega_operator(request)
+        return omega.agent_task_queue()
+
+    @application.post("/omega/agent-tasks/{task_id}/claim", tags=["omega"])
+    def omega_claim_task(task_id: str, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try: result=omega.claim_agent_task(task_id,str(operator["user_id"]))
+        except KeyError as exc: raise HTTPException(status_code=409,detail="Task is not claimable") from exc
+        kernel.record_event("omega.agent_task.claimed",{"task_id":task_id},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/agent-tasks/{task_id}/review", tags=["omega"])
+    def omega_review_task(task_id: str, payload: OmegaTaskReview, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.review_agent_result(task_id,payload.result,str(operator["user_id"]),payload.decision,payload.note)
+        except (ValueError,KeyError) as exc: raise HTTPException(status_code=409,detail=str(exc)) from exc
+        kernel.record_event("omega.agent_task.reviewed",{"task_id":task_id,"decision":payload.decision},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/commands", status_code=201, tags=["omega"])
+    def omega_journal_command(payload: OmegaCommandCreate, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.journal_command(payload.command_type,str(operator["user_id"]),payload.payload,payload.idempotency_key)
+        except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
+        kernel.record_event("omega.command.journaled",{"command_id":result["command_id"],"command_type":payload.command_type},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.get("/omega/commands", tags=["omega"])
+    def omega_commands(request: Request, limit: int = 100) -> dict[str, object]:
+        require_omega_operator(request)
+        try: return omega.command_journal(limit)
+        except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
+
+    @application.get("/omega/approvals", tags=["omega"])
+    def omega_approvals(request: Request) -> dict[str, object]:
+        require_omega_operator(request)
+        return omega.approval_queue()
+
+    @application.post("/omega/approvals", status_code=201, tags=["omega"])
+    def omega_request_approval(payload: OmegaApprovalCreate, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.request_operation_approval(payload.action_type,str(operator["user_id"]),payload.summary,payload.idempotency_key)
+        except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
+        kernel.record_event("omega.approval.requested",{"approval_id":result["approval_id"],"action_type":payload.action_type},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/approvals/{approval_id}/decision", tags=["omega"])
+    def omega_decide_approval(approval_id: str, payload: OmegaApprovalDecision, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try:
+            result=omega.decide_operation_approval(approval_id,str(operator["user_id"]),payload.decision,payload.note)
+        except (ValueError,KeyError) as exc: raise HTTPException(status_code=409,detail=str(exc)) from exc
+        kernel.record_event("omega.approval.decided",{"approval_id":approval_id,"decision":payload.decision},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/recovery", status_code=201, tags=["omega"])
+    def omega_schedule_recovery(payload: OmegaRecoveryCreate, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try: result=omega.record_component_failure(**payload.model_dump())
+        except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc)) from exc
+        kernel.record_event("omega.recovery.scheduled",{"recovery_id":result["recovery_id"],"component_id":payload.component_id},actor_id=str(operator["user_id"]))
+        return result
+
+    @application.post("/omega/recovery/{recovery_id}/advance", tags=["omega"])
+    def omega_advance_recovery(recovery_id: str, payload: OmegaRecoveryAdvance, request: Request) -> dict[str, object]:
+        operator=require_omega_operator(request)
+        try: result=omega.advance_recovery(recovery_id,payload.outcome,payload.error_code)
+        except (ValueError,KeyError) as exc: raise HTTPException(status_code=409,detail=str(exc)) from exc
+        kernel.record_event("omega.recovery.advanced",{"recovery_id":recovery_id,"status":result["status"],"attempt":result["attempt"]},actor_id=str(operator["user_id"]))
         return result
 
     @application.post("/omega/decisions/evaluate", tags=["omega"])
