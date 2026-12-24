@@ -136,8 +136,12 @@ OMEGA is now explicitly bound to the application Kernel instance after kernel
 construction. Its privacy-safe status includes a metadata-only
 `central_authority` inventory. The operator-only
 `GET /omega/modules` endpoint returns registered module IDs, versions,
-lifecycle states and dependency metadata. It does not import, initialize or
-execute module code.
+lifecycle states and dependency metadata. Operator-only
+`POST /omega/modules/{module_id}/enable` and `/disable` endpoints coordinate
+module lifecycle transitions through the Kernel registry. Dependency order,
+version constraints, persistence and kernel audit events remain enforced by
+Kernel. These operations change administrative lifecycle metadata; they do
+not import, initialize or execute module code.
 
 The binding rejects replacement with a second Kernel instance in the same
 OMEGA process. This prevents accidental split control planes inside one
