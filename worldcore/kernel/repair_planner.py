@@ -68,19 +68,35 @@ class KernelRepairPlanner:
                     ),
                 }
                 self._persist_plan(stored_plan)
-            elif stored_plan.get("status") in {
-                "executing", "applied", "rolling_back", "execution_failed", "rollback_failed"
-            }:
-                stored_plan["status"] = "recovery_required"
-                stored_plan["execution"] = {
-                    **(stored_plan.get("execution") or {}),
-                    "rollback": "snapshot_not_persisted",
-                    "recovery_note": (
-                        "The process restarted; the recovery snapshot is not stored. "
-                        "Do not retry or roll back automatically."
-                    ),
-                }
-                self._persist_plan(stored_plan)
+            else:
+                availability_changed = False
+                for proposal in stored_plan.get("proposals", []):
+                    if not isinstance(proposal, dict):
+                        continue
+                    if proposal.get("executable") or proposal.get("reversible"):
+                        availability_changed = True
+                    proposal["executable"] = False
+                    proposal["reversible"] = False
+                    proposal["execution_note"] = (
+                        "No trusted repair handler is registered in this process; "
+                        "create and review a new plan after handler registration."
+                    )
+                if stored_plan.get("status") in {
+                    "executing", "applied", "rolling_back",
+                    "execution_failed", "rollback_failed"
+                }:
+                    stored_plan["status"] = "recovery_required"
+                    stored_plan["execution"] = {
+                        **(stored_plan.get("execution") or {}),
+                        "rollback": "snapshot_not_persisted",
+                        "recovery_note": (
+                            "The process restarted; the recovery snapshot is not stored. "
+                            "Do not retry or roll back automatically."
+                        ),
+                    }
+                    availability_changed = True
+                if availability_changed:
+                    self._persist_plan(stored_plan)
             self._plans[plan_id] = stored_plan
 
     def register_handler(self, operation: str, handler: RepairHandler) -> None:
@@ -347,5 +363,17 @@ class KernelRepairPlanner:
             for key, value in plan.items()
             if key not in {"plan_digest", "status", "approval", "execution"}
         }
+        proposals = unsigned.get("proposals")
+        if isinstance(proposals, list):
+            unsigned["proposals"] = [
+                {
+                    key: value
+                    for key, value in proposal.items()
+                    if key not in {"executable", "reversible", "execution_note"}
+                }
+                if isinstance(proposal, dict)
+                else proposal
+                for proposal in proposals
+            ]
         encoded = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), default=str)
         return sha256(encoded.encode("utf-8")).hexdigest()
