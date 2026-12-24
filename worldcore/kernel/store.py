@@ -44,7 +44,10 @@ class KernelStore:
     """Persist kernel metadata only; no module code or executable payloads."""
 
     def __init__(self, database_path: str | Path) -> None:
-        self.database_path = str(database_path)
+        self.database_path = (
+            ":memory:" if str(database_path) == ":memory:"
+            else str(Path(database_path).expanduser())
+        )
         self._lock = RLock()
         self._memory_recovery_lock = RLock()
         self._memory_connection: sqlite3.Connection | None = None
