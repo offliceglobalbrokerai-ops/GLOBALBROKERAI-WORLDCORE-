@@ -356,9 +356,8 @@ class Kernel:
             entry.dependency_constraints,
         )
 
-    @_lifecycle_synchronized
     def close(self) -> None:
-        """Close the kernel's persistent store and reject further operations."""
+        """Close the kernel's persistent store idempotently."""
         with self._lifecycle_lock:
             if self._closed:
                 return
