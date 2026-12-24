@@ -40,6 +40,21 @@ from worldcore.jurisdiction_access import JurisdictionAccessControl
 class OmegaBrainPlanRequest(BaseModel):
     objective: str = Field(min_length=1, max_length=4000)
 
+class OmegaWorkflowCreate(BaseModel):
+    objective: str = Field(min_length=1, max_length=4000)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class OmegaWorkflowApproval(BaseModel):
+    approved_by: str = Field(min_length=1, max_length=128)
+
+
+class OmegaWorkflowPause(BaseModel):
+    description: str = Field(min_length=1, max_length=5000)
+    severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
+
+
+
 class OmegaDecisionRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     decision: str = Field(min_length=1, max_length=2000)
@@ -465,6 +480,90 @@ def create_app(
     @application.get("/omega/audit/integrity", tags=["omega"])
     def omega_audit_integrity() -> dict[str, object]:
         return omega.audit_integrity()
+
+    @application.get("/omega/agents", tags=["omega"])
+    def omega_agents():
+        from worldcore.agents import list_agents
+        return {"agents": list_agents()}
+
+    @application.post("/omega/workflows", status_code=201, tags=["omega"])
+    def omega_create_workflow(payload: OmegaWorkflowCreate):
+        try:
+            return omega.create_agent_workflow(payload.objective, payload.max_attempts)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/workflows", tags=["omega"])
+    def omega_list_workflows(limit: int = Query(default=100, ge=1, le=500)):
+        return {"workflows": omega.list_agent_workflows(limit)}
+
+    @application.get("/omega/workflows/{workflow_id}", tags=["omega"])
+    def omega_get_workflow(workflow_id: str):
+        try:
+            return omega.get_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/approve", tags=["omega"])
+    def omega_approve_workflow(workflow_id: str, payload: OmegaWorkflowApproval):
+        try:
+            return omega.approve_agent_workflow(workflow_id, payload.approved_by)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/dispatch", tags=["omega"])
+    async def omega_dispatch_workflow(workflow_id: str):
+        try:
+            return await omega.dispatch_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/reconcile", tags=["omega"])
+    def omega_reconcile_workflow(workflow_id: str):
+        try:
+            return omega.reconcile_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/retry", tags=["omega"])
+    def omega_retry_workflow_step(workflow_id: str, step_id: str):
+        try:
+            return omega.retry_agent_workflow_step(workflow_id, step_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/pause", tags=["omega"])
+    def omega_pause_workflow(workflow_id: str, payload: OmegaWorkflowPause):
+        try:
+            return omega.pause_agent_workflow(workflow_id, payload.description, payload.severity)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/resume", tags=["omega"])
+    def omega_resume_workflow(workflow_id: str):
+        try:
+            return omega.resume_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/cancel", tags=["omega"])
+    def omega_cancel_workflow(workflow_id: str):
+        try:
+            return omega.cancel_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/omega/status", tags=["omega"])
     def omega_status() -> dict[str, object]:
