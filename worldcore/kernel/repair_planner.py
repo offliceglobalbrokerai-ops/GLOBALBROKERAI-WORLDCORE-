@@ -30,6 +30,13 @@ class RepairHandler:
 class KernelRepairPlanner:
     """Create reviewable plans and execute only explicitly approved allowlisted work."""
 
+    _SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+    _MINIMUM_SEVERITY = {
+        "sqlite": "critical",
+        "audit_chain": "critical",
+        "module_dependencies": "high",
+        "capability_grants": "high",
+    }
     _PROPOSALS = {
         "sqlite": ("database_recovery_review", "critical", False),
         "audit_chain": ("audit_chain_recovery_review", "critical", False),
@@ -60,7 +67,24 @@ class KernelRepairPlanner:
         report = diagnostic if diagnostic is not None else self._kernel.self_doctor.diagnose()
         if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
             raise ValueError("diagnostic report must contain a findings list")
-        findings = [item for item in report["findings"] if isinstance(item, dict)]
+        findings = []
+        for original in report["findings"]:
+            if not isinstance(original, dict):
+                continue
+            finding = dict(original)
+            check = str(finding.get("check", ""))
+            minimum = self._MINIMUM_SEVERITY.get(check)
+            if minimum is not None:
+                reported = finding.get("severity")
+                normalized = reported.lower() if isinstance(reported, str) else ""
+                if (
+                    normalized not in self._SEVERITY_ORDER
+                    or self._SEVERITY_ORDER[normalized] < self._SEVERITY_ORDER[minimum]
+                ):
+                    finding["reported_severity"] = reported
+                    finding["severity"] = minimum
+                    finding["priority_floor_applied"] = True
+            findings.append(finding)
         ranked_findings = self._prioritizer.prioritize(findings)
         proposals = []
         for finding in ranked_findings:
@@ -75,7 +99,17 @@ class KernelRepairPlanner:
                 "priority": str(finding.get("priority", "P1")),
                 "priority_score": int(finding.get("priority_score", 80)),
                 "priority_rank": int(finding.get("priority_rank", len(proposals) + 1)),
-                "priority_reason": str(finding.get("priority_reason", "")),
+                "priority_reason": (
+                    str(finding.get("priority_reason", ""))
+                    + (
+                        f" Minimum severity floor for {check} is "
+                        f"{self._MINIMUM_SEVERITY[check]}."
+                        if finding.get("priority_floor_applied")
+                        else ""
+                    )
+                ),
+                "priority_floor_applied": bool(finding.get("priority_floor_applied", False)),
+                "reported_severity": finding.get("reported_severity", finding.get("severity")),
                 "priority_model": str(finding.get("priority_model", "fixed-severity-v1")),
                 "operation": operation,
                 "risk": risk,
