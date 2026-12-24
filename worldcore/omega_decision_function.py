@@ -204,16 +204,18 @@ class OmegaApprovalStore:
 class OmegaDecisionFunctionRuntime:
     """Executes native analysis; approval mutations are deliberately gated."""
 
-    APPROVAL_GATED = set(range(66, 81))
+    APPROVAL_GATED = set(range(66, 79))
 
     def __init__(self, omega: Any) -> None:
         self.omega = omega
         self.registry = omega.decision_function_registry
+        self.approvals = OmegaApprovalStore(omega.context.database_path)
         self._handlers = {
             sequence: (self._evaluate if sequence == 1 else
                        self._self_check if sequence == 100 else
+                       self._approval_workflow if sequence in self.APPROVAL_GATED else
                        lambda data, seq=sequence: self._analyze(seq, data))
-            for sequence in (*range(1, 66), *range(81, 101))
+            for sequence in range(1, 101)
         }
 
     def list_capabilities(self) -> dict[str, Any]:
@@ -223,6 +225,7 @@ class OmegaDecisionFunctionRuntime:
             "parent_function_id": OMEGA_DECISION_CENTER_ID, "total": 100,
             "implemented": implemented, "adapter_required": 100 - implemented,
             "approval_gated": len(self.APPROVAL_GATED),
+            "external_identity_provider_required": len(self.APPROVAL_GATED),
             "capabilities": [{
                 **item,
                 "execution_status": ("approval_gated" if item["sequence"] in self.APPROVAL_GATED
@@ -250,10 +253,13 @@ class OmegaDecisionFunctionRuntime:
         if handler is None:
             return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
                     "status": "adapter_required", "executed": False}
+        if sequence in self.APPROVAL_GATED:
+            data = {**data, "_omega_sequence": sequence}
         result = handler(data)
+        blocked = isinstance(result, dict) and result.get("status") == "identity_provider_required"
         return {"function_id": function_id, "parent_function_id": OMEGA_DECISION_CENTER_ID,
-                "name": item["name"], "status": "completed", "executed": True,
-                "execution_authorized": False, "result": result}
+                "name": item["name"], "status": "identity_provider_required" if blocked else "completed",
+                "executed": not blocked, "execution_authorized": False, "result": result}
 
     def _evaluate(self, data: dict[str, Any]) -> dict[str, Any]:
         subject, options = data.get("subject"), data.get("options")
@@ -386,6 +392,81 @@ class OmegaDecisionFunctionRuntime:
                 "option_count": len(variants), "evidence_count": len(evidence),
                 "missing_fields": missing, "execution_authorized": False}
 
+    def _approval_workflow(self, data: dict[str, Any]) -> dict[str, Any]:
+        sequence = data.get("_omega_sequence")
+        if isinstance(sequence, bool) or not isinstance(sequence, int):
+            raise ValueError("approval action sequence is missing")
+        case_id = data.get("case_id")
+        if sequence == 66:
+            case = self.approvals.create(data.get("subject", ""),
+                {key: value for key, value in data.items() if key != "_omega_sequence"},
+                data.get("expires_at"))
+            self._audit_approval("created", case, "omega")
+            return {"status": "created", "case": case, "execution_authorized": False}
+        if sequence in {76, 77}:
+            case = self.approvals.get(case_id)
+            if case is None:
+                raise KeyError("Approval case not found")
+            expiry = case.get("expires_at")
+            expired = bool(expiry and datetime.fromisoformat(expiry.replace("Z", "+00:00")) <= datetime.now(timezone.utc))
+            if sequence == 77 and expired and case["state"] == "pending":
+                case = self.approvals.transition(case_id, "expired", "omega", "expired")
+                self._audit_approval("expired", case, "omega")
+            return {"case": case, "valid": not expired and case["state"] == "pending",
+                    "expired": expired, "execution_authorized": False}
+        if sequence == 78:
+            case = self.approvals.get(case_id)
+            if case is None:
+                raise KeyError("Approval case not found")
+            return {"case": case, "history": case["history"], "execution_authorized": False}
+        provider = self.omega._services.get("approval_identity_provider")
+        verify = getattr(provider, "verify_approval", None) if provider is not None else None
+        if not callable(verify):
+            return {"status": "identity_provider_required", "executed": False,
+                    "required_service": "approval_identity_provider.verify_approval",
+                    "case_id": case_id, "execution_authorized": False}
+        assertion = verify({key: value for key, value in data.items() if key != "_omega_sequence"})
+        if not isinstance(assertion, dict) or assertion.get("verified") is not True:
+            raise PermissionError("Approval identity assertion was not verified")
+        actor, scopes = assertion.get("approver_id"), assertion.get("scopes", [])
+        if not isinstance(actor, str) or not actor.strip() or not isinstance(scopes, list):
+            raise PermissionError("Verified assertion is missing approver identity or scopes")
+        if sequence == 67:
+            case = self.approvals.get(case_id)
+            if case is None:
+                raise KeyError("Approval case not found")
+            if "omega:approval:register" not in scopes:
+                raise PermissionError("Approver lacks registration scope")
+            return {"case_id": case_id, "approver_id": actor, "identity_verified": True,
+                    "registered": True, "execution_authorized": False}
+        if sequence == 68:
+            return {"approver_id": actor, "identity_verified": True,
+                    "provider": type(provider).__name__, "execution_authorized": False}
+        if sequence == 69:
+            scope = data.get("approval_scope")
+            if not isinstance(scope, str) or not scope.strip() or scope not in scopes:
+                raise PermissionError("Approver is not authorized for the requested scope")
+            return {"approver_id": actor, "scope_verified": True,
+                    "approval_scope": scope, "execution_authorized": False}
+        transitions = {70: ("approved", "approve"), 71: ("rejected", "reject"),
+            72: ("changes_requested", "request_changes"), 73: ("paused", "pause"),
+            74: ("pending", "resume"), 75: ("closed", "close")}
+        if sequence not in transitions:
+            raise ValueError("Unsupported approval workflow action")
+        target, action = transitions[sequence]
+        scope = f"omega:approval:{action}"
+        if scope not in scopes:
+            raise PermissionError(f"Approver lacks required scope: {scope}")
+        case = self.approvals.transition(case_id, action, actor, target,
+            data.get("approval_scope"), data.get("note", ""))
+        self._audit_approval(action, case, actor)
+        return {"status": target, "case": case, "approver_id": actor,
+                "identity_verified": True, "execution_authorized": False}
+
+    def _audit_approval(self, action: str, case: dict[str, Any], actor: str) -> None:
+        self.omega.kernel.record_event(f"omega.approval.{action}",
+            {"case_id": case["case_id"], "state": case["state"],
+             "subject": case["subject"]}, actor_id=actor)
     def _self_check(self, data: dict[str, Any]) -> dict[str, Any]:
         links = self.registry.validate()
         coverage = self.list_capabilities()
