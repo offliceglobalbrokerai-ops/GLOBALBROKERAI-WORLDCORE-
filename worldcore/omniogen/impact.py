@@ -94,8 +94,8 @@ class DependencyGraph:
             kind, criticality = item.get("kind", "service"), item.get("criticality", "medium")
             if (not isinstance(key, str) or not key or len(key) > 100 or key in nodes
                     or not isinstance(label, str) or len(label) > 200
-                    or kind not in {"service", "module", "plugin", "data", "external", "workflow"}
-                    or criticality not in {"low", "medium", "high", "critical"}):
+                    or not isinstance(kind, str) or kind not in {"service", "module", "plugin", "data", "external", "workflow"}
+                    or not isinstance(criticality, str) or criticality not in {"low", "medium", "high", "critical"}):
                 return {"status": "invalid", **empty, "warnings": ["dependency_node_fields_invalid"]}
             nodes[key] = {"id": key, "label": label, "kind": kind, "criticality": criticality}
         edges: list[dict[str, str]] = []
@@ -105,7 +105,9 @@ class DependencyGraph:
             if not isinstance(item, dict):
                 return {"status": "invalid", **empty, "warnings": ["dependency_edge_must_be_object"]}
             src, dst, rel = item.get("source"), item.get("target"), item.get("relation", "depends_on")
-            if src not in nodes or dst not in nodes or src == dst or rel not in {"depends_on", "calls", "reads", "writes", "publishes_to"}:
+            if (not isinstance(src, str) or not isinstance(dst, str) or not isinstance(rel, str)
+                    or src not in nodes or dst not in nodes or src == dst
+                    or rel not in {"depends_on", "calls", "reads", "writes", "publishes_to"}):
                 return {"status": "invalid", **empty, "warnings": ["dependency_edge_reference_invalid"]}
             edges.append({"source": src, "target": dst, "relation": rel})
             outgoing[src].append(dst)
@@ -135,9 +137,20 @@ class DependencyGraph:
         upstream, downstream = walk(incoming), walk(outgoing)
         affected = [changed, *downstream]
         critical = [key for key in downstream if nodes[key]["criticality"] in {"high", "critical"}]
+        indegree = {key: len(incoming[key]) for key in nodes}
+        queue = [key for key, degree in indegree.items() if degree == 0]
+        visited = 0
+        while queue:
+            current = queue.pop(0)
+            visited += 1
+            for child in outgoing[current]:
+                indegree[child] -= 1
+                if indegree[child] == 0:
+                    queue.append(child)
+        warnings = ["dependency_graph_contains_cycle"] if visited != len(nodes) else []
         return {"status": "analyzed", "nodes": list(nodes.values()), "edges": edges,
                 "changed_node": changed, "upstream": upstream, "downstream": downstream,
-                "affected_nodes": affected, "critical_path": critical, "warnings": []}
+                "affected_nodes": affected, "critical_path": critical, "warnings": warnings}
 
 
 class ImpactPreview:
