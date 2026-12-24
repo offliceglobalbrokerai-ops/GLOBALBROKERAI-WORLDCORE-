@@ -6,16 +6,16 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 
 class ImpactPlan(BaseModel):
-    MAX_CONTEXT_BYTES = 65_536
-    MAX_CONTEXT_DEPTH = 12
-    MAX_CONTEXT_NODES = 2_000
+    MAX_CONTEXT_BYTES: ClassVar[int] = 65_536
+    MAX_CONTEXT_DEPTH: ClassVar[int] = 12
+    MAX_CONTEXT_NODES: ClassVar[int] = 2_000
 
     mission_id: str = Field(min_length=1, max_length=64)
     action: str = Field(min_length=1, max_length=200)
