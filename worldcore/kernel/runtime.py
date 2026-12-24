@@ -7,13 +7,6 @@ import re
 from threading import RLock
 
 
-def _lifecycle_synchronized(method):
-    @wraps(method)
-    def wrapped(self, *args, **kwargs):
-        with self._lifecycle_lock:
-            return method(self, *args, **kwargs)
-    return wrapped
-
 from worldcore.kernel.capabilities import CapabilityPolicy
 from worldcore.kernel.config import KernelConfigManager
 from worldcore.kernel.health import KernelHealthMonitor
@@ -21,6 +14,14 @@ from worldcore.kernel.events import Event, EventBus
 from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredModule
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
+
+
+def _lifecycle_synchronized(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lifecycle_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 @dataclass(frozen=True)
