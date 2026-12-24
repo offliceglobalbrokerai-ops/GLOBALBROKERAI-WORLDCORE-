@@ -21,6 +21,7 @@ class TaskState(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass(frozen=True)
@@ -248,6 +249,7 @@ class AgentFleet:
                     "created_at": str(task["created_at"]),
                     "updated_at": str(task["updated_at"]),
                     "error": task.get("error"),
+                    "attempt_count": task.get("attempt_count", 0),
                 }
                 for task in tasks
             ],
