@@ -15,6 +15,7 @@ export default function TenantRuntimePanel() {
   const [missions, setMissions] = useState<MissionContract[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [evidenceValid, setEvidenceValid] = useState<boolean | null>(null);
+  const [currentRole, setCurrentRole] = useState<"owner" | "admin" | "member" | "viewer" | null>(null);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -43,13 +44,14 @@ export default function TenantRuntimePanel() {
 
   const loadWorkspace = useCallback(async (id: string) => {
     if (!id) return;
-    const [pluginResponse, missionResponse, evidenceResponse] = await Promise.all([
-      api.tenantPlugins(id), api.tenantMissions(id), api.tenantMissionEvidence(id)
+    const [pluginResponse, missionResponse, evidenceResponse, memberResponse] = await Promise.all([
+      api.tenantPlugins(id), api.tenantMissions(id), api.tenantMissionEvidence(id), api.organizationMembers(id)
     ]);
     setPlugins(pluginResponse.plugins);
     setMissions(missionResponse.missions);
     setReceipts(evidenceResponse.receipts);
     setEvidenceValid(evidenceResponse.verification.valid);
+    setCurrentRole(memberResponse.members.find((member) => member.user_id === account?.user_id)?.role ?? null);
     setPluginId((current) => current && pluginResponse.plugins.some((item) => item.plugin_id === current)
       ? current : pluginResponse.plugins[0]?.plugin_id ?? "");
     setMissionId((current) => current && missionResponse.missions.some((item) => item.mission_id === current)
@@ -223,7 +225,7 @@ export default function TenantRuntimePanel() {
         </form>
       ) : (
         <>
-          <div className="list-row"><strong>{account.display_name}</strong><span>{account.email} · <button className="text-button" type="button" onClick={() => void logout()}>Odhlásit</button></span></div>
+          <div className="list-row"><strong>{account.display_name}</strong><span>{account.email} · {currentRole ?? "role unknown"} · <button className="text-button" type="button" onClick={() => void logout()}>Odhlásit</button></span></div>
           <div className="field-row">
             <div><label htmlFor="tenant-org">Organizace</label><select id="tenant-org" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}><option value="">Vyber organizaci</option>{organizations.map((item) => <option key={item.organization_id} value={item.organization_id}>{item.name}</option>)}</select></div>
             <form onSubmit={createOrganization}><label htmlFor="tenant-new-org">Nová organizace</label><input id="tenant-new-org" value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} placeholder="Název organizace" required /><button className="secondary" type="submit" disabled={busy}>Vytvořit</button></form>
@@ -243,13 +245,13 @@ export default function TenantRuntimePanel() {
               {missions.length ? missions.map((item) => (
                 <div className="list-row" key={item.mission_id}>
                   <div><strong>{item.module_id}</strong><small>{item.purpose} · {item.used_steps}/{item.max_steps} kroků</small></div>
-                  <span>{item.status} {item.status === "active" && <button className="text-button" type="button" disabled={busy} onClick={() => void revokeMission(item.mission_id)}>Odvolat</button>}</span>
+                  <span>{item.status} {item.status === "active" && (currentRole === "owner" || currentRole === "admin") && <button className="text-button" type="button" disabled={busy} onClick={() => void revokeMission(item.mission_id)}>Odvolat</button>}</span>
                 </div>
               )) : <p className="muted">V této organizaci zatím nejsou žádné kontrakty.</p>}
               <div className="subheading">Spuštění tenant pluginu</div>
               <form onSubmit={executePlugin}>
                 <div className="field-row">
-                  <div><label htmlFor="tenant-mission">Mission Contract</label><select id="tenant-mission" value={missionId} onChange={(event) => setMissionId(event.target.value)}><option value="">Vyber aktivní kontrakt</option>{missions.filter((item) => item.status === "active").map((item) => <option key={item.mission_id} value={item.mission_id}>{item.module_id} · {item.purpose.slice(0, 48)}</option>)}</select></div>
+                  <div><label htmlFor="tenant-mission">Mission Contract</label><select id="tenant-mission" value={missionId} onChange={(event) => setMissionId(event.target.value)}><option value="">Vyber aktivní kontrakt</option>{missions.filter((item) => item.status === "active" && item.module_id === pluginId).map((item) => <option key={item.mission_id} value={item.mission_id}>{item.module_id} · {item.purpose.slice(0, 48)}</option>)}</select></div>
                   <div><label htmlFor="tenant-version">Instalovaná verze</label><select id="tenant-version" value={version} onChange={(event) => setVersion(event.target.value)}><option value="">Vyber verzi</option>{packages.map((item) => <option key={item.version} value={item.version}>{item.version}</option>)}</select></div>
                 </div>
                 <div className="field-row">
