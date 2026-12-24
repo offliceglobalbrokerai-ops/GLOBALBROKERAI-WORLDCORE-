@@ -2,7 +2,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from worldcore.agent_store import AgentTaskStore
 from worldcore.app import create_app
 from worldcore.kernel import Kernel
 from worldcore.omega import OmegaControlPlane
@@ -103,3 +102,9 @@ def test_context_store_rejects_invalid_conflict_transitions(tmp_path):
     store.resolve_conflict(conflict["conflict_id"], "done")
     with pytest.raises(ValueError, match="no longer open"):
         store.resolve_conflict(conflict["conflict_id"], "again")
+
+
+def test_context_store_supports_in_memory_database():
+    store = OmegaContextStore(":memory:")
+    saved = store.record_decision("omega", "review_only")
+    assert store.list_decisions("omega")[0]["decision_id"] == saved["decision_id"]
