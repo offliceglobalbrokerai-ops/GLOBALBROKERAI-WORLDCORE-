@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from worldcore.account_preferences import AccountPreferences
@@ -4272,6 +4273,22 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
         if result is None:
             raise HTTPException(status_code=404, detail="Notification not found")
         return result
+
+    # Optional same-origin production UI. API routes are registered above this
+    # catch-all mount, so unmatched browser paths are served by the React app
+    # while /health, /auth/*, /kernel/* and other API endpoints remain intact.
+    frontend_dir = os.environ.get("WORLDCORE_FRONTEND_DIR", "").strip()
+    if frontend_dir:
+        frontend_path = Path(frontend_dir).expanduser().resolve()
+        if not frontend_path.is_dir() or not (frontend_path / "index.html").is_file():
+            raise RuntimeError(
+                "WORLDCORE_FRONTEND_DIR must point to a built frontend directory containing index.html"
+            )
+        application.mount(
+            "/",
+            StaticFiles(directory=str(frontend_path), html=True, check_dir=True),
+            name="worldcore-frontend",
+        )
 
     return application
 
