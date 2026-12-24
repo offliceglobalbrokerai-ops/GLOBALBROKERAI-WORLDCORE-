@@ -102,6 +102,7 @@ def test_decision_center_is_attached_to_unified_omega_function_catalog(tmp_path)
         assert [item["function_id"] for item in catalog["main_functions"]] == [
             "pico.omega.central_brain",
             OMEGA_DECISION_CENTER_ID,
+            "omega.governance_security_center",
         ]
         decision_group = next(
             group for group in catalog["function_groups"]
