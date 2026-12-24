@@ -16,6 +16,7 @@ function compact(value: unknown): string {
 export default function OmegaCoordinationPanel() {
   const [workflows, setWorkflows] = useState<OmegaWorkflow[]>([]);
   const [agents, setAgents] = useState<OmegaAgentRole[]>([]);
+  const [runtime, setRuntime] = useState({ configuredHandlers: 0, queuedTasks: 0 });
   const [objective, setObjective] = useState("");
   const [pauseReason, setPauseReason] = useState("");
   const [error, setError] = useState("");
@@ -26,9 +27,20 @@ export default function OmegaCoordinationPanel() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [workflowResult, agentResult] = await Promise.all([api.omegaWorkflows(), api.omegaAgents()]);
-      setWorkflows(workflowResult.workflows);
+      const [workflowResult, agentResult, status] = await Promise.all([
+        api.omegaWorkflows(), api.omegaAgents(), api.omegaStatus(),
+      ]);
+      const active = workflowResult.workflows.filter((item) =>
+        ["queued", "running", "failed", "paused_conflict"].includes(item.status)
+      );
+      await Promise.all(active.map((item) => api.omegaReconcileWorkflow(item.workflow_id).catch(() => null)));
+      const reconciled = active.length ? await api.omegaWorkflows() : workflowResult;
+      setWorkflows(reconciled.workflows);
       setAgents(agentResult.agents);
+      setRuntime({
+        configuredHandlers: status.agent_fleet.configured_handler_count,
+        queuedTasks: status.agent_fleet.queued_count,
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "OMEGA coordination data unavailable");
     } finally {
@@ -83,9 +95,11 @@ export default function OmegaCoordinationPanel() {
       <div className="status-list">
         <div className="status-row"><span>Registered specialist roles</span><strong>{agents.length}</strong></div>
         <div className="status-row"><span>Stored workflows</span><strong>{workflows.length}</strong></div>
-        <div className="status-row"><span>Explicit handler adapters</span><strong>Required by host</strong></div>
+        <div className="status-row"><span>Explicit handler adapters</span><strong>{runtime.configuredHandlers}/{agents.length} configured</strong></div>
       </div>
       <p className="muted">OMEGA schedules durable tasks and dependency order. A task runs only when the host has explicitly registered an asynchronous handler for its agent role. Creating or dispatching a workflow does not grant system permissions.</p>
+      <div className="status-row"><span>Queued specialist tasks</span><strong>{runtime.queuedTasks}</strong></div>
+      <button className="secondary" onClick={() => void perform("run-agent-batch", () => api.omegaRunAgents(), "Configured agent handlers processed the queued batch.")} disabled={!!busy || runtime.configuredHandlers === 0 || runtime.queuedTasks === 0}>Run queued specialist tasks</button>
       <div className="subheading">Create coordinated objective</div>
       <textarea aria-label="Workflow objective" value={objective} onChange={(event) => setObjective(event.target.value)} maxLength={4000} placeholder="Describe the complete objective for OMEGA to decompose into specialist work..." />
       <button className="primary" onClick={() => void create()} disabled={busy === "create" || !objective.trim()}>{busy === "create" ? "Creating..." : "Create agent workflow"}</button>
