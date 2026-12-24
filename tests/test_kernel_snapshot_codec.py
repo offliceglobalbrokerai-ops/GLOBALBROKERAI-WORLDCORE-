@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from worldcore.kernel import Kernel
 from worldcore.kernel.snapshot_codec import KernelAeadSnapshotCodec
 
 
@@ -89,12 +90,26 @@ def test_environment_keyring_rejects_partial_or_invalid_configuration(monkeypatc
         KernelAeadSnapshotCodec.from_environment()
 
 
-@pytest.mark.parametrize("snapshot", [{"nan": float("nan")}, object(), ""])
-def test_aes_gcm_codec_rejects_invalid_or_empty_snapshot_payloads(snapshot):
+@pytest.mark.parametrize("snapshot", [{"nan": float("nan")}, object()])
+def test_aes_gcm_codec_rejects_invalid_snapshot_payloads(snapshot):
     codec = KernelAeadSnapshotCodec({"key-1": b"x" * 32}, active_key_id="key-1")
-    if snapshot == "":
-        with pytest.raises(ValueError, match="15 MiB"):
-            codec.seal(snapshot, CONTEXT)
-    else:
-        with pytest.raises(ValueError, match="finite UTF-8 JSON"):
-            codec.seal(snapshot, CONTEXT)
+    with pytest.raises(ValueError, match="finite UTF-8 JSON"):
+        codec.seal(snapshot, CONTEXT)
+
+
+def test_aes_gcm_codec_accepts_empty_string_as_a_valid_json_snapshot():
+    codec = KernelAeadSnapshotCodec({"key-1": b"x" * 32}, active_key_id="key-1")
+    assert codec.open(codec.seal("", CONTEXT), CONTEXT) == ""
+
+
+def test_kernel_loads_configured_recovery_keyring_from_environment(monkeypatch, tmp_path):
+    encoded_key = base64.urlsafe_b64encode(b"m" * 32).decode("ascii").rstrip("=")
+    monkeypatch.setenv(
+        "OMNIOGEN_RECOVERY_KEYS",
+        json.dumps({"runtime-key": encoded_key}),
+    )
+    monkeypatch.setenv("OMNIOGEN_RECOVERY_ACTIVE_KEY_ID", "runtime-key")
+
+    kernel = Kernel(tmp_path / "recovery-codec-env.sqlite3")
+
+    assert isinstance(kernel.repair_planner._snapshot_codec, KernelAeadSnapshotCodec)
