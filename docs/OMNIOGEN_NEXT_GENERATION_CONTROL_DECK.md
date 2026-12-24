@@ -117,3 +117,7 @@ The frontend entry point now presents OMNIOGEN as the primary control center and
 - **Plugin Control:** inspect registered plugins and distinguish requested permissions from granted permissions.
 
 The overview also shows the intended Proof-Carrying Execution pipeline and marks architecture-only modules separately from partially implemented backend features. UI presence is not treated as proof that a backend capability is complete. Frontend type-check/build and backend test execution are still required before release.
+
+### Mission Governor panel controls
+
+The Mission Contracts view exposes configurable step, cost-unit, and impact-unit ceilings when creating a contract. It displays used-versus-maximum values for all three budgets and allows a controlled authorization check to submit test cost and impact values. The check consumes one step only when accepted; denied over-budget requests must leave all budget counters unchanged. The authorization-check action uses the first capability declared by the selected contract rather than assuming `ai.execute`. Regression coverage was extended for cost/impact exhaustion and expired-contract rejection. These changes are committed on the implementation branch; test execution and frontend build remain unverified.
