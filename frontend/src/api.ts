@@ -159,6 +159,7 @@ export const api = {
   omegaDispatchWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/dispatch`, { method: "POST" }),
   omegaReconcileWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/reconcile`, { method: "POST" }),
   omegaRetryWorkflowStep: (workflowId: string, stepId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/retry`, { method: "POST" }),
+  omegaReviewWorkflowStep: (workflowId: string, stepId: string, outcome: "accepted" | "rejected" | "needs_revision", findings = "", reviewer = "operator") => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(stepId)}/review`, { method: "POST", body: JSON.stringify({ outcome, findings, reviewer }) }),
   omegaPauseWorkflow: (workflowId: string, description: string, severity = "high") => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/pause`, { method: "POST", body: JSON.stringify({ description, severity }) }),
   omegaResumeWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/resume`, { method: "POST" }),
   omegaCancelWorkflow: (workflowId: string) => request<OmegaWorkflow>(`/omega/workflows/${encodeURIComponent(workflowId)}/cancel`, { method: "POST" }),
