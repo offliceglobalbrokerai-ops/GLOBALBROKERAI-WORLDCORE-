@@ -894,10 +894,18 @@ class KernelStore:
                    SET status=?,result=?,error_code=?,updated_at=?,
                        started_at=CASE
                          WHEN ?='running' AND ?='queued'
-                         THEN COALESCE(started_at,?) ELSE started_at END
-                   WHERE execution_id=? AND status=?""",
+                         THEN COALESCE(started_at,?) ELSE started_at END,
+                       owner_token=CASE WHEN ? IN ('succeeded','failed','interrupted','cancelled')
+                                        THEN NULL ELSE owner_token END,
+                       heartbeat_at=CASE WHEN ? IN ('succeeded','failed','interrupted','cancelled')
+                                         THEN NULL ELSE heartbeat_at END,
+                       lease_expires_at=CASE WHEN ? IN ('succeeded','failed','interrupted','cancelled')
+                                             THEN NULL ELSE lease_expires_at END
+                   WHERE execution_id=? AND status=?
+                     AND (? <> 'running' OR owner_token IS NULL)""",
                 (status, encoded, error_code, updated_at, status, expected_status,
-                 updated_at, execution_id, expected_status),
+                 updated_at, status, status, status, execution_id, expected_status,
+                 expected_status),
             )
             if cursor.rowcount != 1:
                 return False
@@ -942,7 +950,7 @@ class KernelStore:
             cursor = connection.execute(
                 """UPDATE kernel_executions
                    SET status=?, result=?, error_code=?, updated_at=?,
-                       owner_token=NULL, lease_expires_at=NULL
+                       owner_token=NULL, heartbeat_at=NULL, lease_expires_at=NULL
                    WHERE execution_id=? AND status='running' AND owner_token=?
                      AND lease_expires_at IS NOT NULL
                      AND julianday(lease_expires_at) > julianday(?)""",
