@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
+from worldcore.omniogen.impact import ImpactApprovalStore, ImpactPlan
 
 
 def _setup(tmp_path):
@@ -262,4 +263,65 @@ def test_impact_preview_rejects_deep_and_excessive_context(tmp_path):
         assert response.status_code == 422
     with app.state.impact_approval_store._connect() as db:
         assert db.execute("SELECT COUNT(*) FROM omniogen_impact_previews").fetchone()[0] == 0
+
+def test_impact_approval_is_tenant_scoped_and_single_use(tmp_path):
+    store = ImpactApprovalStore(tmp_path / "impact-approval.sqlite3")
+    plan = ImpactPlan(
+        mission_id="mission-1",
+        action="ai.task.execute",
+        target="cloud-provider:model",
+        capability="ai.execute",
+        external_side_effect=True,
+        context={"prompt_sha256": "a" * 64},
+    )
+    preview = store.save_preview(
+        plan,
+        {"approval_required": True, "reasons": [], "decision": "approval_required"},
+        tenant_id="org-a",
+        actor_id="requester",
+    )
+    preview_id = preview["preview_id"]
+
+    assert store.decide(
+        preview_id, "approved", tenant_id="org-b", actor_id="other-admin"
+    ) is None
+    approved = store.decide(
+        preview_id, "approved", tenant_id="org-a", actor_id="org-admin"
+    )
+    assert approved["approval_status"] == "approved"
+    assert approved["decided_by"] == "org-admin"
+
+    assert store.consume_approval(preview_id, plan, tenant_id=None) is False
+    assert store.consume_approval(preview_id, plan, tenant_id="org-a") is True
+    assert store.consume_approval(preview_id, plan, tenant_id="org-a") is False
+    with store._connect() as db:
+        row = db.execute(
+            "SELECT approval_status FROM omniogen_impact_previews WHERE preview_id=?",
+            (preview_id,),
+        ).fetchone()
+    assert row["approval_status"] == "consumed"
+
+
+def test_impact_approval_cannot_be_decided_twice(tmp_path):
+    store = ImpactApprovalStore(tmp_path / "impact-decision.sqlite3")
+    plan = ImpactPlan(
+        mission_id="mission-2",
+        action="ai.task.execute",
+        target="cloud-provider:model",
+        capability="ai.execute",
+        external_side_effect=True,
+    )
+    preview = store.save_preview(
+        plan,
+        {"approval_required": True, "reasons": [], "decision": "approval_required"},
+        tenant_id=None,
+        actor_id="omniogen",
+    )
+    store.decide(preview["preview_id"], "approved", tenant_id=None, actor_id="admin")
+    try:
+        store.decide(preview["preview_id"], "rejected", tenant_id=None, actor_id="admin")
+    except ValueError as exc:
+        assert "not awaiting approval" in str(exc)
+    else:
+        raise AssertionError("A processed approval must not accept a second decision")
 
