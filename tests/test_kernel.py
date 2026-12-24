@@ -547,3 +547,36 @@ def test_module_capability_and_audit_event_commit_atomically(tmp_path, monkeypat
         kernel.grant_capability("atomic-grant", "storage.read")
     assert not kernel.policy.is_allowed("atomic-grant", "storage.read")
     assert ("atomic-grant", "storage.read") not in kernel.store.list_grants()
+
+
+def test_kernel_recovers_stale_executions_under_recovery_lock(tmp_path, monkeypatch) -> None:
+    kernel = Kernel(tmp_path / "recovery.sqlite3")
+    kernel.store.create_execution(
+        "stale-job", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+    acquired = []
+    original_lock = kernel.store.exclusive_recovery_lock
+
+    class TrackingLock:
+        def __enter__(self):
+            context = original_lock()
+            context.__enter__()
+            acquired.append(True)
+            self.context = context
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return self.context.__exit__(exc_type, exc, traceback)
+
+    monkeypatch.setattr(kernel.store, "exclusive_recovery_lock", TrackingLock)
+    recovered = kernel.recover_interrupted_executions(
+        "2026-12-20T11:00:00+00:00",
+        older_than="2026-12-20T10:30:00+00:00",
+    )
+
+    assert recovered == 1
+    assert acquired == [True]
+    row = kernel.store.get_execution("stale-job")
+    assert row["status"] == "interrupted"
+    assert row["error_code"] == "process_restart"
