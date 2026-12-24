@@ -105,6 +105,24 @@ class ImpactPreview:
         else:
             risk = "low"
         approval_required = risk in {"medium", "high", "critical"}
+        reason_mitigations = {
+            "mission_not_found_or_out_of_scope": "Vyber kontrakt patřící do stejné instalace nebo organizace.",
+            "mission_not_active": "Aktivuj nový kontrakt nebo požádej správce o kontrolu jeho stavu.",
+            "mission_expired": "Vytvoř nový kontrakt s platnou dobou účinnosti.",
+            "mission_expiry_invalid": "Oprav datum expirace kontraktu a znovu jej ověř.",
+            "capability_not_in_mission": "Doplň požadovanou schopnost do kontraktu až po samostatném schválení rozsahu.",
+            "action_capability_mismatch": "Použij schopnost odpovídající typu akce.",
+            "action_not_supported_by_generic_preview": "Použij výslovně podporovaný adaptér pro daný typ akce.",
+            "action_explicitly_forbidden": "Neměň zákaz automaticky; vyžádej nové posouzení účelu a oprávnění.",
+            "step_budget_exceeded": "Sniž počet kroků nebo vytvoř nový kontrakt s výslovně schváleným limitem.",
+            "cost_budget_exceeded": "Sniž odhad nákladů nebo požádej o nové schválení rozpočtu.",
+            "impact_budget_exceeded": "Zmenši rozsah dopadu nebo požádej o nové schválení limitu.",
+            "critical_action_requires_separate_specialized_workflow": "Tuto operaci proveď pouze přes samostatný specializovaný a ověřený workflow.",
+        }
+        for reason in reasons:
+            mitigation = reason_mitigations.get(reason)
+            if mitigation and mitigation not in mitigations:
+                mitigations.append(mitigation)
         if reasons:
             decision = "block"
         elif approval_required:
