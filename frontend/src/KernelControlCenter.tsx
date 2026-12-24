@@ -45,6 +45,7 @@ export default function KernelControlCenter() {
   const [installationEnvironment, setInstallationEnvironment] = useState<InstallationProfile["environment"]>(defaultInstallation.environment);
   const [authChecking, setAuthChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaChallenge, setMfaChallenge] = useState("");
@@ -67,6 +68,8 @@ export default function KernelControlCenter() {
     ]);
     const [health, status, modules, config, grants, audit, events, integrity] = results;
     const failed = results.filter((item) => item.status === "rejected");
+    const kernelPermissionMissing = failed.some((item) => item.status === "rejected" && item.reason instanceof Error && item.reason.message.toLowerCase().includes("kernel operator permission required"));
+    setAccessDenied(kernelPermissionMissing);
     setSnapshot({
       health: health.status === "fulfilled" ? health.value : null,
       status: status.status === "fulfilled" ? status.value : null,
@@ -152,6 +155,7 @@ export default function KernelControlCenter() {
     try { await api.authLogout(); } catch { /* Local session is cleared even if the server session expired. */ }
     sessionStorage.removeItem("worldcore.session.token");
     setAuthenticated(false);
+    setAccessDenied(false);
     setSnapshot(empty);
     window.dispatchEvent(new Event("worldcore:session-updated"));
   }
@@ -285,6 +289,20 @@ export default function KernelControlCenter() {
           <button className="primary" type="submit" disabled={busy === "login"}>{busy === "login" ? "Přihlašuji…" : "Přihlásit se"}</button>
         </form>
       )}
+    </section>
+  );
+
+  if (authenticated && accessDenied) return (
+    <section id="kernel-admin" className="panel kernel-center kernel-login" aria-label="Kernel operator access denied">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">SECURE ADMINISTRATION</p>
+          <h2>Účet je přihlášen, ale nemá oprávnění operátora Kernelu</h2>
+          <p className="muted">Server odmítl administrátorský přístup (403). Přidej ID tohoto účtu do WORLDCORE_KERNEL_ADMINS na serveru. Přístup se neuděluje automaticky pouhým přihlášením.</p>
+        </div>
+      </div>
+      <div className="alert" role="alert">Kernel operator permission required</div>
+      <button className="secondary" type="button" onClick={() => void signOut()}>Odhlásit účet</button>
     </section>
   );
 
