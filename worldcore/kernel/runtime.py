@@ -16,6 +16,7 @@ from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
 from worldcore.kernel.self_doctor import KernelSelfDoctor
 from worldcore.kernel.repair_planner import KernelRepairPlanner
+from worldcore.kernel.licensing import KernelLicenseManager, KernelLicenseVerifier
 
 
 def _lifecycle_synchronized(method):
@@ -38,7 +39,12 @@ class ModuleDescriptor:
 class Kernel:
     """Local kernel service; module registration remains declarative and inert."""
 
-    def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
+    def __init__(
+        self,
+        database_path: str | Path = "data/worldcore.db",
+        *,
+        license_verifier: KernelLicenseVerifier | None = None,
+    ) -> None:
         self._lifecycle_lock = RLock()
         self._closed = False
         self.registry = ModuleRegistry()
@@ -50,8 +56,15 @@ class Kernel:
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
         self.repair_planner = KernelRepairPlanner(self)
+        self.license_manager = (
+            KernelLicenseManager(license_verifier)
+            if license_verifier is not None else None
+        )
         try:
             self._restore()
+            saved_license = self.config.get("kernel.license.document")
+            if self.license_manager is not None and saved_license is not None:
+                self.license_manager.install(saved_license["value"])
         except Exception:
             self._closed = True
             raise
@@ -338,6 +351,68 @@ class Kernel:
                 {"module_id": module_id, "capability": capability},
             )
         )
+
+    @_lifecycle_synchronized
+    def install_license(
+        self,
+        document: object,
+        *,
+        tenant_id: str | None = None,
+    ):
+        """Verify and persist a signed license envelope; invalid documents fail closed."""
+        if self.license_manager is None:
+            raise RuntimeError("Kernel license verification is not configured")
+        result = self.license_manager._verifier.verify(
+            document, tenant_id=tenant_id
+        )
+        if not result.valid:
+            self.record_event(
+                "kernel.license.install_rejected",
+                {"reason": result.reason},
+            )
+            raise PermissionError(f"license rejected: {result.reason}")
+        self.config.set("kernel.license.document", document)
+        installed = self.license_manager.install(document, tenant_id=tenant_id)
+        if not installed.valid:
+            raise RuntimeError("license verification changed during installation")
+        self.record_event(
+            "kernel.license.installed",
+            {
+                "license_id": installed.license_id,
+                "edition": installed.edition,
+                "customer_id": installed.customer_id,
+                "tenant_id": installed.tenant_id,
+                "expires_at": installed.expires_at,
+            },
+        )
+        return installed
+
+    @_lifecycle_synchronized
+    def require_license_feature(
+        self,
+        feature: str,
+        *,
+        tenant_id: str | None = None,
+    ) -> None:
+        """Enforce a signed commercial entitlement at an operation boundary."""
+        if self.license_manager is None:
+            reason = "license_verification_not_configured"
+        else:
+            result = self.license_manager.verify_feature(
+                feature, tenant_id=tenant_id
+            )
+            if result.valid:
+                self.record_event(
+                    "kernel.license.feature_authorized",
+                    {"feature": feature, "license_id": result.license_id},
+                )
+                return
+            reason = result.reason
+        self.record_event(
+            "kernel.license.feature_denied",
+            {"feature": feature, "reason": reason},
+        )
+        raise PermissionError(f"licensed feature required: {feature} ({reason})")
 
     @_lifecycle_synchronized
     def list_modules(self) -> list[RegisteredModule]:
