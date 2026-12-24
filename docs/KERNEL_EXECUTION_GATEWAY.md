@@ -537,3 +537,24 @@ process tree after the supervising host process has disappeared.
 
 This recovery path is Linux cgroup v2-specific. Windows Job Objects and
 persistent cross-platform process identity recovery are not implemented.
+
+
+## Windows process-tree termination
+
+On Windows, the plugin process supervisor creates a Job Object with
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the launched process to it, and
+uses `TerminateJobObject` for cancellation and timeout cleanup. Closing the
+job handle also requests termination of remaining members, including
+descendants that inherited job membership. If Job Object creation or process
+assignment fails, launch is failed closed and the direct launcher process is
+terminated best-effort.
+
+This is process-tree lifecycle control, not a complete Windows sandbox:
+filesystem, network, token, integrity-level and syscall restrictions remain
+the responsibility of the configured trusted launcher and host policy.
+Assignment occurs immediately after process creation; Windows does not provide
+an atomic suspended-launch handshake in this integration, so a launcher that
+spawns descendants before assignment could create a short escape window.
+Do not treat this implementation as a hardened boundary for hostile launchers.
+A future launcher protocol must support suspended creation or an explicit
+attach-before-spawn handshake to remove that race.
