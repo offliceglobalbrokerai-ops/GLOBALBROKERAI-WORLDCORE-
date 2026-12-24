@@ -1032,7 +1032,15 @@ class KernelStore:
                 """UPDATE kernel_executions
                    SET status='running', owner_token=?, heartbeat_at=?,
                        lease_expires_at=?, updated_at=?, started_at=COALESCE(started_at,?)
-                   WHERE execution_id=? AND status='queued' AND owner_token IS NULL""",
+                   WHERE execution_id=? AND status='queued' AND owner_token IS NULL
+                     AND NOT EXISTS (
+                       SELECT 1
+                       FROM kernel_execution_dependencies d
+                       JOIN kernel_executions prerequisite
+                         ON prerequisite.execution_id=d.depends_on_execution_id
+                       WHERE d.execution_id=kernel_executions.execution_id
+                         AND prerequisite.status <> 'succeeded'
+                     )""",
                 (owner_token, heartbeat_at, lease_expires_at, heartbeat_at, heartbeat_at, execution_id),
             )
             if cursor.rowcount != 1:
