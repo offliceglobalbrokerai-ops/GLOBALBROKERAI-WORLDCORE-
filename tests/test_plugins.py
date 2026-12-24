@@ -82,3 +82,33 @@ def test_plugin_permission_gate_requires_enabled_state_and_explicit_grant(tmp_pa
     assert engine.require_permission("guarded-plugin", "storage.read") is None
     with pytest.raises(PermissionError, match="not declared"):
         engine.require_permission("guarded-plugin", "network.http")
+
+
+def test_plugin_lifecycle_and_permission_changes_are_audited_and_persisted(tmp_path) -> None:
+    database = tmp_path / "plugin-audit.sqlite3"
+    client = TestClient(create_app(database))
+    created = client.post("/plugins", json={
+        "plugin_id": "audited-plugin", "version": "2.0.0",
+        "description": "Audited integration", "permissions": ["calendar.read"],
+    })
+    assert created.status_code == 201
+    assert client.post("/plugins/audited-plugin/enable").status_code == 200
+    assert client.post("/plugins/audited-plugin/permissions/grant", json={"permission": "calendar.read"}).status_code == 200
+    assert client.post("/plugins/audited-plugin/permissions/revoke", json={"permission": "calendar.read"}).status_code == 200
+    assert client.post("/plugins/audited-plugin/disable").status_code == 200
+
+    events = client.get("/kernel/events?limit=100").json()["events"]
+    plugin_events = [event for event in events if str(event["name"]).startswith("kernel.plugin.") and event["payload"].get("plugin_id") == "audited-plugin"]
+    assert {event["name"] for event in plugin_events} >= {
+        "kernel.plugin.registered", "kernel.plugin.enabled",
+        "kernel.plugin.permission.granted", "kernel.plugin.permission.revoked",
+        "kernel.plugin.disabled",
+    }
+    assert all(event.get("occurred_at") for event in plugin_events)
+
+    restarted = TestClient(create_app(database))
+    restored = restarted.get("/plugins").json()["plugins"]
+    plugin = next(item for item in restored if item["plugin_id"] == "audited-plugin")
+    assert plugin["state"] == "disabled"
+    assert plugin["granted_permissions"] == []
+    assert plugin["permissions"] == ["calendar.read"]
