@@ -50,6 +50,7 @@ class OmegaWorkflowStore:
                 agent_id TEXT NOT NULL,
                 purpose TEXT NOT NULL,
                 depends_on_json TEXT NOT NULL,
+                contract_json TEXT NOT NULL DEFAULT '{}',
                 state TEXT NOT NULL,
                 task_id TEXT,
                 attempts INTEGER NOT NULL DEFAULT 0,
@@ -60,6 +61,9 @@ class OmegaWorkflowStore:
                 PRIMARY KEY(workflow_id, step_id),
                 FOREIGN KEY(workflow_id) REFERENCES omega_workflows(workflow_id)
             )""")
+            step_columns = {row["name"] for row in self._db.execute("PRAGMA table_info(omega_workflow_steps)").fetchall()}
+            if "contract_json" not in step_columns:
+                self._db.execute("ALTER TABLE omega_workflow_steps ADD COLUMN contract_json TEXT NOT NULL DEFAULT '{}'")
             self._db.execute("CREATE INDEX IF NOT EXISTS idx_omega_workflows_updated ON omega_workflows(updated_at)")
             self._db.execute("CREATE INDEX IF NOT EXISTS idx_omega_workflow_steps_state ON omega_workflow_steps(workflow_id,state,sequence)")
 
@@ -74,6 +78,7 @@ class OmegaWorkflowStore:
     def _step(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
         item["depends_on"] = json.loads(item.pop("depends_on_json"))
+        item["contract"] = json.loads(item.pop("contract_json"))
         item["result"] = json.loads(item.pop("result_json")) if item.get("result_json") else None
         item.pop("result_json", None)
         return item
@@ -92,11 +97,13 @@ class OmegaWorkflowStore:
             for step in steps:
                 self._db.execute(
                     """INSERT INTO omega_workflow_steps
-                    (workflow_id,step_id,sequence,title,agent_id,purpose,depends_on_json,state,max_attempts)
-                    VALUES (?,?,?,?,?,?,?,?,?)""",
+                    (workflow_id,step_id,sequence,title,agent_id,purpose,depends_on_json,contract_json,state,max_attempts)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)""",
                     (workflow["workflow_id"], step["step_id"], step["sequence"], step["title"],
                      step["agent_id"], step["purpose"],
-                     json.dumps(step["depends_on"]), step["state"], step["max_attempts"]),
+                     json.dumps(step["depends_on"]),
+                     json.dumps(step["contract"], ensure_ascii=False, sort_keys=True),
+                     step["state"], step["max_attempts"]),
                 )
         return self.get(workflow["workflow_id"])
 
@@ -176,16 +183,38 @@ class OmegaCoordinationEngine:
         status = "awaiting_approval" if plan["approval_required"] else "queued"
         steps = []
         previous: list[str] = []
+        agent_specs = {agent.agent_id: agent for agent in AGENTS}
         for index, step in enumerate(plan["steps"]):
             dependencies = list(step.get("depends_on", previous))
             if any(dependency not in {item["step_id"] for item in plan["steps"]} for dependency in dependencies):
                 raise ValueError("Plan contains an unknown step dependency")
-            if step["owner_agent_id"] not in {agent.agent_id for agent in AGENTS}:
+            agent = agent_specs.get(step["owner_agent_id"])
+            if agent is None:
                 raise ValueError("Plan references an unknown agent")
+            contract = {
+                "contract_version": "1.0",
+                "agent_id": agent.agent_id,
+                "agent_name": agent.name,
+                "mission": agent.mission,
+                "role_instructions": agent.instructions,
+                "deliverables": ["findings", "evidence", "unresolved_risks", "recommended_next_step"],
+                "acceptance_criteria": [
+                    "Stay within the assigned specialist domain",
+                    "Separate verified evidence from assumptions",
+                    "State unknowns and unresolved risks explicitly",
+                    "Do not claim unperformed actions or tests",
+                    "Do not request or disclose credentials",
+                ],
+                "dependencies": dependencies,
+                "max_attempts": max_attempts,
+                "kernel_capabilities_granted": [],
+                "requires_operator_review": agent.agent_id == "agent-40",
+            }
             steps.append({
                 "step_id": step["step_id"], "sequence": index,
                 "title": step["title"], "agent_id": step["owner_agent_id"],
                 "purpose": step["purpose"], "depends_on": dependencies,
+                "contract": contract,
                 "state": "ready" if not dependencies else "blocked",
                 "max_attempts": max_attempts,
             })
@@ -250,6 +279,7 @@ class OmegaCoordinationEngine:
                 "workflow_objective": workflow["objective"],
                 "step_title": step["title"],
                 "step_purpose": step["purpose"],
+                "agent_contract": step["contract"],
                 "dependency_results": prior_results,
                 "revision_feedback": step.get("error"),
                 "instruction": "Return a structured result with findings, evidence, and unresolved risks. Do not execute unauthorized actions.",
