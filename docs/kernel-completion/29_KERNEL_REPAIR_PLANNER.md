@@ -1,0 +1,78 @@
+# Kernel Repair Planner
+
+## Scope
+
+The Repair Planner is an approval-gated orchestration foundation attached to
+`Kernel.repair_planner`. It converts Self-Doctor findings into bounded,
+reviewable proposals. It never derives executable code, shell commands, file
+paths, SQL, or arbitrary operations from diagnostic evidence.
+
+## Lifecycle
+
+1. `create_plan()` creates a plan with a stable plan ID and SHA-256 digest.
+2. The operator reviews the exact proposal, risk, reversibility and adapter status.
+3. `approve(plan_id, approver_id, plan_digest)` binds approval to that exact digest.
+4. `execute(plan_id, approver_id)` requires the same approving operator and exactly
+   one proposal with a trusted, allowlisted handler.
+5. The handler must create a recovery snapshot, apply its operation and verify the
+   result. A failed apply or verification invokes the handler's rollback.
+6. `rollback(plan_id, approver_id)` compensates a verified repair with its stored
+   snapshot and the original approving operator.
+
+Every plan creation, approval, verified execution, failure and rollback outcome
+is written to the kernel event/audit chain.
+
+## Trusted repair handlers
+
+A handler is registered only by trusted application code using
+`RepairHandler(backup, apply, verify, rollback)`. The operation name must belong
+to the built-in allowlist. API input cannot register or supply executable handlers.
+No handler is registered by default in this release. Therefore proposals are
+non-executable until a separately reviewed implementation is supplied.
+
+## Risk boundary
+
+- SQLite corruption and audit-chain integrity failures are critical and remain
+  manual recovery proposals; this planner does not rewrite a damaged database or
+  audit history.
+- Dependency and capability reconciliation are high-risk proposals and are not
+  automatically executable in this release.
+- Sandbox readiness is informational/medium risk and cannot be fixed by changing
+  a metadata flag.
+- Approval is not a security certification or proof that a repair is safe.
+
+## Current limitations
+
+Plans, approvals and recovery snapshots are process-local and are lost on process
+restart. The durable audit events remain in SQLite. A later hardening step must
+persist plan state and snapshot references, add expiry and concurrency controls,
+and expose authenticated operator endpoints in the customer panel. Until then,
+the API is the Python kernel interface, not a remote HTTP workflow.
+
+## Python API
+
+```python
+plan = kernel.repair_planner.create_plan()
+approved = kernel.repair_planner.approve(
+    plan["plan_id"],
+    approver_id="operator-id",
+    plan_digest=plan["plan_digest"],
+)
+result = kernel.repair_planner.execute(
+    plan["plan_id"], approver_id="operator-id"
+)
+# A verified applied plan can be compensated:
+rolled_back = kernel.repair_planner.rollback(
+    plan["plan_id"], approver_id="operator-id"
+)
+```
+
+Execution raises if no trusted handler exists. Never register a handler from
+untrusted input or expose handler registration to ordinary API clients.
+
+## Tests
+
+`tests/test_kernel_repair_planner.py` covers read-only planning, audit events,
+digest-bound approval, actor binding, allowlist enforcement, backup-before-apply,
+post-repair verification, automatic compensation on failure and explicit rollback.
+These tests are source additions; they have not been executed in this environment.
