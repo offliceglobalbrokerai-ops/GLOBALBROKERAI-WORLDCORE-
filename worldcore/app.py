@@ -143,6 +143,18 @@ class TenantPluginPackageInstall(BaseModel):
     expected_sha256: str = Field(min_length=64, max_length=64)
 
 
+class TenantPluginMissionCreate(MissionCreate):
+    pass
+
+
+class TenantPluginExecute(BaseModel):
+    mission_id: str = Field(min_length=1, max_length=64)
+    version: str = Field(min_length=1, max_length=100)
+    permission: str = Field(min_length=1, max_length=128)
+    action: str = Field(min_length=1, max_length=200)
+    payload: dict[str, object] = Field(default_factory=dict)
+
+
 class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
@@ -614,6 +626,145 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/missions", status_code=201, tags=["tenant-plugins"])
+    def create_tenant_plugin_mission(
+        organization_id: str, payload: TenantPluginMissionCreate, request: Request
+    ):
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            if payload.module_id not in {
+                item["plugin_id"]
+                for item in application.state.tenant_plugin_store.list_plugins(ctx.organization_id)
+            }:
+                raise HTTPException(status_code=404, detail="Organization plugin not found")
+            declaration = application.state.tenant_plugin_store.get(
+                ctx.organization_id, payload.module_id
+            )
+            missing = sorted(
+                set(payload.capabilities) - set(declaration["permissions"])
+            )
+            ungranted = sorted(
+                set(payload.capabilities) - set(declaration["granted_permissions"])
+            )
+            if missing or ungranted:
+                raise HTTPException(
+                    status_code=403,
+                    detail={"message": "Mission capabilities must be declared and granted", "missing": missing, "not_granted": ungranted},
+                )
+            mission = application.state.mission_store.create(
+                payload, tenant_id=ctx.organization_id
+            )
+            kernel.record_event(
+                "omniogen.tenant_mission.created",
+                {"organization_id": ctx.organization_id, "mission_id": mission["mission_id"], "plugin_id": payload.module_id},
+                actor_id=str(user["user_id"]),
+            )
+            return mission
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/organizations/{organization_id}/plugins/{plugin_id}/execute", tags=["tenant-plugins"])
+    def execute_tenant_plugin(
+        organization_id: str, plugin_id: str, payload: TenantPluginExecute, request: Request
+    ):
+        import json
+        user, _ = require_account(request)
+        try:
+            ctx = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "member"
+            )
+            if len(json.dumps(payload.payload, ensure_ascii=False).encode("utf-8")) > 65_536:
+                raise HTTPException(status_code=413, detail="Plugin input exceeds 65536 bytes")
+            mission = application.state.mission_store.get(
+                payload.mission_id, tenant_id=ctx.organization_id
+            )
+            if mission is None:
+                raise HTTPException(status_code=404, detail="Tenant Mission Contract not found")
+            if mission["module_id"] != plugin_id:
+                raise HTTPException(status_code=403, detail="Mission Contract belongs to another plugin")
+            if payload.permission not in mission["capabilities"]:
+                raise HTTPException(status_code=403, detail="Permission is outside the Mission Contract")
+            package = application.state.tenant_plugin_packages.execution_info(
+                ctx.organization_id, plugin_id, payload.version
+            )
+            authorization = application.state.tenant_plugin_runtime_policy.authorize(
+                tenant_id=ctx.organization_id,
+                plugin_id=plugin_id,
+                version=payload.version,
+                permission=payload.permission,
+            )
+            consumed = application.state.mission_store.consume(
+                payload.mission_id,
+                MissionAuthorization(
+                    capability=payload.permission,
+                    action=payload.action,
+                    steps=1,
+                    cost_units=0,
+                    impact_units=0,
+                ),
+                tenant_id=ctx.organization_id,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        receipt = application.state.mission_store.append_receipt(
+            payload.mission_id, "plugin.execution.started", plugin_id,
+            {"version": payload.version, "permission": payload.permission, "action": payload.action},
+            tenant_id=ctx.organization_id,
+        )
+        try:
+            result = application.state.tenant_plugin_runtime_policy.execute(
+                tenant_id=authorization.tenant_id,
+                plugin_id=authorization.plugin_id,
+                version=authorization.version,
+                permission=authorization.permission,
+                package_root=package["package_root"],
+                entrypoint=package["entrypoint"],
+                payload={"action": payload.action, "input": payload.payload},
+            )
+        except Exception as exc:
+            application.state.mission_store.append_receipt(
+                payload.mission_id, "plugin.execution.failed", plugin_id,
+                {"error": str(exc)[:500], "version": payload.version},
+                tenant_id=ctx.organization_id,
+            )
+            kernel.record_event(
+                "kernel.tenant_plugin.execution.failed",
+                {"organization_id": ctx.organization_id, "plugin_id": plugin_id, "mission_id": payload.mission_id},
+                actor_id=str(user["user_id"]),
+            )
+            if isinstance(exc, SandboxUnavailableError):
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            if isinstance(exc, (ValueError, PermissionError)):
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            raise HTTPException(status_code=502, detail="Isolated plugin execution failed") from exc
+        completed = application.state.mission_store.append_receipt(
+            payload.mission_id, "plugin.execution.succeeded", plugin_id,
+            {"version": payload.version, "return_code": result.return_code, "output": result.output},
+            tenant_id=ctx.organization_id,
+        )
+        kernel.record_event(
+            "kernel.tenant_plugin.execution.succeeded",
+            {"organization_id": ctx.organization_id, "plugin_id": plugin_id, "mission_id": payload.mission_id, "receipt_id": completed["receipt_id"]},
+            actor_id=str(user["user_id"]),
+        )
+        return {
+            "executed": True,
+            "isolated": True,
+            "return_code": result.return_code,
+            "output": result.output,
+            "mission": consumed,
+            "receipt": completed,
+        }
 
     @application.get("/organizations/{organization_id}/plugins/audit", tags=["tenant-plugins"])
     def list_tenant_plugin_audit(organization_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)):
