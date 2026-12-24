@@ -70,6 +70,10 @@ class TaskCreate(BaseModel):
     impact_approval_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
+class TaskRetry(BaseModel):
+    impact_approval_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
 class AuthRegister(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
@@ -949,6 +953,51 @@ def create_app(
                 status_code=502, detail=f"AI task failed: {completed['error']}"
             )
         return completed
+
+    @application.post("/tasks/{task_id}/retry", tags=["tasks"])
+    def retry_task(task_id: str, payload: TaskRetry) -> dict[str, object]:
+        """Retry a failed task under the same ID with a fresh one-use approval."""
+        store = application.state.task_store
+        task = store.get_task(task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        if task["status"] != "failed":
+            raise HTTPException(status_code=409, detail="Only failed tasks can be retried")
+        mission_id = task.get("mission_contract_id")
+        mission = application.state.mission_store.get(str(mission_id)) if mission_id else None
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=403, detail="A valid AI runtime Mission Contract is required")
+        if mission["status"] != "active":
+            raise HTTPException(status_code=403, detail="Mission Contract is not active")
+        try:
+            retried = store.retry_failed_task(
+                task_id, impact_approval_id=payload.impact_approval_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if retried is None:
+            raise HTTPException(status_code=409, detail="Task state changed; retry was not accepted")
+        application.state.mission_store.append_receipt(
+            str(mission_id), "task.retry.requested", application.state.ai_runtime_module_id,
+            {
+                "task_id": task_id,
+                "next_attempt": int(retried.get("attempt_count", 0)) + 1,
+                "fresh_impact_approval_supplied": bool(payload.impact_approval_id),
+            },
+        )
+        kernel.record_event(
+            "omniogen.task.retry_requested",
+            {"task_id": task_id, "mission_id": mission_id},
+            actor_id=application.state.ai_runtime_module_id,
+        )
+        return retried
+
+    @application.get("/tasks/{task_id}/attempts", tags=["tasks"])
+    def list_task_attempts(task_id: str) -> dict[str, object]:
+        task = application.state.task_store.get_task(task_id)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"task_id": task_id, "attempts": application.state.task_store.list_task_attempts(task_id)}
 
     @application.get("/tasks", tags=["tasks"])
     def list_tasks(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
