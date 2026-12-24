@@ -1,0 +1,30 @@
+[Unit]
+Description=GLOBALBROKERAI WORLDCORE API
+Documentation=https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=worldcore
+Group=worldcore
+WorkingDirectory=/opt/worldcore
+EnvironmentFile=/etc/worldcore/worldcore.env
+Environment=WORLDCORE_DATABASE_PATH=/var/lib/worldcore/worldcore.db
+ExecStart=/opt/worldcore/.venv/bin/worldcore-serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+KillMode=control-group
+UMask=0077
+
+# Persistent state is isolated from the read-only application tree.
+StateDirectory=worldcore
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
