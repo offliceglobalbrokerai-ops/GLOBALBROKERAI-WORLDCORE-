@@ -34,6 +34,7 @@ from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import (
     Kernel, ModuleState, ModulePermissionService, ModulePermissionStore,
     CentralPolicyDecisionService, PolicyStore, SecurityAuditStore,
+    RepairError, RepairProposal,
 )
 from worldcore.kernel.execution import ExecutionRequest, KernelExecutionGateway
 from worldcore.kernel.supervisor import ExecutionAlreadyInProgress, ExecutionSupervisor
@@ -454,6 +455,26 @@ class KernelModuleCreate(BaseModel):
 
 class KernelCapabilityRequest(BaseModel):
     capability: str = Field(min_length=1, max_length=100)
+
+
+class KernelRepairProposalPayload(BaseModel):
+    model_config = {"extra": "forbid"}
+    finding_id: str = Field(min_length=1, max_length=64)
+    operation: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=500)
+    risk: str = Field(pattern="^(low|medium|high|critical)$")
+    reversible: bool
+    parameters: dict[str, object] = Field(default_factory=dict)
+
+
+class KernelRepairPlanCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    proposals: list[KernelRepairProposalPayload] = Field(min_length=1, max_length=50)
+
+
+class KernelRepairApproval(BaseModel):
+    model_config = {"extra": "forbid"}
+    approval_token: str = Field(min_length=20, max_length=128)
 
 
 class KernelConfigUpdate(BaseModel):
@@ -1055,6 +1076,62 @@ def create_app(
     def kernel_repair_operations() -> dict[str, object]:
         """List explicitly registered repair operations; never expose handlers."""
         return {"operations": kernel.list_repair_operations()}
+
+    @application.post("/kernel/repairs/plans", status_code=201, tags=["kernel"])
+    def create_kernel_repair_plan(
+        payload: KernelRepairPlanCreate, request: Request
+    ) -> dict[str, object]:
+        operator = require_omega_operator(request)
+        diagnosis = kernel.self_doctor.diagnose()
+        proposals = [
+            RepairProposal(**item.model_dump()) for item in payload.proposals
+        ]
+        try:
+            plan = kernel.repair_planner.build_plan(diagnosis["findings"], proposals)
+            token = kernel.repair_executor.stage(
+                plan, requested_by=str(operator["user_id"])
+            )
+        except (RepairError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {
+            **plan.to_dict(),
+            "status": "awaiting_approval",
+            "approval_token": token,
+        }
+
+    @application.post("/kernel/repairs/plans/{plan_id}/approve", tags=["kernel"])
+    def approve_kernel_repair_plan(
+        plan_id: str, payload: KernelRepairApproval, request: Request
+    ) -> dict[str, object]:
+        operator = require_omega_operator(request)
+        try:
+            kernel.repair_executor.approve(
+                plan_id, payload.approval_token,
+                approved_by=str(operator["user_id"]),
+            )
+        except RepairError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"plan_id": plan_id, "status": "approved"}
+
+    @application.post("/kernel/repairs/plans/{plan_id}/execute", tags=["kernel"])
+    def execute_kernel_repair_plan(
+        plan_id: str, request: Request
+    ) -> dict[str, object]:
+        require_omega_operator(request)
+        try:
+            return kernel.repair_executor.execute(plan_id)
+        except RepairError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/kernel/repairs/plans/{plan_id}/rollback", tags=["kernel"])
+    def rollback_kernel_repair_plan(
+        plan_id: str, request: Request
+    ) -> dict[str, object]:
+        require_omega_operator(request)
+        try:
+            return kernel.repair_executor.rollback(plan_id)
+        except RepairError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
