@@ -8,6 +8,7 @@ import GlobalEntry from "./GlobalEntry";
 import WorkforcePanel from "./WorkforcePanel";
 import BusinessOSPanel from "./BusinessOSPanel";
 import Core1Explorer from "./Core1Explorer";
+import KernelControlCenter from "./KernelControlCenter";
 
 type Snapshot = {
   healthy: boolean;
@@ -129,6 +130,7 @@ function Dashboard() {
       </section>
 
       <Core1Explorer />
+      <KernelControlCenter />
       <WorkforcePanel />
       <BusinessOSPanel />
 
