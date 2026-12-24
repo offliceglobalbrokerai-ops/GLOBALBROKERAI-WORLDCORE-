@@ -2,8 +2,10 @@
 
 ## Scope
 
-The Repair Planner is an approval-gated orchestration foundation attached to
-`Kernel.repair_planner`. It converts Self-Doctor findings into bounded,
+The Repair Planner is an approval-gated orchestration component attached to
+`Kernel.repair_planner`. Plan and approval metadata is persisted in the kernel
+SQLite database. Recovery snapshots remain process-local and are never written
+to the plan table. It converts Self-Doctor findings into bounded,
 reviewable proposals. Findings are re-ranked with the shared deterministic
 `fixed-severity-v1` prioritizer before proposals are created, so caller-supplied
 input order cannot lower a critical finding beneath a lower-severity finding.
@@ -51,11 +53,17 @@ non-executable until a separately reviewed implementation is supplied.
 
 ## Current limitations
 
-Plans, approvals and recovery snapshots are process-local and are lost on process
-restart. The durable audit events remain in SQLite. A later hardening step must
-persist plan state and snapshot references, add expiry and concurrency controls,
-and expose authenticated operator endpoints in the customer panel. Until then,
-the API is the Python kernel interface, not a remote HTTP workflow.
+Plan and approval metadata survives process restart in the `kernel_repair_plans`
+table. The planner deliberately does not persist arbitrary recovery snapshot
+objects: handlers may return sensitive or non-serializable material, and this
+release has no dedicated encrypted snapshot vault or key-rotation contract.
+After restart, a plan found in `executing`, `applied`, or `rolling_back` state
+is changed to `recovery_required`; automatic retry and rollback are blocked.
+An operator must perform a separately controlled manual recovery. Pending and
+approved plans are restored, but execution still requires the trusted handler to
+be registered again by application code. Durable plan state is not a substitute
+for transactional event/audit coupling; expiry, retention, cross-process
+concurrency controls and encrypted snapshot storage remain future hardening work.
 
 ## HTTP API
 
@@ -67,10 +75,12 @@ Authenticated operator endpoints are available:
 - `POST /kernel/repair-plans/{plan_id}/execute` — execute as the approving platform global administrator.
 - `POST /kernel/repair-plans/{plan_id}/rollback` — compensate an applied plan as the approving platform global administrator.
 
-The endpoints require an authenticated account and jurisdiction roles. Read access
-allows global administrators, reviewers and auditors; plan creation and approval
-allow global administrators and reviewers; execution and rollback require the
-global administrator role. The customer Kernel Runtime panel includes the
+The Self-Doctor endpoint and repair-plan endpoints require an authenticated
+account session and jurisdiction roles. Self-Doctor and plan reads allow global
+administrators, reviewers and auditors; plan creation allows global administrators
+and reviewers; approval, execution and rollback require the global administrator
+role. These account-managed paths use account bearer sessions rather than bypassing
+authorization through the legacy operator-token middleware. The customer Kernel Runtime panel includes the
 plan/approval/execution/rollback controls and displays adapter availability.
 
 ## Python API
