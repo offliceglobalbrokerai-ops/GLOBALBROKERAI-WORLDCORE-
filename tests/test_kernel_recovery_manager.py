@@ -16,6 +16,7 @@ def test_recovery_assessment_is_read_only_on_healthy_kernel(tmp_path):
     )
 
     assert assessment["status"] == "clear"
+    assert assessment["read_only"] is True
     assert assessment["automatic_recovery_performed"] is False
     assert assessment["automatic_actions_enabled"] is False
     assert assessment["findings"] == []
