@@ -77,7 +77,7 @@ def test_impact_preview_requires_approval_for_irreversible_actions(tmp_path):
     client = TestClient(create_app(tmp_path / "impact-approval.sqlite3"))
     mission = _mission(client)
     result = client.post("/omniogen/impact-preview", json=_plan(
-        mission["mission_id"], external_side_effect=True, reversibility="irreversible"
+        mission["mission_id"], reversibility="irreversible"
     ))
     assert result.status_code == 200
     assert result.json()["decision"] == "approval_required"
