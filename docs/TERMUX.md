@@ -25,26 +25,29 @@ silently pull or replace an existing checkout.
 
 ## Start
 
+The installer builds the production React interface into `frontend/dist`.
+Start the complete local software (API and interface on one port) with:
+
 ```bash
 bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start.sh"
 ```
 
-Open `http://127.0.0.1:8000/health` on the same device to check the API. The launcher uses the guarded `worldcore-serve` command and binds to loopback. Stop the service with Ctrl+C. Data is stored locally in the repository's `data/` directory.
+Open `http://127.0.0.1:8000/` in the Android browser. The API health check
+is `http://127.0.0.1:8000/health`. Stop the service with Ctrl+C. Data is stored
+locally in `data/worldcore.sqlite3`.
 
-## Start the visual interface
-
-Keep the API running in the first Termux session. Open a second Termux session and run:
+To rebuild only the interface after updating frontend source:
 
 ```bash
-bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start-frontend.sh"
+cd "$HOME/GLOBALBROKERAI-WORLDCORE/frontend"
+npm install --no-audit --no-fund --package-lock=false
+npm run build
 ```
-
-The first run installs Node.js LTS if npm is unavailable and downloads the frontend packages. Then open `http://127.0.0.1:5173` in the browser on the same Android device. The interface and API both remain bound to loopback; they are not published to the internet. Stop the frontend with Ctrl+C.
 
 ## Constraints
 
 - The API binds to loopback only; do not expose it to a public network.
-- The installer does not install Ollama, remote AI APIs, Docker, or paid services.
+- The installer installs Node.js LTS to build the local production interface. It does not install Ollama, remote AI APIs, Docker, or paid services.
 - AI provider availability depends on an explicitly configured local provider.
 - PostgreSQL, Android APK packaging, background service management, backups,
   and device-specific performance validation are not included yet.
