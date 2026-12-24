@@ -64,6 +64,30 @@ export type WorkforceRequest = {
   created_at: string; updated_at: string;
 };
 
+export type KernelHealthReport = {
+  status: string;
+  ok: boolean;
+  checks: Record<string, Record<string, unknown> & { ok?: boolean }>;
+};
+export type KernelDoctorReport = {
+  component: string;
+  generated_at: string;
+  status: string;
+  ok: boolean;
+  read_only: boolean;
+  summary: Record<string, number>;
+  findings: Array<{ check: string; severity: string; title: string; recommendation: string; evidence: Record<string, unknown>; automatic_repair: boolean }>;
+  health: KernelHealthReport | null;
+};
+export type KernelAuditEntry = Record<string, unknown>;
+export type KernelEventEntry = Record<string, unknown>;
+export type KernelStatus = {
+  status: string; modules_total: number; modules_enabled: number;
+  capability_grants: number; event_subscribers: number; persistence: string;
+  execution: string; execution_recovery_enabled: boolean;
+  worker_pool: Record<string, unknown>;
+};
+
 export type Plugin = {
   plugin_id: string;
   version: string;
@@ -116,6 +140,13 @@ export const api = {
     request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) }),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
+  kernelStatus: () => request<KernelStatus>("/kernel/status"),
+  kernelHealth: () => request<KernelHealthReport>("/kernel/health"),
+  kernelSelfDoctor: () => request<KernelDoctorReport>("/kernel/self-doctor"),
+  kernelAuditIntegrity: () => request<Record<string, unknown>>("/kernel/audit/integrity"),
+  kernelAudit: () => request<{ entries: KernelAuditEntry[] }>("/kernel/audit?limit=20"),
+  kernelEvents: () => request<{ events: KernelEventEntry[] }>("/kernel/events?limit=20"),
+  kernelCapabilities: () => request<{ grants: Record<string, string[]> }>("/kernel/capabilities"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
   createTask: (payload: { prompt: string; provider: string; model: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
