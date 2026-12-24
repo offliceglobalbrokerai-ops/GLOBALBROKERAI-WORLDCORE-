@@ -217,11 +217,24 @@ class KernelLicenseManager:
         self,
         verifier: KernelLicenseVerifier,
         document: object | None = None,
+        revocation_verifier: object | None = None,
+        revocation_document: object | None = None,
     ) -> None:
         if not isinstance(verifier, KernelLicenseVerifier):
             raise TypeError("verifier must be a KernelLicenseVerifier")
+        if revocation_verifier is not None and not callable(
+            getattr(revocation_verifier, "verify", None)
+        ):
+            raise TypeError("revocation_verifier must provide verify()")
         self._verifier = verifier
         self._document = deepcopy(document)
+        self._revocation_verifier = revocation_verifier
+        self._revocation_document = None
+        self._revocation_sequence = 0
+        if revocation_document is not None:
+            result = self.install_revocations(revocation_document)
+            if not result.valid:
+                raise ValueError(f"stored revocation manifest rejected: {result.reason}")
 
     @property
     def has_document(self) -> bool:
@@ -250,6 +263,28 @@ class KernelLicenseManager:
             self._document = deepcopy(document)
         return result
 
+    def verify_revocations(self, document: object, *, now: datetime | None = None):
+        """Validate a candidate snapshot without changing installed state."""
+        if self._revocation_verifier is None:
+            return None
+        return self._revocation_verifier.verify(
+            document, minimum_sequence=self._revocation_sequence, now=now
+        )
+
+    def install_revocations(self, document: object, *, now: datetime | None = None):
+        """Install only a signed snapshot with a strictly increasing sequence."""
+        result = self.verify_revocations(document, now=now)
+        if result is not None and result.valid:
+            self._revocation_document = deepcopy(document)
+            self._revocation_sequence = result.sequence
+        return result
+
+    def export_revocations(self) -> dict[str, object] | None:
+        """Return the public signed snapshot for durable persistence."""
+        if not isinstance(self._revocation_document, dict):
+            return None
+        return deepcopy(self._revocation_document)
+
     def verify_feature(
         self,
         feature: str,
@@ -260,12 +295,25 @@ class KernelLicenseManager:
         """Re-check the installed document on every paid-operation boundary."""
         if self._document is None:
             return LicenseVerification(False, "no_license_installed")
-        return self._verifier.verify(
-            self._document,
-            tenant_id=tenant_id,
-            feature=feature,
-            now=now,
+        result = self._verifier.verify(
+            self._document, tenant_id=tenant_id, feature=feature, now=now
         )
+        if not result.valid or self._revocation_document is None:
+            return result
+        snapshot = self._revocation_verifier.verify(
+            self._revocation_document,
+            minimum_sequence=self._revocation_sequence - 1, now=now
+        )
+        if not snapshot.valid:
+            return LicenseVerification(False, "revocation_manifest_invalid")
+        if result.license_id in snapshot.revoked_license_ids:
+            return LicenseVerification(
+                False, "license_revoked", license_id=result.license_id,
+                edition=result.edition, customer_id=result.customer_id,
+                tenant_id=result.tenant_id, features=result.features,
+                expires_at=result.expires_at
+            )
+        return result
 
     def export_document(self) -> dict[str, object] | None:
         """Return a shallow copy suitable for persistence; never expose keys."""
