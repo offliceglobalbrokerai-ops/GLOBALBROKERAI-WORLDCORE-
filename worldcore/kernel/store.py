@@ -43,7 +43,7 @@ def _validate_timestamp(value: object, field: str) -> str:
 class KernelStore:
     """Persist kernel metadata only; no module code or executable payloads."""
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = (
