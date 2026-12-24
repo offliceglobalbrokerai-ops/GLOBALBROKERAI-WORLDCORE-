@@ -1157,7 +1157,7 @@ def create_app(
                     external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                     data_sensitivity="internal",
                 )
-                if not application.state.impact_approval_store.is_approved(
+                if not application.state.impact_approval_store.consume_approval(
                     task.get("impact_approval_id"), approval_plan, tenant_id=context.organization_id,
                 ):
                     raise PermissionError("Impact Preview approval is required or does not match this exact task")
