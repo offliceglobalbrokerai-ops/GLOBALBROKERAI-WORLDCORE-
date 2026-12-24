@@ -52,9 +52,17 @@ class OmegaCentralBrain:
         ("frontend", ("panel", "frontend", "interface", "screen", "ui"), "agent-17"),
         ("operations", ("deploy", "deployment", "install", "startup", "server"), "agent-18"),
         ("performance", ("performance", "speed", "latency", "scale", "memory"), "agent-19"),
-        ("localization", ("language", "translation", "localization", "country", "locale"), "agent-21"),
+        (
+            "localization",
+            ("language", "translation", "localization", "country", "locale"),
+            "agent-21",
+        ),
         ("payments", ("payment", "billing", "subscription", "invoice"), "agent-23"),
-        ("personal_assistant", ("personal assistant", "personal x", "voice assistant", "calendar"), "agent-27"),
+        (
+            "personal_assistant",
+            ("personal assistant", "personal x", "voice assistant", "calendar"),
+            "agent-27",
+        ),
         ("knowledge", ("knowledge", "document", "source", "research"), "agent-28"),
         ("market_intelligence", ("market", "competitor", "market intelligence"), "agent-29"),
         ("legal_data", ("law", "legal", "jurisdiction", "regulation"), "agent-31"),
@@ -62,7 +70,11 @@ class OmegaCentralBrain:
         ("monitoring", ("monitor", "health", "metrics", "alert"), "agent-33"),
         ("recovery", ("recover", "recovery", "disaster"), "agent-35"),
         ("mobile", ("android", "mobile", "termux", "device"), "agent-37"),
-        ("architecture", ("architecture", "design", "core", "omega", "kernel", "module"), "agent-11"),
+        (
+            "architecture",
+            ("architecture", "design", "core", "omega", "kernel", "module"),
+            "agent-11",
+        ),
     )
     _HIGH_RISK = (
         "delete", "remove permanently", "wipe", "format", "drop database",
