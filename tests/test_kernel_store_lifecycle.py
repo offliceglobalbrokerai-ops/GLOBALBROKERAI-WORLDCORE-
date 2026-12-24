@@ -326,3 +326,35 @@ def test_generic_transition_cannot_bypass_atomic_worker_claim(tmp_path) -> None:
     assert record is not None
     assert record["status"] == "queued"
     assert record["owner_token"] is None
+
+
+def test_worker_claim_enforces_execution_dependencies_atomically(tmp_path) -> None:
+    store = KernelStore(tmp_path / "dependency-claim.sqlite3")
+    for execution_id in ("prerequisite", "dependent"):
+        store.create_execution(
+            execution_id, "tenant.example", "plugin.sample", "b" * 64,
+            "2026-12-20T10:00:00+00:00",
+        )
+    assert store.add_execution_dependency(
+        "dependent", "prerequisite", "2026-12-20T10:00:01+00:00"
+    )
+
+    assert not store.claim_execution(
+        "dependent", "worker-dependent",
+        "2026-12-20T10:00:02+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
+    assert store.claim_execution(
+        "prerequisite", "worker-prerequisite",
+        "2026-12-20T10:00:03+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
+    assert store.transition_execution_owned(
+        "prerequisite", "worker-prerequisite", "running", "succeeded",
+        "2026-12-20T10:00:30+00:00", result={"ready": True},
+    )
+    assert store.claim_execution(
+        "dependent", "worker-dependent",
+        "2026-12-20T10:00:31+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
