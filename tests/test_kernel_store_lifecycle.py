@@ -170,3 +170,51 @@ def test_recovery_preserves_fresh_lease_and_is_idempotent(tmp_path) -> None:
         "2026-12-20T10:03:00+00:00",
         older_than="2026-12-20T10:01:00+00:00",
     ) == 0
+
+
+def test_owned_terminal_transition_clears_all_lease_metadata(tmp_path) -> None:
+    store = KernelStore(tmp_path / "owned-transition.sqlite3")
+    store.create_execution(
+        "owned-job", "tenant.example", "plugin.sample", "d" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+    assert store.claim_execution(
+        "owned-job", "worker-a",
+        "2026-12-20T10:00:01+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
+
+    assert store.transition_execution_owned(
+        "owned-job", "worker-a", "running", "succeeded",
+        "2026-12-20T10:00:30+00:00", result={"ok": True},
+    )
+
+    record = store.get_execution("owned-job")
+    assert record is not None
+    assert record["status"] == "succeeded"
+    assert record["owner_token"] is None
+    assert record["heartbeat_at"] is None
+    assert record["lease_expires_at"] is None
+
+
+def test_generic_transition_cannot_finish_an_owned_running_execution(tmp_path) -> None:
+    store = KernelStore(tmp_path / "owned-guard.sqlite3")
+    store.create_execution(
+        "protected-job", "tenant.example", "plugin.sample", "e" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+    assert store.claim_execution(
+        "protected-job", "worker-a",
+        "2026-12-20T10:00:01+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
+
+    assert not store.transition_execution(
+        "protected-job", "running", "failed",
+        "2026-12-20T10:00:30+00:00", error_code="manual_override",
+    )
+
+    record = store.get_execution("protected-job")
+    assert record is not None
+    assert record["status"] == "running"
+    assert record["owner_token"] == "worker-a"
