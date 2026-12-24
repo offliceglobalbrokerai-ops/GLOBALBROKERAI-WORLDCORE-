@@ -41,10 +41,12 @@ It must not be used as evidence of release readiness.
 ## Important boundaries
 
 - The archive is a build/deployment bundle, not yet a signed consumer installer.
-- The backend and frontend still need to be deployed behind a correctly
-  configured same-origin reverse proxy or explicit API base URL.
-- The existing Termux installer is a separate supported local installation
-  path; see [TERMUX.md](TERMUX.md).
+- The FastAPI service can serve the production frontend from the same origin
+  when `WORLDCORE_FRONTEND_DIR` points to the built `frontend/` directory.
+  The release launcher sets this automatically.
+- The Linux bundle installer and launcher are documented in
+  [INSTALLING_RELEASE.md](INSTALLING_RELEASE.md). The existing Termux installer
+  is a separate Android local-development path; see [TERMUX.md](TERMUX.md).
 - First-run commercial license activation, a guided administrator bootstrap,
   Android APK packaging, Windows/macOS installers, and production signing are
   not claimed by this bundle.
