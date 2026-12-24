@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaStatus } from "./api";
 import OmegaAuditPanel from "./OmegaAuditPanel";
+import OmegaCoordinationPanel from "./OmegaCoordinationPanel";
 
 export default function OmegaPanel() {
   const [status, setStatus] = useState<OmegaStatus | null>(null);
@@ -116,6 +117,7 @@ export default function OmegaPanel() {
           {brainPlan.steps.map((step) => <div className="status-row" key={step.step_id}><span><strong>{step.title}</strong><small>{step.purpose}</small></span><strong>{step.owner_agent_id}{step.requires_human_approval ? " · approval" : ""}</strong></div>)}
           <p className="muted">Execution authorized: NO</p>
         </div>}
+        <OmegaCoordinationPanel />
         <div className="subheading">CONTEXT INTELLIGENCE · persistent memory</div>
         <div className="status-list">
           <div className="status-row"><span>Saved decisions</span><strong>{status.context_intelligence.decisions}</strong></div>
