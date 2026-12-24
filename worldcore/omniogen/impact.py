@@ -23,7 +23,7 @@ class ImpactPlan(BaseModel):
     reversibility: Literal["reversible", "partially_reversible", "irreversible"] = "reversible"
     external_side_effect: bool = False
     data_sensitivity: Literal["public", "internal", "confidential", "restricted"] = "internal"
-    context: dict[str, Any] = Field(default_factory=dict, max_length=30)
+    context: dict[str, Any] = Field(default_factory=dict)
 
 
 class ImpactPreview:
@@ -52,6 +52,8 @@ class ImpactPreview:
         risk_factors: list[str] = []
         mitigations: list[str] = []
         risk_points = 0
+        if len(plan.context) > 30:
+            reasons.append("context_key_limit_exceeded")
         if mission is None:
             reasons.append("mission_not_found_or_out_of_scope")
         else:
@@ -130,6 +132,7 @@ class ImpactPreview:
             "action_capability_mismatch": "Použij schopnost odpovídající typu akce.",
             "action_not_supported_by_generic_preview": "Použij výslovně podporovaný adaptér pro daný typ akce.",
             "provider_not_available": "Vyber poskytovatele, který je aktuálně registrován v AI runtime.",
+            "context_key_limit_exceeded": "Omez doplňující kontext plánu na nejvýše 30 položek.",
             "action_explicitly_forbidden": "Neměň zákaz automaticky; vyžádej nové posouzení účelu a oprávnění.",
             "step_budget_exceeded": "Sniž počet kroků nebo vytvoř nový kontrakt s výslovně schváleným limitem.",
             "cost_budget_exceeded": "Sniž odhad nákladů nebo požádej o nové schválení rozpočtu.",
