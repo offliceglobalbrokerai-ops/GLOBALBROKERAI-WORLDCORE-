@@ -1,5 +1,6 @@
 """Local-first WORLDCORE HTTP API."""
 
+import hashlib
 import hmac
 import os
 import sqlite3
@@ -36,6 +37,19 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+
+
+def normalize_impact_plan(payload: ImpactPlan) -> ImpactPlan:
+    """Bind AI task approvals to the exact prompt without persisting prompt text in preview evidence."""
+    if payload.action != "ai.task.execute":
+        return payload
+    task_prompt = payload.context.get("task_prompt")
+    if not isinstance(task_prompt, str) or not task_prompt.strip():
+        raise HTTPException(status_code=422, detail="AI task Impact Preview requires the exact task prompt")
+    context = dict(payload.context)
+    context.pop("task_prompt", None)
+    context["prompt_sha256"] = hashlib.sha256(task_prompt.strip().encode("utf-8")).hexdigest()
+    return ImpactPlan(**{**payload.dict(), "context": context})
 
 
 class TaskCreate(BaseModel):
@@ -785,6 +799,7 @@ def create_app(
 
     @application.post("/omniogen/impact-preview", tags=["omniogen"])
     def preview_impact(payload: ImpactPlan):
+        payload = normalize_impact_plan(payload)
         mission = application.state.mission_store.get(payload.mission_id)
         if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
             raise HTTPException(status_code=404, detail="Mission Contract not found for this runtime")
@@ -858,6 +873,7 @@ def create_app(
                         reversibility="reversible",
                         external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                         data_sensitivity="internal",
+                        context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
                     ), mission,
                 )
                 if execution_preview["decision"] == "approval_required":
@@ -1035,6 +1051,7 @@ def create_app(
 
     @application.post("/organizations/{organization_id}/omniogen/impact-preview", tags=["tenant-omniogen"])
     def preview_tenant_impact(organization_id: str, payload: ImpactPlan, request: Request):
+        payload = normalize_impact_plan(payload)
         user, _ = require_account(request)
         try:
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
@@ -1150,6 +1167,7 @@ def create_app(
                     reversibility="reversible",
                     external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                     data_sensitivity="internal",
+                    context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
                 ), mission,
             )
             if execution_preview["decision"] == "approval_required":
