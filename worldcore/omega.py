@@ -228,6 +228,19 @@ class OmegaControlPlane:
         result["context_conflict"] = stored.get("conflict")
         return result
 
+    def prioritize_tasks(self, tasks: list[dict[str, Any]]) -> dict[str, Any]:
+        """Rank operator-supplied work items without dispatching or mutating them."""
+        self._require_authority()
+        result = self.decision_engine.prioritize_tasks(tasks)
+        self.kernel.record_event(
+            "omega.tasks.prioritized",
+            {"prioritization_id": result["prioritization_id"],
+             "task_count": len(result["ranked_tasks"]),
+             "recommended_next_task_id": result["recommended_next_task_id"]},
+            actor_id="omega",
+        )
+        return result
+
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
         self._require_authority()
