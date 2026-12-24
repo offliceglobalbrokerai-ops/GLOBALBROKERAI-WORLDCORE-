@@ -64,7 +64,7 @@ class Kernel:
             self._restore()
             saved_license = self.config.get("kernel.license.document")
             if self.license_manager is not None and saved_license is not None:
-                self.license_manager.install(saved_license["value"])
+                self.license_manager = KernelLicenseManager(\n                    license_verifier, saved_license["value"]\n                )
         except Exception:
             self._closed = True
             raise
@@ -362,7 +362,7 @@ class Kernel:
         """Verify and persist a signed license envelope; invalid documents fail closed."""
         if self.license_manager is None:
             raise RuntimeError("Kernel license verification is not configured")
-        result = self.license_manager._verifier.verify(
+        result = self.license_manager.verify_document(
             document, tenant_id=tenant_id
         )
         if not result.valid:
