@@ -150,9 +150,9 @@ class MissionStore:
         return cursor.rowcount == 1
 
 
-def create_mission_router(database_path: str | Path, kernel: Any) -> APIRouter:
+def create_mission_router(database_path: str | Path, kernel: Any, store: MissionStore | None = None) -> APIRouter:
     router = APIRouter(prefix="/omniogen/missions", tags=["omniogen"])
-    store = MissionStore(database_path)
+    store = store or MissionStore(database_path)
 
     @router.post("", status_code=201)
     def create_mission(payload: MissionCreate):
