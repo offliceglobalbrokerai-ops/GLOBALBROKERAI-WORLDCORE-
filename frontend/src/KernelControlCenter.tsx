@@ -248,10 +248,8 @@ export default function KernelControlCenter() {
       <div className="kernel-welcome-card">
         <h1>Vítejte v Kernelu</h1>
         <p className="kernel-welcome-lead">Vaše vlastní softwarové jádro je připraveno k prvnímu nastavení.</p>
-        <div className="kernel-welcome-art" aria-hidden="true">
-          <svg viewBox="0 0 300 180" role="presentation">
-            <circle cx="150" cy="90" r="67" fill="#7E22CE"/>
-          </svg>
+        <div className="kernel-welcome-visual" aria-hidden="true">
+          <div className="kernel-welcome-ring" />
         </div>
         <h2>První spuštění</h2>
         <ol className="kernel-welcome-steps">
