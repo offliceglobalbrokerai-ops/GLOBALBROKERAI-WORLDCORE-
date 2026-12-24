@@ -15,7 +15,6 @@ _FORBIDDEN = (
     "secret", "password", "token", "credential", "private", "api_key", "apikey",
 )
 _MAX_VALUE_BYTES = 8192
-_MAX_ENTRIES = 256
 
 
 class KernelTenantConfigManager:
