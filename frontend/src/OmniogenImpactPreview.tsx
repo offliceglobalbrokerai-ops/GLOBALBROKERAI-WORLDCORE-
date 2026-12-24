@@ -28,6 +28,7 @@ const impactLabels: Record<string, string> = {
   dependency_cycle_detected: "Graf obsahuje cyklické vazby; pořadí dopadu není jednoznačné.",
   dependency_graph_contains_cycle: "Graf obsahuje cyklické vazby.",
   dependency_graph_not_supplied: "Nebyl zadán dependency graph.",
+  dependency_graph_target_missing: "Cílový uzel nebyl v dodaném grafu nalezen; posouzení je blokováno.",
   target_not_found_in_dependency_graph: "Cílový uzel nebyl v grafu jednoznačně nalezen.",
 };
 
