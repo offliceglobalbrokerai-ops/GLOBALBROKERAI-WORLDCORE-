@@ -83,14 +83,14 @@ The first backend slice is now present on the implementation branch:
 - `POST /omniogen/missions` accepts a contract only when its owner module is enabled and every requested capability is already explicitly granted by the kernel.
 - `POST /omniogen/missions/{mission_id}/authorize` rechecks the live kernel capability, contract status, expiry, allowed capability, forbidden action and budgets. Budget consumption is performed atomically in SQLite.
 - `POST /omniogen/missions/{mission_id}/revoke` revokes a contract; subsequent authorization is denied.
-- `TaskStore` stores an optional `mission_contract_id`. An AI task bound to a contract rechecks the AI runtime capability and consumes one contract step before execution. A revoked, expired, wrong-owner or over-budget contract blocks that task.
-- The OMNIOGEN control deck now creates, lists, authorizes and revokes contracts through the API. The main task form can bind an AI task to an active contract.
+- `TaskStore` stores a `mission_contract_id`. Global and organization-scoped AI task HTTP routes require a matching Mission Contract; execution rechecks the AI runtime capability and consumes one contract step before provider dispatch. A revoked, expired, wrong-scope, wrong-owner or over-budget contract blocks that task.
+- The OMNIOGEN control deck now creates, lists, authorizes and revokes global contracts through the API. Organization APIs also provide tenant-scoped create/list/read/authorize/revoke operations. Both global and tenant AI task execution require a contract from the corresponding scope.
 - Kernel events record mission creation, authorization, denial, task authorization and revocation.
 - Regression tests were added in `tests/test_omniogen_missions.py`.
 
 ### Verification boundary
 
-The GitHub branch contains the implementation and tests, but no test suite or frontend build was executed in this editing session. Do not describe the slice as test-passing or production-ready until the tests, build, concurrency checks, tenant isolation review and security review have actually run. Mission contracts are currently local database records and are not yet tenant/owner scoped; this must be completed before exposing the API to multiple users or organizations. AI tasks remain backward-compatible: attaching a mission contract is currently optional, while tasks without one continue to use the existing kernel capability check.
+The GitHub branch contains the implementation and tests, but no test suite or frontend build was executed in this editing session. Do not describe the slice as test-passing or production-ready until the tests, build, concurrency checks, tenant isolation review and security review have actually run. Organization Mission Contracts are scoped to the resolved organization, and tenant task creation/execution can only use a contract from that same organization. Legacy unbound queued records remain readable but cannot be executed through the governed global or tenant task routes. Global local-installation mission routes are still not account-authenticated; do not expose them on a public network until that boundary is secured.
 
 
 ## Proof-carrying execution ledger — implementation slice (2026-12-24)
@@ -103,7 +103,7 @@ Read-only endpoints:
 
 The OMNIOGEN panel includes a live Evidence Ledger view that reads these endpoints and displays chain status, verified count, receipt events, and hash prefixes. Regression tests cover a valid lifecycle chain and detection of a modified receipt payload.
 
-Security boundary: this is tamper-evident integrity checking, not a digital signature or immutable external anchoring. An attacker able to rewrite the complete local database can recompute the chain. Signed receipts, protected key custody, external checkpoint anchoring, tenant/owner isolation, and comprehensive execution-boundary coverage remain future work. No test or frontend build result is claimed until executed.
+Security boundary: this is tamper-evident integrity checking, not a digital signature or immutable external anchoring. An attacker able to rewrite the complete local database can recompute the chain. Signed receipts, protected key custody, external checkpoint anchoring, and comprehensive execution-boundary coverage remain future work. Receipt chains are partitioned by organization so the global evidence endpoint does not expose tenant mission receipts; organization members can verify only their own organization's chain. No test or frontend build result is claimed until executed.
 
 
 ## OMNIOGEN technical operations panel
@@ -126,3 +126,8 @@ The Mission Contracts view exposes configurable step, cost-unit, and impact-unit
 ### Plugin Control panel wiring
 
 The Plugin Control view now calls the existing `/plugins` lifecycle endpoints: register, enable, disable, grant permission, revoke permission, and unregister. Permission input is checked by the backend against the plugin manifest; undeclared permissions are rejected. The catalog remains metadata-only: this panel does not claim that external plugin code is executed or that every external tool invocation is yet guarded by Mission Contracts. Backend lifecycle and permission-gate tests already exist in `tests/test_plugins.py`; the frontend build and a browser-level interaction test still need to run.
+
+
+### Tenant-scoped AI Workforce enforcement
+
+Organization Mission Contract endpoints now live under `/organizations/{organization_id}/omniogen/missions`. Access is resolved through the organization membership service. Mission reads, authorization, revocation, and task execution are filtered by the resolved organization ID. Organization task creation rejects missing or cross-organization contracts; task execution consumes one step from the matching tenant contract before provider dispatch. Evidence receipts are hash-chained separately per tenant and exposed through organization-scoped evidence endpoints; the global evidence endpoints return only installation-level receipts. Regression tests cover tenant isolation, governed execution, and evidence privacy. Global local-installation mission endpoints remain unauthenticated and must not be exposed publicly until account authentication is added.
