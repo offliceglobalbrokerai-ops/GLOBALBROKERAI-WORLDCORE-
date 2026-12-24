@@ -673,3 +673,26 @@ def test_failed_schema_upgrade_rolls_back_and_keeps_pre_migration_backup(tmp_pat
     backup = sqlite3.connect(backups[0])
     assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     backup.close()
+
+
+def test_kernel_store_refuses_migration_when_backup_creation_fails(tmp_path, monkeypatch):
+    database = tmp_path / "backup-failure.sqlite3"
+    original = KernelStore(database)
+    original.save_module("must-remain", "1.0.0", "registered", ())
+    original.close()
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+
+    def fail_backup(self, schema_version):
+        raise OSError("simulated backup storage failure")
+
+    monkeypatch.setattr(KernelStore, "_create_migration_backup", fail_backup)
+    with pytest.raises(OSError, match="simulated backup storage failure"):
+        KernelStore(database)
+
+    connection = sqlite3.connect(database)
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute(
+        "SELECT module_id FROM kernel_modules WHERE module_id='must-remain'"
+    ).fetchone()[0] == "must-remain"
+    connection.close()
+    assert not list(tmp_path.glob("backup-failure.sqlite3.pre-migration-*.sqlite3"))
