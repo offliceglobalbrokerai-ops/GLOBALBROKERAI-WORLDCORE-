@@ -194,6 +194,18 @@ export default function OmegaPanel() {
             <strong>{task.actionable ? task.score : "BLOCKED"}</strong>
           </div>)}
         </div>}
+        <div className="subheading">CENTRAL AGENT REGISTRY · 40 specialist roles</div>
+        <p className="muted">OMEGA čte skutečný registr AgentFleet. Stav handleru ukazuje, zda hostitel dodal běhovou implementaci; samotná registrace agenta žádné oprávnění ani spuštění nezajišťuje.</p>
+        <div className="status-row"><span>Registered specialist roles</span><strong>{status.agent_fleet.agents.length}</strong></div>
+        <div className="status-row"><span>Configured runtime handlers</span><strong>{status.agent_fleet.configured_handler_count} / {status.agent_fleet.agent_count}</strong></div>
+        <div className="table-wrap"><table><thead><tr><th>Agent</th><th>Domain / mission</th><th>Reports to</th><th>Runtime</th></tr></thead><tbody>
+          {status.agent_fleet.agents.map((agent) => <tr key={agent.agent_id}>
+            <td><strong>{agent.agent_id} · {agent.name}</strong></td>
+            <td>{agent.domain}<small>{agent.mission}</small></td>
+            <td>{agent.reports_to}</td>
+            <td><span className={agent.handler_configured ? "status-good" : "status-bad"}>{agent.handler_configured ? "HANDLER READY" : "NOT CONFIGURED"}</span></td>
+          </tr>)}
+        </tbody></table></div>
         <OmegaCoordinationPanel />
         <div className="subheading">CONTEXT INTELLIGENCE · persistent memory</div>
         <div className="status-list">
