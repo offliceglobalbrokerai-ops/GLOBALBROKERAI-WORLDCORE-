@@ -317,7 +317,19 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
         {task.status === "failed" && (() => {
           const provider = task.provider.toLowerCase();
           const isLocal = provider === "ollama" || provider === "local" || provider.endsWith("-local");
-          return <button className="omni-button" type="button" disabled={busy || !isLocal} title={isLocal ? "Opakovat pod stejným ID" : "Externí úloha vyžaduje nové Impact Preview a schválení"} onClick={() => void retryTask(task)}>{isLocal ? "↻ Opakovat lokální úlohu" : "Vyžaduje nové schválení"}</button>;
+          const preview = retryPreviews[task.task_id];
+          const previewBusy = retryPreviewBusyId === task.task_id;
+          return <div className="omni-contract">
+            {isLocal ? <button className="omni-button" type="button" disabled={busy || previewBusy} onClick={() => void retryTask(task)}>↻ Opakovat lokální úlohu</button> : <>
+              {!preview && <button className="omni-button" type="button" disabled={busy || previewBusy || !task.mission_contract_id} onClick={() => void createExternalRetryPreview(task)}>{previewBusy ? "Vyhodnocuji…" : "Vytvořit nové Impact Preview"}</button>}
+              {preview && <><div className="omni-row"><span>Nové posouzení</span><strong>{preview.decision.toUpperCase()} · {preview.risk.toUpperCase()}</strong></div>
+                <div className="omni-row"><span>Schválení</span><strong>{preview.approval_status.toUpperCase()}</strong></div>
+                <div className="omni-row"><span>Platnost</span><strong>{new Date(preview.expires_at).toLocaleString()}</strong></div>
+                {preview.approval_status === "pending" && <div className="omni-tabs"><button className="omni-button primary" type="button" disabled={previewBusy} onClick={() => void decideExternalRetry(task, "approved")}>Schválit opakování</button><button className="omni-button" type="button" disabled={previewBusy} onClick={() => void decideExternalRetry(task, "rejected")}>Zamítnout</button></div>}
+                {preview.approval_status === "approved" && <button className="omni-button primary" type="button" disabled={previewBusy || busy} onClick={() => void executeExternalRetry(task)}>Spustit jednorázové opakování</button>}
+                {preview.reasons.length > 0 && <p className="omni-note">Blokace: {preview.reasons.join(", ")}</p>}
+                <button className="omni-button" type="button" disabled={previewBusy} onClick={() => setRetryPreviews(current => { const next = { ...current }; delete next[task.task_id]; return next; })}>Zahodit posouzení</button></>}
+            </>}</div>;
         })()}
       </div>)}{tasks.length === 0 && <p>Zatím nejsou dostupné žádné úlohy.</p>}</div>
       <p className="omni-note">Tato obrazovka zobrazuje skutečné tasky z API. Centrální delegování více agentů a zděděné scope kontraktů zatím nejsou dokončené.</p>
