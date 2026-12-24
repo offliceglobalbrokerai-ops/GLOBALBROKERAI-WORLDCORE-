@@ -59,6 +59,14 @@ export type OmegaWorkflow = {
   pause_conflict?: OmegaContextConflict;
 };
 
+export type OmegaTaskPrioritization = {
+  prioritization_id: string; status: string; recommended_next_task_id: string | null;
+  execution_authorized: false; human_review_required: true; formula: string;
+  ranked_tasks: Array<{ task_id: string; title: string; state: string; impact: number; urgency: number;
+    risk: number; dependency_count: number; blocking_others: boolean; actionable: boolean; score: number;
+    score_breakdown: Record<string, number> }>;
+};
+
 export type OmegaDecisionEvaluation = {
   decision_id: string; subject: string; status: string; recommended_option_id: string | null;
   approval_required: boolean; execution_authorized: false; human_decision_required: true;
@@ -161,6 +169,7 @@ export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaEvaluateDecision: (payload: { subject: string; options: Array<Record<string, unknown>>; budget?: number }) => request<OmegaDecisionEvaluation>("/omega/decisions/evaluate", { method: "POST", body: JSON.stringify(payload) }),
+  omegaPrioritizeTasks: (tasks: Array<Record<string, unknown>>) => request<OmegaTaskPrioritization>("/omega/decisions/prioritize", { method: "POST", body: JSON.stringify({ tasks }) }),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
   omegaAgents: () => request<{ agents: OmegaAgentRole[] }>("/omega/agents"),
   omegaRunAgents: () => request<{ count: number; tasks: Array<{ task_id: string; agent_id: string; state: string; result: unknown; error: string | null }> }>("/omega/agents/run", { method: "POST" }),
