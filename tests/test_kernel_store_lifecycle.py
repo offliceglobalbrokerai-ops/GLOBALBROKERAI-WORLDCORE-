@@ -135,3 +135,38 @@ def test_only_one_worker_can_claim_execution_across_store_instances(tmp_path) ->
     record = first.get_execution("shared-job")
     assert record is not None
     assert record["owner_token"] in {"worker-a", "worker-b"}
+
+
+def test_recovery_preserves_fresh_lease_and_is_idempotent(tmp_path) -> None:
+    store = KernelStore(tmp_path / "recovery-boundary.sqlite3")
+    for execution_id in ("expired-job", "fresh-job"):
+        store.create_execution(
+            execution_id, "tenant.example", "plugin.sample", "c" * 64,
+            "2026-12-20T10:00:00+00:00",
+        )
+    assert store.claim_execution(
+        "expired-job", "worker-old",
+        "2026-12-20T10:00:01+00:00",
+        "2026-12-20T10:00:30+00:00",
+    )
+    assert store.claim_execution(
+        "fresh-job", "worker-current",
+        "2026-12-20T10:01:50+00:00",
+        "2026-12-20T10:10:00+00:00",
+    )
+
+    recovered = store.recover_interrupted_executions(
+        "2026-12-20T10:02:00+00:00",
+        older_than="2026-12-20T10:01:00+00:00",
+    )
+
+    assert recovered == 1
+    assert store.get_execution("expired-job")["status"] == "interrupted"
+    fresh = store.get_execution("fresh-job")
+    assert fresh is not None
+    assert fresh["status"] == "running"
+    assert fresh["owner_token"] == "worker-current"
+    assert store.recover_interrupted_executions(
+        "2026-12-20T10:03:00+00:00",
+        older_than="2026-12-20T10:01:00+00:00",
+    ) == 0
