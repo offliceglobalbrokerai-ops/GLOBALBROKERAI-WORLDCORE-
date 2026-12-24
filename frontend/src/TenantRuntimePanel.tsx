@@ -59,7 +59,7 @@ export default function TenantRuntimePanel() {
       item.mission_id === current && item.module_id === nextPluginId && item.status === "active")
       ? current : missionResponse.missions.find((item) =>
         item.status === "active" && item.module_id === nextPluginId)?.mission_id ?? "");
-  }, [account?.user_id]);
+  }, [account?.user_id, pluginId]);
 
   useEffect(() => {
     if (!window.sessionStorage.getItem("worldcore_access_token")) return;
