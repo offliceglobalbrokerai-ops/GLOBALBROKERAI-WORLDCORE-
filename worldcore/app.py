@@ -1065,21 +1065,24 @@ def create_app(
 
     @application.put("/kernel/config/{key}", tags=["kernel"])
     def set_kernel_config(key: str, payload: KernelConfigUpdate, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
-            return kernel.config.set(key, payload.value)
+            setting = kernel.config.set(key, payload.value)
+            kernel.record_event("kernel.admin.config.updated", {"key": key}, actor_id=str(operator["user_id"]))
+            return setting
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.delete("/kernel/config/{key}", tags=["kernel"])
     def delete_kernel_config(key: str, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             deleted = kernel.config.delete(key)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         if not deleted:
             raise HTTPException(status_code=404, detail="Configuration key not found")
+        kernel.record_event("kernel.admin.config.deleted", {"key": key}, actor_id=str(operator["user_id"]))
         return {"key": key, "deleted": True}
 
     @application.get("/kernel/status", tags=["kernel"])
@@ -1127,7 +1130,7 @@ def create_app(
 
     @application.post("/kernel/modules", status_code=201, tags=["kernel"])
     def register_kernel_module(payload: KernelModuleCreate, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             item = kernel.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies),
@@ -1135,6 +1138,7 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.module.registered", {"module_id": item.module_id}, actor_id=str(operator["user_id"]))
         return {
             "module_id": item.module_id,
             "version": item.version,
@@ -1145,24 +1149,26 @@ def create_app(
 
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
     def enable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             item = kernel.enable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.module.enabled", {"module_id": module_id}, actor_id=str(operator["user_id"]))
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
     def disable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             item = kernel.disable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.module.disabled", {"module_id": module_id}, actor_id=str(operator["user_id"]))
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/audit", tags=["kernel"])
@@ -1184,13 +1190,14 @@ def create_app(
 
     @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
     def unregister_kernel_module(module_id: str, request: Request) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             item = kernel.unregister_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.module.unregistered", {"module_id": module_id}, actor_id=str(operator["user_id"]))
         return {"module_id": item.module_id, "unregistered": True}
 
     @application.get("/kernel/capabilities", tags=["kernel"])
@@ -1207,26 +1214,28 @@ def create_app(
     def grant_kernel_capability(
         module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             changed = kernel.grant_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.capability.granted", {"module_id": module_id, "capability": payload.capability}, actor_id=str(operator["user_id"]))
         return {"module_id": module_id, "capability": payload.capability, "granted": True, "changed": changed}
 
     @application.post("/kernel/modules/{module_id}/capabilities/revoke", tags=["kernel"])
     def revoke_kernel_capability(
         module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
-        require_kernel_operator(request)
+        operator = require_kernel_operator(request)
         try:
             changed = kernel.revoke_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        kernel.record_event("kernel.admin.capability.revoked", {"module_id": module_id, "capability": payload.capability}, actor_id=str(operator["user_id"]))
         return {"module_id": module_id, "capability": payload.capability, "revoked": changed}
 
 
