@@ -44,3 +44,21 @@ The OMEGA panel now displays context-memory counts, lets an operator record a de
 ## Verification status
 
 Regression tests were added in `tests/test_omega_context.py`. They have not yet been executed in a local test environment. No GitHub Actions workflow was added or run.
+
+
+## OMEGA audit and history
+
+The OMEGA panel includes a read-only audit and history section backed by the existing kernel journal; it does not create a competing audit database.
+
+- `GET /omega/audit/history` returns recent kernel audit entries, kernel events, OMEGA decisions, agent reviews, and conflicts. Optional filters: `limit` (1–500), `action`, `actor`, and `search`.
+- `GET /omega/audit/integrity` runs the kernel's existing full hash-chain and event-pairing verification.
+- OMEGA decision, module-relation, agent-review, conflict-create, and conflict-resolution operations append attributed `omega.context.*` events to the kernel audit chain.
+- Audit entries expose sequence, actor, action, timestamp, payload, previous hash, and entry hash. The UI displays the chain-integrity result and the event timeline.
+- The history endpoint is a bounded recent-record view (up to 500 records per source), not a full archival export or a tamper-proof external backup.
+- The history view is read-only. It does not delete, rewrite, or resolve records.
+
+The kernel remains the authoritative source for audit integrity. Context records and their corresponding audit events are written through separate store operations; this version does not claim a cross-store atomic transaction. If an audit append fails after a context write, reconciliation is required.
+
+## Verification status
+
+Regression coverage is added in `tests/test_omega_audit.py`. Tests have not been run in this environment. No GitHub Actions workflow was added or invoked.
