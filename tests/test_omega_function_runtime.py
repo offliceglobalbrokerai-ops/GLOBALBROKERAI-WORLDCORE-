@@ -38,7 +38,7 @@ def test_runtime_gates_capabilities_without_required_adapters(tmp_path):
         assert result["executed"] is False
         assert result["required_adapter"] == "function_registry_write_adapter"
         assert coverage["adapter_attached"] == 61
-        assert coverage["adapter_connected"] > 0
+        assert coverage["adapter_connected"] == 22
         assert coverage["adapter_binding_pending"] == 61 - coverage["adapter_connected"]
         assert coverage["total"] == 100
         assert coverage["implemented"] > 0
