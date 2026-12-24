@@ -116,6 +116,8 @@ untrusted input or expose handler registration to ordinary API clients.
 digest-bound approval, actor binding, allowlist enforcement, backup-before-apply,
 post-repair verification, automatic compensation on failure, explicit rollback,
 Self-Doctor priority order and explanations, unknown-severity handling, minimum-
-severity floors for critical checks, and preservation of informational sandbox
-advisories. These tests are source additions; they have not been executed in this
-environment.
+severity floors for critical checks, preservation of informational sandbox
+advisories, plan/approval persistence across restart, fail-closed recovery state,
+and quarantine of tampered persisted plans. `tests/test_auth_api.py` also covers
+unauthenticated and non-privileged Self-Doctor access. These tests are source
+additions; they have not been executed in this environment.
