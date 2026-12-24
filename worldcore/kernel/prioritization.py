@@ -14,11 +14,23 @@ class KernelFindingPrioritizer:
     """
 
     _BANDS = {
-        "critical": ("P0", 100, "critical", "Immediate operator attention; preserve evidence before changes."),
-        "high": ("P1", 80, "high", "Address after P0 findings; review the underlying evidence and dependencies."),
-        "medium": ("P2", 60, "moderate", "Schedule investigation and remediation according to operational impact."),
+        "critical": (
+            "P0", 100, "critical",
+            "Immediate operator attention; preserve evidence before changes.",
+        ),
+        "high": (
+            "P1", 80, "high",
+            "Address after P0 findings; review evidence and dependencies.",
+        ),
+        "medium": (
+            "P2", 60, "moderate",
+            "Schedule investigation and remediation according to impact.",
+        ),
         "low": ("P3", 40, "low", "Track and address during planned maintenance."),
-        "info": ("P4", 10, "informational", "Informational condition; no kernel fault is asserted."),
+        "info": (
+            "P4", 10, "informational",
+            "Informational condition; no kernel fault is asserted.",
+        ),
     }
 
     def prioritize(self, findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
