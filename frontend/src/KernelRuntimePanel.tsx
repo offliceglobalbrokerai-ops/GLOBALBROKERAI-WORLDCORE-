@@ -369,6 +369,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             <article className="metric"><span>Ve frontě</span><strong>{data.recovery.execution_status_counts.queued ?? 0}</strong></article>
             <article className="metric"><span>Běžící</span><strong>{data.recovery.execution_status_counts.running ?? 0}</strong></article>
             <article className="metric"><span>Plány vyžadující obnovu</span><strong>{(data.recovery.repair_plan_status_counts.recovery_required ?? 0) + (data.recovery.repair_plan_status_counts.integrity_error ?? 0)}</strong></article>
+            <article className="metric"><span>Zálohy k úklidu</span><strong>{data.recovery.pending_snapshot_cleanup_count}</strong></article>
           </div>
           <div className="status-row"><span>Automatická obnova</span><strong className="status-good">Vypnuta – pouze návrhy</strong></div>
           <div className="status-row"><span>Poslední vyhodnocení</span><strong>{new Date(data.recovery.as_of).toLocaleString()}</strong></div>
