@@ -57,6 +57,10 @@ export default function KernelSelfDoctorPanel() {
             <div className="kernel-doctor-component">{finding.component} · ID {finding.finding_id}</div>
             <p>{finding.detail}</p>
             <div className="kernel-doctor-recommendation"><b>Doporučený postup:</b> {finding.recommended_action}</div>
+            <details className="kernel-doctor-evidence">
+              <summary>Technický důkaz</summary>
+              <pre>{JSON.stringify(finding.evidence, null, 2)}</pre>
+            </details>
           </article>
         ))}
       </div>
