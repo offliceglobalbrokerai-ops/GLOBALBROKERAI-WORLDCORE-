@@ -152,3 +152,31 @@ event outbox. The kernel EventBus remains synchronous and in-process.
 Module inventory is metadata visibility, not proof that a module is running
 or healthy. These capabilities remain incomplete and must not be represented
 as production-complete global authority.
+
+
+## OMEGA module registry operations
+
+The OMEGA registry interface provides the administrative metadata lifecycle
+over the existing Kernel registry:
+
+- GET /omega/modules lists module IDs, versions, lifecycle states,
+  dependencies, dependency constraints, and aggregate state counts.
+- POST /omega/modules registers a declarative module descriptor.
+- POST /omega/modules/{module_id}/enable enables a module after dependency
+  and version checks.
+- POST /omega/modules/{module_id}/disable disables a module only when no
+  enabled dependents require it.
+- DELETE /omega/modules/{module_id} unregisters a disabled module only when
+  no dependent modules remain.
+
+Every OMEGA registry route requires an authenticated platform operator listed
+in WORLDCORE_OMEGA_ADMINS. Registration and removal also append an
+operator-attributed OMEGA audit event. Kernel remains the source of truth for
+validation, persistence, dependency safety, and lifecycle events.
+Registration is metadata-only: it does not import, initialize, or execute
+module code. Inventory state is administrative lifecycle state, not runtime
+health or proof of a running service.
+
+Focused source tests cover registration, dependency metadata, state counts,
+safe removal, and the requirement that OMEGA be bound to Kernel. Tests have
+not been executed in the target environment.
