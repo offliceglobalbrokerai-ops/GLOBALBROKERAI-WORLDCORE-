@@ -355,7 +355,7 @@ class PluginProcessSupervisor:
             )
             if windows_job is not None:
                 windows_job.assign(int(process._handle))
-                windows_job.resume_primary_thread(int(process._thread))
+                windows_job.resume_suspended_process(int(process._handle))
         except BaseException as launch_error:
             if process is not None and process.poll() is None:
                 try:
