@@ -261,7 +261,11 @@ class OmegaCoordinationEngine:
                     self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after cancellation")
                     continue
                 task_id = f"{workflow_id}:{step['step_id']}:attempt:{attempts}"
-                await self.fleet.submit(task_id, step["agent_id"], task_objective)
+                retry_existing = self.fleet.store.get_task(task_id)
+                if retry_existing is None:
+                    await self.fleet.submit(task_id, step["agent_id"], task_objective)
+                elif retry_existing["state"] not in {"queued", "running", "succeeded", "failed"}:
+                    continue
             elif existing["state"] == "queued":
                 attempts = max(1, step["attempts"])
             else:
@@ -335,13 +339,20 @@ class OmegaCoordinationEngine:
             raise ValueError("Only a failed step can be retried")
         if step["attempts"] >= step["max_attempts"]:
             raise ValueError("Step retry limit reached")
-        task = self.fleet.store.retry_task(step["task_id"])
+        task = self.fleet.store.get_task(step["task_id"])
+        if task is None:
+            raise KeyError("Agent task not found")
+        if task["state"] == "failed":
+            task = self.fleet.store.retry_task(step["task_id"])
+        elif task["state"] not in {"queued", "running"}:
+            raise ValueError("Agent task is not eligible for retry")
+        next_attempt = max(step["attempts"] + 1, int(task.get("attempt_count", 0)) + 1)
         self.store.set_step(workflow_id, step_id, "dispatched",
-                            attempts=step["attempts"] + 1, error=None)
+                            attempts=next_attempt, error=None)
         self.store.set_workflow(workflow_id, "queued")
         self._audit("omega.workflow.step.retried", {
             "workflow_id": workflow_id, "step_id": step_id,
-            "attempt": step["attempts"] + 1,
+            "attempt": next_attempt,
         }, "omega")
         return self.reconcile(workflow_id)
 
