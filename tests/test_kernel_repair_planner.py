@@ -138,6 +138,7 @@ def test_unknown_repair_operation_cannot_be_registered(tmp_path):
     with pytest.raises(ValueError, match="allowlist"):
         kernel.repair_planner.register_handler("run_shell", handler)
 
+
 def test_repair_plan_preserves_self_doctor_priority_order_and_explanations(tmp_path):
     kernel = Kernel(tmp_path / "repair-priority.sqlite3")
     diagnostic = {
