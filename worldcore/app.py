@@ -20,7 +20,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.omniogen.missions import MissionAuthorization, MissionStore, create_mission_router
+from worldcore.omniogen.missions import MissionAuthorization, MissionCreate, MissionStore, create_mission_router
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -854,6 +854,83 @@ def create_app(
         return task
 
 
+    @application.post("/organizations/{organization_id}/omniogen/missions", status_code=201, tags=["tenant-omniogen"])
+    def create_tenant_mission(organization_id: str, payload: MissionCreate, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        module = kernel.registry.get(payload.module_id)
+        if module is None or module.state is not ModuleState.ENABLED:
+            raise HTTPException(status_code=409, detail="Mission owner module must be enabled")
+        granted = set(kernel.list_capabilities(payload.module_id).get(payload.module_id, []))
+        missing = sorted(set(payload.capabilities) - granted)
+        if missing:
+            raise HTTPException(status_code=403, detail={"message": "Requested capabilities are not granted", "missing": missing})
+        try:
+            mission = application.state.mission_store.create(payload, tenant_id=context.organization_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        kernel.record_event("omniogen.tenant_mission.created", {"mission_id": mission["mission_id"], "organization_id": context.organization_id}, actor_id=str(user["user_id"]))
+        return mission
+
+    @application.get("/organizations/{organization_id}/omniogen/missions", tags=["tenant-omniogen"])
+    def list_tenant_missions(organization_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"missions": application.state.mission_store.list(tenant_id=context.organization_id)}
+
+    @application.get("/organizations/{organization_id}/omniogen/missions/{mission_id}", tags=["tenant-omniogen"])
+    def get_tenant_mission(organization_id: str, mission_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "viewer")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        mission = application.state.mission_store.get(mission_id, tenant_id=context.organization_id)
+        if mission is None:
+            raise HTTPException(status_code=404, detail="Mission contract not found")
+        return mission
+
+    @application.post("/organizations/{organization_id}/omniogen/missions/{mission_id}/authorize", tags=["tenant-omniogen"])
+    def authorize_tenant_mission(organization_id: str, mission_id: str, payload: MissionAuthorization, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        mission = application.state.mission_store.get(mission_id, tenant_id=context.organization_id)
+        if mission is None:
+            raise HTTPException(status_code=404, detail="Mission contract not found")
+        try:
+            kernel.require_capability(mission["module_id"], payload.capability)
+            consumed = application.state.mission_store.consume(mission_id, payload, tenant_id=context.organization_id)
+        except (PermissionError, KeyError) as exc:
+            application.state.mission_store.append_receipt(mission_id, "action.denied", mission["module_id"], {"capability": payload.capability, "action": payload.action, "reason": str(exc)})
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        kernel.record_event("omniogen.tenant_mission.authorized", {"mission_id": mission_id, "organization_id": context.organization_id}, actor_id=str(user["user_id"]))
+        return {"authorized": True, "mission": consumed}
+
+    @application.post("/organizations/{organization_id}/omniogen/missions/{mission_id}/revoke", tags=["tenant-omniogen"])
+    def revoke_tenant_mission(organization_id: str, mission_id: str, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        mission = application.state.mission_store.get(mission_id, tenant_id=context.organization_id)
+        if mission is None:
+            raise HTTPException(status_code=404, detail="Mission contract not found")
+        revoked = application.state.mission_store.revoke(mission_id, tenant_id=context.organization_id)
+        if revoked:
+            kernel.record_event("omniogen.tenant_mission.revoked", {"mission_id": mission_id, "organization_id": context.organization_id}, actor_id=str(user["user_id"]))
+        return {"mission_id": mission_id, "revoked": revoked}
+
+
     @application.post("/organizations/{organization_id}/tasks", status_code=201, tags=["tenant-tasks"])
     def create_tenant_task(organization_id: str, payload: TaskCreate, request: Request):
         user, _ = require_account(request)
@@ -861,9 +938,14 @@ def create_app(
             context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "member")
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        if not payload.mission_contract_id:
+            raise HTTPException(status_code=422, detail="A tenant-scoped OMNIOGEN Mission Contract is required for every AI task")
+        mission = application.state.mission_store.get(payload.mission_contract_id, tenant_id=context.organization_id)
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=403, detail="Mission Contract is not valid for this organization and AI runtime")
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
-            tenant_id=context.organization_id,
+            tenant_id=context.organization_id, mission_contract_id=payload.mission_contract_id,
         )
 
     @application.get("/organizations/{organization_id}/tasks", tags=["tenant-tasks"])
@@ -900,10 +982,23 @@ def create_app(
             raise HTTPException(status_code=404, detail="Task not found")
         if task["status"] != "queued":
             raise HTTPException(status_code=409, detail="Task is not queued")
+        mission_id = task.get("mission_contract_id")
+        if not mission_id:
+            raise HTTPException(status_code=403, detail="Tenant AI task requires a tenant-scoped OMNIOGEN Mission Contract")
+        mission = application.state.mission_store.get(str(mission_id), tenant_id=context.organization_id)
+        if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+            raise HTTPException(status_code=403, detail="Mission Contract is not valid for this organization and AI runtime")
         try:
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
+            application.state.mission_store.consume(
+                str(mission_id),
+                MissionAuthorization(capability=application.state.ai_runtime_capability, action="ai.task.execute", steps=1),
+                tenant_id=context.organization_id,
+            )
+        except (PermissionError, KeyError) as exc:
+            kernel.record_event("omniogen.tenant_mission.task_denied", {"task_id": task_id, "reason": str(exc)}, actor_id="omniogen")
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        kernel.record_event("omniogen.tenant_mission.task_authorized", {"task_id": task_id, "mission_id": mission_id, "organization_id": context.organization_id}, actor_id=application.state.ai_runtime_module_id)
         kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
         completed = TaskWorker(store, application.state.ai_orchestrator).run_task(task_id)
         if completed is None:
