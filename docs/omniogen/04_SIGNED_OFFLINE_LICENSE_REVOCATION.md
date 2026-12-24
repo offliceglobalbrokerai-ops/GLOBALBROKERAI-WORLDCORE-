@@ -18,6 +18,23 @@ execution, external security review, or commercial release approval is claimed.
   sequence is rejected as stale_sequence.
 - The snapshot is restored and re-verified on Kernel restart.
 
+## Operator issuance
+
+Create a new signed snapshot with a sequence higher than the last distributed snapshot:
+
+```bash
+python tools/kernel_license_issuer.py revoke \\
+  --private-key /secure/offline/kernel-release.pem \\
+  --key-id release-2026 \\
+  --sequence 2 \\
+  --license-id lic-customer-001 \\
+  --output ./revocations-0002.json
+```
+
+The command prompts for the private-key passphrase, refuses to overwrite an
+existing output file, and writes only the signed public snapshot. The private
+key remains in the operator's controlled location.
+
 ## Interfaces
 
 - KernelLicenseRevocationVerifier verifies signature, product, timestamp,
