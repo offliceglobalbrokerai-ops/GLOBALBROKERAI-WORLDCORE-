@@ -11,6 +11,7 @@ from typing import Any, Callable
 from worldcore.omega_function_registry import (
     PICO_OMEGA_CENTRAL_BRAIN_ID,
 )
+from worldcore.omega_adapters import OmegaAdapterRegistry
 
 
 class OmegaSubfunctionRuntime:
@@ -18,7 +19,9 @@ class OmegaSubfunctionRuntime:
 
     def __init__(self, omega: Any) -> None:
         self.omega = omega
-        self.registry = omega.function_registry\n        self.adapters = OmegaAdapterRegistry(omega)
+        self.registry = omega.function_registry
+        self.adapters = OmegaAdapterRegistry(omega)
+        self.adapters = OmegaAdapterRegistry(omega)
         self._handlers: dict[int, Callable[[dict[str, Any]], Any]] = {
             1: self._receive_command,
             2: self._normalize_request,
@@ -64,17 +67,27 @@ class OmegaSubfunctionRuntime:
     def list_capabilities(self) -> dict[str, Any]:
         entries = self.registry.list_subfunctions()
         implemented = sum(item["sequence"] in self._handlers for item in entries)
+        adapters = self.adapters.describe()
         return {
             "parent_function_id": PICO_OMEGA_CENTRAL_BRAIN_ID,
             "total": len(entries),
             "implemented": implemented,
-            "adapter_required": len(entries) - implemented,
+            "adapter_attached": adapters["total"],
+            "adapter_connected": adapters["connected"],
+            "adapter_binding_pending": adapters["awaiting_service_binding"],
+            "adapter_required": adapters["awaiting_service_binding"],
+            "adapters": adapters,
             "capabilities": [
                 {
                     **item,
                     "execution_status": (
                         "implemented" if item["sequence"] in self._handlers
-                        else "adapter_required"
+                        else (
+                            "adapter_connected"
+                            if next((a["status"] for a in adapters["adapters"]
+                                     if a["sequence"] == item["sequence"]), None) == "connected"
+                            else "adapter_binding_pending"
+                        )
                     ),
                 }
                 for item in entries
@@ -94,14 +107,13 @@ class OmegaSubfunctionRuntime:
             raise KeyError("Unknown OMEGA subfunction")
         handler = self._handlers.get(item["sequence"])
         if handler is None:
+            adapter_result = self.adapters.execute(item["sequence"], data)
             return {
                 "function_id": function_id,
                 "parent_function_id": PICO_OMEGA_CENTRAL_BRAIN_ID,
                 "name": item["name"],
-                "status": "adapter_required",
-                "executed": False,
+                **adapter_result,
                 "required_adapter": self._required_adapter(item["sequence"]),
-                "message": "This capability is registered but needs an explicit service adapter.",
             }
         result = handler(data)
         return {
