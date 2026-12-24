@@ -216,7 +216,7 @@ def test_kernel_cli_upgrade_reports_schema_backup_and_integrity(tmp_path, capsys
     assert main(["--database", str(database), "upgrade"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["upgraded"] is True
-    assert report["schema_version"] == 2
+    assert report["schema_version"] == 3
     assert report["migration_backup"]
     assert report["database_integrity"]["ok"] is True
     assert report["audit_integrity"]["ok"] is True
