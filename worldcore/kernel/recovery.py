@@ -44,12 +44,12 @@ class KernelRecoveryManager:
 
         try:
             health = self._kernel.health.report()
-            checks = health.get("checks", {}) if isinstance(health, dict) else {}
+            checks = health.get("checks") if isinstance(health, dict) else None
             if not isinstance(checks, dict):
                 checks = {}
                 self._add(
                     findings, "high", "health_report_unavailable",
-                    "Kernel health evidence is malformed.",
+                    "Kernel health evidence is missing or malformed.",
                     "Preserve current state and investigate diagnostic availability.",
                     "manual_health_diagnostic_review",
                 )
@@ -86,7 +86,15 @@ class KernelRecoveryManager:
             ),
         ):
             evidence = checks.get(check_name)
-            if isinstance(evidence, dict) and evidence.get("ok") is False:
+            if not isinstance(evidence, dict):
+                self._add(
+                    findings, "high", "health_check_missing",
+                    f"Required health evidence is missing for {check_name}.",
+                    "Do not infer a healthy state from missing diagnostic evidence; restore the health check and repeat the assessment.",
+                    "manual_health_diagnostic_review",
+                    evidence={"missing_check": check_name},
+                )
+            elif evidence.get("ok") is False:
                 self._add(
                     findings, severity, check_name, description,
                     recommendation, operation,
