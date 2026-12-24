@@ -61,6 +61,7 @@ def test_impact_preview_is_side_effect_free_and_records_evidence(tmp_path):
     assert current["used_impact_units"] == 0
     evidence = client.get("/omniogen/missions/evidence").json()
     assert any(item["event_type"] == "impact.preview" for item in evidence["receipts"])
+    assert "approved task" not in str(evidence["receipts"])
     assert evidence["verification"]["valid"] is True
 
 
