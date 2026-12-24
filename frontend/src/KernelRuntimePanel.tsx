@@ -375,7 +375,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
           {data.recovery.findings.length === 0
             ? <p className="muted">Recovery Manager nezjistil žádný stav vyžadující zásah.</p>
             : data.recovery.findings.map((finding) => (
-              <div className="list-row" key={finding.check} style={{ display: "block" }}>
+              <div className="list-row" key={finding.check + finding.priority_rank} style={{ display: "block" }}>
                 <strong>{finding.priority} · {finding.severity.toUpperCase()} · {finding.title}</strong>
                 <p>{finding.recommendation}</p>
                 <small>{finding.check} · navržený postup: {finding.proposed_operation} · vyžaduje schválení: ano · automaticky spustitelné: ne</small>
