@@ -6,6 +6,7 @@ import {
   type KernelEventEntry,
   type KernelHealthReport,
   type KernelRepairPlan,
+  type KernelRecoveryAssessment,
   type KernelStatus,
 } from "./api";
 
@@ -21,6 +22,7 @@ type RuntimeData = {
   status: KernelStatus;
   health: KernelHealthReport;
   doctor: KernelDoctorReport;
+  recovery: KernelRecoveryAssessment;
   auditIntegrity: Record<string, unknown>;
   audit: KernelAuditEntry[];
   events: KernelEventEntry[];
@@ -58,10 +60,11 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
     setLoading(true);
     setError("");
     try {
-      const [status, health, doctor, auditIntegrity, audit, events, capabilities, modules, config] = await Promise.all([
+      const [status, health, doctor, recovery, auditIntegrity, audit, events, capabilities, modules, config] = await Promise.all([
         api.kernelStatus(),
         api.kernelHealth(),
         api.kernelSelfDoctor(),
+        api.kernelRecoveryAssessment(),
         api.kernelAuditIntegrity(),
         api.kernelAudit(),
         api.kernelEvents(),
@@ -70,7 +73,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
         api.kernelConfig(),
       ]);
       setData({
-        status, health, doctor, auditIntegrity,
+        status, health, doctor, recovery, auditIntegrity,
         audit: audit.entries, events: events.events,
         grants: capabilities.grants, modules: modules.modules,
         settings: config.settings,
@@ -203,7 +206,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
   return (
     <section className="panel" aria-label="Kernel Runtime control center" style={{ marginBottom: 24 }}>
       <div className="panel-heading">
-        <div><p className="eyebrow">KERNEL / RUNTIME CONTROL CENTER</p><h2>Kernel Runtime X</h2><p className="muted">Ovládací centrum funkcí jádra. Změny se provádějí přes skutečné Kernel API.</p></div>
+        <div><p className="eyebrow">OMNIOGEN / CORE CONTROL CENTER</p><h2>OMNIOGEN Runtime</h2><p className="muted">Ovládací centrum funkcí jádra. Změny se provádějí přes skutečné Kernel API.</p></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Obnovit stav</button>
           <button className="secondary" onClick={onClose}>Zavřít detail</button>
@@ -289,7 +292,33 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             {repairPlan.status === "applied" && <button className="secondary" onClick={() => void rollbackRepairPlan()} disabled={busy}>Vrátit opravu (rollback)</button>}
             {repairPlan.execution && <RuntimeRow label="Výsledek / rollback" value={repairPlan.execution} />}
           </>}
-          <p className="hint">V této verzi nejsou pro diagnostické nálezy registrované produkční opravné adaptéry. Návrhy lze vytvořit a schválit, ale jejich provedení je záměrně zablokováno. Plány jsou zatím pouze v paměti procesu.</p>
+          <p className="hint">Pro diagnostické nálezy zatím nejsou registrované produkční opravné adaptéry. Plány a schválení se ukládají do SQLite; po restartu se dostupnost adaptérů z bezpečnostních důvodů resetuje a vyžaduje nové posouzení.</p>
+        </div>
+
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-heading">
+            <div><p className="eyebrow">04B / RECOVERY MANAGER</p><h3>Vyhodnocení obnovy systému</h3></div>
+            <span className={data.recovery.status === "clear" ? "status-good" : "status-bad"}>{data.recovery.status === "clear" ? "BEZ NÁLEZŮ" : "VYŽADUJE KONTROLU"}</span>
+          </div>
+          <div className="metrics" style={{ marginBottom: 14 }}>
+            <article className="metric"><span>Zastaralá spuštění</span><strong>{data.recovery.stale_execution_count}</strong></article>
+            <article className="metric"><span>Ve frontě</span><strong>{data.recovery.execution_status_counts.queued ?? 0}</strong></article>
+            <article className="metric"><span>Běžící</span><strong>{data.recovery.execution_status_counts.running ?? 0}</strong></article>
+            <article className="metric"><span>Plány vyžadující obnovu</span><strong>{(data.recovery.repair_plan_status_counts.recovery_required ?? 0) + (data.recovery.repair_plan_status_counts.integrity_error ?? 0)}</strong></article>
+          </div>
+          <div className="status-row"><span>Automatická obnova</span><strong className="status-good">Vypnuta – pouze návrhy</strong></div>
+          <div className="status-row"><span>Poslední vyhodnocení</span><strong>{new Date(data.recovery.as_of).toLocaleString()}</strong></div>
+          {data.recovery.findings.length === 0
+            ? <p className="muted">Recovery Manager nezjistil žádný stav vyžadující zásah.</p>
+            : data.recovery.findings.map((finding) => (
+              <div className="list-row" key={finding.check} style={{ display: "block" }}>
+                <strong>{finding.priority} · {finding.severity.toUpperCase()} · {finding.title}</strong>
+                <p>{finding.recommendation}</p>
+                <small>{finding.check} · navržený postup: {finding.proposed_operation} · vyžaduje schválení: ano · automaticky spustitelné: ne</small>
+              </div>
+            ))}
+          <p className="hint">{data.recovery.operator_notice}</p>
+          <button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Znovu vyhodnotit obnovu</button>
         </div>
 
         <div className="lower-grid" style={{ marginTop: 16 }}>
