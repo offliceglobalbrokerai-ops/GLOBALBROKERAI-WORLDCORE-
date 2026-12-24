@@ -386,3 +386,37 @@ def test_worker_pool_snapshot_exposes_aggregate_overload_and_cancellation_metric
     running.result(timeout=2)
     assert queued.cancelled()
     pool.shutdown()
+
+
+def test_worker_pool_calls_running_supervisor_cancellation_without_pool_lock():
+    class ReentrantCancellationSupervisor(BlockingSupervisor):
+        pool = None
+
+        def cancel(self, execution_id):
+            # This read takes the pool lock. It must not be called from inside
+            # the pool's cancellation critical section.
+            assert self.pool.snapshot()["pending"] == 1
+            self.release.set()
+            return True
+
+    supervisor = ReentrantCancellationSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
+    supervisor.pool = pool
+    future = pool.submit("reentrant-cancel", _request())
+    assert supervisor.started.wait(timeout=2)
+    assert pool.cancel("reentrant-cancel") is True
+    assert future.result(timeout=2)["status"] == "succeeded"
+    assert pool.snapshot()["cancellations_confirmed"] == 1
+    pool.shutdown()
+
+
+def test_worker_pool_missing_running_cancel_hook_fails_without_deadlock():
+    supervisor = BlockingSupervisor()
+    pool = KernelWorkerPool(supervisor, max_workers=1, max_pending=1)
+    future = pool.submit("missing-cancel-hook", _request())
+    assert supervisor.started.wait(timeout=2)
+    assert pool.cancel("missing-cancel-hook") is False
+    assert pool.snapshot()["cancellation_failures"] == 1
+    supervisor.release.set()
+    future.result(timeout=2)
+    pool.shutdown()
