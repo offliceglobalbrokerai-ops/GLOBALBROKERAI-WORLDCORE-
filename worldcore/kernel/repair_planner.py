@@ -220,6 +220,7 @@ class KernelRepairPlanner:
             backup_completed = True
             self._snapshots[plan_id] = snapshot
             result = handler.apply(operation_context)
+            json.dumps(result, sort_keys=True, allow_nan=False)
             if handler.verify(operation_context):
                 with self._lock:
                     plan["status"] = "applied"
@@ -323,7 +324,7 @@ class KernelRepairPlanner:
     def _require_plan(self, plan_id: str) -> dict[str, object]:
         plan = self._plans.get(plan_id)
         if plan is None:
-            raise KeyError("repair plan not found in this process")
+            raise KeyError("repair plan not found")
         return plan
 
     @staticmethod
