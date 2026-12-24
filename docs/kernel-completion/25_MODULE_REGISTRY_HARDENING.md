@@ -21,7 +21,7 @@ Status: implementation hardening committed; execution evidence still required.
 
 The restore boundary now accepts only actual `ModuleState` enum members. Strings such as `"enabled"`, `None`, and arbitrary objects are rejected before registry state can be mutated. This prevents invalid values from bypassing runtime identity-based lifecycle checks.
 
-Regression coverage is added in `tests/test_kernel_registry_restore.py`.
+Regression coverage is added in `tests/test_kernel_registry_restore.py`. The restore operation also refuses to move a dependency to `REGISTERED` or `DISABLED` while any dependent module remains enabled, matching the normal `disable()` lifecycle guard.
 
 ## Installation
 
