@@ -21,9 +21,21 @@ npm install
 npm run dev
 ```
 
-Open the local Vite address printed by the dev server. The development proxy
-forwards `/health`, `/tasks`, `/ai`, `/kernel`, and `/plugins` to
-`http://127.0.0.1:8000`.
+Open `http://127.0.0.1:5173` on the same device. The development proxy
+forwards API calls, including `/kernel`, to `http://127.0.0.1:8000`.
+
+### Android / Termux
+
+Start the API in one Termux session with `scripts/termux/start.sh`. In a second
+session, start the frontend with:
+
+```bash
+bash "$HOME/GLOBALBROKERAI-WORLDCORE/scripts/termux/start-frontend.sh"
+```
+
+The frontend launcher installs Node.js LTS through Termux when npm is missing,
+installs frontend dependencies on first run, and binds Vite to `127.0.0.1`.
+Open `http://127.0.0.1:5173` in the browser on the same Android device.
 
 For a separately hosted backend, copy `.env.example` to `.env.local` and set
 `VITE_API_BASE_URL` to its explicit URL. Do not expose the unauthenticated API
