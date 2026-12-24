@@ -18,12 +18,14 @@ class KernelSelfDoctor:
         "sqlite": (
             "critical",
             "Kernel database integrity check failed.",
-            "Stop writes and investigate SQLite integrity and foreign-key errors before continuing.",
+            "Stop writes and investigate SQLite integrity and foreign-key errors "
+            "before continuing.",
         ),
         "module_dependencies": (
             "high",
             "One or more modules have missing or inactive dependencies.",
-            "Review listed module/dependency pairs; restore or disable affected modules deliberately.",
+            "Review listed module/dependency pairs; restore or disable affected "
+            "modules deliberately.",
         ),
         "capability_grants": (
             "high",
@@ -100,7 +102,8 @@ class KernelSelfDoctor:
                         severity="high",
                         title="A health check returned an invalid result.",
                         recommendation=(
-                            "Inspect the check implementation and ensure it returns a structured result."
+                            "Inspect the check implementation and ensure it returns "
+                            "a structured result."
                         ),
                         evidence={"result_type": type(result).__name__},
                     ))
@@ -122,7 +125,8 @@ class KernelSelfDoctor:
                         title="Isolated plugin execution is not verified as available.",
                         recommendation=(
                             "Keep untrusted plugin execution disabled until an operator-reviewed "
-                            "OS isolation launcher and enforcement controls are independently verified."
+                            "OS isolation launcher and enforcement controls are "
+                            "independently verified."
                         ),
                         evidence=self._safe_evidence(result),
                     ))
