@@ -864,11 +864,12 @@ def create_app(
     def run_task(task_id: str) -> dict[str, object]:
         """Run one queued task through the shared worker implementation."""
         store = application.state.task_store
-        task = store.get_task(task_id)
+        task = store.claim_task(task_id)
         if task is None:
-            raise HTTPException(status_code=404, detail="Task not found")
-        if task["status"] != "queued":
-            raise HTTPException(status_code=409, detail="Task is not queued")
+            current = store.get_task(task_id)
+            if current is None:
+                raise HTTPException(status_code=404, detail="Task not found")
+            raise HTTPException(status_code=409, detail="Task is not queued or was already claimed")
         try:
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
             mission_id = task.get("mission_contract_id")
@@ -929,6 +930,7 @@ def create_app(
                     actor_id=application.state.ai_runtime_module_id,
                 )
         except (PermissionError, KeyError) as exc:
+            store.release_task_claim(task_id)
             denied_mission_id = task.get("mission_contract_id")
             if denied_mission_id:
                 denied_mission = application.state.mission_store.get(str(denied_mission_id))
@@ -945,7 +947,7 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
         worker = TaskWorker(store, application.state.ai_orchestrator)
-        completed = worker.run_task(task_id)
+        completed = worker.run_claimed_task(task)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
