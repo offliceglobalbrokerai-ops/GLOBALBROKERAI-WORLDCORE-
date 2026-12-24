@@ -88,8 +88,9 @@ existing execution records before replacing the old table. No existing
 execution rows are intentionally discarded by this migration.
 
 Cancellation remains best-effort process control. POSIX process groups are
-terminated as a unit; non-POSIX platforms currently terminate only the direct
-child. Windows Job Objects and enforced OS resource limits remain future work.
+terminated as a unit. Windows uses Job Objects for the launched process and
+inherited descendants, subject to the assignment race documented below. OS
+resource limits and full isolation remain the responsibility of the launcher.
 
 
 Schema inspection and compatibility migration run under an immediate SQLite
@@ -552,9 +553,9 @@ terminated best-effort.
 This is process-tree lifecycle control, not a complete Windows sandbox:
 filesystem, network, token, integrity-level and syscall restrictions remain
 the responsibility of the configured trusted launcher and host policy.
-Assignment occurs immediately after process creation; Windows does not provide
-an atomic suspended-launch handshake in this integration, so a launcher that
-spawns descendants before assignment could create a short escape window.
+Assignment occurs immediately after process creation. This integration does
+not yet create the launcher in a suspended state, so a launcher that spawns
+descendants before assignment could create a short escape window.
 Do not treat this implementation as a hardened boundary for hostile launchers.
 A future launcher protocol must support suspended creation or an explicit
 attach-before-spawn handshake to remove that race.
