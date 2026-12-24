@@ -55,6 +55,33 @@ class DecisionService:
         return {"subject": subject, "scoring": result["scoring"],
                 "ranked_options": result["ranked_options"], "reason_codes": result["reason_codes"]}
 
+    def evaluate_evidence(self, evidence: list[dict[str, Any]]) -> dict[str, Any]:
+        if not isinstance(evidence, list) or not evidence:
+            raise ValueError("evidence must be a non-empty list")
+        valid = all(isinstance(item, dict) and bool(item) for item in evidence)
+        return {"evidence_count": len(evidence), "structurally_valid": valid,
+                "human_verification_required": True, "execution_authorized": False}
+
+    def review_decision(self, subject: str, outcome: str, reviewer: str = "operator",
+                        rationale: str = "") -> dict[str, Any]:
+        if outcome not in {"accepted", "rejected", "needs_revision"}:
+            raise ValueError("unsupported decision review outcome")
+        return self.omega.record_decision(
+            "review:" + subject, outcome, rationale or "Human decision review recorded.",
+            actor=reviewer,
+        )
+
+    def forward_decision(self, decision_id: str, recipient: str) -> dict[str, Any]:
+        if not decision_id.strip() or not recipient.strip():
+            raise ValueError("decision_id and recipient are required")
+        event = self.omega.kernel.record_event(
+            "omega.decision.forwarded",
+            {"decision_id": decision_id, "recipient": recipient},
+            actor_id="omega",
+        )
+        return {"forwarded": True, "decision_id": decision_id,
+                "recipient": recipient, "event": event}
+
 
 class KnowledgeService:
     def __init__(self, omega: Any) -> None:
@@ -77,6 +104,39 @@ class KnowledgeService:
     def resolve_conflicts(self, conflict_id: str, resolution: str) -> dict[str, Any]:
         return self.omega.resolve_context_conflict(conflict_id, resolution)
 
+    def search(self, query: str, limit: int = 100) -> dict[str, Any]:
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query is required")
+        needle = query.casefold()
+        decisions = self.omega.list_decisions(limit=limit)
+        conflicts = self.omega.list_context_conflicts(limit=limit)
+        matches = [item for item in decisions if needle in str(item).casefold()]
+        matches += [item for item in conflicts if needle in str(item).casefold()]
+        return {"query": query, "results": matches[:limit], "count": len(matches)}
+
+    def verify_sources(self, evidence_refs: list[str]) -> dict[str, Any]:
+        if not isinstance(evidence_refs, list) or any(not isinstance(x, str) or not x.strip() for x in evidence_refs):
+            raise ValueError("evidence_refs must be a list of non-empty strings")
+        known = {
+            ref
+            for decision in self.omega.list_decisions(limit=500)
+            for evidence in decision.get("evidence", [])
+            for ref in evidence.get("evidence_refs", [])
+            if isinstance(evidence, dict)
+        }
+        return {"sources": [{"reference": ref, "known_in_omega_context": ref in known}
+                            for ref in evidence_refs],
+                "human_source_verification_required": True}
+
+    def verify_information(self, content: str, evidence_refs: list[str] | None = None) -> dict[str, Any]:
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("content is required")
+        refs = evidence_refs or []
+        if not isinstance(refs, list) or any(not isinstance(x, str) or not x.strip() for x in refs):
+            raise ValueError("evidence_refs must be a list of non-empty strings")
+        return {"content_present": True, "evidence_reference_count": len(refs),
+                "automatically_verified": False, "human_verification_required": True}
+
 
 class SecurityService:
     def __init__(self, omega: Any) -> None:
@@ -96,6 +156,31 @@ class SecurityService:
         )
         return {"recorded": True, "event": event}
 
+    def update_policy(self, module_id: str, capability: str, action: str) -> dict[str, Any]:
+        if action == "grant":
+            changed = self.omega.kernel.policy.grant(module_id, capability)
+        elif action == "revoke":
+            changed = self.omega.kernel.policy.revoke(module_id, capability)
+        else:
+            raise ValueError("action must be grant or revoke")
+        self.omega.kernel.record_event(
+            "omega.security.policy." + action,
+            {"module_id": module_id, "capability": capability, "changed": bool(changed)},
+            actor_id="omega",
+        )
+        return {"module_id": module_id, "capability": capability,
+                "action": action, "changed": bool(changed)}
+
+    def assess_threat(self, description: str) -> dict[str, Any]:
+        plan = self.omega.brain.plan(description).to_dict()
+        return {"description": description, "domain": plan["domain"],
+                "risk_level": plan["risk_level"], "approval_required": plan["approval_required"],
+                "execution_authorized": False}
+
+    def run_security_audit(self) -> dict[str, Any]:
+        return {"audit_integrity": self.omega.audit_integrity(),
+                "capability_grants": self.omega.kernel.policy.list_grants()}
+
 
 class MonitoringService:
     def __init__(self, omega: Any) -> None:
@@ -107,6 +192,16 @@ class MonitoringService:
 
     def measure_resources(self) -> dict[str, Any]:
         return self.omega.kernel.health.report()
+
+    def classify_error(self, error: str) -> dict[str, Any]:
+        if not isinstance(error, str) or not error.strip():
+            raise ValueError("error description is required")
+        value = error.casefold()
+        category = ("security" if any(k in value for k in ("unauthorized", "permission", "policy", "attack"))
+                    else "storage" if any(k in value for k in ("database", "disk", "sqlite", "backup"))
+                    else "network" if any(k in value for k in ("network", "timeout", "connection"))
+                    else "runtime")
+        return {"category": category, "error": error, "automatic_repair": False}
 
 
 class WorkflowService:
@@ -128,6 +223,19 @@ class WorkflowService:
     def verify_completion(self, workflow_id: str) -> dict[str, Any]:
         return self.omega.reconcile_agent_workflow(workflow_id)
 
+    def manage_queue(self, limit: int = 100) -> dict[str, Any]:
+        tasks = self.omega.agent_fleet.store.list_tasks(limit)
+        return {"tasks": tasks, "count": len(tasks),
+                "queued": sum(task.get("state") == "queued" for task in tasks)}
+
+    def allocate_resources(self, requested_workers: int = 1) -> dict[str, Any]:
+        if not isinstance(requested_workers, int) or requested_workers < 1:
+            raise ValueError("requested_workers must be a positive integer")
+        available = self.omega.agent_fleet.max_concurrency
+        return {"requested_workers": requested_workers,
+                "allocated_workers": min(requested_workers, available),
+                "capacity": available, "dispatch_authorized": False}
+
 
 class EventBusService:
     def __init__(self, omega: Any) -> None:
@@ -137,6 +245,30 @@ class EventBusService:
                                actor: str = "omega") -> dict[str, Any]:
         event = self.omega.kernel.record_event(name, payload, actor_id=actor)
         return {"published": True, "event": event}
+
+    def process_event(self, event_name: str, payload: dict[str, Any],
+                      actor: str = "omega") -> dict[str, Any]:
+        event = self.omega.kernel.record_event(event_name, payload, actor_id=actor)
+        return {"processed": True, "event": event}
+
+
+class QualityService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def run_quality_check(self) -> dict[str, Any]:
+        return {"function_registry": self.omega.validate_function_links(),
+                "audit_integrity": self.omega.audit_integrity(),
+                "kernel_health": self.omega.kernel.health.report(),
+                "production_ready": False}
+
+
+class ReleaseService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def plan_roadmap(self, objective: str) -> dict[str, Any]:
+        return self.omega.plan_objective(objective)
 
 
 def build_native_service_bindings(omega: Any) -> dict[str, object]:
@@ -149,4 +281,7 @@ def build_native_service_bindings(omega: Any) -> dict[str, object]:
         "monitoring_service": MonitoringService(omega),
         "workflow_service": WorkflowService(omega),
         "message_bus": EventBusService(omega),
+        "event_bus": EventBusService(omega),
+        "quality_service": QualityService(omega),
+        "release_service": ReleaseService(omega),
     }
