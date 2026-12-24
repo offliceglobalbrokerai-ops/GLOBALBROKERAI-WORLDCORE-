@@ -16,6 +16,8 @@ Call `kernel.recovery_manager.assess()` to receive:
 - stale queued/running execution count based on expired leases or a configurable
   stale timestamp threshold;
 - counts of persisted repair plans by lifecycle status;
+- pending ciphertext-cleanup count after a rollback that completed but could not
+  remove its encrypted snapshot;
 - priority-ranked recommendations with bounded metadata-only evidence.
 
 The assessment is a sequential best-effort read across independent SQLite
