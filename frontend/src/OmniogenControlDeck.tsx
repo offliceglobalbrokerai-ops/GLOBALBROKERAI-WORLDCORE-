@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type ImpactPreviewResult, type MissionContract, type Plugin, type Task } from "./api";
+import { api, type ImpactPreviewResult, type MissionContract, type Plugin, type Task, type KernelEvent } from "./api";
 import OmniogenEvidenceLedger from "./OmniogenEvidenceLedger";
 import OmniogenImpactPreview from "./OmniogenImpactPreview";
 
@@ -14,7 +14,7 @@ const modules: Module[] = [
   { id: "rehearsal", title: "Adversarial Rehearsal", domain: "RED TEAM", description: "Provádí zkoušky odolnosti agentů, politik a nástrojů.", advantage: "Stejné scénáře lze přehrávat při každé změně politiky a porovnávat výsledky.", status: "DESIGN", capabilities: ["Podvržené instrukce", "Rozšíření oprávnění", "Chybné výstupy nástrojů", "Souběžné změny a ztráta identity"] },
   { id: "recovery", title: "Recovery Proof", domain: "RESILIENCE", description: "Ověřuje, zda existuje skutečně použitelný postup obnovy.", advantage: "Dokončení úlohy lze podmínit ověřeným checkpointem a obnovovacím postupem.", status: "DESIGN", capabilities: ["Kontrolní body", "Test obnovy", "Kompenzační akce", "Blokace neověřeného nasazení"] },
   { id: "workforce", title: "AI Workforce", domain: "AGENT ORCHESTRATION", description: "Řízení AI úloh, historie běhů a bezpečné opakování selhaných úloh.", advantage: "Každý pokus zachovává identitu úlohy, znovu ověřuje Mission Contract a u externího poskytovatele vyžaduje nové jednorázové schválení přesného plánu.", status: "PARTIAL", capabilities: ["Evidence AI úloh a historie pokusů", "Přiřazení poskytovatele a modelu", "Navázání Mission Contractu", "Opakování lokálních úloh", "Nové Impact Preview pro externí opakování", "Víceagentní delegování a zděděné scope – další fáze"] },
-  { id: "plugins", title: "Plugin Control Plane", domain: "TOOLS & CONNECTORS", description: "Centrální správa pluginů, oprávnění a přístupů k externím nástrojům.", advantage: "Každé volání nástroje má být kontrolováno proti kontraktu i aktuálnímu oprávnění.", status: "PARTIAL", capabilities: ["Registr pluginů", "Požadovaná oprávnění", "Udělená oprávnění", "Stav integrace"] },
+  { id: "plugins", title: "Plugin Control Plane", domain: "TOOLS & CONNECTORS", description: "Centrální katalog pluginů, správa oprávnění a audit změn.", advantage: "Každá změna registrace, stavu nebo oprávnění zanechá trvalý záznam v kernel event logu; nové pluginy mají výchozí zákaz oprávnění.", status: "PARTIAL", capabilities: ["Registr a obnova manifestů", "Výchozí zákaz oprávnění", "Zapnutí a vypnutí pluginu", "Udělení a odebrání oprávnění", "Auditní stopa změn", "Bezpečné spouštění externích konektorů – další fáze"] },
   { id: "continuity", title: "Continuity Capsule", domain: "PORTABLE CONTEXT", description: "Přenositelný kontext práce bez přenosu tajných klíčů a přístupových tokenů.", advantage: "Projekt lze bezpečně předat jinému runtime bez ztráty omezení a rozhodnutí.", status: "DESIGN", capabilities: ["Cíle a rozhodnutí", "Otevřené úkoly", "Závislosti a omezení", "Podepsaný export"] },
   { id: "reality", title: "Reality Twin", domain: "SCENARIO ENGINE", description: "Simuluje změny systému a jejich dopady před nasazením.", advantage: "Porovnání předpokládaného a skutečného výsledku vytvoří zpětnou vazbu pro řízení.", status: "DESIGN", capabilities: ["Scénáře změn", "Model závislostí", "Predikce dopadu", "Porovnání s realitou"] },
   { id: "passport", title: "Proof-of-Function Passport", domain: "FUNCTIONAL PROOF", description: "Každá funkce má stav návrhu, implementace, API, testu a provozního důkazu.", advantage: "Systém nedovolí zaměnit existenci obrazovky za ověřenou funkčnost.", status: "DESIGN", capabilities: ["Implementační důkaz", "API důkaz", "Testovací důkaz", "Provozní potvrzení"] },
@@ -38,6 +38,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [health, setHealth] = useState("checking");
   const [runtimeModules, setRuntimeModules] = useState<Array<{ module_id: string; version: string; state: string }>>([]);
   const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [kernelEvents, setKernelEvents] = useState<KernelEvent[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [missions, setMissions] = useState<MissionContract[]>([]);
   const [receiptCount, setReceiptCount] = useState<number | null>(null);
@@ -66,11 +67,12 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setError("");
-    const results = await Promise.allSettled([api.health(), api.modules(), api.plugins(), api.tasks(), api.missions(), api.executionEvidence()] as const);
-    const [h, m, p, t, ms, ev] = results;
+    const results = await Promise.allSettled([api.health(), api.modules(), api.plugins(), api.tasks(), api.missions(), api.executionEvidence(), api.kernelEvents()] as const);
+    const [h, m, p, t, ms, ev, ke] = results;
     if (h.status === "fulfilled") setHealth(h.value.status === "ok" ? "online" : "degraded"); else setHealth("offline");
     if (m.status === "fulfilled") setRuntimeModules(m.value.modules); else setRuntimeModules([]);
     if (p.status === "fulfilled") setPlugins(p.value.plugins); else setPlugins([]);
+    if (ke.status === "fulfilled") setKernelEvents(ke.value.events.filter((event) => event.name.startsWith("kernel.plugin."))); else setKernelEvents([]);
     if (t.status === "fulfilled") setTasks(t.value.tasks); else setTasks([]);
     if (ms.status === "fulfilled") {
       setMissions(ms.value.missions);
@@ -358,6 +360,14 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
         <label className="omni-field">Popis<input value={newPluginDescription} onChange={(event) => setNewPluginDescription(event.target.value)} maxLength={500} /></label>
         <label className="omni-field">Deklarovaná oprávnění (oddělená čárkou)<input value={newPluginPermissions} onChange={(event) => setNewPluginPermissions(event.target.value)} placeholder="calendar.read, calendar.write" /></label>
         <button className="omni-button primary" type="button" disabled={busy || !newPluginId.trim() || !newPluginVersion.trim()} onClick={() => void registerPlugin()}>Zaregistrovat plugin</button>
+      </div>
+      <div className="omni-contract">
+        <h3>Auditní stopa pluginů</h3>
+        <p>Trvalý záznam změn registrace, stavu a oprávnění v kernel event logu.</p>
+        {kernelEvents.length === 0 ? <p className="omni-note">Zatím nejsou zaznamenané změny pluginů.</p> : kernelEvents.slice(0, 20).map((event) => <div className="omni-row" key={event.event_id}>
+          <span>{event.name.replace("kernel.plugin.", "").replaceAll(".", " · ")}<br /><small>{String(event.payload.plugin_id ?? "plugin")} {event.payload.permission ? "· " + String(event.payload.permission) : ""}<br />{new Date(event.occurred_at).toLocaleString()}</small></span>
+          <strong>ZAZNAMENÁNO</strong>
+        </div>)}
       </div>
       {plugins.map((plugin) => <div className="omni-contract" key={plugin.plugin_id}>
         <div className="omni-row"><span>{plugin.plugin_id} · {plugin.version}</span><strong>{plugin.state.toUpperCase()}</strong></div>
