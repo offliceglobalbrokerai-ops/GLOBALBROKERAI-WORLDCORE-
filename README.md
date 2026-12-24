@@ -21,6 +21,9 @@ pip install -e .
 worldcore-kernel --database ./data/kernel.sqlite3 init
 worldcore-kernel --database ./data/kernel.sqlite3 status
 worldcore-kernel --database ./data/kernel.sqlite3 modules
+worldcore-kernel --database ./data/kernel.sqlite3 register example.module 1.0.0
+worldcore-kernel --database ./data/kernel.sqlite3 grant example.module example.read
+worldcore-kernel --database ./data/kernel.sqlite3 enable example.module
 worldcore-kernel --database ./data/kernel.sqlite3 audit
 worldcore-kernel --database ./data/kernel.sqlite3 backup ./backups/kernel.sqlite3
 worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored-kernel.sqlite3
