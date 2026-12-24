@@ -110,6 +110,49 @@ class OmegaControlPlane:
         self._require_authority()
         return self.context.resolve_conflict(conflict_id, resolution, status)
 
+    def audit_history(self, limit: int = 100, action: str | None = None,
+                      actor: str | None = None, search: str | None = None) -> dict[str, Any]:
+        """Return a unified, read-only view over the kernel audit chain and OMEGA history."""
+        self._require_authority()
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        audit = self.kernel.list_audit(limit)
+        events = self.kernel.list_events(limit)
+        decisions = self.context.list_decisions(limit=limit)
+        reviews = self.context.list_agent_reviews(limit=limit)
+        conflicts = self.context.list_conflicts(limit=limit)
+
+        def matches(row: dict[str, Any], action_filter: str | None,
+                    actor_filter: str | None, text_filter: str | None) -> bool:
+            if action_filter and action_filter.casefold() not in str(
+                row.get("action", row.get("name", row.get("outcome", "")))
+            ).casefold():
+                return False
+            if actor_filter and actor_filter.casefold() not in str(
+                row.get("actor_id", row.get("actor", row.get("reviewer", "")))
+            ).casefold():
+                return False
+            if text_filter:
+                encoded = __import__("json").dumps(row, ensure_ascii=False, sort_keys=True)
+                if text_filter.casefold() not in encoded.casefold():
+                    return False
+            return True
+
+        return {
+            "audit_entries": [row for row in audit if matches(row, action, actor, search)],
+            "events": [row for row in events if matches(row, action, actor, search)],
+            "decisions": [row for row in decisions if matches(row, None, actor, search)],
+            "agent_reviews": [row for row in reviews if matches(row, None, actor, search)],
+            "conflicts": [row for row in conflicts if matches(row, None, None, search)],
+            "limit": limit,
+            "source": "kernel_audit_log_and_omega_context",
+        }
+
+    def audit_integrity(self) -> dict[str, Any]:
+        """Verify the kernel's append-only hash chain without modifying it."""
+        self._require_authority()
+        return self.kernel.audit_integrity()
+
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
         self._require_authority()
