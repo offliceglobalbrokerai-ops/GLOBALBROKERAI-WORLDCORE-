@@ -191,7 +191,28 @@ def test_repair_plan_conservatively_prioritizes_unknown_finding_severity(tmp_pat
     plan = kernel.repair_planner.create_plan(diagnostic)
 
     proposal = plan["proposals"][0]
-    assert proposal["priority"] == "P1"
-    assert proposal["priority_score"] == 80
-    assert "conservatively escalated" in proposal["priority_reason"]
+    assert proposal["priority"] == "P0"
+    assert proposal["priority_score"] == 100
+    assert proposal["priority_floor_applied"] is True
+    assert proposal["reported_severity"] == "unclassified"
+    assert "Minimum severity floor" in proposal["priority_reason"]
     assert proposal["risk"] == "critical"
+
+def test_repair_plan_cannot_downgrade_known_critical_finding(tmp_path):
+    kernel = Kernel(tmp_path / "repair-severity-floor.sqlite3")
+    diagnostic = {
+        "status": "attention_required",
+        "findings": [{
+            "check": "audit_chain",
+            "severity": "low",
+            "recommendation": "Review audit evidence.",
+        }],
+    }
+
+    plan = kernel.repair_planner.create_plan(diagnostic)
+
+    proposal = plan["proposals"][0]
+    assert proposal["severity"] == "critical"
+    assert proposal["priority"] == "P0"
+    assert proposal["priority_floor_applied"] is True
+    assert proposal["reported_severity"] == "low"
