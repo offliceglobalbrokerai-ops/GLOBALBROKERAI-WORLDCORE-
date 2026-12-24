@@ -1,0 +1,75 @@
+# OMNIOGEN — Next-generation control deck
+
+## Product direction
+
+OMNIOGEN is intended to be a governed execution environment for people and AI agents, not another agent chat window. Its design principle is **proof-carrying autonomy**: an agent may act only inside an explicit mission envelope, under bounded authority, with a pre-action consequence review, adversarial checks, a recovery path, and verifiable evidence of what actually happened.
+
+This is a product direction and implementation plan. It is not a claim that the current UI prototype enforces these controls.
+
+## Control modules
+
+1. **Mission Envelope** — objective, permitted resources, scope, expiry, budget, and explicit deny-by-default boundaries.
+2. **Impact Preview** — affected resources, dependency graph, blast radius, reversibility, and approvals before dispatch.
+3. **Continuity Capsule** — portable, secret-free work state for safe handoff between people, agents, and devices.
+4. **Proof-of-Function Passport** — evidence-based lifecycle state: designed, implemented, API-wired, tested, runtime-observed, independently verified.
+5. **Reality Twin** — compare proposed changes against a versioned snapshot of dependencies and system state; detect conflicts and likely side effects.
+6. **Adversarial Rehearsal** — replay hostile or malformed inputs, privilege escalation attempts, tool failure, race conditions, and mid-run identity revocation before release.
+7. **Recovery Proof** — require a verified checkpoint, tested restoration procedure, recovery owner, and measurable recovery objective before consequential actions.
+8. **Autonomy Governor** — enforce per-mission limits for steps, elapsed time, cost, data volume, external side effects, and delegated-agent depth. Exhaustion stops execution; it never silently raises its own limits.
+
+## Differentiation strategy
+
+Public market research already documents agent identity, runtime authorization, human approval, policy replay, rollback, signed audit records, and agent lifecycle governance in existing products and guidance. OMNIOGEN must therefore not position these individual capabilities as unique.
+
+The intended differentiation is their integration into one portable, local-first execution contract that binds:
+- the human's intended outcome;
+- exact authority and resource scope;
+- a pre-execution consequence model;
+- adversarial test coverage;
+- hard autonomy budgets;
+- an independently verifiable execution receipt;
+- a recovery proof tied to the exact change;
+- continuity handoff without transferring secrets.
+
+A stronger claim such as "world-first" or "nobody else has this" requires a dated competitor matrix, patent/prior-art review where relevant, and hands-on validation. It is not established by this document.
+
+## Required backend architecture
+
+### A. Mission contract
+Persist a signed, versioned contract with mission ID, requester, accountable owner, objective, allowed tools/resources, denied actions, data classification, environment, expiry, step/time/cost/data budgets, approval policy, and recovery requirements.
+
+### B. Policy enforcement point
+Every tool call and delegation must pass a server-side policy decision. The agent cannot modify its own policy, expand scope, mint credentials, or bypass the enforcement point. Default is deny. Credentials must be short-lived and scoped to one mission and resource.
+
+### C. Consequence graph
+Build a versioned dependency graph from registered adapters and observed state. For each proposed change calculate affected nodes, indirect effects, conflicts, reversibility, and confidence. Unknown dependencies must increase risk and can block execution.
+
+### D. Rehearsal engine
+Run deterministic policy and failure scenarios against a sandbox or recorded fixture. Record test definitions, environment version, inputs, outputs, and failures. A green result is valid only for the exact contract and version tested.
+
+### E. Execution receipt
+For each action record the mission contract hash, actor and agent identities, policy decision, approval identity, tool and version, request/response digests, timestamps, side-effect references, and recovery checkpoint. Sign and chain receipts; support offline verification and export. Never claim that a signature proves an event was captured unless capture coverage is independently established.
+
+### F. Recovery coordinator
+Before an action is released, verify the existence and accessibility of a checkpoint and a tested compensating action or rollback. After execution, verify restoration against explicit invariants. A rollback request is not proof of successful recovery.
+
+### G. Autonomy governor
+Enforce budgets centrally at the execution boundary, including across child agents. Delegation inherits or reduces authority and budgets; it cannot increase them. Budget exhaustion, policy uncertainty, lost identity, or missing evidence stops the mission and requires an authorized human decision.
+
+## Delivery sequence
+
+1. Replace UI-only controls with persistent backend mission-contract APIs and schema tests.
+2. Add deny-by-default authorization at every tool invocation and delegation boundary.
+3. Add immutable, attributable execution receipts and offline verification.
+4. Implement hard budget enforcement and immediate revocation.
+5. Add adapter-based consequence graph and impact analysis.
+6. Add adversarial replay and release gates.
+7. Add checkpoint verification, restore tests, and recovery invariants.
+8. Connect the UI to live APIs; show each capability's evidence state without optimistic labels.
+9. Run threat modelling, abuse-case testing, concurrency tests, recovery drills, and independent security review.
+
+## Current implementation status
+
+The frontend component `frontend/src/OmniogenControlDeck.tsx` contains interactive local scenarios for the eight modules. These controls are not yet connected to server-side enforcement. The sliders, checkboxes, and scenario lists do not create real security boundaries, snapshots, receipts, backups, or rollbacks.
+
+Do not mark a module production-ready until its backend enforcement, automated tests, runtime evidence, and recovery behavior are verified. No GitHub Actions workflow is required or introduced by this work.
