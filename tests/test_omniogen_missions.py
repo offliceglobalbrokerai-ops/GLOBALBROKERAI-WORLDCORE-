@@ -291,6 +291,14 @@ def test_impact_approval_is_tenant_scoped_and_single_use(tmp_path):
     assert approved["approval_status"] == "approved"
     assert approved["decided_by"] == "org-admin"
 
+    assert store.check_approval(preview_id, plan, tenant_id="org-a") is True
+    assert store.check_approval(preview_id, plan, tenant_id="org-b") is False
+    changed_plan = ImpactPlan(
+        mission_id="mission-1", action="ai.task.execute",
+        target="different-provider:model", capability="ai.execute",
+        external_side_effect=True, context={"prompt_sha256": "a" * 64},
+    )
+    assert store.check_approval(preview_id, changed_plan, tenant_id="org-a") is False
     assert store.consume_approval(preview_id, plan, tenant_id=None) is False
     assert store.consume_approval(preview_id, plan, tenant_id="org-a") is True
     assert store.consume_approval(preview_id, plan, tenant_id="org-a") is False
