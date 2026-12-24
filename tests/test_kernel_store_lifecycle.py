@@ -696,3 +696,36 @@ def test_kernel_store_refuses_migration_when_backup_creation_fails(tmp_path, mon
     ).fetchone()[0] == "must-remain"
     connection.close()
     assert not list(tmp_path.glob("backup-failure.sqlite3.pre-migration-*.sqlite3"))
+
+
+def test_kernel_store_v1_module_schema_adds_legacy_wildcard_compatibility(tmp_path):
+    database = tmp_path / "legacy-module-schema.sqlite3"
+    connection = sqlite3.connect(database)
+    connection.execute(
+        """CREATE TABLE kernel_modules (
+            module_id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('registered', 'enabled', 'disabled')),
+            dependencies TEXT NOT NULL DEFAULT '[]',
+            dependency_constraints TEXT NOT NULL DEFAULT '{}'
+        )"""
+    )
+    connection.execute(
+        "INSERT INTO kernel_modules(module_id,version,state) VALUES ('legacy','1.0.0','registered')"
+    )
+    connection.execute("PRAGMA user_version = 1")
+    connection.commit()
+    connection.close()
+
+    store = KernelStore(database)
+    record = store.list_modules()[0]
+    assert record["module_id"] == "legacy"
+    assert record["kernel_api_constraint"] == "*"
+    assert store.integrity_check()["schema_version"] == 2
+    assert store.integrity_check()["last_migration_backup"]
+
+    migrated = sqlite3.connect(database)
+    columns = {row[1] for row in migrated.execute("PRAGMA table_info(kernel_modules)")}
+    assert "kernel_api_constraint" in columns
+    assert migrated.execute("PRAGMA user_version").fetchone()[0] == 2
+    migrated.close()
