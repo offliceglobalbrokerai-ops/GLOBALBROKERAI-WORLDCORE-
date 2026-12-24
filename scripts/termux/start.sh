@@ -13,8 +13,8 @@ fi
 
 FRONTEND_DIR="$INSTALL_DIR/frontend/dist"
 if [ ! -f "$FRONTEND_DIR/index.html" ]; then
-  printf 'WORLDCORE production interface not found: %s\\n' "$FRONTEND_DIR" >&2
-  printf '%s\\n' "Run scripts/termux/install.sh or rebuild the frontend with npm run build."
+  printf 'WORLDCORE production interface not found: %s\n' "$FRONTEND_DIR" >&2
+  printf '%s\n' "Run scripts/termux/install.sh or rebuild the frontend with npm run build."
   exit 1
 fi
 
