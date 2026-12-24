@@ -1,7 +1,7 @@
 # Kernel Licensing Readiness Matrix
 
 Snapshot branch: `kernel/runtime-hardening-20261224`
-Snapshot source commit before this matrix: `17eaa3a066908b4e44d1b7a89ff1e158ece8634c`
+Source snapshot for the implementation and API-control changes: `49c40c594bda83d25f2c1ffe4ec436722d59fce2`
 Disposition: **NOT READY FOR COMMERCIAL LICENSING OR FINAL CERTIFICATION**.
 
 This matrix is deliberately evidence-based. A source implementation or test file
@@ -36,6 +36,7 @@ replace authentication, tenant authorization or OS sandbox enforcement.
 | Backup and restore | Store backup/restore primitives | IMPLEMENTED_UNVERIFIED | Restore drill, protected backup handling, retention/rotation and audit verification |
 | Audit and event journal | hash-linked SQLite audit and event records | IMPLEMENTED_UNVERIFIED | Tamper/failure tests, external checkpoint policy and documented threat-model boundary |
 | Health and Self-Doctor | `health.py`, `self_doctor.py` | IMPLEMENTED_UNVERIFIED | API access control, redaction, health-failure and readiness tests |
+| Kernel API authorization | All `/kernel/` routes now require an account session and persisted jurisdiction role; reads allow global_admin/reviewer/auditor and mutations require global_admin | IMPLEMENTED_UNVERIFIED | `tests/test_kernel_api.py` covers unauthenticated, non-admin and admin access; run the suite on a frozen commit |
 | Finding prioritization | `prioritization.py` | IMPLEMENTED_UNVERIFIED | Deterministic ordering and malformed/unknown severity regression tests |
 | Repair Planner | `repair_planner.py` | IMPLEMENTED_UNVERIFIED | Persistent plans/snapshots, adapter safety, approval separation and real rollback drills |
 | Kernel Control Center | `KernelRuntimePanel.tsx` | IMPLEMENTED_UNVERIFIED | Frontend build, API contract tests, browser smoke/accessibility and visual regression |
