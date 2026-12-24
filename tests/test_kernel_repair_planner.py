@@ -475,9 +475,22 @@ def test_snapshot_cleanup_failure_does_not_change_successful_rollback_state(tmp_
     assert rolled_back["execution"]["snapshot_cleanup"] == "pending"
 
 
+class _NoneSnapshotCodec:
+    """Test codec that preserves a legitimate None snapshot value."""
+
+    def seal(self, snapshot, context):
+        assert snapshot is None
+        return b"TEST-NONE-SNAPSHOT"
+
+    def open(self, ciphertext, context):
+        if ciphertext != b"TEST-NONE-SNAPSHOT":
+            raise ValueError("invalid None snapshot envelope")
+        return None
+
+
 def test_none_is_a_valid_encrypted_recovery_snapshot(tmp_path):
     database = tmp_path / "repair-none-snapshot.sqlite3"
-    codec = _TestSnapshotCodec()
+    codec = _NoneSnapshotCodec()
     kernel = Kernel(database, repair_snapshot_codec=codec)
     calls = []
 
