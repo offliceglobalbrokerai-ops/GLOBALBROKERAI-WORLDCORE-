@@ -10,6 +10,7 @@ from worldcore.kernel.events import Event
 from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
 from worldcore.omega_brain import OmegaCentralBrain
+from worldcore.omega_function_registry import OmegaFunctionRegistry
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
@@ -37,6 +38,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
+        self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -240,6 +242,20 @@ class OmegaControlPlane:
             actor_id="omega",
         )
         return result
+
+    def list_functions(self) -> dict[str, Any]:
+        """List the PICO–OMEGA main function and its explicitly linked subfunctions."""
+        self._require_authority()
+        return {
+            "parent": dict(self.function_registry.parent),
+            "subfunctions": self.function_registry.list_subfunctions(),
+            "validation": self.function_registry.validate(),
+        }
+
+    def validate_function_links(self) -> dict[str, Any]:
+        """Verify that all 100 registered subfunctions point to the main function."""
+        self._require_authority()
+        return self.function_registry.validate()
 
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
