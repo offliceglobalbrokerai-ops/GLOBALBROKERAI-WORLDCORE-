@@ -98,6 +98,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+export type KernelStatus = {
+  status?: "ready" | "degraded" | string;
+  health?: { ok?: boolean; status?: string; checks?: Record<string, Record<string, unknown>> };
+  database_integrity?: Record<string, unknown>;
+  audit_integrity?: Record<string, unknown>;
+  worker_pool?: Record<string, unknown>;
+  execution?: string;
+};
+
 export type CommerceOffering = {
   offering_id: string;
   name: string;
@@ -128,7 +137,7 @@ export const api = {
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   kernelHealth: () => request<Record<string, unknown>>("/kernel/health"),
-  kernelStatus: () => request<Record<string, unknown>>("/kernel/status"),
+  kernelStatus: () => request<KernelStatus>("/kernel/status"),
   kernelConfig: () => request<{ settings: Array<{ key: string; value: unknown; updated_at?: string }> }>("/kernel/config"),
   kernelSetConfig: (key: string, value: unknown) =>
     request<Record<string, unknown>>(`/kernel/config/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ value }) }),
