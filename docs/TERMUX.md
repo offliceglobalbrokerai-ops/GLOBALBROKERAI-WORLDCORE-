@@ -1,7 +1,7 @@
 # Termux installation
 
 This installer targets Android devices running the Termux app. It installs
-Python and Git through Termux packages, clones the repository only when the
+Python, Git and Node.js LTS through Termux packages, clones the repository only when the
 destination does not already exist, creates an isolated Python virtual
 environment, and installs the local WORLDCORE package.
 
