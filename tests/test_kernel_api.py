@@ -1,4 +1,5 @@
 """Kernel API authorization and persistence regressions."""
+import pytest
 from fastapi.testclient import TestClient
 
 from worldcore.app import create_app
@@ -222,3 +223,41 @@ def test_kernel_configuration_api_is_operator_only_and_rejects_secret_values(tmp
     deleted = client.delete("/kernel/config/runtime.log_level", headers=headers)
     assert deleted.status_code == 200
     assert deleted.json()["deleted"] is True
+
+def test_kernel_config_mutation_and_audit_are_atomic(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch, "kernel-config-atomic.sqlite3")
+    kernel = client.app.state.kernel
+    saved = client.put(
+        "/kernel/config/runtime.mode", headers=headers, json={"value": "safe"}
+    )
+    assert saved.status_code == 200
+    audit_before = client.get("/kernel/audit", headers=headers).json()["entries"]
+    original_append = kernel.store._append_event_transaction
+
+    def fail_audit(connection, event_id, event_name, payload, occurred_at, actor_id="system"):
+        if event_name.startswith("kernel.admin.config."):
+            raise OSError("audit database unavailable")
+        return original_append(connection, event_id, event_name, payload, occurred_at, actor_id)
+
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", fail_audit)
+    with pytest.raises(OSError, match="audit database unavailable"):
+        client.put(
+            "/kernel/config/runtime.mode", headers=headers, json={"value": "unsafe"}
+        )
+    assert client.get(
+        "/kernel/config/runtime.mode", headers=headers
+    ).json()["value"] == "safe"
+    assert client.get("/kernel/audit", headers=headers).json()["entries"] == audit_before
+
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", original_append)
+    updated = client.put(
+        "/kernel/config/runtime.mode", headers=headers, json={"value": "delete-me"}
+    )
+    assert updated.status_code == 200
+    audit_before_delete = client.get("/kernel/audit", headers=headers).json()["entries"]
+    monkeypatch.setattr(kernel.store, "_append_event_transaction", fail_audit)
+    with pytest.raises(OSError, match="audit database unavailable"):
+        client.delete("/kernel/config/runtime.mode", headers=headers)
+    assert client.get("/kernel/config/runtime.mode", headers=headers).json()["value"] == "delete-me"
+    assert client.get("/kernel/audit", headers=headers).json()["entries"] == audit_before_delete
+
