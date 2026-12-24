@@ -31,6 +31,12 @@ Select a database for every operation. The default is
 worldcore-kernel --database ./data/kernel.sqlite3 init
 worldcore-kernel --database ./data/kernel.sqlite3 status
 worldcore-kernel --database ./data/kernel.sqlite3 modules
+worldcore-kernel --database ./data/kernel.sqlite3 register example.module 1.0.0
+worldcore-kernel --database ./data/kernel.sqlite3 grant example.module example.read
+worldcore-kernel --database ./data/kernel.sqlite3 enable example.module
+worldcore-kernel --database ./data/kernel.sqlite3 disable example.module
+worldcore-kernel --database ./data/kernel.sqlite3 revoke example.module example.read
+worldcore-kernel --database ./data/kernel.sqlite3 unregister example.module
 worldcore-kernel --database ./data/kernel.sqlite3 audit
 worldcore-kernel --database ./data/kernel.sqlite3 backup ./backups/kernel.sqlite3
 worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.sqlite3
@@ -40,6 +46,8 @@ worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.
 - `status` reports storage, module dependency, capability, event-bus,
   resource-accounting and audit health.
 - `modules` prints the persisted module registry as JSON.
+- `register`, `enable`, `disable` and `unregister` manage declarative module lifecycle.
+- `grant` and `revoke` manage explicit module capability grants.
 - `audit` verifies the audit hash chain and event linkage.
 - `backup` creates a new consistent backup and verifies SQLite, foreign keys
   and audit integrity before reporting success.
