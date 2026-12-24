@@ -111,3 +111,44 @@ class OmegaCapabilityRegistry:
             "normalized_request": normalized,
             "domain_execution_status": "not_implemented",
         }
+
+    def validate_subfunction_result(
+        self, function_id: str, request_id: str, scope_id: str, result: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Validate a JSON result envelope for the selected capability's .02 subfunction."""
+        normalized_id = str(function_id).zfill(3)
+        subfunction = self.get_subfunction(normalized_id)
+        # Ensure the catalog declares the second, result-validation subfunction.
+        function = next(
+            item for item in self._load()["functions"]
+            if item["function_id"] == normalized_id
+        )
+        second = next(
+            (item for item in function["subfunctions"]
+             if item["subfunction_id"] == f"{normalized_id}.02"),
+            None,
+        )
+        if second is None or second.get("operation") != "validate_result":
+            raise OmegaCapabilityError(f"Result validator is not registered for {normalized_id}")
+        if not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 128:
+            raise OmegaCapabilityError("request_id must be a non-empty string of at most 128 characters")
+        if not isinstance(scope_id, str) or not scope_id.strip() or len(scope_id) > 160:
+            raise OmegaCapabilityError("scope_id must be a non-empty string of at most 160 characters")
+        if not isinstance(result, Mapping):
+            raise OmegaCapabilityError("result must be an object")
+        try:
+            encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise OmegaCapabilityError("result must contain JSON-compatible values") from exc
+        if len(encoded.encode("utf-8")) > 65_536:
+            raise OmegaCapabilityError("result exceeds 65536 bytes")
+        return {
+            "valid": True,
+            "function_id": normalized_id,
+            "subfunction_id": second["subfunction_id"],
+            "checks": {"object": True, "json_serializable": True, "size_limit": True},
+            "request_id": request_id.strip(),
+            "scope_id": scope_id.strip(),
+            "domain_execution_status": "not_implemented",
+        }
+
