@@ -4,8 +4,11 @@ import os
 import stat
 
 import pytest
-from tools.kernel_license_issuer import generate_keypair, issue_license
+from tools.kernel_license_issuer import (
+    generate_keypair, issue_license, issue_revocation_manifest,
+)
 from worldcore.kernel.licensing import KernelLicenseVerifier
+from worldcore.kernel.revocation import KernelLicenseRevocationVerifier
 
 
 def _claims():
@@ -98,3 +101,35 @@ def test_refuses_to_overwrite_existing_private_key(tmp_path):
     with pytest.raises(FileExistsError):
         generate_keypair(private_path, "release-test", "a-long-test-password")
     assert private_path.read_text(encoding="utf-8") == "keep"
+
+
+def test_issued_revocation_manifest_is_accepted_by_customer_verifier(tmp_path):
+    private_path = tmp_path / "issuer.pem"
+    manifest = generate_keypair(private_path, "release-test", "a-long-test-password")
+    document = issue_revocation_manifest(
+        ["lic-revoked-001"],
+        sequence=7,
+        key_id="release-test",
+        private_path=private_path,
+        password="a-long-test-password",
+    )
+    public_key = base64.b64decode(manifest["public_key_base64"])
+    result = KernelLicenseRevocationVerifier({"release-test": public_key}).verify(
+        document
+    )
+    assert result.valid is True
+    assert result.sequence == 7
+    assert result.revoked_license_ids == ("lic-revoked-001",)
+
+
+def test_revocation_issuer_rejects_duplicate_license_ids(tmp_path):
+    private_path = tmp_path / "issuer.pem"
+    generate_keypair(private_path, "release-test", "a-long-test-password")
+    with pytest.raises(ValueError, match="unique list"):
+        issue_revocation_manifest(
+            ["lic-duplicate", "lic-duplicate"],
+            sequence=1,
+            key_id="release-test",
+            private_path=private_path,
+            password="a-long-test-password",
+        )
