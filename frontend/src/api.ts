@@ -82,9 +82,14 @@ export type IntelligenceEvent = { event_id: string; event_type: string; subject:
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem("worldcore.session.token");
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers }
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers
+    }
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -102,6 +107,12 @@ export type CommerceOffering = {
 };
 
 export const api = {
+  authLogin: (payload: { email: string; password: string }) =>
+    request<{ mfa_required: boolean; challenge_token?: string; access_token?: string; user?: Record<string, unknown> }>("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  authVerifyMfa: (payload: { challenge_token: string; code: string }) =>
+    request<{ access_token: string; user: Record<string, unknown> }>("/auth/mfa/verify", { method: "POST", body: JSON.stringify(payload) }),
+  authMe: () => request<Record<string, unknown>>("/auth/me"),
+  authLogout: () => request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }),
   commerceOfferings: () => request<{ offerings: CommerceOffering[]; sellable_offering_ids: string[]; checkout_enabled: boolean }>("/commerce/offerings"),
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
