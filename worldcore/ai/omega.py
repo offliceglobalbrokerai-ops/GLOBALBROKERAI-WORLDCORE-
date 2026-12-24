@@ -61,6 +61,10 @@ class OMEGAControlPlane:
             "authority": "OMEGA",
             "status": "bound",
             "count": len(modules),
+            "state_counts": {
+                state: sum(item.state.value == state for item in modules)
+                for state in ("registered", "enabled", "disabled")
+            },
             "modules": [
                 {
                     "module_id": item.module_id,
@@ -74,18 +78,53 @@ class OMEGAControlPlane:
             "event_subscribers": kernel.events.subscriber_count(),
         }
 
+    def register_module(
+        self,
+        module_id: str,
+        version: str,
+        dependencies: tuple[str, ...] = (),
+        dependency_constraints: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """Register declarative module metadata through the single Kernel authority."""
+        with self._lock:
+            if self._kernel is None:
+                raise RuntimeError("OMEGA kernel authority is not bound")
+            entry = self._kernel.register_module(
+                module_id, version, dependencies, dependency_constraints
+            )
+            return self._module_record(entry)
+
+    def unregister_module(self, module_id: str) -> dict[str, Any]:
+        """Remove a disabled module only when Kernel confirms it has no dependents."""
+        with self._lock:
+            if self._kernel is None:
+                raise RuntimeError("OMEGA kernel authority is not bound")
+            entry = self._kernel.unregister_module(module_id)
+            return {
+                "authority": "OMEGA",
+                "module_id": entry.module_id,
+                "version": entry.version,
+                "state": "unregistered",
+            }
+
+    @staticmethod
+    def _module_record(entry: Any) -> dict[str, Any]:
+        return {
+            "authority": "OMEGA",
+            "module_id": entry.module_id,
+            "version": entry.version,
+            "state": entry.state.value,
+            "dependencies": list(entry.dependencies),
+            "dependency_constraints": dict(entry.dependency_constraints),
+        }
+
     def enable_module(self, module_id: str) -> dict[str, Any]:
         """Coordinate an authorized-by-caller lifecycle transition through Kernel."""
         with self._lock:
             if self._kernel is None:
                 raise RuntimeError("OMEGA kernel authority is not bound")
             entry = self._kernel.enable_module(module_id)
-            return {
-                "authority": "OMEGA",
-                "module_id": entry.module_id,
-                "version": entry.version,
-                "state": entry.state.value,
-            }
+            return self._module_record(entry)
 
     def disable_module(self, module_id: str) -> dict[str, Any]:
         """Coordinate a dependency-safe module disable through Kernel."""
@@ -93,12 +132,7 @@ class OMEGAControlPlane:
             if self._kernel is None:
                 raise RuntimeError("OMEGA kernel authority is not bound")
             entry = self._kernel.disable_module(module_id)
-            return {
-                "authority": "OMEGA",
-                "module_id": entry.module_id,
-                "version": entry.version,
-                "state": entry.state.value,
-            }
+            return self._module_record(entry)
 
     def start(self) -> dict[str, Any]:
         """Explicitly start the worker fleet; repeated starts are rejected."""
