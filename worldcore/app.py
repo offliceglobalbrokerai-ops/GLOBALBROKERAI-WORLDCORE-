@@ -640,6 +640,7 @@ def create_app(
                 )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event("kernel.plugin.registered", {"plugin_id": payload.plugin_id, "version": payload.version, "permissions": list(payload.permissions)})
         return application.state.plugin_engine.get(payload.plugin_id)
 
     @application.delete("/plugins/{plugin_id}", tags=["plugins"])
@@ -667,6 +668,7 @@ def create_app(
                 )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        kernel.record_event("kernel.plugin.enabled", {"plugin_id": plugin_id})
         return application.state.plugin_engine.get(plugin_id)
 
     @application.post("/plugins/{plugin_id}/disable", tags=["plugins"])
@@ -681,6 +683,7 @@ def create_app(
                 )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        kernel.record_event("kernel.plugin.disabled", {"plugin_id": plugin_id})
         return application.state.plugin_engine.get(plugin_id)
 
     @application.post("/plugins/{plugin_id}/permissions/grant", tags=["plugins"])
@@ -692,6 +695,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        kernel.record_event("kernel.plugin.permission.granted", {"plugin_id": plugin_id, "permission": payload.permission})
         return application.state.plugin_engine.get(plugin_id)
 
     @application.post("/plugins/{plugin_id}/permissions/revoke", tags=["plugins"])
@@ -701,6 +705,7 @@ def create_app(
             kernel.store.delete_grant(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
+        kernel.record_event("kernel.plugin.permission.revoked", {"plugin_id": plugin_id, "permission": payload.permission})
         return application.state.plugin_engine.get(plugin_id)
 
     @application.post("/pico/analyze", tags=["pico"])
