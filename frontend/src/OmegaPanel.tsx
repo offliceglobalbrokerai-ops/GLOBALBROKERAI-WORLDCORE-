@@ -30,6 +30,23 @@ export default function OmegaPanel() {
   ], null, 2));
   const [priorityBusy, setPriorityBusy] = useState(false);
   const [priorityResult, setPriorityResult] = useState<OmegaTaskPrioritization | null>(null);
+  const [activeSection, setActiveSection] = useState("overview");
+  const sectionLinks = [
+    { id: "brain", title: "Centrální mozek", target: "CENTRAL BRAIN" },
+    { id: "decision", title: "Rozhodovací centrum", target: "CENTRAL DECISION ENGINE" },
+    { id: "priority", title: "Prioritizace úkolů", target: "CENTRAL PRIORITY CONTROL" },
+    { id: "agents", title: "Registr agentů", target: "CENTRAL AGENT REGISTRY" },
+    { id: "coordination", title: "Koordinace procesů", target: "OMEGA WORKFLOW" },
+    { id: "memory", title: "Paměť a konflikty", target: "CONTEXT INTELLIGENCE" },
+    { id: "audit", title: "Audit a historie", target: "AUDIT" },
+  ];
+  const openSection = (id: string, target: string) => {
+    setActiveSection(id);
+    const headings = Array.from(document.querySelectorAll<HTMLElement>(".omega-panel .subheading"));
+    const heading = headings.find((item) => item.textContent?.toUpperCase().includes(target));
+    heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
 
   const refresh = useCallback(async () => {
     setError("");
@@ -136,6 +153,25 @@ export default function OmegaPanel() {
       {error && <p className="alert" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
       {loading ? <p className="muted">Loading OMEGA inventory...</p> : status ? <>
+        <div className="omega-section-launcher">
+          <div className="subheading">OMEGA · PŘEHLED HLAVNÍCH ČÁSTÍ</div>
+          <p className="muted">Vyber část. Panel tě přesune přímo na její funkce a aktuální stav.</p>
+          <div className="omega-section-grid">
+            <button type="button" className={activeSection === "overview" ? "omega-section-card active" : "omega-section-card"} onClick={() => { setActiveSection("overview"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+              <strong>Celkový přehled</strong><small>Stav OMEGA, připravenost a napojení</small><span>{status.readiness.toUpperCase()}</span>
+            </button>
+            {sectionLinks.map((item) => <button type="button" key={item.id} className={activeSection === item.id ? "omega-section-card active" : "omega-section-card"} onClick={() => openSection(item.id, item.target)}>
+              <strong>{item.title}</strong><small>Otevřít funkce a stav části</small><span>OTEVŘÍT ČÁST →</span>
+            </button>)}
+          </div>
+          <div className="omega-completion-summary">
+            <div><strong>{status.enabled_count}/{status.module_count}</strong><small>aktivní moduly</small></div>
+            <div><strong>{status.initialized_service_count}/{status.service_count}</strong><small>inicializované služby</small></div>
+            <div><strong>{status.agent_fleet.configured_handler_count}/{status.agent_count}</strong><small>agenti s handlerem</small></div>
+            <div><strong>{status.production_ready ? "ANO" : "NE"}</strong><small>produkční certifikace</small></div>
+          </div>
+        </div>
+
         <div className="status-list">
           <div className="status-row"><span>Central Brain</span><strong>{status.central_brain.version} · {status.central_brain.mode}</strong></div>
           <div className="status-row"><span>Autonomous execution</span><strong>DISABLED</strong></div>
