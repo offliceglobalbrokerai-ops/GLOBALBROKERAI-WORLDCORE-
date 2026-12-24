@@ -46,3 +46,8 @@ A passing unit suite does not replace full-suite, Linux integration, adversarial
 ## API
 
 The local API exposes `GET /kernel/self-doctor` for the same read-only report. It returns the overall metadata-kernel health, prioritized findings, evidence, and a safe recommended next step. It does not expose arbitrary repair-handler registration or an unauthenticated repair-execution endpoint. Approval/execution remains an in-process privileged integration until durable plan storage, role enforcement, and restart-safe rollback records are implemented.
+
+
+## Workspace panel
+
+The main workspace includes a Kernel Self-Doctor panel backed by `GET /kernel/self-doctor` and `GET /kernel/repairs/operations`. It displays severity, evidence summary, recommended next steps, and the reviewed repair-operation catalogue. The panel does not expose a generic command runner or execute a repair from a diagnostic finding.
