@@ -112,10 +112,16 @@ export type IntelligenceEvent = { event_id: string; event_type: string; subject:
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
+export function setApiAccessToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) window.sessionStorage.setItem("worldcore_access_token", token);
+  else window.sessionStorage.removeItem("worldcore_access_token");
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers }
+    headers: { "Content-Type": "application/json", ...(typeof window !== "undefined" && window.sessionStorage.getItem("worldcore_access_token") ? { Authorization: `Bearer ${window.sessionStorage.getItem("worldcore_access_token")}` } : {}), ...init?.headers }
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -125,6 +131,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  registerAccount: (payload: { email: string; display_name: string; password: string }) =>
+    request<{ user_id: string; email: string; display_name: string }>("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  loginAccount: (payload: { email: string; password: string }) =>
+    request<{ user: { user_id: string; email: string; display_name: string }; access_token: string; token_type: string; expires_in: number }>("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
+  currentAccount: () =>
+    request<{ user_id: string; email: string; display_name: string }>("/auth/me"),
+  logoutAccount: () =>
+    request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }),
+  organizations: () =>
+    request<{ organizations: Array<{ organization_id: string; name: string; role?: string }> }>("/organizations"),
+  createOrganization: (name: string) =>
+    request<{ organization_id: string; name: string }>("/organizations", { method: "POST", body: JSON.stringify({ name }) }),
+  tenantPlugins: (organizationId: string) =>
+    request<{ plugins: Array<{ plugin_id: string; version: string; description: string; permissions: string[]; granted_permissions: string[] }> }>(`/organizations/${encodeURIComponent(organizationId)}/plugins`),
+  tenantPluginPackages: (organizationId: string, pluginId: string) =>
+    request<{ packages: Array<{ version: string; status?: string; sha256?: string }> }>(`/organizations/${encodeURIComponent(organizationId)}/plugins/${encodeURIComponent(pluginId)}/packages`),
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
