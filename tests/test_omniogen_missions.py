@@ -492,3 +492,91 @@ def test_external_task_retry_requires_fresh_approved_preview_and_consumes_it_onc
     attempts = client.get(f"/tasks/{task_id}/attempts").json()["attempts"]
     assert [item["status"] for item in attempts] == ["failed", "succeeded"]
     assert client.get("/omniogen/missions/evidence/verify").json()["valid"] is True
+
+
+def test_impact_preview_returns_read_only_budget_snapshot_and_policy(tmp_path):
+    app, client = _setup(tmp_path)
+    mission_id = _create(client).json()["mission_id"]
+    authorized = client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read",
+        "steps": 1, "cost_units": 2, "impact_units": 1,
+    })
+    assert authorized.status_code == 200
+
+    response = client.post("/omniogen/impact-preview", json={
+        "mission_id": mission_id, "action": "files.read",
+        "target": "workspace/project", "capability": "files.read",
+        "estimated_steps": 1, "estimated_cost_units": 2,
+        "estimated_impact_units": 1, "reversibility": "reversible",
+        "external_side_effect": False, "data_sensitivity": "internal",
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["decision"] == "allow"
+    assert payload["budget_snapshot"] == {
+        "steps": {"used": 1, "maximum": 2, "remaining": 1, "requested": 1},
+        "cost": {"used": 2, "maximum": 5, "remaining": 3, "requested": 2},
+        "impact": {"used": 1, "maximum": 3, "remaining": 2, "requested": 1},
+    }
+    assert payload["approval_policy"]["medium_risk_or_higher_requires_human_approval"] is True
+    assert payload["approval_policy"]["approval_window_minutes"] == 15
+    assert payload["budget_consumed"] is False
+    assert payload["execution_started"] is False
+    current = client.get(f"/omniogen/missions/{mission_id}").json()
+    assert current["used_steps"] == 1
+    assert current["used_cost_units"] == 2
+    assert current["used_impact_units"] == 1
+    assert client.get("/omniogen/missions/evidence/verify").json()["valid"] is True
+
+
+def test_impact_preview_blocks_over_budget_and_critical_actions(tmp_path):
+    _app, client = _setup(tmp_path)
+    mission_id = _create(client).json()["mission_id"]
+    over_budget = client.post("/omniogen/impact-preview", json={
+        "mission_id": mission_id, "action": "files.read",
+        "target": "workspace/project", "capability": "files.read",
+        "estimated_steps": 3, "estimated_cost_units": 0,
+        "estimated_impact_units": 0,
+    })
+    assert over_budget.status_code == 200
+    assert over_budget.json()["decision"] == "block"
+    assert "step_budget_exceeded" in over_budget.json()["reasons"]
+    assert over_budget.json()["budget_snapshot"]["steps"]["remaining"] == 2
+
+    critical = client.post("/omniogen/impact-preview", json={
+        "mission_id": mission_id, "action": "financial_transfer",
+        "target": "external-account", "capability": "files.read",
+        "estimated_steps": 1, "estimated_cost_units": 0,
+        "estimated_impact_units": 0,
+    })
+    assert critical.status_code == 200
+    assert critical.json()["decision"] == "block"
+    assert "critical_action_requires_separate_specialized_workflow" in critical.json()["reasons"]
+    with app.state.impact_approval_store._connect() as db:
+        rows = db.execute(
+            "SELECT approval_status FROM omniogen_impact_previews ORDER BY created_at"
+        ).fetchall()
+    assert [row["approval_status"] for row in rows] == ["not_required", "not_required"]
+
+
+def test_ai_impact_preview_rejects_prompt_over_utf8_byte_limit(tmp_path):
+    app = create_app(tmp_path / "impact-prompt-limit.sqlite3")
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Bounded prompt size test",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 1,
+    })
+    assert mission.status_code == 201
+    response = client.post("/omniogen/impact-preview", json={
+        "mission_id": mission.json()["mission_id"],
+        "action": "ai.task.execute",
+        "target": "ollama:small",
+        "capability": "ai.execute",
+        "context": {"task_prompt": "ě" * 30_001},
+    })
+    assert response.status_code == 422
+    with app.state.impact_approval_store._connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM omniogen_impact_previews").fetchone()[0] == 0
