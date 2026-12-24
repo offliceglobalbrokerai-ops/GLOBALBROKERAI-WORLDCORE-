@@ -15,6 +15,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [sensitivity, setSensitivity] = useState<"public" | "internal" | "confidential" | "restricted">("internal");
   const [result, setResult] = useState<ImpactPreviewResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [decisionBusy, setDecisionBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function preview() {
@@ -28,6 +29,16 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
     finally { setBusy(false); }
+  }
+
+  async function decide(decision: "approved" | "rejected") {
+    if (!result?.preview_id) return;
+    setDecisionBusy(true); setError("");
+    try {
+      const updated = await api.decideImpactPreview(result.preview_id, decision);
+      setResult(current => current ? { ...current, approval_status: updated.approval_status } : current);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Rozhodnutí se nepodařilo uložit."); }
+    finally { setDecisionBusy(false); }
   }
 
   return <div className="omni-detail">
@@ -58,11 +69,17 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
+      <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
+      <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
+      {result.approval_status === "pending" && <div className="omni-tabs">
+        <button className="omni-button primary" type="button" disabled={decisionBusy} onClick={() => void decide("approved")}>Schválit přesně tento plán</button>
+        <button className="omni-button" type="button" disabled={decisionBusy} onClick={() => void decide("rejected")}>Zamítnout plán</button>
+      </div>}
       {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{reason.replaceAll("_", " ")}</li>)}</ul></>}
       <h4>Opatření</h4><ul>{result.mitigations.map(item => <li key={item}>{item}</li>)}</ul>
       <div className="omni-row"><span>Rozpočet spotřebován</span><strong>{result.budget_consumed ? "ANO" : "NE"}</strong></div>
       <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
-      <p className="omni-note">Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení zatím není workflow; akce vyžadující schválení se automaticky nespouštějí.</p>
+      <p className="omni-note">Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení je uloženo pro přesný hash plánu, organizaci a 15minutové okno. Pro spuštění AI úlohy musí být její požadavek navázán na stejné ID schválení; změna plánu schválení zneplatní.</p>
     </div>}
   </div>;
 }
