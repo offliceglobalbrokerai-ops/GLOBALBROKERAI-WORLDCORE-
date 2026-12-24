@@ -161,3 +161,49 @@ def test_omega_degrades_when_one_worker_exits_unexpectedly():
     finally:
         omega.stop(timeout=2)
         orchestrator.shutdown()
+
+
+
+def test_omega_binds_kernel_and_exposes_metadata_only_module_inventory(tmp_path):
+    from worldcore.kernel.runtime import Kernel
+
+    orchestrator = AIOrchestrator()
+    kernel = Kernel(tmp_path / "omega-authority.sqlite3")
+    try:
+        kernel.register_module("module.alpha", "1.0.0")
+        kernel.enable_module("module.alpha")
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        assert omega.module_inventory()["status"] == "unbound"
+        omega.bind_kernel(kernel)
+        inventory = omega.module_inventory()
+        assert inventory["authority"] == "OMEGA"
+        assert inventory["status"] == "bound"
+        assert inventory["count"] == 1
+        assert inventory["modules"] == [{
+            "module_id": "module.alpha",
+            "version": "1.0.0",
+            "state": "enabled",
+            "dependencies": [],
+            "dependency_constraints": {},
+        }]
+        assert omega.snapshot()["central_authority"]["count"] == 1
+    finally:
+        orchestrator.shutdown()
+        kernel.store.close()
+
+
+def test_omega_rejects_rebinding_to_a_different_kernel(tmp_path):
+    from worldcore.kernel.runtime import Kernel
+
+    orchestrator = AIOrchestrator()
+    first = Kernel(tmp_path / "omega-first.sqlite3")
+    second = Kernel(tmp_path / "omega-second.sqlite3")
+    try:
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        omega.bind_kernel(first)
+        with pytest.raises(RuntimeError, match="another kernel"):
+            omega.bind_kernel(second)
+    finally:
+        orchestrator.shutdown()
+        first.store.close()
+        second.store.close()
