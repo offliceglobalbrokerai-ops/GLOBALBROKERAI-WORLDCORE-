@@ -13,7 +13,7 @@
       "required": ["product_id", "sequence", "issued_at", "revoked_license_ids"],
       "properties": {
         "product_id": {"const": "globalbrokerai.kernel"},
-        "sequence": {"type": "integer", "minimum": 1},
+        "sequence": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
         "issued_at": {"type": "string", "format": "date-time"},
         "revoked_license_ids": {
           "type": "array", "maxItems": 100000, "uniqueItems": true,
