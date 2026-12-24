@@ -50,7 +50,13 @@ class Kernel:
         self.repair_executor = RepairExecutor(
             {},
             audit=lambda event, payload: self.record_event(
-                event, dict(payload), actor_id="kernel-self-doctor"
+                event,
+                dict(payload),
+                actor_id=str(
+                    payload.get("approved_by")
+                    or payload.get("requested_by")
+                    or "kernel-self-doctor"
+                ),
             ),
         )
 
