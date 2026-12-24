@@ -74,6 +74,15 @@ class KernelExecutionGateway:
             return bool(cancel_pending(execution_id))
         return self.supervisor.cancel(execution_id)
 
+    def recover_orphaned_executions(
+        self, execution_ids: list[str]
+    ) -> dict[str, int] | None:
+        """Delegate stale execution cleanup to the configured OS containment layer."""
+        recover = getattr(self.supervisor, "recover_orphaned_executions", None)
+        if not callable(recover):
+            return None
+        return recover(execution_ids)
+
     def clear_cancelled(self, execution_id: str) -> None:
         clear = getattr(self.supervisor, "clear_cancelled", None)
         if callable(clear):
