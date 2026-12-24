@@ -40,9 +40,12 @@ timestamp, enabling deterministic tests and controlled incident reviews.
 
 ## API
 
-The component is exposed as `kernel.recovery_manager`. It is currently a
-Python library interface; no customer-facing HTTP route or graphical Control
-Center screen is claimed by this implementation.
+The component is exposed as `kernel.recovery_manager` and through the authenticated
+operator endpoint `GET /kernel/recovery-assessment`. Access requires an account
+with the global_admin, reviewer, or auditor jurisdiction role. The optional
+`stale_after_seconds` query parameter is bounded from 1 to 604800 seconds. This
+is a JSON API surface; a graphical Control Center screen is not claimed by this
+implementation.
 
 ## Verification
 
