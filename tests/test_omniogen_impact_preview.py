@@ -120,6 +120,12 @@ def test_impact_preview_blocks_missing_capability_forbidden_action_and_budget_ov
     assert unsupported.json()["decision"] == "block"
     assert "action_not_supported_by_generic_preview" in unsupported.json()["reasons"]
 
+    unknown_provider = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], target="provider-not-registered:small"
+    ))
+    assert unknown_provider.json()["decision"] == "block"
+    assert "provider_not_available" in unknown_provider.json()["reasons"]
+
     missing_prompt = client.post("/omniogen/impact-preview", json=_plan(
         mission["mission_id"], context={}
     ))
