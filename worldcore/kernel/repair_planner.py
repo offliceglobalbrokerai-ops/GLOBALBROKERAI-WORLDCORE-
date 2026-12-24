@@ -125,7 +125,9 @@ class RepairPlanner:
             if proposal.finding_id not in known:
                 raise RepairOperationError("proposal references an unknown finding")
             if proposal.risk != operation.risk or proposal.reversible != operation.reversible:
-                raise RepairOperationError("proposal risk/reversibility does not match registered operation")
+                raise RepairOperationError(
+                    "proposal risk/reversibility does not match registered operation"
+                )
             key = (proposal.finding_id, proposal.operation)
             if key in seen:
                 raise RepairOperationError("duplicate repair proposal")
@@ -184,7 +186,10 @@ class RepairExecutor:
             raise RepairError("plan has already been staged")
         token = secrets.token_urlsafe(24)
         self._runs[plan.plan_id] = _Execution(plan=plan, approval_token=token)
-        self._audit("kernel.repair.plan_staged", {"plan_id": plan.plan_id, "items": len(plan.items)})
+        self._audit(
+            "kernel.repair.plan_staged",
+            {"plan_id": plan.plan_id, "items": len(plan.items)},
+        )
         return token
 
     def approve(self, plan_id: str, token: str, *, approved_by: str) -> None:
@@ -210,7 +215,9 @@ class RepairExecutor:
             for item in run.plan.items:
                 operation = self._operations.get(item.operation)
                 if operation is None:
-                    raise RepairOperationError(f"operation is no longer registered: {item.operation}")
+                    raise RepairOperationError(
+                        f"operation is no longer registered: {item.operation}"
+                    )
                 if operation.risk != item.risk or operation.reversible != item.reversible:
                     raise RepairOperationError("registered operation changed after planning")
                 result = operation.apply(item.parameters)
