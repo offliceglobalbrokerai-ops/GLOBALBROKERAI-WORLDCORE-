@@ -12,6 +12,13 @@ A modular, local-first intelligence platform designed to run without mandatory p
 - External integrations must be opt-in and document their cost and data handling.
 
 
+## Kernel operator access
+
+Administrative Kernel API routes require a bearer account session and an
+explicit `WORLDCORE_KERNEL_ADMINS` user-ID allowlist. See
+[`docs/KERNEL_STANDALONE.md`](docs/KERNEL_STANDALONE.md) before enabling the
+control center in a deployment.
+
 ## Standalone WORLDCORE Kernel
 
 The kernel can be initialized and operated independently of the platform API:
