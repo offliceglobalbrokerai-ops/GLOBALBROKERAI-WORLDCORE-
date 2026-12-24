@@ -99,6 +99,8 @@ export type ImpactPreviewResult = {
   model: string;
   preview_id: string;
   plan_hash: string;
+  requested_by: string;
+  decided_by?: string | null;
   approval_status: "pending" | "approved" | "rejected" | "not_required" | "expired" | string;
   expires_at: string;
 };
