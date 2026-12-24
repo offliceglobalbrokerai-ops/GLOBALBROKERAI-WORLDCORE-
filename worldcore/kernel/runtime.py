@@ -322,12 +322,15 @@ class Kernel:
         if inserted:
             self.events.publish(event)
 
+    @_lifecycle_synchronized
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
 
+    @_lifecycle_synchronized
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_audit(limit)
 
+    @_lifecycle_synchronized
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
