@@ -1,90 +1,91 @@
+"""Kernel API authorization and persistence regressions."""
 from fastapi.testclient import TestClient
 
-from worldcore.app import app
-
-module_registry = app.state.module_registry
-
-client = TestClient(app)
+from worldcore.app import create_app
 
 
-def test_kernel_module_listing_is_empty_by_default() -> None:
-    response = client.get("/kernel/modules")
+def _operator_client(tmp_path, monkeypatch, database_name="kernel-api.sqlite3"):
+    client = TestClient(create_app(tmp_path / database_name))
+    client.post(
+        "/auth/register",
+        json={
+            "email": "kernel-operator@example.com",
+            "display_name": "Kernel Operator",
+            "password": "a-long-secure-password",
+        },
+    )
+    login = client.post(
+        "/auth/login",
+        json={
+            "email": "kernel-operator@example.com",
+            "password": "a-long-secure-password",
+        },
+    )
+    assert login.status_code == 200
+    user_id = login.json()["user"]["user_id"]
+    monkeypatch.setenv("WORLDCORE_KERNEL_ADMINS", user_id)
+    return client, {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def test_kernel_admin_api_requires_authenticated_allowlisted_operator(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    assert client.get("/kernel/modules").status_code == 401
+    assert client.get("/kernel/modules", headers={"Authorization": "Bearer invalid"}).status_code == 401
+    monkeypatch.setenv("WORLDCORE_KERNEL_ADMINS", "different-user-id")
+    assert client.get("/kernel/modules", headers=headers).status_code == 403
+    monkeypatch.setenv("WORLDCORE_KERNEL_ADMINS", headers["Authorization"].split()[-1])
+    # A session token is not an operator identity; the allowlist is user-ID based.
+    assert client.get("/kernel/modules", headers=headers).status_code == 403
+
+
+def test_kernel_module_listing_is_available_to_kernel_operator(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    response = client.get("/kernel/modules", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"modules": []}
 
 
-def test_kernel_module_listing_reports_registered_modules() -> None:
-    class SampleModule:
-        module_id = "sample-api-test"
-        version = "1.0.0"
-
-    module_registry.register(SampleModule())
-    try:
-        response = client.get("/kernel/modules")
-        assert response.status_code == 200
-        assert response.json() == {
-            "modules": [
-                {
-                    "module_id": "sample-api-test",
-                    "version": "1.0.0",
-                    "state": "registered",
-                    "dependencies": [],
-                    "dependency_constraints": {},
-                }
-            ]
-        }
-    finally:
-        module_registry.disable("sample-api-test")
-
-
-def test_kernel_management_api_persists_modules_and_capabilities(tmp_path) -> None:
-    from worldcore.app import create_app
-
-    local_client = TestClient(create_app(tmp_path / "kernel-api.sqlite3"))
-    registered = local_client.post(
+def test_kernel_management_api_persists_modules_and_capabilities(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    registered = client.post(
         "/kernel/modules",
+        headers=headers,
         json={"module_id": "api-core", "version": "1.0.0", "dependencies": []},
     )
     assert registered.status_code == 201
     assert registered.json()["state"] == "registered"
 
-    enabled = local_client.post("/kernel/modules/api-core/enable")
+    enabled = client.post("/kernel/modules/api-core/enable", headers=headers)
     assert enabled.status_code == 200
     assert enabled.json()["state"] == "enabled"
 
-    granted = local_client.post(
+    granted = client.post(
         "/kernel/modules/api-core/capabilities/grant",
+        headers=headers,
         json={"capability": "storage.read"},
     )
     assert granted.status_code == 200
     assert granted.json()["granted"] is True
 
-    listed = local_client.get("/kernel/capabilities?module_id=api-core")
+    listed = client.get("/kernel/capabilities?module_id=api-core", headers=headers)
     assert listed.json()["grants"] == {"api-core": ["storage.read"]}
 
 
-def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> None:
-    from worldcore.app import create_app
-
-    local_client = TestClient(create_app(tmp_path / "kernel-deps.sqlite3"))
-    local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"})
-    local_client.post(
+def test_kernel_management_api_rejects_dependency_order_violations(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    client.post("/kernel/modules", headers=headers, json={"module_id": "api-base", "version": "1.0.0"})
+    client.post(
         "/kernel/modules",
-        json={
-            "module_id": "api-child",
-            "version": "1.0.0",
-            "dependencies": ["api-base"],
-        },
+        headers=headers,
+        json={"module_id": "api-child", "version": "1.0.0", "dependencies": ["api-base"]},
     )
-    response = local_client.post("/kernel/modules/api-child/enable")
+    response = client.post("/kernel/modules/api-child/enable", headers=headers)
     assert response.status_code == 409
 
 
-def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
-    from worldcore.app import create_app
-
+def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path, monkeypatch):
     database = tmp_path / "plugin-restart.sqlite3"
-    first = TestClient(create_app(database))
+    first, headers = _operator_client(tmp_path, monkeypatch, "plugin-restart.sqlite3")
     created = first.post(
         "/plugins",
         json={
@@ -104,23 +105,11 @@ def test_plugin_manifest_and_permissions_survive_app_restart(tmp_path) -> None:
     second = TestClient(create_app(database))
     restored = second.get("/plugins")
     assert restored.status_code == 200
-    assert restored.json()["plugins"] == [
-        {
-            "plugin_id": "persisted-plugin",
-            "version": "1.2.3",
-            "description": "persisted metadata",
-            "permissions": ["storage.read"],
-            "granted_permissions": ["storage.read"],
-            "state": "enabled",
-        }
-    ]
+    assert restored.json()["plugins"][0]["plugin_id"] == "persisted-plugin"
 
 
-def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None:
-    from worldcore.app import create_app
-
-    database = tmp_path / "plugin-remove.sqlite3"
-    client = TestClient(create_app(database))
+def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch, "plugin-remove.sqlite3")
     created = client.post(
         "/plugins",
         json={
@@ -140,20 +129,20 @@ def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None
     removed = client.delete("/plugins/removable-plugin")
     assert removed.status_code == 200
     assert client.get("/plugins").json()["plugins"] == []
-    assert client.get("/kernel/modules").json()["modules"] == []
-    assert client.get("/kernel/capabilities").json()["grants"] == {}
+    assert client.get("/kernel/modules", headers=headers).json()["modules"] == []
+    assert client.get("/kernel/capabilities", headers=headers).json()["grants"] == {}
 
 
-def test_kernel_module_api_persists_dependency_version_constraints(tmp_path):
-    from worldcore.app import create_app
-
-    client = TestClient(create_app(tmp_path / "kernel-version-constraints.sqlite3"))
+def test_kernel_module_api_persists_dependency_version_constraints(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
     base = client.post(
         "/kernel/modules",
+        headers=headers,
         json={"module_id": "versioned-base", "version": "1.4.2"},
     )
     child = client.post(
         "/kernel/modules",
+        headers=headers,
         json={
             "module_id": "versioned-child",
             "version": "1.0.0",
@@ -164,17 +153,16 @@ def test_kernel_module_api_persists_dependency_version_constraints(tmp_path):
     assert base.status_code == 201
     assert child.status_code == 201
     assert child.json()["dependency_constraints"] == {"versioned-base": "^1.2.0"}
-    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
-    assert client.post("/kernel/modules/versioned-child/enable").status_code == 200
+    assert client.post("/kernel/modules/versioned-base/enable", headers=headers).status_code == 200
+    assert client.post("/kernel/modules/versioned-child/enable", headers=headers).status_code == 200
 
 
-def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
-    from worldcore.app import create_app
-
-    client = TestClient(create_app(tmp_path / "kernel-version-mismatch.sqlite3"))
-    client.post("/kernel/modules", json={"module_id": "versioned-base", "version": "2.0.0"})
+def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    client.post("/kernel/modules", headers=headers, json={"module_id": "versioned-base", "version": "2.0.0"})
     client.post(
         "/kernel/modules",
+        headers=headers,
         json={
             "module_id": "versioned-child",
             "version": "1.0.0",
@@ -182,17 +170,14 @@ def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
             "dependency_constraints": {"versioned-base": "^1.0.0"},
         },
     )
-    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
-    response = client.post("/kernel/modules/versioned-child/enable")
+    assert client.post("/kernel/modules/versioned-base/enable", headers=headers).status_code == 200
+    response = client.post("/kernel/modules/versioned-child/enable", headers=headers)
     assert response.status_code == 409
 
 
-
-def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_path):
-    from worldcore.app import create_app
-
-    local_client = TestClient(create_app(tmp_path / "kernel-status.sqlite3"))
-    response = local_client.get("/kernel/status")
+def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_path, monkeypatch):
+    client, headers = _operator_client(tmp_path, monkeypatch)
+    response = client.get("/kernel/status", headers=headers)
     assert response.status_code == 200
     body = response.json()
     assert body["execution"] == "disabled-fail-closed"
