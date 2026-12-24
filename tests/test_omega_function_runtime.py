@@ -34,9 +34,9 @@ def test_runtime_gates_capabilities_without_required_adapters(tmp_path):
         )
         coverage = omega.list_subfunction_capabilities()
 
-        assert result["status"] == "adapter_required"
+        assert result["status"] == "adapter_unavailable"
         assert result["executed"] is False
-        assert result["required_adapter"] == "function_registry_write_adapter"
+        assert result["required_adapter"] == "function_registry_write_adapter"\n        assert coverage["adapter_attached"] == 61\n        assert coverage["adapter_connected"] == 0\n        assert coverage["adapter_binding_pending"] == 61
         assert coverage["total"] == 100
         assert coverage["implemented"] > 0
         assert coverage["adapter_required"] == 100 - coverage["implemented"]
