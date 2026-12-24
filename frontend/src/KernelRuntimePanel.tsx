@@ -204,7 +204,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
   }
 
   return (
-    <section className="panel" aria-label="Kernel Runtime control center" style={{ marginBottom: 24 }}>
+    <section className="panel" aria-label="OMNIOGEN Runtime Control Center" style={{ marginBottom: 24 }}>
       <div className="panel-heading">
         <div><p className="eyebrow">OMNIOGEN / CORE CONTROL CENTER</p><h2>OMNIOGEN Runtime</h2><p className="muted">Ovládací centrum funkcí jádra. Změny se provádějí přes skutečné Kernel API.</p></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
