@@ -450,6 +450,22 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.get("/omega/audit/history", tags=["omega"])
+    def omega_audit_history(
+        limit: int = Query(default=100, ge=1, le=500),
+        action: str | None = Query(default=None, max_length=160),
+        actor: str | None = Query(default=None, max_length=128),
+        search: str | None = Query(default=None, max_length=300),
+    ) -> dict[str, object]:
+        try:
+            return omega.audit_history(limit, action, actor, search)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/audit/integrity", tags=["omega"])
+    def omega_audit_integrity() -> dict[str, object]:
+        return omega.audit_integrity()
+
     @application.get("/omega/status", tags=["omega"])
     def omega_status() -> dict[str, object]:
         """Return the central OMEGA control-plane status and truthful readiness."""
