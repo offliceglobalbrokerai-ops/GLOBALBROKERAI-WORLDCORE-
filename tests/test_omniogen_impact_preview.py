@@ -184,3 +184,57 @@ def test_tenant_impact_preview_is_organization_scoped(tmp_path):
     assert any(item["event_type"] == "impact.preview" for item in evidence["receipts"])
     global_evidence = client.get("/omniogen/missions/evidence").json()
     assert all(item["mission_id"] != mission_id for item in global_evidence["receipts"])
+
+
+
+def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
+    class RemoteProvider:
+        name = "remote-provider"
+
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            return ProviderResponse(text="approved:" + prompt, provider=self.name, model=model)
+
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(RemoteProvider())
+    client = TestClient(create_app(tmp_path / "impact-approval-execution.sqlite3", orchestrator))
+    mission = _mission(client, max_steps=2)
+    preview = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], target="remote-provider:small", external_side_effect=True,
+    ))
+    assert preview.status_code == 200
+    assert preview.json()["decision"] == "approval_required"
+    preview_id = preview.json()["preview_id"]
+
+    approved = client.post(
+        f"/omniogen/impact-preview/{preview_id}/decision", json={"decision": "approved"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["approval_status"] == "approved"
+
+    mismatched = client.post("/tasks", json={
+        "prompt": "must not run under a different model",
+        "provider": "remote-provider", "model": "different",
+        "mission_contract_id": mission["mission_id"], "impact_approval_id": preview_id,
+    })
+    assert mismatched.status_code == 201
+    mismatch_run = client.post(f"/tasks/{mismatched.json()['task_id']}/run")
+    assert mismatch_run.status_code == 403
+    assert client.get(f"/omniogen/missions/{mission['mission_id']}").json()["used_steps"] == 0
+
+    matching = client.post("/tasks", json={
+        "prompt": "approved task",
+        "provider": "remote-provider", "model": "small",
+        "mission_contract_id": mission["mission_id"], "impact_approval_id": preview_id,
+    })
+    assert matching.status_code == 201
+    completed = client.post(f"/tasks/{matching.json()['task_id']}/run")
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "succeeded"
+
+    replay = client.post("/tasks", json={
+        "prompt": "approval replay must fail",
+        "provider": "remote-provider", "model": "small",
+        "mission_contract_id": mission["mission_id"], "impact_approval_id": preview_id,
+    })
+    assert replay.status_code == 201
+    assert client.post(f"/tasks/{replay.json()['task_id']}/run").status_code == 403
