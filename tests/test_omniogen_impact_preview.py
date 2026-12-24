@@ -241,6 +241,12 @@ def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
     assert preview.status_code == 200
     assert preview.json()["decision"] == "approval_required"
     assert len(preview.json()["plan_hash"]) == 64
+    alternate_prompt = client.post("/omniogen/impact-preview", json=_plan(
+        mission["mission_id"], target="remote-provider:small", external_side_effect=True,
+        context={"task_prompt": "a different exact prompt"},
+    ))
+    assert alternate_prompt.status_code == 200
+    assert alternate_prompt.json()["plan_hash"] != preview.json()["plan_hash"]
     preview_id = preview.json()["preview_id"]
 
     approved = client.post(
