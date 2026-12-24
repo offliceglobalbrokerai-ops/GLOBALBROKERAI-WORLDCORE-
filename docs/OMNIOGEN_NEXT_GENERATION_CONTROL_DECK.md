@@ -70,7 +70,7 @@ Enforce budgets centrally at the execution boundary, including across child agen
 
 ## Current implementation status
 
-The frontend component `frontend/src/OmniogenControlDeck.tsx` contains interactive local scenarios for the eight modules. These controls are not yet connected to server-side enforcement. The sliders, checkboxes, and scenario lists do not create real security boundaries, snapshots, receipts, backups, or rollbacks.
+The frontend component `frontend/src/OmniogenControlDeck.tsx` presents the module catalogue and live operational sections. Mission Contracts, step/cost/impact budgets, Evidence Ledger, AI Workforce task governance, and Plugin Control lifecycle operations are connected to backend APIs. Impact Preview, Adversarial Rehearsal, Recovery Proof, Continuity Capsule, Reality Twin, Proof-of-Function Passport, and Release Gate remain architecture/design items until their backend enforcement and tests exist. No UI control by itself creates a security boundary.
 
 Do not mark a module production-ready until its backend enforcement, automated tests, runtime evidence, and recovery behavior are verified. No GitHub Actions workflow is required or introduced by this work.
 
