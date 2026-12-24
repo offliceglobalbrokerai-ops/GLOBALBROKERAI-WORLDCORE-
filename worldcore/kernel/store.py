@@ -994,8 +994,11 @@ class KernelStore:
                        owner_token=NULL, heartbeat_at=NULL, lease_expires_at=NULL
                    WHERE execution_id=? AND status='running' AND owner_token=?
                      AND lease_expires_at IS NOT NULL
+                     AND julianday(heartbeat_at) IS NOT NULL
+                     AND julianday(heartbeat_at) <= julianday(?)
                      AND julianday(lease_expires_at) > julianday(?)""",
-                (status, encoded, error_code, updated_at, execution_id, owner_token, updated_at),
+                (status, encoded, error_code, updated_at, execution_id, owner_token,
+                 updated_at, updated_at),
             )
             if cursor.rowcount != 1:
                 return False
@@ -1207,6 +1210,14 @@ class KernelStore:
         if older_than is None:
             older_than = updated_at
         _validate_timestamp(older_than, "older_than")
+        recovery_time = datetime.fromisoformat(
+            updated_at.strip().replace("Z", "+00:00")
+        )
+        stale_cutoff = datetime.fromisoformat(
+            older_than.strip().replace("Z", "+00:00")
+        )
+        if stale_cutoff > recovery_time:
+            raise ValueError("older_than must not be later than updated_at")
         stale_predicate = """status IN ('queued','running')
             AND (
               (lease_expires_at IS NOT NULL
