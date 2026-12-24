@@ -1,0 +1,113 @@
+"""Validated catalog access and request-contract checks for OMEGA capabilities.
+
+This module deliberately validates requests only. It does not claim to execute
+the 500 domain capabilities; each domain handler must be implemented separately.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Mapping
+
+
+class OmegaCapabilityError(ValueError):
+    """Raised when a capability or its request contract is invalid."""
+
+
+class OmegaCapabilityRegistry:
+    """Read-only registry for the 500 OMEGA functions and their first subfunction."""
+
+    def __init__(self, catalog_path: str | Path | None = None) -> None:
+        self.catalog_path = Path(catalog_path) if catalog_path else (
+            Path(__file__).resolve().parents[1]
+            / "data" / "omega" / "master_function_catalog.json"
+        )
+        self._catalog: dict[str, Any] | None = None
+
+    def _load(self) -> dict[str, Any]:
+        if self._catalog is None:
+            try:
+                data = json.loads(self.catalog_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise OmegaCapabilityError("OMEGA capability catalog is unavailable or invalid") from exc
+            functions = data.get("functions")
+            if data.get("catalog_id") != "OMEGA_MASTER_500" or not isinstance(functions, list):
+                raise OmegaCapabilityError("Unexpected OMEGA catalog schema")
+            if len(functions) != 500:
+                raise OmegaCapabilityError("OMEGA catalog must contain exactly 500 functions")
+            ids = [item.get("function_id") for item in functions if isinstance(item, dict)]
+            if len(ids) != 500 or len(set(ids)) != 500:
+                raise OmegaCapabilityError("OMEGA function IDs must be unique")
+            for item in functions:
+                subs = item.get("subfunctions")
+                if not isinstance(subs, list) or len(subs) != 1:
+                    raise OmegaCapabilityError(
+                        f"Function {item.get('function_id')} must define exactly one baseline subfunction"
+                    )
+                expected = f"{item['function_id']}.01"
+                if subs[0].get("subfunction_id") != expected:
+                    raise OmegaCapabilityError(f"Invalid subfunction ID for {item['function_id']}")
+                if subs[0].get("operation") != "validate_request":
+                    raise OmegaCapabilityError(f"Unsupported baseline operation for {item['function_id']}")
+            self._catalog = data
+        return self._catalog
+
+    def list_functions(self) -> list[dict[str, str]]:
+        """Return safe catalog metadata without exposing implementation internals."""
+        return [
+            {
+                "function_id": item["function_id"],
+                "title": item["title"],
+                "domain": item["domain"],
+                "subfunction_id": item["subfunctions"][0]["subfunction_id"],
+                "subfunction_name": item["subfunctions"][0]["name"],
+                "domain_execution_status": item["subfunctions"][0]["domain_execution_status"],
+            }
+            for item in self._load()["functions"]
+        ]
+
+    def get_subfunction(self, function_id: str) -> dict[str, Any]:
+        normalized = str(function_id).zfill(3)
+        for item in self._load()["functions"]:
+            if item["function_id"] == normalized:
+                return dict(item["subfunctions"][0])
+        raise OmegaCapabilityError(f"Unknown OMEGA function: {function_id}")
+
+    def validate_subfunction_request(
+        self, function_id: str, request: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Validate the common request envelope for a function's baseline subfunction."""
+        subfunction = self.get_subfunction(function_id)
+        if not isinstance(request, Mapping):
+            raise OmegaCapabilityError("Request must be an object")
+        required = ("request_id", "requested_by", "scope_id", "payload")
+        if set(request) != set(required):
+            missing = sorted(set(required) - set(request))
+            extra = sorted(set(request) - set(required))
+            raise OmegaCapabilityError(
+                f"Invalid request fields; missing={missing}, extra={extra}"
+            )
+        normalized: dict[str, Any] = {}
+        for key, maximum in (("request_id", 128), ("requested_by", 160), ("scope_id", 160)):
+            value = request[key]
+            if not isinstance(value, str) or not value.strip() or len(value) > maximum:
+                raise OmegaCapabilityError(f"{key} must be a non-empty string of at most {maximum} characters")
+            normalized[key] = value.strip()
+        payload = request["payload"]
+        if not isinstance(payload, Mapping):
+            raise OmegaCapabilityError("payload must be an object")
+        try:
+            encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise OmegaCapabilityError("payload must contain JSON-compatible values") from exc
+        if len(encoded.encode("utf-8")) > 65_536:
+            raise OmegaCapabilityError("payload exceeds 65536 bytes")
+        normalized["payload"] = dict(payload)
+        return {
+            "valid": True,
+            "function_id": str(function_id).zfill(3),
+            "subfunction_id": subfunction["subfunction_id"],
+            "operation": subfunction["operation"],
+            "normalized_request": normalized,
+            "domain_execution_status": "not_implemented",
+        }
