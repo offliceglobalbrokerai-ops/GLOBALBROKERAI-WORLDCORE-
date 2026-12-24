@@ -153,6 +153,35 @@ class OmegaSubfunctionRuntime:
                 raise TypeError("each step payload must be an object")
             normalized[sequence] = value
 
+        missing = [
+            sequence for sequence in range(start_sequence, end_sequence + 1)
+            if sequence not in normalized
+        ]
+        if missing:
+            sequence = missing[0]
+            item = self.registry.get_subfunction(
+                f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.{sequence:03d}"
+            )
+            return {
+                "parent_function_id": PICO_OMEGA_CENTRAL_BRAIN_ID,
+                "status": "blocked_missing_payload",
+                "start_sequence": start_sequence,
+                "end_sequence": end_sequence,
+                "requested_count": end_sequence - start_sequence + 1,
+                "completed_count": 0,
+                "executed_count": 0,
+                "stopped_at": sequence,
+                "missing_sequences": missing,
+                "results": [{
+                    "sequence": sequence,
+                    "function_id": item["function_id"],
+                    "name": item["name"],
+                    "status": "blocked_missing_payload",
+                    "executed": False,
+                    "error": "An explicit payload contract is required for this step",
+                }],
+            }
+
         records: list[dict[str, Any]] = []
         previous: dict[str, Any] | None = None
         status = "completed"
