@@ -235,6 +235,11 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
           <div className="omni-row"><span>Dotčené kritické uzly</span><strong>{result.dependency_graph.critical_path.length}</strong></div>
           <div className="omni-note">Řetězec dopadu: {result.dependency_graph.affected_nodes.map(id => result.dependency_graph.nodes.find(node => node.id === id)?.label ?? id).join(" → ")}</div>
           {result.dependency_graph.critical_path.map(id => <div className="omni-row" key={id}><span>Kritická závislost</span><strong>{result.dependency_graph.nodes.find(node => node.id === id)?.label ?? id}</strong></div>)}
+          <h4>Vazby v grafu</h4>
+          {result.dependency_graph.edges.map((edge, index) => <div className="omni-row" key={index}>
+            <span>{result.dependency_graph.nodes.find(node => node.id === edge.source)?.label ?? edge.source} → {result.dependency_graph.nodes.find(node => node.id === edge.target)?.label ?? edge.target}</span>
+            <strong>{edge.relation}</strong>
+          </div>)}
         </>}
         {result.dependency_graph.warnings.map(warning => <div className="omni-alert" key={warning}>{impactLabel(warning)}</div>)}
       </div>}
