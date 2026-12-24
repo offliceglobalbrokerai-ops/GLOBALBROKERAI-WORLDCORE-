@@ -143,7 +143,7 @@ export const api = {
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}/run`, { method: "POST" }),
-  previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted" }) =>
+  previewImpact: (payload: { mission_id: string; action: string; target: string; capability: string; estimated_steps: number; estimated_cost_units: number; estimated_impact_units: number; reversibility: "reversible" | "partially_reversible" | "irreversible"; external_side_effect: boolean; data_sensitivity: "public" | "internal" | "confidential" | "restricted"; context?: Record<string, unknown> }) =>
     request<ImpactPreviewResult>("/omniogen/impact-preview", { method: "POST", body: JSON.stringify(payload) }),
   decideImpactPreview: (previewId: string, decision: "approved" | "rejected") =>
     request<{ preview_id: string; approval_status: string; decided_by: string }>(`/omniogen/impact-preview/${encodeURIComponent(previewId)}/decision`, { method: "POST", body: JSON.stringify({ decision }) }),
