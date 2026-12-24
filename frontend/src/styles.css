@@ -14,3 +14,6 @@
 
 
 .workflow-review-actions{display:grid;gap:8px;grid-column:1/-1;width:100%;margin-top:8px}.workflow-review-actions textarea{min-height:64px}.workflow-review-actions .primary{width:100%}
+
+
+.state-review-pending{display:inline-block;padding:5px 7px;border-radius:4px;background:#3a3321;color:#e8c67b;font-size:9px}
