@@ -14,7 +14,8 @@ Each proposal carries `priority`, `priority_score`, `priority_rank`,
 `reported_severity` alongside its separate repair-operation `risk`. The planner
 also enforces minimum severity floors for SQLite integrity, audit-chain integrity,
 module dependencies, and capability grants. A supplied diagnostic cannot downgrade
-a known critical or high-impact check; the original reported severity remains visible. It never derives executable code, shell commands, file paths, SQL, or
+a known critical or high-impact check; the original reported severity remains
+visible. It never derives executable code, shell commands, file paths, SQL, or
 arbitrary operations from diagnostic evidence.
 
 ## Lifecycle
@@ -80,16 +81,19 @@ Authenticated operator endpoints are available:
 - `POST /kernel/repair-plans` — create a plan from the current Self-Doctor report.
 - `GET /kernel/repair-plans/{plan_id}` — read a plan.
 - `POST /kernel/repair-plans/{plan_id}/approve` — approve the supplied `plan_digest`.
-- `POST /kernel/repair-plans/{plan_id}/execute` — execute as the approving platform global administrator.
-- `POST /kernel/repair-plans/{plan_id}/rollback` — compensate an applied plan as the approving platform global administrator.
+- `POST /kernel/repair-plans/{plan_id}/execute` — execute as the approving
+  platform global administrator.
+- `POST /kernel/repair-plans/{plan_id}/rollback` — compensate an applied plan
+  as the approving platform global administrator.
 
 The Self-Doctor endpoint and repair-plan endpoints require an authenticated
 account session and jurisdiction roles. Self-Doctor and plan reads allow global
 administrators, reviewers and auditors; plan creation allows global administrators
 and reviewers; approval, execution and rollback require the global administrator
 role. These account-managed paths use account bearer sessions rather than bypassing
-authorization through the legacy operator-token middleware. The customer Kernel Runtime panel includes the
-plan/approval/execution/rollback controls and displays adapter availability.
+authorization through the legacy operator-token middleware. The customer Kernel
+Runtime panel includes the plan/approval/execution/rollback controls and displays
+adapter availability.
 
 ## Python API
 
