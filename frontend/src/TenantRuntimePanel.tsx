@@ -52,10 +52,13 @@ export default function TenantRuntimePanel() {
     setReceipts(evidenceResponse.receipts);
     setEvidenceValid(evidenceResponse.verification.valid);
     setCurrentRole(memberResponse.members.find((member) => member.user_id === account?.user_id)?.role ?? null);
-    setPluginId((current) => current && pluginResponse.plugins.some((item) => item.plugin_id === current)
-      ? current : pluginResponse.plugins[0]?.plugin_id ?? "");
-    setMissionId((current) => current && missionResponse.missions.some((item) => item.mission_id === current)
-      ? current : missionResponse.missions.find((item) => item.status === "active")?.mission_id ?? "");
+    const nextPluginId = pluginResponse.plugins.some((item) => item.plugin_id === pluginId)
+      ? pluginId : pluginResponse.plugins[0]?.plugin_id ?? "";
+    setPluginId(nextPluginId);
+    setMissionId((current) => current && missionResponse.missions.some((item) =>
+      item.mission_id === current && item.module_id === nextPluginId && item.status === "active")
+      ? current : missionResponse.missions.find((item) =>
+        item.status === "active" && item.module_id === nextPluginId)?.mission_id ?? "");
   }, [account?.user_id]);
 
   useEffect(() => {
@@ -261,7 +264,7 @@ export default function TenantRuntimePanel() {
                 <label htmlFor="tenant-payload">JSON vstup</label><textarea id="tenant-payload" rows={3} value={payloadText} onChange={(event) => setPayloadText(event.target.value)} />
                 <button className="primary" type="submit" disabled={busy || !missionId || !version || !permission}>Spustit v tenant runtime</button>
               </form>
-              {result && <div className="status-list">
+              {result && <div className="status-list"><p className="hint">Poznámka: použití launcheru potvrzuje předání procesu externímu spouštěči; samo o sobě nepotvrzuje ověřenou izolaci operačního systému.</p>
                 <div className="list-row"><strong>Spuštění</strong><span>{String(result.executed)}</span></div>
                 <div className="list-row"><strong>Sandbox launcher použit</strong><span>{String(result.sandbox_launcher_used)}</span></div>
                 <div className="list-row"><strong>OS izolace ověřena</strong><span>{String(result.os_isolation_verified)}</span></div>
