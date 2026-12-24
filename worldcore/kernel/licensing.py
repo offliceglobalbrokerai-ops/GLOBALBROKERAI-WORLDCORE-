@@ -226,6 +226,16 @@ class KernelLicenseManager:
     def has_document(self) -> bool:
         return isinstance(self._document, dict)
 
+    def verify_document(
+        self,
+        document: object,
+        *,
+        tenant_id: str | None = None,
+        now: datetime | None = None,
+    ) -> LicenseVerification:
+        """Verify a candidate without changing the currently installed document."""
+        return self._verifier.verify(document, tenant_id=tenant_id, now=now)
+
     def install(
         self,
         document: object,
