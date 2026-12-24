@@ -71,6 +71,17 @@ from worldcore.jurisdiction_access import JurisdictionAccessControl
 from worldcore.organization_jurisdiction_governance import OrganizationJurisdictionGovernance
 
 
+class OmegaAgentCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    agent_id: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    capabilities: list[str] = Field(min_length=1, max_length=32)
+    supported_tasks: list[str] = Field(min_length=1, max_length=32)
+    autonomy_level: str = Field(default="L0", pattern="^L[0-2]$")
+    version: str = Field(default="1.0.0", pattern="^[0-9]+\\.[0-9]+\\.[0-9]+$")
+
+
 class OmegaPolicyEvaluation(BaseModel):
     model_config = {"extra": "forbid"}
     principal_id: str = Field(min_length=1, max_length=160)
@@ -638,7 +649,8 @@ def create_app(
         retry_max_seconds=retry_max_seconds,
     )
     omega = OMEGAControlPlane(
-        ai_task_worker, orchestrator, workers=omega_workers
+        ai_task_worker, orchestrator, workers=omega_workers,
+        agent_registry_path=database_path,
     )
     application.state.task_worker = ai_task_worker
     application.state.omega_control_plane = omega
@@ -1021,6 +1033,56 @@ def create_app(
         """Return OMEGA's privacy-safe local workforce and orchestration status."""
         require_omega_operator(request)
         return omega.snapshot()
+
+    @application.get("/omega/agents", tags=["omega"])
+    def omega_agents(request: Request) -> dict[str, object]:
+        """List OMEGA's persistent declarative agent registry."""
+        require_omega_operator(request)
+        return omega.agent_inventory()
+
+    @application.post("/omega/agents", status_code=201, tags=["omega"])
+    def omega_register_agent(
+        payload: OmegaAgentCreate, request: Request
+    ) -> dict[str, object]:
+        """Register agent identity and declared skills without granting execution."""
+        operator = require_omega_operator(request)
+        try:
+            result = omega.register_agent(**payload.model_dump())
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        kernel.record_event(
+            "omega.agent.registered",
+            {"agent_id": result["agent_id"], "version": result["version"],
+             "operator_id": str(operator["user_id"])},
+            actor_id=str(operator["user_id"]),
+        )
+        return result
+
+    @application.post("/omega/agents/{agent_id}/enable", tags=["omega"])
+    def omega_enable_agent(agent_id: str, request: Request) -> dict[str, object]:
+        operator = require_omega_operator(request)
+        try:
+            result = omega.set_agent_enabled(agent_id, True)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Agent not found") from exc
+        kernel.record_event(
+            "omega.agent.enabled", {"agent_id": agent_id},
+            actor_id=str(operator["user_id"]),
+        )
+        return result
+
+    @application.post("/omega/agents/{agent_id}/disable", tags=["omega"])
+    def omega_disable_agent(agent_id: str, request: Request) -> dict[str, object]:
+        operator = require_omega_operator(request)
+        try:
+            result = omega.set_agent_enabled(agent_id, False)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Agent not found") from exc
+        kernel.record_event(
+            "omega.agent.disabled", {"agent_id": agent_id},
+            actor_id=str(operator["user_id"]),
+        )
+        return result
 
     @application.post("/omega/decisions/evaluate", tags=["omega"])
     def omega_evaluate_policy(
