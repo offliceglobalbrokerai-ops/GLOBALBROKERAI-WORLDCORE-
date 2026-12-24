@@ -40,6 +40,17 @@ export type PicoSummary = {
   observation_count: number;
 };
 
+export type KernelDoctorFinding = {
+  finding_id: string; component: string; severity: "critical" | "high" | "medium" | "low" | "info";
+  title: string; detail: string; recommended_action: string; evidence: Record<string, unknown>; repairable: boolean;
+};
+export type KernelDoctorReport = {
+  status: string; healthy: boolean; diagnostic_mode: "read_only"; findings: KernelDoctorFinding[]; finding_count: number;
+};
+export type KernelRepairOperation = {
+  name: string; risk: "low" | "medium" | "high" | "critical"; reversible: boolean; has_rollback: boolean;
+};
+
 export type Task = {
   task_id: string;
   prompt: string;
@@ -104,6 +115,8 @@ export type CommerceOffering = {
 export const api = {
   commerceOfferings: () => request<{ offerings: CommerceOffering[]; sellable_offering_ids: string[]; checkout_enabled: boolean }>("/commerce/offerings"),
   health: () => request<{ status: string; service: string }>("/health"),
+  kernelSelfDoctor: () => request<KernelDoctorReport>("/kernel/self-doctor"),
+  kernelRepairOperations: () => request<{ operations: KernelRepairOperation[] }>("/kernel/repairs/operations"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   workforceWorkers: () => request<{ workers: WorkforceWorker[] }>("/workforce/workers"),
