@@ -259,9 +259,9 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
           <div className="panel-heading"><div><p className="eyebrow">04 / DIAGNOSTIC FINDINGS</p><h3>Nálezy a doporučení</h3></div></div>
           {data.doctor.findings.length === 0 ? <p className="muted">Self-Doctor nyní nehlásí žádné nálezy.</p> : data.doctor.findings.map((finding, index) => (
             <div className="list-row" key={finding.check + index} style={{ display: "block" }}>
-              <strong>{finding.severity.toUpperCase()} · {finding.title}</strong>
+              <strong>{finding.priority ?? "P1"} · {finding.severity.toUpperCase()} · {finding.title}</strong>
               <p>{finding.recommendation}</p>
-              <small>{finding.check} · automatická oprava: {finding.automatic_repair ? "povolena" : "zakázána"}</small>
+              <small>{finding.check} · pořadí: {finding.priority_rank ?? "—"} · {finding.priority_reason ?? "Priorita vychází ze závažnosti nálezu."} · automatická oprava: {finding.automatic_repair ? "povolena" : "zakázána"}</small>
             </div>
           ))}
         </div>
@@ -278,9 +278,9 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             <div className="status-row"><span>Otisk plánu</span><strong>{repairPlan.plan_digest.slice(0, 16)}…</strong></div>
             {repairPlan.proposals.map((proposal, index) => (
               <div className="list-row" key={proposal.operation + index} style={{ display: "block" }}>
-                <strong>{proposal.severity.toUpperCase()} · {proposal.finding}</strong>
+                <strong>{proposal.priority} · pořadí {proposal.priority_rank} · {proposal.severity.toUpperCase()} · {proposal.finding}</strong>
                 <p>{proposal.recommendation}</p>
-                <small>Operace: {proposal.operation} · riziko: {proposal.risk} · vratná: {proposal.reversible ? "ano" : "ne"} · {proposal.execution_note}</small>
+                <small>{proposal.priority_reason} · operace: {proposal.operation} · provozní riziko: {proposal.risk} · vratná: {proposal.reversible ? "ano" : "ne"} · {proposal.execution_note}</small>
               </div>
             ))}
             {repairPlan.proposals.length === 0 && <p className="muted">Diagnostika nenavrhla žádnou podporovanou opravu.</p>}
