@@ -54,6 +54,7 @@ class WindowsJobObject:
 
     _KILL_ON_JOB_CLOSE = 0x00002000
     _EXTENDED_LIMIT_INFORMATION = 9
+    _RESUME_THREAD_FAILED = 0xFFFFFFFF
 
     def __init__(self) -> None:
         if not hasattr(ctypes, "WinDLL"):
@@ -67,6 +68,8 @@ class WindowsJobObject:
         kernel32.SetInformationJobObject.restype = wintypes.BOOL
         kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
+        kernel32.ResumeThread.restype = wintypes.DWORD
         kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
         kernel32.TerminateJobObject.restype = wintypes.BOOL
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -98,6 +101,16 @@ class WindowsJobObject:
             self._handle, wintypes.HANDLE(process_handle)
         ):
             raise self._error("AssignProcessToJobObject failed")
+
+    def resume_primary_thread(self, thread_handle: int) -> None:
+        """Resume a launcher created with CREATE_SUSPENDED after job assignment."""
+        if not self._handle:
+            raise WindowsJobObjectUnavailable("Job Object is already closed")
+        if not thread_handle:
+            raise WindowsJobObjectUnavailable("suspended launcher has no primary thread handle")
+        result = self._kernel32.ResumeThread(wintypes.HANDLE(thread_handle))
+        if result == self._RESUME_THREAD_FAILED:
+            raise self._error("ResumeThread failed")
 
     def terminate(self, exit_code: int = 1) -> None:
         if self._handle and not self._kernel32.TerminateJobObject(
