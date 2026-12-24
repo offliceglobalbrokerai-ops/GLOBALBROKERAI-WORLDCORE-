@@ -398,7 +398,6 @@ def build_native_service_bindings(omega: Any) -> dict[str, object]:
         "knowledge_store": KnowledgeService(omega),
         "security_service": SecurityService(omega),
         "monitoring_service": MonitoringService(omega),
-        "workflow_service": WorkflowService(omega),
         "message_bus": EventBusService(omega),
         "event_bus": EventBusService(omega),
         "quality_service": QualityService(omega),
