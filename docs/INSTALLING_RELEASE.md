@@ -46,13 +46,13 @@ before starting if required. Do not expose the API to a public network without
 a separately reviewed TLS reverse proxy, strong operator authentication and
 network policy.
 
-## First account and operator access
+## Operator access
 
-The account registration API is available at `POST /auth/register`; the
-administrator UI remains restricted by the existing account/session policy
-and `WORLDCORE_KERNEL_ADMINS`. Do not bypass this control or use a demo
-credential. Configure the initial operator through the documented account and
-administrator provisioning process for the deployment.
+The bootstrap command creates a local account and writes its user ID to the
+private `WORLDCORE_KERNEL_ADMINS` allowlist file. The launcher loads that file
+at startup. Kernel administration still requires a valid account session and
+the explicit allowlist; no demo credentials or public admin-registration
+endpoint are added.
 
 ## Scope and limitations
 
