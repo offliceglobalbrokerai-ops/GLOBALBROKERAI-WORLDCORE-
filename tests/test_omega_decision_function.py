@@ -75,3 +75,29 @@ def test_decision_center_self_check(tmp_path):
         assert result["result"]["execution_authorized"] is False
     finally:
         kernel.close()
+
+
+
+def test_decision_center_is_attached_to_unified_omega_function_catalog(tmp_path):
+    kernel = Kernel(tmp_path / "omega-unified-functions.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        catalog = omega.list_main_functions()
+        assert catalog["all_links_valid"] is True
+        assert catalog["main_function_count"] == 2
+        assert catalog["total_subfunction_count"] == 200
+        assert [item["function_id"] for item in catalog["main_functions"]] == [
+            "pico.omega.central_brain",
+            OMEGA_DECISION_CENTER_ID,
+        ]
+        decision_group = next(
+            group for group in catalog["function_groups"]
+            if group["parent"]["function_id"] == OMEGA_DECISION_CENTER_ID
+        )
+        assert len(decision_group["subfunctions"]) == 100
+        assert all(
+            item["parent_function_id"] == OMEGA_DECISION_CENTER_ID
+            for item in decision_group["subfunctions"]
+        )
+    finally:
+        kernel.close()
