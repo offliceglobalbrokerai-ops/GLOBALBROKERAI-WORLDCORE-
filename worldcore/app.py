@@ -875,6 +875,11 @@ def create_app(
                     ):
                         raise PermissionError("Impact Preview approval is required or does not match this exact task")
                     execution_preview["decision"] = "allow"
+                if execution_preview["decision"] != "allow":
+                    raise PermissionError(
+                        "Impact Preview blocked task execution: "
+                        + ",".join(execution_preview["reasons"] or ["approval_required"])
+                    )
                 application.state.mission_store.append_receipt(
                     str(mission_id), "impact.execution_gate", application.state.ai_runtime_module_id,
                     {"task_id": task_id, "decision": execution_preview["decision"], "risk": execution_preview["risk"]},
