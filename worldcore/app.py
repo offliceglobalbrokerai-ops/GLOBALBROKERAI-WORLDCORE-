@@ -508,6 +508,13 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
         description="Local-first modular intelligence platform",
     )
     frontend_dir = os.environ.get("WORLDCORE_FRONTEND_DIR", "").strip()
+    frontend_path = Path(frontend_dir).expanduser().resolve() if frontend_dir else None
+    if frontend_path is not None and (
+        not frontend_path.is_dir() or not (frontend_path / "index.html").is_file()
+    ):
+        raise RuntimeError(
+            "WORLDCORE_FRONTEND_DIR must point to a built frontend directory containing index.html"
+        )
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
     application.state.api_auth_enabled = bool(admin_token or read_token)
@@ -4288,12 +4295,7 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
     # Optional same-origin production UI. API routes are registered above this
     # catch-all mount, so unmatched browser paths are served by the React app
     # while /health, /auth/*, /kernel/* and other API endpoints remain intact.
-    if frontend_dir:
-        frontend_path = Path(frontend_dir).expanduser().resolve()
-        if not frontend_path.is_dir() or not (frontend_path / "index.html").is_file():
-            raise RuntimeError(
-                "WORLDCORE_FRONTEND_DIR must point to a built frontend directory containing index.html"
-            )
+    if frontend_path is not None:
         application.mount(
             "/",
             StaticFiles(directory=str(frontend_path), html=True, check_dir=True),
