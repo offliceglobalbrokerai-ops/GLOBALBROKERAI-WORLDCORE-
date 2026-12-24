@@ -176,6 +176,11 @@ class ImpactApprovalStore:
         now = datetime.now(timezone.utc)
         approval_status = "pending" if result["approval_required"] and not result["reasons"] else "not_required"
         expires_at = now + timedelta(minutes=15)
+        plan_data = plan.dict()
+        context_json = json.dumps(plan_data.get("context", {}), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+        plan_data["context"] = {
+            "context_sha256": hashlib.sha256(context_json.encode("utf-8")).hexdigest()
+        } if plan_data.get("context") else {}
         with self._connect() as db:
             db.execute("""
                 INSERT INTO omniogen_impact_previews
@@ -183,7 +188,7 @@ class ImpactApprovalStore:
                 VALUES (?,?,?,?,?,?,?,?,?,?)
             """, (
                 preview_id, tenant_id, plan.mission_id, self.plan_hash(plan),
-                json.dumps(plan.dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str),
+                json.dumps(plan_data, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str),
                 result["decision"], approval_status, now.isoformat(), expires_at.isoformat(), actor_id,
             ))
         return {"preview_id": preview_id, "plan_hash": self.plan_hash(plan), "approval_status": approval_status, "expires_at": expires_at.isoformat()}
