@@ -37,6 +37,10 @@ from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
 
 
+class OmegaBrainPlanRequest(BaseModel):
+    objective: str = Field(min_length=1, max_length=4000)
+
+
 class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
@@ -340,6 +344,15 @@ def create_app(
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
         return kernel.health.report()
+
+    @application.post("/omega/brain/plan", tags=["omega"])
+    def omega_brain_plan(payload: OmegaBrainPlanRequest) -> dict[str, object]:
+        try:
+            return omega.plan_objective(payload.objective)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/omega/status", tags=["omega"])
     def omega_status() -> dict[str, object]:
