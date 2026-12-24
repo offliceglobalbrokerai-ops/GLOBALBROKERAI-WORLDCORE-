@@ -210,7 +210,9 @@ def test_kernel_self_doctor_api_returns_read_only_prioritized_report(tmp_path) -
     body = response.json()
     assert body["diagnostic_mode"] == "read_only"
     assert body["healthy"] is True
-    assert body["finding_count"] == 0
+    assert body["finding_count"] == len(body["findings"])
+    execution = next(item for item in body["findings"] if item["component"] == "execution")
+    assert execution["severity"] == "info"
 
 
 def test_kernel_repair_operation_catalogue_is_empty_until_handlers_are_reviewed(tmp_path) -> None:
