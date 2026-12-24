@@ -15,6 +15,7 @@ from worldcore.kernel.registry import ModuleRegistry, ModuleState, RegisteredMod
 from worldcore.kernel.store import KernelStore
 from worldcore.kernel.resources import ResourceManager
 from worldcore.kernel.self_doctor import KernelSelfDoctor
+from worldcore.kernel.repair_planner import KernelRepairPlanner
 
 
 def _lifecycle_synchronized(method):
@@ -45,6 +46,7 @@ class Kernel:
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
+        self.repair_planner = KernelRepairPlanner(self)
         self._restore()
 
     @_lifecycle_synchronized
