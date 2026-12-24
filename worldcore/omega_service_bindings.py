@@ -25,6 +25,20 @@ class AgentFleetService:
         tasks = self.omega.agent_fleet.store.list_tasks(limit)
         return {"tasks": tasks, "count": len(tasks)}
 
+    def dispatch_work(self, task_id: str, agent_id: str, objective: str) -> dict[str, Any]:
+        return self.assign_agent(task_id, agent_id, objective)
+
+    def manage_teams(self) -> dict[str, Any]:
+        from worldcore.agents import AGENTS
+        teams: dict[str, list[dict[str, str]]] = {}
+        for agent in AGENTS:
+            teams.setdefault(agent.domain, []).append(
+                {"agent_id": agent.agent_id, "name": agent.name}
+            )
+        return {"teams": [{"domain": key, "agents": value}
+                          for key, value in sorted(teams.items())],
+                "team_count": len(teams), "agent_count": len(AGENTS)}
+
     def evaluate_result(self, task_id: str, outcome: str, findings: str = "") -> dict[str, Any]:
         return self.omega.review_agent_task(task_id, outcome, findings)
 
@@ -121,8 +135,8 @@ class KnowledgeService:
             ref
             for decision in self.omega.list_decisions(limit=500)
             for evidence in decision.get("evidence", [])
-            for ref in evidence.get("evidence_refs", [])
             if isinstance(evidence, dict)
+            for ref in evidence.get("evidence_refs", [])
         }
         return {"sources": [{"reference": ref, "known_in_omega_context": ref in known}
                             for ref in evidence_refs],
@@ -145,6 +159,13 @@ class SecurityService:
     def check_access(self, module_id: str, capability: str) -> dict[str, Any]:
         return {"module_id": module_id, "capability": capability,
                 "allowed": self.omega.kernel.policy.is_allowed(module_id, capability)}
+
+    def detect_anomaly(self) -> dict[str, Any]:
+        health = self.omega.kernel.health.report()
+        status = str(health.get("status", health.get("state", "unknown"))).casefold()
+        anomaly = status not in {"healthy", "ok", "ready"}
+        return {"anomaly_detected": anomaly, "health_status": status,
+                "health_report": health, "automated_remediation": False}
 
     def record_security_event(self, event_type: str, details: dict[str, Any] | None = None,
                               actor: str = "omega") -> dict[str, Any]:
@@ -252,6 +273,42 @@ class EventBusService:
         return {"processed": True, "event": event}
 
 
+class IncidentService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def coordinate_incident(self, incident_id: str, description: str,
+                            severity: str = "high") -> dict[str, Any]:
+        if not incident_id.strip() or not description.strip():
+            raise ValueError("incident_id and description are required")
+        return self.omega.create_context_conflict(
+            subject="incident:" + incident_id, description=description,
+            severity=severity, source_type="security_incident", source_id=incident_id,
+        )
+
+
+class DiagnosticsService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def classify_error(self, error: str) -> dict[str, Any]:
+        return MonitoringService(self.omega).classify_error(error)
+
+
+class ApprovalService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def process_approval(self, subject: str, outcome: str, approver: str,
+                         rationale: str = "") -> dict[str, Any]:
+        if outcome not in {"approved", "rejected"}:
+            raise ValueError("outcome must be approved or rejected")
+        return self.omega.record_decision(
+            "approval:" + subject, outcome, rationale or "Human approval recorded.",
+            actor=approver,
+        )
+
+
 class QualityService:
     def __init__(self, omega: Any) -> None:
         self.omega = omega
@@ -283,5 +340,8 @@ def build_native_service_bindings(omega: Any) -> dict[str, object]:
         "message_bus": EventBusService(omega),
         "event_bus": EventBusService(omega),
         "quality_service": QualityService(omega),
+        "incident_service": IncidentService(omega),
+        "diagnostics_service": DiagnosticsService(omega),
+        "approval_service": ApprovalService(omega),
         "release_service": ReleaseService(omega),
     }
