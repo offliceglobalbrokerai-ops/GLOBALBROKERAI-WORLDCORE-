@@ -53,7 +53,14 @@ class OmegaControlPlane:
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
-        return self.context.record_decision(subject, decision, rationale, evidence, actor)
+        result = self.context.record_decision(subject, decision, rationale, evidence, actor)
+        self.kernel.record_event(
+            "omega.context.decision.recorded",
+            {"decision_id": result["decision_id"], "subject": subject,
+             "decision": decision, "conflict_id": (result.get("conflict") or {}).get("conflict_id")},
+            actor_id=actor,
+        )
+        return result
 
     def list_decisions(self, subject: str | None = None, limit: int = 100):
         self._require_authority()
@@ -61,7 +68,14 @@ class OmegaControlPlane:
 
     def link_modules(self, source_module: str, target_module: str, relation: str, rationale: str = ""):
         self._require_authority()
-        return self.context.link_modules(source_module, target_module, relation, rationale)
+        result = self.context.link_modules(source_module, target_module, relation, rationale)
+        self.kernel.record_event(
+            "omega.context.module_relation.recorded",
+            {"relation_id": result["relation_id"], "source_module": source_module,
+             "target_module": target_module, "relation": relation},
+            actor_id="omega",
+        )
+        return result
 
     def list_module_relations(self, module_id: str | None = None, limit: int = 500):
         self._require_authority()
@@ -89,9 +103,16 @@ class OmegaControlPlane:
             raise KeyError("Agent task not found")
         if task["state"] != "succeeded" and outcome == "accepted":
             raise ValueError("Only a succeeded task can be accepted")
-        return self.context.record_agent_review(
+        result = self.context.record_agent_review(
             task_id, task["agent_id"], outcome, findings, evidence, reviewer
         )
+        self.kernel.record_event(
+            "omega.context.agent_review.recorded",
+            {"review_id": result["review_id"], "task_id": task_id,
+             "agent_id": task["agent_id"], "outcome": outcome},
+            actor_id=reviewer,
+        )
+        return result
 
     def list_agent_reviews(self, task_id: str | None = None, limit: int = 100):
         self._require_authority()
@@ -100,7 +121,14 @@ class OmegaControlPlane:
     def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
                                 source_type: str = "manual", source_id: str = "omega"):
         self._require_authority()
-        return self.context.create_conflict(subject, description, severity, source_type, source_id)
+        result = self.context.create_conflict(subject, description, severity, source_type, source_id)
+        self.kernel.record_event(
+            "omega.context.conflict.created",
+            {"conflict_id": result["conflict_id"], "subject": subject,
+             "severity": severity, "source_type": source_type},
+            actor_id="omega",
+        )
+        return result
 
     def list_context_conflicts(self, status: str | None = None, limit: int = 100):
         self._require_authority()
@@ -108,7 +136,13 @@ class OmegaControlPlane:
 
     def resolve_context_conflict(self, conflict_id: str, resolution: str, status: str = "resolved"):
         self._require_authority()
-        return self.context.resolve_conflict(conflict_id, resolution, status)
+        result = self.context.resolve_conflict(conflict_id, resolution, status)
+        self.kernel.record_event(
+            "omega.context.conflict.resolved",
+            {"conflict_id": conflict_id, "status": status},
+            actor_id="omega",
+        )
+        return result
 
     def audit_history(self, limit: int = 100, action: str | None = None,
                       actor: str | None = None, search: str | None = None) -> dict[str, Any]:
