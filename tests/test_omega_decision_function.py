@@ -242,6 +242,8 @@ def test_approval_expiration_is_timezone_aware_and_enforced_by_expiry_step(tmp_p
     # The expiry worker is the explicit state transition; a read alone is non-mutating.
     assert case["state"] == "pending"
     assert datetime.fromisoformat(case["expires_at"]) <= datetime.now(timezone.utc)
+    with pytest.raises(ValueError, match="has expired"):
+        store.transition(case["case_id"], "approve", "reviewer", "approved")
     expired = store.transition(case["case_id"], "expired", "omega", "expired")
     assert expired["state"] == "expired"
     with pytest.raises(ValueError, match="Invalid approval transition"):
@@ -319,3 +321,36 @@ def test_approval_store_rejects_non_json_and_non_object_payloads(tmp_path):
         store.create("Invalid payload", {"not_json": object()})
     with pytest.raises((TypeError, ValueError)):
         store.create("NaN payload", {"not_finite": float("nan")})
+
+
+
+def test_runtime_cannot_approve_expired_case_even_with_valid_identity(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    import pytest
+
+    class VerifiedProvider:
+        def verify_approval(self, payload):
+            return {"verified": True, "approver_id": "reviewer-expiry",
+                    "scopes": ["omega:approval:approve"]}
+
+    kernel = Kernel(tmp_path / "approval-runtime-expiry.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        created = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.066",
+            {"subject": "Expired release",
+             "expires_at": (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()},
+        )
+        case_id = created["result"]["case"]["case_id"]
+        omega.bind_services({"approval_identity_provider": VerifiedProvider()})
+        with pytest.raises(ValueError, match="has expired"):
+            omega.execute_decision_subfunction(
+                f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": case_id}
+            )
+        expiry = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.077", {"case_id": case_id}
+        )
+        assert expiry["result"]["expired"] is True
+        assert expiry["result"]["case"]["state"] == "expired"
+    finally:
+        kernel.close()
