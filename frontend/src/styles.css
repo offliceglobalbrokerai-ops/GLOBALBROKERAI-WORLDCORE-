@@ -136,3 +136,25 @@ body{background:radial-gradient(ellipse at 18% -10%,#164cae 0,transparent 42%),#
 .kernel-center .primary{background:linear-gradient(100deg,#075be8,#08a5f5);color:#fff}
 .kernel-center .secondary{background:#12366d;border-color:#3979ce;color:#eaf5ff}
 .kernel-center input:focus,.kernel-center select:focus,.kernel-center textarea:focus{border-color:#63b5ff;box-shadow:0 0 0 2px #63b5ff2b}
+
+
+/* Kernel first-run welcome screen — blue approved layout */
+.kernel-welcome{max-width:960px;margin:18px auto 28px;padding:22px 20px 18px;border:1px solid #2878ed;border-radius:26px;background:radial-gradient(ellipse at 50% 100%,#1479ee 0,transparent 52%),linear-gradient(145deg,#0755c9 0%,#07347f 55%,#061d50 100%);color:#fff;box-shadow:0 18px 55px #031b4938}
+.kernel-welcome-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 20px}
+.kernel-welcome-brand{font-size:clamp(20px,3vw,30px);font-weight:850;letter-spacing:-.035em;color:#fff}
+.kernel-welcome-tag{padding:7px 12px;border-radius:18px;background:#063c91;color:#42d7ff;font-size:11px;font-weight:800;letter-spacing:.08em}
+.kernel-welcome-card{padding:24px clamp(18px,4vw,36px) 20px;border-radius:24px;background:#fff;color:#102b59;box-shadow:0 8px 30px #001c5230}
+.kernel-welcome-card>h1{margin:0;text-align:center;color:#0751bb;font-size:clamp(27px,4vw,42px);letter-spacing:-.045em}
+.kernel-welcome-lead{margin:12px 0 20px;text-align:center;color:#29446e;font-size:clamp(13px,1.8vw,19px);line-height:1.5}
+.kernel-welcome-art{height:clamp(150px,27vw,235px);margin:0 0 18px;border:1px solid #e8f1fb;border-radius:24px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(ellipse at 50% 85%,#edf7ff 0,rgba(255,255,255,.92) 55%,#fff 100%)}
+.kernel-welcome-art svg{width:100%;height:100%;max-width:650px}
+.kernel-welcome-card>h2{margin:14px 0 16px;color:#102b59;font-size:clamp(18px,2.2vw,24px);letter-spacing:-.025em}
+.kernel-welcome-steps{list-style:none;counter-reset:kernel-step;margin:0 0 20px;padding:0;display:grid;gap:11px}
+.kernel-welcome-steps li{counter-increment:kernel-step;display:flex;align-items:center;gap:13px;color:#172f5b;font-size:clamp(13px,1.8vw,19px);line-height:1.35}
+.kernel-welcome-steps li::before{content:counter(kernel-step);flex:0 0 34px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#075be8;color:#fff;font-size:16px;font-weight:800}
+.kernel-welcome-start{width:100%;min-height:56px;border:0;border-radius:30px;background:linear-gradient(100deg,#075be8,#08a5f5);color:#fff;font-size:clamp(14px,1.8vw,18px);font-weight:800;cursor:pointer;box-shadow:0 8px 20px #0879e52c;transition:filter .15s,transform .15s}
+.kernel-welcome-start:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.kernel-welcome-start:focus-visible{outline:3px solid #72c6ff;outline-offset:3px}
+.kernel-welcome-footnote{margin:16px 0 0;text-align:center;color:#536987;font-size:clamp(10px,1.3vw,13px)}
+.kernel-welcome-footer{padding:18px 0 2px;text-align:center;color:#e4f2ff;font-size:clamp(10px,1.4vw,14px);font-weight:650;letter-spacing:.015em}
+@media(max-width:600px){.kernel-welcome{margin:10px 0 18px;padding:16px 12px 12px;border-radius:22px}.kernel-welcome-header{padding:0 4px 15px}.kernel-welcome-card{padding:20px 15px 17px;border-radius:19px}.kernel-welcome-art{height:170px;margin-bottom:15px}.kernel-welcome-steps{gap:10px}.kernel-welcome-steps li{gap:10px}.kernel-welcome-steps li::before{flex-basis:30px;width:30px;height:30px;font-size:14px}.kernel-welcome-start{min-height:52px}}
