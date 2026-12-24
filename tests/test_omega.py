@@ -393,7 +393,10 @@ def test_omega_central_brain_rejects_empty_or_oversized_objectives(tmp_path):
 
 def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
     client = TestClient(create_app(database_path=str(tmp_path / "omega-brain-api.sqlite3")))
-    response = client.post("/omega/brain/plan", json={"objective": "Review security incident response"})
+    response = client.post(
+        "/omega/brain/plan",
+        json={"objective": "Review security incident response"},
+    )
     assert response.status_code == 200
     payload = response.json()
     assert payload["domain"] == "security"
