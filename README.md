@@ -69,6 +69,10 @@ Organization-scoped products, typed quote snapshots and order lifecycle APIs are
 
 The provider-neutral integration catalogue, authenticated per-account scope consent, one-time server-bound action confirmations, command planner, OAuth PKCE primitives and fail-closed voice/screen contracts are documented in [docs/AI_PERSONAL_X_INTEGRATIONS.md](docs/AI_PERSONAL_X_INTEGRATIONS.md) and implemented in [worldcore/personal/](worldcore/personal/). Assistant plans are not executed: provider OAuth callbacks, live account connections, native Android/Windows capture and control adapters remain unimplemented; catalogue entries and local consent do not imply connectivity.
 
+## OMNIOGEN product entry point
+
+OMNIOGEN is the customer-facing product identity for the standalone system core. The existing Python distribution name and internal `worldcore` modules remain unchanged for compatibility. Installing the project exposes an `omniogen` command as the branded entry point to the guarded local API service; it uses the same loopback-first host validation as `worldcore-serve`. This command is a service launcher, not yet a complete desktop Control Center or graphical installer. See [the OMNIOGEN product and global release charter](docs/omniogen/00_PRODUCT_AND_GLOBAL_RELEASE_CHARTER.md) and [the global software terms baseline](docs/omniogen/01_GLOBAL_SOFTWARE_TERMS_BASELINE.md). The working brand has not yet passed trademark clearance, and the legal draft is not approved for customer acceptance.
+
 ## Standalone GLOBALBROKERAI Kernel
 
 The Kernel is designed as one shared core: it can be integrated into WORLDCORE
