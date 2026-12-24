@@ -208,6 +208,31 @@ class ImpactPreview:
             "estimated_steps": plan.estimated_steps,
             "estimated_cost_units": plan.estimated_cost_units,
             "estimated_impact_units": plan.estimated_impact_units,
+            "budget_snapshot": ({
+                "steps": {
+                    "used": int(mission.get("used_steps", 0)),
+                    "maximum": int(mission.get("max_steps", 0)),
+                    "remaining": max(0, int(mission.get("max_steps", 0)) - int(mission.get("used_steps", 0))),
+                    "requested": plan.estimated_steps,
+                },
+                "cost": {
+                    "used": int(mission.get("used_cost_units", 0)),
+                    "maximum": int(mission.get("max_cost_units", 0)),
+                    "remaining": max(0, int(mission.get("max_cost_units", 0)) - int(mission.get("used_cost_units", 0))),
+                    "requested": plan.estimated_cost_units,
+                },
+                "impact": {
+                    "used": int(mission.get("used_impact_units", 0)),
+                    "maximum": int(mission.get("max_impact_units", 0)),
+                    "remaining": max(0, int(mission.get("max_impact_units", 0)) - int(mission.get("used_impact_units", 0))),
+                    "requested": plan.estimated_impact_units,
+                },
+            } if mission is not None else None),
+            "approval_policy": {
+                "medium_risk_or_higher_requires_human_approval": True,
+                "risk_thresholds": {"low": "0", "medium": "1-2", "high": "3-5", "critical": "6+"},
+                "approval_window_minutes": 15,
+            },
             "budget_consumed": False,
             "execution_started": False,
             "model": "deterministic-rules-v1",
