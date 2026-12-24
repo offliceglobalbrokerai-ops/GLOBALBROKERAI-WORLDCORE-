@@ -303,6 +303,8 @@ class OmegaControlPlane:
             "validation": self.evidence_function_registry.validate(),
         }
         groups = [brain, decision, governance, execution, evidence]
+        for group in groups:
+            group["parent"]["evidence_controller"] = self.evidence_function_registry.parent["function_id"]
         return {
             **brain,
             "main_functions": [group["parent"] for group in groups],
@@ -420,6 +422,41 @@ class OmegaControlPlane:
             "parent": dict(self.evidence_function_registry.parent),
             "subfunctions": self.evidence_function_registry.list_subfunctions(),
             "validation": self.evidence_function_registry.validate(),
+        }
+
+    def list_evidence_function_capabilities(self):
+        self._require_authority()
+        return self.evidence_function_runtime.list_capabilities()
+
+    def validate_subfunction_evidence_links(self):
+        """Verify that evidence records cover every registered OMEGA subfunction."""
+        self._require_authority()
+        registries = [
+            self.function_registry, self.decision_function_registry,
+            self.governance_function_registry, self.execution_function_registry,
+            self.evidence_function_registry,
+        ]
+        expected = {
+            item["function_id"]: item["parent_function_id"]
+            for registry in registries for item in registry.list_subfunctions()
+        }
+        records = self.evidence_function_runtime.list_evidence(limit=1000)
+        actual = {item["function_id"]: item["parent_function_id"] for item in records}
+        missing = sorted(set(expected) - set(actual))
+        unexpected = sorted(set(actual) - set(expected))
+        mismatched = sorted(
+            function_id for function_id in set(expected) & set(actual)
+            if expected[function_id] != actual[function_id]
+        )
+        return {
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "expected_count": len(expected),
+            "evidence_count": len(actual),
+            "linked_count": len(set(expected) & set(actual)) - len(mismatched),
+            "missing_function_ids": missing,
+            "unexpected_function_ids": unexpected,
+            "parent_mismatches": mismatched,
+            "controller_function_id": self.evidence_function_registry.parent["function_id"],
         }
 
     def list_subfunction_evidence(self, parent_function_id: str | None = None,
