@@ -70,7 +70,7 @@ Enforce budgets centrally at the execution boundary, including across child agen
 
 ## Current implementation status
 
-The frontend component `frontend/src/OmniogenControlDeck.tsx` presents the module catalogue and live operational sections. Mission Contracts, step/cost/impact budgets, Evidence Ledger, AI Workforce task governance, and Plugin Control lifecycle operations are connected to backend APIs. Impact Preview, Adversarial Rehearsal, Recovery Proof, Continuity Capsule, Reality Twin, Proof-of-Function Passport, and Release Gate remain architecture/design items until their backend enforcement and tests exist. No UI control by itself creates a security boundary.
+The frontend component `frontend/src/OmniogenControlDeck.tsx` presents the module catalogue and live operational sections. Mission Contracts, step/cost/impact budgets, Evidence Ledger, AI Workforce task governance, and Plugin Control lifecycle operations are connected to backend APIs. Impact Preview now has a deterministic backend assessment API, evidence receipts, a connected interactive panel, and a pre-dispatch gate on AI task execution. Its dependency graph, measured blast-radius simulation, approval workflow, and independent validation remain incomplete. Adversarial Rehearsal, Recovery Proof, Continuity Capsule, Reality Twin, Proof-of-Function Passport, and Release Gate remain architecture/design items until their backend enforcement and tests exist. No UI control by itself creates a security boundary.
 
 Do not mark a module production-ready until its backend enforcement, automated tests, runtime evidence, and recovery behavior are verified. No GitHub Actions workflow is required or introduced by this work.
 
@@ -131,3 +131,23 @@ The Plugin Control view now calls the existing `/plugins` lifecycle endpoints: r
 ### Tenant-scoped AI Workforce enforcement
 
 Organization Mission Contract endpoints now live under `/organizations/{organization_id}/omniogen/missions`. Access is resolved through the organization membership service. Mission reads, authorization, revocation, and task execution are filtered by the resolved organization ID. Organization task creation rejects missing or cross-organization contracts; task execution consumes one step from the matching tenant contract before provider dispatch. Evidence receipts are hash-chained separately per tenant and exposed through organization-scoped evidence endpoints; the global evidence endpoints return only installation-level receipts. Regression tests cover tenant isolation, governed execution, and evidence privacy. Global local-installation mission endpoints remain unauthenticated and must not be exposed publicly until account authentication is added.
+
+
+## Impact Preview — implementation slice (2026-12-24)
+
+Implemented on the OMNIOGEN work branch:
+
+- `worldcore/omniogen/impact.py` defines a bounded action-plan schema and deterministic rule engine.
+- The engine validates mission status and expiry, requested capability, explicitly forbidden actions, and remaining step/cost/impact budgets without consuming any budget.
+- Risk classification considers reversibility, external side effects, data sensitivity, estimated impact, and estimated cost. Critical action classes (financial transfer, credential export, security disable, and mass delete) are blocked from this generic path.
+- Decisions are explicit: `allow`, `approval_required`, or `block`; the response includes machine-readable reasons, mitigations, risk points, and flags proving that preview did not start execution or consume budget.
+- `POST /omniogen/impact-preview` is protected by the existing installation bearer-token middleware when API tokens are configured. `POST /organizations/{organization_id}/omniogen/impact-preview` resolves the authenticated organization member and reads only that organization's mission.
+- Each preview is recorded as `impact.preview` in the corresponding installation or tenant evidence chain.
+- Global and organization AI task execution repeat the deterministic assessment immediately before mission budget consumption and provider dispatch. A blocked or approval-required result stops dispatch. Non-local provider identifiers are treated as external side effects by default; local Ollama/local providers and provider names ending in `-local` are treated as local.
+- The OMNIOGEN panel includes an interactive Impact Preview form with contract selection, action, target, capability, estimated budgets, reversibility, external-side-effect flag, data classification, decision, reasons, and mitigations.
+
+### Known limits — do not overstate
+
+This is a deterministic rules engine, not an AI prediction model or a live dependency graph. Its estimates depend on values supplied by the caller; it does not yet discover actual affected resources, calculate transitive blast radius, inspect a target system, or run a sandbox simulation. The generic approval-required outcome is a hard stop; a human approval workflow and signed approval identity are not implemented. Provider locality is inferred from the configured provider identifier and must be replaced with trusted provider metadata before production. A preview is advisory and does not reserve budgets; the execution boundary rechecks the contract and budgets atomically before dispatch. The existing receipt chain remains tamper-evident, not cryptographically signed or externally immutable.
+
+No test suite or frontend build result is claimed until the final verification pass has been run.
