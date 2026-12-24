@@ -136,6 +136,21 @@ export const api = {
     request<WorkforceRequest>(`/workforce/requests/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision, note }) }),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
+  kernelBackup: async (): Promise<Blob> => {
+    const token = typeof sessionStorage === "undefined" ? null : sessionStorage.getItem("worldcore.session.token");
+    const response = await fetch(`${baseUrl}/kernel/backup`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { detail?: string } | null;
+      throw new Error(body?.detail ?? `Kernel backup failed (${response.status})`);
+    }
+    if (response.headers.get("X-WORLDCORE-Backup-Verified") !== "true") {
+      throw new Error("Server did not confirm backup verification.");
+    }
+    return response.blob();
+  },
   kernelHealth: () => request<Record<string, unknown>>("/kernel/health"),
   kernelStatus: () => request<KernelStatus>("/kernel/status"),
   kernelConfig: () => request<{ settings: Array<{ key: string; value: unknown; updated_at?: string }> }>("/kernel/config"),
