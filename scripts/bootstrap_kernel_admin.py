@@ -30,6 +30,12 @@ def main() -> int:
     args = parser.parse_args()
 
     env_file = Path(args.env_file).expanduser().resolve()
+    if os.environ.get("WORLDCORE_KERNEL_ADMINS", "").strip():
+        print(
+            "WORLDCORE_KERNEL_ADMINS is already set in this process; refusing to replace it.",
+            file=sys.stderr,
+        )
+        return 2
     if env_file.exists():
         print(f"Refusing to overwrite existing operator file: {env_file}", file=sys.stderr)
         return 2
