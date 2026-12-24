@@ -34,8 +34,12 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     try {
       setResult(await api.previewImpact({
         mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: capability.trim(),
-        estimated_steps: steps, estimated_cost_units: cost, estimated_impact_units: impact,
-        reversibility, external_side_effect: effectiveExternal, data_sensitivity: sensitivity
+        estimated_steps: isAiTask ? 1 : steps,
+        estimated_cost_units: isAiTask ? 0 : cost,
+        estimated_impact_units: isAiTask ? 0 : impact,
+        reversibility: isAiTask ? "reversible" : reversibility,
+        external_side_effect: effectiveExternal,
+        data_sensitivity: isAiTask ? "internal" : sensitivity
       }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
     finally { setBusy(false); }
@@ -82,13 +86,13 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <label className="omni-field">Model<input value={model} onChange={event => { setModel(event.target.value); setResult(null); }} maxLength={200} /></label>
       </> : <label className="omni-field">Cílový zdroj<input value={target} onChange={event => setTarget(event.target.value)} maxLength={500} /></label>}
       <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => setCapability(event.target.value)} maxLength={128} /></label>
-      <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} onChange={event => setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1)))} /></label>
-      <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} onChange={event => setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
-      <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} onChange={event => setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
-      <label className="omni-field">Vratnost<select value={reversibility} onChange={event => setReversibility(event.target.value as typeof reversibility)}>
+      <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} disabled={isAiTask} onChange={event => setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1)))} /></label>
+      <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} disabled={isAiTask} onChange={event => setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+      <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} disabled={isAiTask} onChange={event => setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+      <label className="omni-field">Vratnost<select value={reversibility} disabled={isAiTask} onChange={event => setReversibility(event.target.value as typeof reversibility)}>
         <option value="reversible">Vratná</option><option value="partially_reversible">Částečně vratná</option><option value="irreversible">Nevratná</option>
       </select></label>
-      <label className="omni-field">Citlivost dat<select value={sensitivity} onChange={event => setSensitivity(event.target.value as typeof sensitivity)}>
+      <label className="omni-field">Citlivost dat<select value={sensitivity} disabled={isAiTask} onChange={event => setSensitivity(event.target.value as typeof sensitivity)}>
         <option value="public">Veřejná</option><option value="internal">Interní</option><option value="confidential">Důvěrná</option><option value="restricted">Omezená</option>
       </select></label>
     </div>
@@ -117,7 +121,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <button className="omni-button primary" type="button" disabled={taskBusy || !taskPrompt.trim()} onClick={() => void executeApprovedTask()}>{taskBusy ? "Spouštím…" : "Vytvořit a spustit úlohu podle tohoto posouzení"}</button>
         {taskOutcome && <div className="omni-alert" role="status">{taskOutcome}</div>}
       </>}
-      <p className="omni-note">Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení je uloženo pro přesný hash plánu, organizaci a 15minutové okno. Pro spuštění AI úlohy musí být její požadavek navázán na stejné ID schválení; změna plánu schválení zneplatní.</p>
+      <p className="omni-note">U AI úlohy jsou odhad kroku, nákladů a dopadu nastaveny na 1 / 0 / 0, protože současný task runtime ještě neměří skutečnou spotřebu tokenů ani dopad. Vratnost a citlivost jsou v tomto runtime pevně nastaveny na vratnou / interní. Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení je uloženo pro přesný hash plánu, organizaci a 15minutové okno. Pro spuštění AI úlohy musí být její požadavek navázán na stejné ID schválení; změna plánu schválení zneplatní.</p>
     </div>}
   </div>;
 }
