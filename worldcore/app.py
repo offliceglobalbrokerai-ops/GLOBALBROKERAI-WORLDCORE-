@@ -82,6 +82,21 @@ class OmegaDecisionOption(BaseModel):
     external_effect: bool = False
 
 
+class OmegaTaskPriorityItem(BaseModel):
+    task_id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    state: str = Field(default="ready")
+    impact: int = Field(ge=1, le=5)
+    urgency: int = Field(ge=1, le=5)
+    risk: int = Field(ge=1, le=5)
+    dependency_count: int = Field(default=0, ge=0, le=100)
+    blocking_others: bool = False
+
+
+class OmegaTaskPrioritizeRequest(BaseModel):
+    tasks: list[OmegaTaskPriorityItem] = Field(min_length=1, max_length=100)
+
+
 class OmegaDecisionEvaluateRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     options: list[OmegaDecisionOption] = Field(min_length=2, max_length=10)
@@ -437,6 +452,15 @@ def create_app(
     def omega_brain_plan(payload: OmegaBrainPlanRequest) -> dict[str, object]:
         try:
             return omega.plan_objective(payload.objective)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/decisions/prioritize", tags=["omega"])
+    def omega_prioritize_tasks(payload: OmegaTaskPrioritizeRequest) -> dict[str, object]:
+        try:
+            return omega.prioritize_tasks([item.model_dump() for item in payload.tasks])
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
