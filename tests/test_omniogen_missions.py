@@ -49,6 +49,40 @@ def test_mission_contract_persists_and_authorizes_with_budgets(tmp_path):
     assert client.get(f"/omniogen/missions/{mission_id}").json()["used_steps"] == 1
 
 
+
+def test_mission_governor_enforces_cost_and_impact_budgets(tmp_path):
+    _app, client = _setup(tmp_path)
+    mission_id = _create(client, max_cost_units=3, max_impact_units=2).json()["mission_id"]
+
+    allowed = client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read", "steps": 1,
+        "cost_units": 2, "impact_units": 1,
+    })
+    assert allowed.status_code == 200
+    assert allowed.json()["mission"]["used_cost_units"] == 2
+    assert allowed.json()["mission"]["used_impact_units"] == 1
+
+    cost_denied = client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read", "cost_units": 2,
+    })
+    assert cost_denied.status_code == 403
+    impact_denied = client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read", "impact_units": 2,
+    })
+    assert impact_denied.status_code == 403
+
+    current = client.get(f"/omniogen/missions/{mission_id}").json()
+    assert current["used_steps"] == 1
+    assert current["used_cost_units"] == 2
+    assert current["used_impact_units"] == 1
+
+
+def test_mission_contract_rejects_expired_contract(tmp_path):
+    _app, client = _setup(tmp_path)
+    expired = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    response = _create(client, expires_at=expired)
+    assert response.status_code == 422
+
 def test_mission_contract_denies_unlisted_capability_and_forbidden_action(tmp_path):
     _app, client = _setup(tmp_path)
     mission_id = _create(client).json()["mission_id"]
