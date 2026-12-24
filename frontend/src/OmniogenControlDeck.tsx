@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type MissionContract, type Plugin, type Task } from "./api";
+import { api, type ImpactPreviewResult, type MissionContract, type Plugin, type Task } from "./api";
 import OmniogenEvidenceLedger from "./OmniogenEvidenceLedger";
 import OmniogenImpactPreview from "./OmniogenImpactPreview";
 
@@ -58,6 +58,8 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [newPluginDescription, setNewPluginDescription] = useState("");
   const [newPluginPermissions, setNewPluginPermissions] = useState("");
   const [permissionDraft, setPermissionDraft] = useState("");
+  const [retryPreviews, setRetryPreviews] = useState<Record<string, ImpactPreviewResult>>({});
+  const [retryPreviewBusyId, setRetryPreviewBusyId] = useState("");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -148,6 +150,40 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Opakování úlohy selhalo.");
     } finally { setBusy(false); }
+  }
+
+  async function createExternalRetryPreview(task: Task) {
+    if (!task.mission_contract_id) { setError("Úloha nemá přiřazený Mission Contract."); return; }
+    setRetryPreviewBusyId(task.task_id); setError(""); setNotice("");
+    try {
+      const preview = await api.previewImpact({ mission_id: task.mission_contract_id, action: "ai.task.execute", target: task.provider + ":" + task.model, capability: "ai.execute", estimated_steps: 1, estimated_cost_units: 0, estimated_impact_units: 0, reversibility: "reversible", external_side_effect: true, data_sensitivity: "internal", context: { task_prompt: task.prompt } });
+      setRetryPreviews(current => ({ ...current, [task.task_id]: preview }));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Nové Impact Preview se nepodařilo vytvořit."); }
+    finally { setRetryPreviewBusyId(""); }
+  }
+
+  async function decideExternalRetry(task: Task, decision: "approved" | "rejected") {
+    const preview = retryPreviews[task.task_id]; if (!preview) return;
+    setRetryPreviewBusyId(task.task_id); setError(""); setNotice("");
+    try {
+      const updated = await api.decideImpactPreview(preview.preview_id, decision);
+      setRetryPreviews(current => ({ ...current, [task.task_id]: { ...preview, approval_status: updated.approval_status } }));
+      setNotice(decision === "approved" ? "Přesný plán opakování byl schválen." : "Plán opakování byl zamítnut.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Rozhodnutí o opakování selhalo."); }
+    finally { setRetryPreviewBusyId(""); }
+  }
+
+  async function executeExternalRetry(task: Task) {
+    const preview = retryPreviews[task.task_id]; if (!preview || preview.approval_status !== "approved") return;
+    setRetryPreviewBusyId(task.task_id); setError(""); setNotice("");
+    try {
+      await api.retryTask(task.task_id, preview.preview_id);
+      const completed = await api.runTask(task.task_id);
+      setNotice("Externí úloha byla opakována pod stejným ID: " + completed.status + ". Schválení bylo jednorázové.");
+      setRetryPreviews(current => { const next = { ...current }; delete next[task.task_id]; return next; });
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Schválené opakování úlohy selhalo."); await refresh(); }
+    finally { setRetryPreviewBusyId(""); }
   }
 
   async function registerPlugin() {
