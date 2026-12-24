@@ -98,6 +98,39 @@ logs managed by systemd, launchd or Windows Service Control Manager. Service
 unit files must be reviewed and customized for the target host before use;
 the repository does not silently install or enable operating-system services.
 
+## Linux systemd service template
+
+The repository includes `deploy/systemd/worldcore.service` as a reviewable
+starting point for a single-instance Linux deployment. It runs the API as the
+unprivileged `worldcore` account, uses systemd's private `/var/lib/worldcore`
+state directory, restricts writes to that state directory, and lets systemd
+manage the process group and restart policy. The API database path is selected
+at process startup with `WORLDCORE_DATABASE_PATH`; the default remains
+`data/worldcore.db` for local development.
+
+Before enabling the unit, an administrator must create the `worldcore` user
+and group, install the package and virtual environment under `/opt/worldcore`,
+create `/etc/worldcore/worldcore.env` with mode `0600`, and review the paths,
+Python environment, environment variables, network policy and filesystem
+permissions for the host. The environment file should contain secrets such as
+`WORLDCORE_API_TOKEN` and `WORLDCORE_KERNEL_ADMINS`; do not commit it. The
+service binds to loopback by default. Configure a separately managed TLS
+reverse proxy if remote access is required.
+
+Review and validate the customized unit before activation:
+
+```bash
+sudo systemd-analyze verify deploy/systemd/worldcore.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now worldcore.service
+sudo systemctl status worldcore.service
+```
+
+These are operator instructions, not evidence that the unit has been installed
+or validated on a target machine. The template does not configure a reverse
+proxy, firewall, TLS certificates, OS account, package installation or secret
+provisioning.
+
 ## Kernel operator access
 
 Kernel administration endpoints require a valid account bearer session and an
