@@ -495,17 +495,25 @@ def test_external_task_retry_requires_fresh_approved_preview_and_consumes_it_onc
 
 
 def test_impact_preview_returns_read_only_budget_snapshot_and_policy(tmp_path):
-    app, client = _setup(tmp_path)
-    mission_id = _create(client).json()["mission_id"]
+    app = create_app(tmp_path / "impact-budget-snapshot.sqlite3")
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime", "purpose": "Budget snapshot test",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 2, "max_cost_units": 5, "max_impact_units": 3,
+    })
+    mission_id = mission.json()["mission_id"]
     authorized = client.post(f"/omniogen/missions/{mission_id}/authorize", json={
-        "capability": "files.read", "action": "read",
+        "capability": "ai.execute", "action": "ai.task.execute",
         "steps": 1, "cost_units": 2, "impact_units": 1,
     })
     assert authorized.status_code == 200
 
     response = client.post("/omniogen/impact-preview", json={
-        "mission_id": mission_id, "action": "files.read",
-        "target": "workspace/project", "capability": "files.read",
+        "mission_id": mission_id, "action": "ai.task.execute",
+        "target": "ollama:small", "capability": "ai.execute",
+        "context": {"task_prompt": "check budget"},
         "estimated_steps": 1, "estimated_cost_units": 2,
         "estimated_impact_units": 1, "reversibility": "reversible",
         "external_side_effect": False, "data_sensitivity": "internal",
@@ -530,11 +538,19 @@ def test_impact_preview_returns_read_only_budget_snapshot_and_policy(tmp_path):
 
 
 def test_impact_preview_blocks_over_budget_and_critical_actions(tmp_path):
-    _app, client = _setup(tmp_path)
-    mission_id = _create(client).json()["mission_id"]
+    app = create_app(tmp_path / "impact-over-budget.sqlite3")
+    client = TestClient(app)
+    mission = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime", "purpose": "Over budget test",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 2, "max_cost_units": 5, "max_impact_units": 3,
+    })
+    mission_id = mission.json()["mission_id"]
     over_budget = client.post("/omniogen/impact-preview", json={
-        "mission_id": mission_id, "action": "files.read",
-        "target": "workspace/project", "capability": "files.read",
+        "mission_id": mission_id, "action": "ai.task.execute",
+        "target": "ollama:small", "capability": "ai.execute",
+        "context": {"task_prompt": "check budget"},
         "estimated_steps": 3, "estimated_cost_units": 0,
         "estimated_impact_units": 0,
     })
@@ -545,7 +561,7 @@ def test_impact_preview_blocks_over_budget_and_critical_actions(tmp_path):
 
     critical = client.post("/omniogen/impact-preview", json={
         "mission_id": mission_id, "action": "financial_transfer",
-        "target": "external-account", "capability": "files.read",
+        "target": "external-account", "capability": "ai.execute",
         "estimated_steps": 1, "estimated_cost_units": 0,
         "estimated_impact_units": 0,
     })
