@@ -113,6 +113,7 @@ def test_kernel_cli_install_creates_private_verified_instance(tmp_path, capsys):
     assert database.is_file()
     if os.name == "posix":
         assert stat.S_IMODE(database.parent.stat().st_mode) == 0o700
+        assert stat.S_IMODE(database.parent.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(database.stat().st_mode) == 0o600
 
 
