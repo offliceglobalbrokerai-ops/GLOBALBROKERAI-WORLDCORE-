@@ -98,7 +98,7 @@ OMEGA now provides a durable workflow layer above the existing 40-role AgentFlee
 - `POST /omega/workflows/{workflow_id}/pause` records a workflow conflict, pauses future dispatch and requests cancellation of queued/running tasks.
 - `POST /omega/workflows/{workflow_id}/resume` requires the associated conflict to be resolved before dispatch can continue.
 - `POST /omega/workflows/{workflow_id}/cancel` prevents further workflow dispatch and requests cancellation of pending/running task records.
-- `GET /omega/agents` exposes the declarative specialist directory.
+- `GET /omega/agents` exposes the declarative specialist directory.\n- `POST /omega/agents/run` explicitly runs the durable queued batch, but rejects the request when no handlers have been configured.
 
 Workflow and step state are persisted in a dedicated SQLite coordination store. Agent execution state remains in the existing AgentTaskStore; the coordinator does not duplicate agent task records. The task store migration adds attempt counters and cancellation fencing and migrates the prior four-state task table to include a terminal cancelled state.
 
@@ -110,8 +110,8 @@ Cancellation of a running handler is cooperative at the task completion boundary
 
 The default workflow retry budget is three attempts per step (configurable from one to five). Task claims continue to use the AgentFleet lease and fencing-token mechanism. Workflow creation, approval, dispatch, step transitions, retry, pause, resume and cancellation are appended to the kernel audit journal.
 
-The coordination panel is integrated into the OMEGA frontend. Its controls call the workflow API; it is not a static demonstration.
+The coordination panel is integrated into the OMEGA frontend. Its controls call the workflow API, display live handler/queue counts, reconcile step state, and offer an explicit queued-batch run action when handlers exist; it is not a static demonstration.
 
 ## Verification status
 
-Regression coverage is added in `tests/test_omega_coordination.py`. The new workflow tests, existing agent dispatcher tests, frontend build and API integration suite have not been executed in this environment. No GitHub Actions workflow was added or invoked. OMEGA remains in development readiness and is not production certified.
+Regression coverage is added in `tests/test_omega_coordination.py`, `tests/test_agent_adapter.py`, and `tests/test_agents.py`. The new workflow tests, existing agent dispatcher tests, frontend build and API integration suite have not been executed in this environment. No GitHub Actions workflow was added or invoked. OMEGA remains in development readiness and is not production certified.
