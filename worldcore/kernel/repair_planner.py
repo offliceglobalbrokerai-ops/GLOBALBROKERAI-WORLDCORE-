@@ -2,8 +2,8 @@
 
 The planner never infers executable code from diagnostic evidence. Operations must
 be registered by trusted application code and provide backup, apply, verify and
-rollback callables. Plan and approval metadata is durable; recovery snapshots are
-intentionally process-local until encrypted snapshot storage is available.
+rollback callables. Plan and approval metadata is durable; recovery snapshots are stored as ciphertext only when a trusted authenticated-
+encryption codec is configured.
 """
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from worldcore.kernel.prioritization import KernelFindingPrioritizer
+
+
+_SNAPSHOT_RESTORE_FAILED = object()
 
 
 @dataclass(frozen=True)
@@ -103,7 +106,7 @@ class KernelRepairPlanner:
                     availability_changed = True
                 elif status == "applied":
                     restored = self._restore_snapshot(stored_plan)
-                    if restored is None:
+                    if restored is _SNAPSHOT_RESTORE_FAILED:
                         stored_plan["status"] = "recovery_required"
                         stored_plan["execution"] = {
                             **(stored_plan.get("execution") or {}),
@@ -323,8 +326,11 @@ class KernelRepairPlanner:
                 self._persist_plan(plan)
                 failed = deepcopy(plan)
             if rollback_status == "completed":
-                self._kernel.store.delete_repair_snapshot(plan_id)
-                self._snapshots.pop(plan_id, None)
+                cleanup_status = self._cleanup_snapshot(plan_id)
+                with self._lock:
+                    plan["execution"]["snapshot_cleanup"] = cleanup_status
+                    self._persist_plan(plan)
+                    failed = deepcopy(plan)
             self._kernel.record_event(
                 "kernel.repair.execution_failed",
                 {"plan_id": plan_id, "error_type": type(exc).__name__,
@@ -358,9 +364,11 @@ class KernelRepairPlanner:
                 plan["status"] = "rolled_back"
                 plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
                 self._persist_plan(plan)
+            cleanup_status = self._cleanup_snapshot(plan_id)
+            with self._lock:
+                plan["execution"]["snapshot_cleanup"] = cleanup_status
+                self._persist_plan(plan)
                 rolled_back = deepcopy(plan)
-            self._kernel.store.delete_repair_snapshot(plan_id)
-            self._snapshots.pop(plan_id, None)
             self._kernel.record_event(
                 "kernel.repair.rolled_back", {"plan_id": plan_id}, actor_id=approver_id,
             )
@@ -382,21 +390,31 @@ class KernelRepairPlanner:
             )
             return failed
 
-    def _restore_snapshot(self, plan: dict[str, object]) -> object | None:
+    def _cleanup_snapshot(self, plan_id: str) -> str:
+        """Best-effort ciphertext cleanup; cleanup failure never falsifies rollback."""
+        try:
+            deleted = self._kernel.store.delete_repair_snapshot(plan_id)
+        except Exception:
+            return "pending"
+        finally:
+            self._snapshots.pop(plan_id, None)
+        return "deleted" if deleted else "already_absent"
+
+    def _restore_snapshot(self, plan: dict[str, object]) -> object:
         """Restore a snapshot only through the explicitly supplied trusted codec."""
         if self._snapshot_codec is None:
-            return None
+            return _SNAPSHOT_RESTORE_FAILED
         plan_id = str(plan.get("plan_id", ""))
         try:
             stored = self._kernel.store.get_repair_snapshot(plan_id)
             if stored is None:
-                return None
+                return _SNAPSHOT_RESTORE_FAILED
             proposal_list = plan.get("proposals")
             if not isinstance(proposal_list, list) or len(proposal_list) != 1:
-                return None
+                return _SNAPSHOT_RESTORE_FAILED
             proposal = proposal_list[0]
             if not isinstance(proposal, dict):
-                return None
+                return _SNAPSHOT_RESTORE_FAILED
             context = {
                 "plan_id": plan_id,
                 "operation": proposal.get("operation"),
@@ -406,7 +424,7 @@ class KernelRepairPlanner:
             self._snapshots[plan_id] = snapshot
             return snapshot
         except Exception:
-            return None
+            return _SNAPSHOT_RESTORE_FAILED
 
     def _persist_plan(self, plan: dict[str, object]) -> None:
         """Durably store plan/approval metadata, never a recovery snapshot."""
