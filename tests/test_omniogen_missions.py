@@ -434,12 +434,10 @@ def test_external_task_retry_requires_fresh_approved_preview_and_consumes_it_onc
 
     class FlakyRemoteProvider:
         name = "remote-retry"
-        def __init__(self):
-            self.calls = 0
+        def __init__(self): self.calls = 0
         def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
             self.calls += 1
-            if self.calls == 1:
-                raise RuntimeError("temporary remote failure")
+            if self.calls == 1: raise RuntimeError("temporary remote failure")
             return ProviderResponse(text="remote-recovered:" + prompt, provider=self.name, model=model)
 
     orchestrator = AIOrchestrator()
@@ -447,38 +445,41 @@ def test_external_task_retry_requires_fresh_approved_preview_and_consumes_it_onc
     app = create_app(tmp_path / "external-task-retry.sqlite3", ai_orchestrator=orchestrator)
     client = TestClient(app)
     mission = client.post("/omniogen/missions", json={
-        "module_id": "worldcore.ai-runtime",
-        "purpose": "Bounded external retry",
+        "module_id": "worldcore.ai-runtime", "purpose": "Bounded external retry",
         "capabilities": ["ai.execute"],
         "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
         "max_steps": 2, "max_cost_units": 0, "max_impact_units": 0,
     })
     assert mission.status_code == 201
     mission_id = mission.json()["mission_id"]
+
+    def preview_and_approve():
+        preview = client.post("/omniogen/impact-preview", json={
+            "mission_id": mission_id, "action": "ai.task.execute",
+            "target": "remote-retry:safe-model", "capability": "ai.execute",
+            "estimated_steps": 1, "estimated_cost_units": 0, "estimated_impact_units": 0,
+            "reversibility": "reversible", "external_side_effect": True,
+            "data_sensitivity": "internal", "context": {"task_prompt": "review release"},
+        })
+        assert preview.status_code == 200
+        preview_id = preview.json()["preview_id"]
+        assert preview.json()["approval_status"] == "pending"
+        decision = client.post(f"/omniogen/impact-preview/{preview_id}/decision", json={"decision": "approved"})
+        assert decision.status_code == 200
+        return preview_id
+
+    initial_approval = preview_and_approve()
     created = client.post("/tasks", json={
         "prompt": "review release", "provider": "remote-retry", "model": "safe-model",
-        "mission_contract_id": mission_id,
+        "mission_contract_id": mission_id, "impact_approval_id": initial_approval,
     })
     assert created.status_code == 201
     task_id = created.json()["task_id"]
     assert client.post(f"/tasks/{task_id}/run").status_code == 502
 
-    preview = client.post("/omniogen/impact-preview", json={
-        "mission_id": mission_id, "action": "ai.task.execute",
-        "target": "remote-retry:safe-model", "capability": "ai.execute",
-        "estimated_steps": 1, "estimated_cost_units": 0, "estimated_impact_units": 0,
-        "reversibility": "reversible", "external_side_effect": True,
-        "data_sensitivity": "internal", "context": {"task_prompt": "review release"},
-    })
-    assert preview.status_code == 200
-    preview_id = preview.json()["preview_id"]
-    assert preview.json()["approval_status"] == "pending"
-
-    denied = client.post(f"/tasks/{task_id}/retry", json={})
-    assert denied.status_code == 403
-    assert client.post(f"/omniogen/impact-preview/{preview_id}/decision", json={"decision": "approved"}).status_code == 200
-
-    retried = client.post(f"/tasks/{task_id}/retry", json={"impact_approval_id": preview_id})
+    retry_preview_id = preview_and_approve()
+    assert client.post(f"/tasks/{task_id}/retry", json={}).status_code == 403
+    retried = client.post(f"/tasks/{task_id}/retry", json={"impact_approval_id": retry_preview_id})
     assert retried.status_code == 200
     assert retried.json()["status"] == "queued"
     completed = client.post(f"/tasks/{task_id}/run")
@@ -486,7 +487,8 @@ def test_external_task_retry_requires_fresh_approved_preview_and_consumes_it_onc
     assert completed.json()["result"] == "remote-recovered:review release"
 
     with app.state.impact_approval_store._connect() as db:
-        approval = db.execute("SELECT approval_status FROM omniogen_impact_previews WHERE preview_id=?", (preview_id,)).fetchone()
+        approval = db.execute("SELECT approval_status FROM omniogen_impact_previews WHERE preview_id=?", (retry_preview_id,)).fetchone()
     assert approval["approval_status"] == "consumed"
-    assert [item["status"] for item in client.get(f"/tasks/{task_id}/attempts").json()["attempts"]] == ["failed", "succeeded"]
+    attempts = client.get(f"/tasks/{task_id}/attempts").json()["attempts"]
+    assert [item["status"] for item in attempts] == ["failed", "succeeded"]
     assert client.get("/omniogen/missions/evidence/verify").json()["valid"] is True
