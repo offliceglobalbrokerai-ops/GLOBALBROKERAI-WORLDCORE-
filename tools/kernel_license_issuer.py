@@ -10,6 +10,7 @@ import base64
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import sys
@@ -20,7 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+KEY_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")\n\nROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -56,7 +57,7 @@ def _write_new_private_key(path: Path, key: Ed25519PrivateKey, password: str) ->
 
 def generate_keypair(private_path: Path, key_id: str, password: str) -> dict[str, object]:
     """Create an encrypted PKCS8 private key and a public-key manifest."""
-    if not key_id or len(key_id) > 128:
+    if not isinstance(key_id, str) or not KEY_ID_PATTERN.fullmatch(key_id) or len(key_id) > 128:
         raise ValueError("key_id must contain 1..128 characters")
     key = Ed25519PrivateKey.generate()
     _write_new_private_key(private_path, key, password)
