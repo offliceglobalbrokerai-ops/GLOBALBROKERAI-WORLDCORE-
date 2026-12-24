@@ -1051,6 +1051,11 @@ def create_app(
         """Return prioritized, read-only Kernel Self-Doctor findings."""
         return kernel.self_doctor.diagnose()
 
+    @application.get("/kernel/repairs/operations", tags=["kernel"])
+    def kernel_repair_operations() -> dict[str, object]:
+        """List explicitly registered repair operations; never expose handlers."""
+        return {"operations": kernel.list_repair_operations()}
+
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
         return {"settings": kernel.config.list()}
