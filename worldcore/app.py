@@ -534,9 +534,9 @@ def create_app(
                     "/tasks",
                     "/pico/",
                 )
+            )
             or request.url.path == "/kernel/self-doctor"
             or request.url.path.startswith("/kernel/repair-plans")
-            )
         )
         token_required = bool(admin_token or read_token) or remote_client
         if token_required and request.url.path != "/health" and not account_managed:
