@@ -41,3 +41,8 @@ python -m pytest tests/test_kernel_self_doctor.py -q
 ```
 
 A passing unit suite does not replace full-suite, Linux integration, adversarial security, or release acceptance testing.
+
+
+## API
+
+The local API exposes `GET /kernel/self-doctor` for the same read-only report. It returns the overall metadata-kernel health, prioritized findings, evidence, and a safe recommended next step. It does not expose arbitrary repair-handler registration or an unauthenticated repair-execution endpoint. Approval/execution remains an in-process privileged integration until durable plan storage, role enforcement, and restart-safe rollback records are implemented.
