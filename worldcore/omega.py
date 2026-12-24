@@ -12,6 +12,7 @@ from worldcore.agents import AgentFleet
 from worldcore.omega_brain import OmegaCentralBrain
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
+from worldcore.omega_decision import OmegaDecisionEngine
 
 
 def _serialized_omega_mutation(method):
@@ -36,6 +37,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
+        self.decision_engine = OmegaDecisionEngine()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -196,6 +198,35 @@ class OmegaControlPlane:
         """Verify the kernel's append-only hash chain without modifying it."""
         self._require_authority()
         return self.kernel.audit_integrity()
+
+    def evaluate_decision(self, subject: str, options: list[dict[str, Any]], budget=None, actor: str = "operator") -> dict[str, Any]:
+        """Rank explicit alternatives, persist the recommendation record, and never execute it."""
+        self._require_authority()
+        result = self.decision_engine.evaluate(subject, options, budget=budget, actor=actor)
+        selected = result["recommended_option_id"] or "needs_human_review"
+        evidence = [
+            {"option_id": item["option_id"], "evidence_refs": item["evidence_refs"],
+             "score": item["score"], "risk": item["risk"]}
+            for item in result["ranked_options"]
+        ]
+        stored = self.context.record_decision(
+            subject=f"decision:{subject}",
+            decision=selected,
+            rationale="Evidence-backed OMEGA evaluation; human decision remains required.",
+            evidence=evidence,
+            actor=actor,
+        )
+        self.kernel.record_event(
+            "omega.decision.evaluated",
+            {"evaluation_id": result["decision_id"], "subject": subject,
+             "status": result["status"], "recommended_option_id": result["recommended_option_id"],
+             "approval_required": result["approval_required"],
+             "stored_decision_id": stored["decision_id"]},
+            actor_id=actor,
+        )
+        result["stored_decision_id"] = stored["decision_id"]
+        result["context_conflict"] = stored.get("conflict")
+        return result
 
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
