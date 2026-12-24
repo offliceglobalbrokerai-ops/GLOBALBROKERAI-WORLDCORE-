@@ -1154,6 +1154,19 @@ def create_app(
         )
         return result
 
+    @application.get("/omniogen/impact-previews", tags=["omniogen"])
+    def list_impact_previews(request: Request, limit: int = Query(default=50, ge=1, le=200)):
+        resolve_impact_actor(request)
+        return {"previews": application.state.impact_approval_store.list_previews(tenant_id=None, limit=limit)}
+
+    @application.get("/omniogen/impact-previews/{preview_id}", tags=["omniogen"])
+    def get_impact_preview(preview_id: str, request: Request):
+        resolve_impact_actor(request)
+        preview = application.state.impact_approval_store.get_preview(preview_id, tenant_id=None)
+        if preview is None:
+            raise HTTPException(status_code=404, detail="Impact Preview not found")
+        return preview
+
     @application.post("/omniogen/impact-preview/{preview_id}/decision", tags=["omniogen"])
     def decide_impact_preview(preview_id: str, payload: ImpactDecision, request: Request):
         actor_id = resolve_impact_actor(request)
