@@ -108,7 +108,7 @@ echo "== Kernel, worker, sandbox, plugin and tenant security tests =="
   tests/test_tenant_plugin_store.py
 
 echo "== Ruff checks for kernel and security boundary =="
-"$VENV/bin/ruff" check worldcore/kernel worldcore/plugins tests/test_kernel*.py tests/test_linux*.py tests/test_plugin*.py tests/test_tenant_plugin*.py
+"$VENV/bin/ruff" check worldcore/kernel worldcore/plugins tools/kernel_license_issuer.py tests/test_kernel*.py tests/test_linux*.py tests/test_plugin*.py tests/test_tenant_plugin*.py
 
 echo "== Complete repository test suite =="
 "$VENV/bin/python" -m pytest -q
