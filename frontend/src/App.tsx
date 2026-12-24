@@ -3,6 +3,7 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import OmniogenControlDeck from "./OmniogenControlDeck";
+import TenantRuntimePanel from "./TenantRuntimePanel";
 
 type Snapshot = {
   healthy: boolean;
@@ -99,6 +100,7 @@ function App() {
       </section>
 
       <OmniogenControlDeck onMissionCreated={() => { void refresh(); }} />
+      <TenantRuntimePanel />
 
       {error && <div className="alert" role="alert">{error}</div>}
 
