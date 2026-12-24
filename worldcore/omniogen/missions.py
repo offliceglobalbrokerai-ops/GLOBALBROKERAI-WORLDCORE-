@@ -47,6 +47,7 @@ class MissionStore:
                 CREATE TABLE IF NOT EXISTS omniogen_execution_receipts (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     receipt_id TEXT NOT NULL UNIQUE,
+                    tenant_id TEXT,
                     occurred_at TEXT NOT NULL,
                     mission_id TEXT NOT NULL,
                     event_type TEXT NOT NULL,
@@ -74,6 +75,9 @@ class MissionStore:
                     status TEXT NOT NULL CHECK(status IN ('active','revoked'))
                 )
             """)
+            receipt_columns = {row["name"] for row in db.execute("PRAGMA table_info(omniogen_execution_receipts)")}
+            if "tenant_id" not in receipt_columns:
+                db.execute("ALTER TABLE omniogen_execution_receipts ADD COLUMN tenant_id TEXT")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(omniogen_missions)")}
             if "tenant_id" not in columns:
                 db.execute("ALTER TABLE omniogen_missions ADD COLUMN tenant_id TEXT")
@@ -89,8 +93,11 @@ class MissionStore:
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def _append_receipt(db: sqlite3.Connection, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any]) -> dict[str, Any]:
-        previous = db.execute("SELECT receipt_hash FROM omniogen_execution_receipts ORDER BY sequence DESC LIMIT 1").fetchone()
+    def _append_receipt(db: sqlite3.Connection, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any], *, tenant_id: str | None = None) -> dict[str, Any]:
+        previous = db.execute(
+            "SELECT receipt_hash FROM omniogen_execution_receipts WHERE tenant_id IS ? ORDER BY sequence DESC LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
         payload = {
             "receipt_id": str(uuid4()),
             "occurred_at": datetime.now(timezone.utc).isoformat(),
@@ -100,24 +107,26 @@ class MissionStore:
             "details": details,
             "previous_hash": previous["receipt_hash"] if previous else "0" * 64,
         }
+        if tenant_id is not None:
+            payload["tenant_id"] = tenant_id
         receipt_hash = MissionStore._receipt_hash(payload)
         db.execute("""
             INSERT INTO omniogen_execution_receipts
-            (receipt_id,occurred_at,mission_id,event_type,actor_id,details,previous_hash,receipt_hash)
-            VALUES (?,?,?,?,?,?,?,?)
-        """, (payload["receipt_id"], payload["occurred_at"], mission_id, event_type, actor_id,
+            (receipt_id,tenant_id,occurred_at,mission_id,event_type,actor_id,details,previous_hash,receipt_hash)
+            VALUES (?,?,?,?,?,?,?,?,?)
+        """, (payload["receipt_id"], tenant_id, payload["occurred_at"], mission_id, event_type, actor_id,
               json.dumps(details, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
               payload["previous_hash"], receipt_hash))
         return {**payload, "receipt_hash": receipt_hash}
 
-    def append_receipt(self, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any]) -> dict[str, Any]:
+    def append_receipt(self, mission_id: str, event_type: str, actor_id: str, details: dict[str, Any], *, tenant_id: str | None = None) -> dict[str, Any]:
         with self.lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            return self._append_receipt(db, mission_id, event_type, actor_id, details)
+            return self._append_receipt(db, mission_id, event_type, actor_id, details, tenant_id=tenant_id)
 
-    def list_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_receipts(self, limit: int = 100, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self.lock, self._connect() as db:
-            rows = db.execute("SELECT * FROM omniogen_execution_receipts ORDER BY sequence DESC LIMIT ?", (max(1, min(limit, 500)),)).fetchall()
+            rows = db.execute("SELECT * FROM omniogen_execution_receipts WHERE tenant_id IS ? ORDER BY sequence DESC LIMIT ?", (tenant_id, max(1, min(limit, 500)))).fetchall()
         result = []
         for row in rows:
             item = dict(row)
@@ -125,13 +134,11 @@ class MissionStore:
             result.append(item)
         return result
 
-    def verify_receipts(self) -> dict[str, Any]:
+    def verify_receipts(self, *, tenant_id: str | None = None) -> dict[str, Any]:
         with self.lock, self._connect() as db:
-            rows = db.execute("SELECT * FROM omniogen_execution_receipts ORDER BY sequence ASC").fetchall()
+            rows = db.execute("SELECT * FROM omniogen_execution_receipts WHERE tenant_id IS ? ORDER BY sequence ASC", (tenant_id,)).fetchall()
         previous_hash = "0" * 64
         for expected, row in enumerate(rows, start=1):
-            if row["sequence"] != expected:
-                return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "sequence_gap"}
             if row["previous_hash"] != previous_hash:
                 return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "previous_hash_mismatch"}
             payload = {
@@ -140,6 +147,8 @@ class MissionStore:
                 "actor_id": row["actor_id"], "details": json.loads(row["details"]),
                 "previous_hash": row["previous_hash"],
             }
+            if row["tenant_id"] is not None:
+                payload["tenant_id"] = row["tenant_id"]
             calculated = MissionStore._receipt_hash(payload)
             if calculated != row["receipt_hash"]:
                 return {"valid": False, "checked": expected - 1, "broken_at": row["sequence"], "reason": "receipt_hash_mismatch"}
@@ -181,7 +190,7 @@ class MissionStore:
                 "capabilities": sorted(payload.capabilities),
                 "expires_at": expiry.astimezone(timezone.utc).isoformat(),
                 "max_steps": payload.max_steps,
-            })
+            }, tenant_id=tenant_id)
             row = db.execute("SELECT * FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
         return self._public(row)
 
@@ -230,7 +239,7 @@ class MissionStore:
                 "steps": request.steps, "cost_units": request.cost_units,
                 "impact_units": request.impact_units, "used_steps": next_steps,
                 "used_cost_units": next_cost, "used_impact_units": next_impact,
-            })
+            }, tenant_id=tenant_id)
         return self._public(updated)
 
     def revoke(self, mission_id: str, *, tenant_id: str | None = None) -> bool:
@@ -242,7 +251,7 @@ class MissionStore:
             )
             if cursor.rowcount == 1:
                 mission = db.execute("SELECT module_id FROM omniogen_missions WHERE mission_id=?", (mission_id,)).fetchone()
-                self._append_receipt(db, mission_id, "mission.revoked", mission["module_id"], {})
+                self._append_receipt(db, mission_id, "mission.revoked", mission["module_id"], {}, tenant_id=tenant_id)
         return cursor.rowcount == 1
 
 
