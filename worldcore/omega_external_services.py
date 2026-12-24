@@ -31,10 +31,14 @@ class FunctionRegistryService:
                    for x in (function_id, parent_function_id, name)):
             raise ValueError("function_id, parent_function_id and name are required")
         valid_parent = parent_function_id == self.omega.function_registry.parent["function_id"]
-        valid_parent = valid_parent or self.omega.function_registry.get_subfunction(parent_function_id) is not None
+        valid_parent = valid_parent or (
+            self.omega.function_registry.get_subfunction(parent_function_id) is not None
+        )
         if not valid_parent:
             raise ValueError("parent function is not registered")
-        if function_id in self.extensions or self.omega.function_registry.get_subfunction(function_id):
+        if function_id in self.extensions or self.omega.function_registry.get_subfunction(
+            function_id
+        ):
             raise ValueError("function_id already exists")
         item = {"function_id": function_id, "parent_function_id": parent_function_id,
                 "name": name, "metadata": dict(metadata or {}), "status": "registered"}
@@ -152,7 +156,9 @@ class IntegrationGateway:
                 "capabilities": list(capabilities or []), "endpoint_configured": bool(endpoint),
                 "status": "configured_not_connected", "remote_calls_enabled": False}
         self.connectors[connector_id] = item
-        self.omega.kernel.record_event("omega.integration.connector_configured", item, actor_id="omega")
+        self.omega.kernel.record_event(
+            "omega.integration.connector_configured", item, actor_id="omega"
+        )
         return dict(item)
 
     def inspect_connector(self, connector_id: str) -> dict[str, Any]:
