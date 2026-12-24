@@ -5,6 +5,7 @@ import {
   type KernelDoctorReport,
   type KernelEventEntry,
   type KernelHealthReport,
+  type KernelRepairPlan,
   type KernelStatus,
 } from "./api";
 
@@ -51,6 +52,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
   const [capabilityDrafts, setCapabilityDrafts] = useState<Record<string, string>>({});
   const [configKey, setConfigKey] = useState("");
   const [configValue, setConfigValue] = useState("{}");
+  const [repairPlan, setRepairPlan] = useState<KernelRepairPlan | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -150,6 +152,54 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
     }
   }
 
+  async function createRepairPlan() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const plan = await api.kernelCreateRepairPlan();
+      setRepairPlan(plan);
+      setNotice("Repair Planner vytvořil návrh. Žádná oprava nebyla provedena.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Návrh opravy se nepodařilo vytvořit.");
+    } finally { setBusy(false); }
+  }
+
+  async function approveRepairPlan() {
+    if (!repairPlan || !window.confirm("Schválit přesně tento plán oprav? Schválení samo o sobě opravu nespustí.")) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      setRepairPlan(await api.kernelApproveRepairPlan(repairPlan.plan_id, repairPlan.plan_digest));
+      setNotice("Plán byl schválen. Provedení vyžaduje samostatný krok.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Schválení plánu selhalo.");
+    } finally { setBusy(false); }
+  }
+
+  async function executeRepairPlan() {
+    if (!repairPlan || !window.confirm("Spustit schválenou opravu? Nejprve se vytvoří záloha a výsledek se ověří.")) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.kernelExecuteRepairPlan(repairPlan.plan_id);
+      setRepairPlan(result);
+      setNotice(result.status === "applied" ? "Oprava byla provedena a ověřena." : "Oprava nebyla úspěšně ověřena; zkontrolujte stav rollbacku.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Provedení opravy selhalo.");
+    } finally { setBusy(false); }
+  }
+
+  async function rollbackRepairPlan() {
+    if (!repairPlan || !window.confirm("Vrátit ověřenou opravu pomocí uloženého recovery snapshotu?")) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.kernelRollbackRepairPlan(repairPlan.plan_id);
+      setRepairPlan(result);
+      setNotice(result.status === "rolled_back" ? "Rollback byl dokončen." : "Rollback nebyl úspěšný; vyžaduje ruční kontrolu.");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Rollback selhal.");
+    } finally { setBusy(false); }
+  }
+
   return (
     <section className="panel" aria-label="Kernel Runtime control center" style={{ marginBottom: 24 }}>
       <div className="panel-heading">
@@ -214,6 +264,32 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
               <small>{finding.check} · automatická oprava: {finding.automatic_repair ? "povolena" : "zakázána"}</small>
             </div>
           ))}
+        </div>
+
+        <div className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-heading">
+            <div><p className="eyebrow">04A / REPAIR PLANNER</p><h3>Návrh a schvalování oprav</h3></div>
+            <span className="tag">{repairPlan?.status ?? "BEZ PLÁNU"}</span>
+          </div>
+          <p className="hint">Planner nejprve připraví návrhy a rizika. Oprava vyžaduje výslovné schválení, důvěryhodný opravný adaptér, zálohu a následné ověření.</p>
+          <button className="secondary" onClick={() => void createRepairPlan()} disabled={busy}>Vytvořit plán z aktuální diagnostiky</button>
+          {repairPlan && <>
+            <div className="status-row"><span>ID plánu</span><strong>{repairPlan.plan_id}</strong></div>
+            <div className="status-row"><span>Otisk plánu</span><strong>{repairPlan.plan_digest.slice(0, 16)}…</strong></div>
+            {repairPlan.proposals.map((proposal, index) => (
+              <div className="list-row" key={proposal.operation + index} style={{ display: "block" }}>
+                <strong>{proposal.severity.toUpperCase()} · {proposal.finding}</strong>
+                <p>{proposal.recommendation}</p>
+                <small>Operace: {proposal.operation} · riziko: {proposal.risk} · vratná: {proposal.reversible ? "ano" : "ne"} · {proposal.execution_note}</small>
+              </div>
+            ))}
+            {repairPlan.proposals.length === 0 && <p className="muted">Diagnostika nenavrhla žádnou podporovanou opravu.</p>}
+            {repairPlan.status === "pending_approval" && <button className="secondary" onClick={() => void approveRepairPlan()} disabled={busy}>Schválit plán</button>}
+            {repairPlan.status === "approved" && <button className="secondary" onClick={() => void executeRepairPlan()} disabled={busy || !repairPlan.proposals.every((item) => item.executable)}>Provést schválenou opravu</button>}
+            {repairPlan.status === "applied" && <button className="secondary" onClick={() => void rollbackRepairPlan()} disabled={busy}>Vrátit opravu (rollback)</button>}
+            {repairPlan.execution && <RuntimeRow label="Výsledek / rollback" value={repairPlan.execution} />}
+          </>}
+          <p className="hint">V této verzi nejsou pro diagnostické nálezy registrované produkční opravné adaptéry. Návrhy lze vytvořit a schválit, ale jejich provedení je záměrně zablokováno. Plány jsou zatím pouze v paměti procesu.</p>
         </div>
 
         <div className="lower-grid" style={{ marginTop: 16 }}>
