@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type OmegaAgentRole, type OmegaWorkflow } from "./api";
+import { api, type OmegaAgentRole, type OmegaContextConflict, type OmegaWorkflow } from "./api";
 
 function stateClass(state: string): string {
   if (["completed", "succeeded", "queued", "ready"].includes(state)) return "status-good";
@@ -16,9 +16,11 @@ function compact(value: unknown): string {
 export default function OmegaCoordinationPanel() {
   const [workflows, setWorkflows] = useState<OmegaWorkflow[]>([]);
   const [agents, setAgents] = useState<OmegaAgentRole[]>([]);
+  const [conflicts, setConflicts] = useState<OmegaContextConflict[]>([]);
   const [runtime, setRuntime] = useState({ configuredHandlers: 0, queuedTasks: 0 });
   const [objective, setObjective] = useState("");
   const [pauseReason, setPauseReason] = useState("");
+  const [conflictResolution, setConflictResolution] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -27,8 +29,8 @@ export default function OmegaCoordinationPanel() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [workflowResult, agentResult, status] = await Promise.all([
-        api.omegaWorkflows(), api.omegaAgents(), api.omegaStatus(),
+      const [workflowResult, agentResult, status, conflictResult] = await Promise.all([
+        api.omegaWorkflows(), api.omegaAgents(), api.omegaStatus(), api.omegaContextConflicts(),
       ]);
       const active = workflowResult.workflows.filter((item) =>
         ["queued", "running", "failed", "paused_conflict"].includes(item.status)
@@ -37,6 +39,7 @@ export default function OmegaCoordinationPanel() {
       const reconciled = active.length ? await api.omegaWorkflows() : workflowResult;
       setWorkflows(reconciled.workflows);
       setAgents(agentResult.agents);
+      setConflicts(conflictResult.conflicts);
       setRuntime({
         configuredHandlers: status.agent_fleet.configured_handler_count,
         queuedTasks: status.agent_fleet.queued_count,
@@ -104,7 +107,9 @@ export default function OmegaCoordinationPanel() {
       <textarea aria-label="Workflow objective" value={objective} onChange={(event) => setObjective(event.target.value)} maxLength={4000} placeholder="Describe the complete objective for OMEGA to decompose into specialist work..." />
       <button className="primary" onClick={() => void create()} disabled={busy === "create" || !objective.trim()}>{busy === "create" ? "Creating..." : "Create agent workflow"}</button>
       <div className="subheading">Workflow queue</div>
-      {loading ? <p className="muted">Loading workflows...</p> : workflows.length === 0 ? <p className="muted">No coordinated workflows yet.</p> : workflows.map((workflow) => (
+      {loading ? <p className="muted">Loading workflows...</p> : workflows.length === 0 ? <p className="muted">No coordinated workflows yet.</p> : workflows.map((workflow) => {
+        const workflowConflict = conflicts.find((item) => item.source_id === workflow.workflow_id && item.status === "open");
+        return (
         <article className="card workflow-card" key={workflow.workflow_id}>
           <div className="panel-heading">
             <div><strong>{workflow.objective}</strong><small>{workflow.workflow_id}</small></div>
@@ -112,6 +117,7 @@ export default function OmegaCoordinationPanel() {
           </div>
           <div className="status-row"><span>Domain / risk</span><strong>{workflow.domain} · {workflow.risk_level}</strong></div>
           <div className="status-row"><span>Approval</span><strong>{workflow.approval_required ? workflow.approved_by ? `Approved by ${workflow.approved_by}` : "Required" : "Not required"}</strong></div>
+          {workflowConflict && <div className="alert" role="status"><strong>{workflowConflict.severity.toUpperCase()} CONFLICT</strong><p>{workflowConflict.description}</p><small>{workflowConflict.conflict_id}</small><input aria-label="Conflict resolution" value={conflictResolution} onChange={(event) => setConflictResolution(event.target.value)} maxLength={5000} placeholder="Record how this conflict was resolved..." /><button className="secondary" disabled={!!busy || !conflictResolution.trim()} onClick={() => void perform(workflow.workflow_id + ":resolve-conflict", () => api.omegaResolveContextConflict(workflowConflict.conflict_id, conflictResolution.trim()), "Workflow conflict resolved. You can now resume the workflow.")}>Record conflict resolution</button></div>}
           <div className="subheading">Dependency-ordered steps</div>
           {workflow.steps.map((step) => (
             <div className="status-row workflow-step" key={step.step_id}>
@@ -122,14 +128,15 @@ export default function OmegaCoordinationPanel() {
           ))}
           <div className="form-grid workflow-actions">
             {workflow.status === "awaiting_approval" && <button className="primary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":approve", () => api.omegaApproveWorkflow(workflow.workflow_id, "operator"), "Workflow approved.")}>Approve workflow</button>}
-            {["queued", "running", "failed"].includes(workflow.status) && <button className="primary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":dispatch", () => api.omegaDispatchWorkflow(workflow.workflow_id), "Dependency-ready tasks dispatched to the durable agent queue.")}>Dispatch ready steps</button>}
+            {["queued", "running"].includes(workflow.status) && <button className="primary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":dispatch", () => api.omegaDispatchWorkflow(workflow.workflow_id), "Dependency-ready tasks dispatched to the durable agent queue.")}>Dispatch ready steps</button>}
             {workflow.status === "paused_conflict" && <button className="primary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":resume", () => api.omegaResumeWorkflow(workflow.workflow_id), "Workflow resumed.")}>Resume after conflict resolution</button>}
-            {!["completed", "cancelled"].includes(workflow.status) && <button className="secondary" disabled={!!busy || !pauseReason.trim()} onClick={() => void perform(workflow.workflow_id + ":pause", () => api.omegaPauseWorkflow(workflow.workflow_id, pauseReason.trim()), "Workflow paused and conflict recorded.")}>Pause for conflict</button>}
+            {!["completed", "cancelled", "awaiting_approval", "paused_conflict"].includes(workflow.status) && <button className="secondary" disabled={!!busy || !pauseReason.trim()} onClick={() => void perform(workflow.workflow_id + ":pause", () => api.omegaPauseWorkflow(workflow.workflow_id, pauseReason.trim()), "Workflow paused and conflict recorded.")}>Pause for conflict</button>}
             {!["completed", "cancelled"].includes(workflow.status) && <button className="secondary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":cancel", () => api.omegaCancelWorkflow(workflow.workflow_id), "Workflow cancellation requested.")}>Cancel workflow</button>}
             <button className="secondary" disabled={!!busy} onClick={() => void perform(workflow.workflow_id + ":reconcile", () => api.omegaReconcileWorkflow(workflow.workflow_id), "Workflow state reconciled with agent task records.")}>Reconcile status</button>
           </div>
         </article>
-      ))}
+        );
+      })}
       <div className="subheading">Conflict pause reason</div>
       <input value={pauseReason} onChange={(event) => setPauseReason(event.target.value)} maxLength={5000} placeholder="Describe the conflict that requires work to stop..." />
       <details>
