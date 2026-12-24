@@ -90,6 +90,8 @@ def test_revocation_blocks_entitlement_and_survives_restart(tmp_path):
     assert installed.valid is True
     assert installed.sequence == 1
     with pytest.raises(PermissionError, match="license_revoked"):
+        kernel.install_license(license_doc, tenant_id="tenant-revocation-test")
+    with pytest.raises(PermissionError, match="license_revoked"):
         kernel.require_license_feature(
             "kernel.repair.planner", tenant_id="tenant-revocation-test"
         )
