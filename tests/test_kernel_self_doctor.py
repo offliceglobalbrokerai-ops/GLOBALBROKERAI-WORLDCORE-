@@ -146,3 +146,44 @@ def test_plan_rejects_non_json_parameters():
             [{"finding_id": "f"}],
             [RepairProposal("f", "op", "bad", "low", True, {"bad": float("nan")})],
         )
+
+
+def test_kernel_exposes_self_doctor_and_audited_repair_executor(tmp_path):
+    kernel = Kernel(tmp_path / "integrated-doctor.sqlite3")
+    assert kernel.self_doctor.diagnose()["diagnostic_mode"] == "read_only"
+
+    state = {"value": "before"}
+    operation = RepairOperation(
+        "integrated.set", "low", True,
+        lambda _p: (state.update(value="after") or "before"),
+        lambda old: state.update(value=old),
+        lambda _result: state["value"] == "after",
+    )
+    kernel.register_repair_operation(operation)
+    finding = {"finding_id": "integration-finding"}
+    plan = kernel.repair_planner.build_plan(
+        [finding],
+        [RepairProposal("integration-finding", "integrated.set", "set value", "low", True)],
+    )
+    token = kernel.repair_executor.stage(plan)
+    kernel.repair_executor.approve(plan.plan_id, token, approved_by="test-operator")
+    assert kernel.repair_executor.execute(plan.plan_id)["status"] == "succeeded"
+    names = [item["name"] for item in kernel.list_events()]
+    assert "kernel.repair.plan_staged" in names
+    assert "kernel.repair.approved" in names
+    assert "kernel.repair.operation_succeeded" in names
+
+
+def test_repair_approval_fails_closed_when_audit_write_fails():
+    operation = RepairOperation("op", "low", True, lambda _p: None, lambda _r: None, lambda _r: True)
+    planner = RepairPlanner({"op": operation})
+    plan = planner.build_plan(
+        [{"finding_id": "f"}],
+        [RepairProposal("f", "op", "safe op", "low", True)],
+    )
+    executor = RepairExecutor({"op": operation}, audit=lambda *_args: (_ for _ in ()).throw(OSError("audit unavailable")))
+    token = executor.stage(plan)
+    with pytest.raises(OSError, match="audit unavailable"):
+        executor.approve(plan.plan_id, token, approved_by="operator")
+    with pytest.raises(RepairApprovalError):
+        executor.execute(plan.plan_id)
