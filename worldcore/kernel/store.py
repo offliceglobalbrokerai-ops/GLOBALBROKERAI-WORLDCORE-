@@ -619,12 +619,8 @@ class KernelStore:
         return {"ok": True, "entries": len(rows), "invalid_sequence": None}
 
     def audit_integrity(self) -> dict[str, object]:
-        with self._lock:
-            connection = self._connect()
-            try:
-                return self._audit_integrity_connection(connection)
-            finally:
-                connection.close()
+        with self._lock, self._connect() as connection:
+            return self._audit_integrity_connection(connection)
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
@@ -1247,11 +1243,9 @@ class KernelStore:
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(target, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
         os.close(descriptor)
-        source = None
         backup = None
         try:
-            with self._lock:
-                source = self._connect()
+            with self._lock, self._connect() as source:
                 backup = sqlite3.connect(str(target), timeout=10)
                 backup.row_factory = sqlite3.Row
                 backup.execute("PRAGMA busy_timeout = 10000")
@@ -1282,8 +1276,6 @@ class KernelStore:
         finally:
             if backup is not None:
                 backup.close()
-            if source is not None:
-                source.close()
 
     @classmethod
     def restore_from_backup(
@@ -1341,24 +1333,20 @@ class KernelStore:
                 source.close()
 
     def integrity_check(self) -> dict[str, object]:
-        with self._lock:
-            connection = self._connect()
-            try:
-                result = str(connection.execute("PRAGMA integrity_check").fetchone()[0])
-                foreign_key_errors = connection.execute(
-                    "PRAGMA foreign_key_check"
-                ).fetchall()
-                counts = {
-                    "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
-                    "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
-                    "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
-                    "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
-                    "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
-                    "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
-                    "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
-                }
-            finally:
-                connection.close()
+        with self._lock, self._connect() as connection:
+            result = str(connection.execute("PRAGMA integrity_check").fetchone()[0])
+            foreign_key_errors = connection.execute(
+                "PRAGMA foreign_key_check"
+            ).fetchall()
+            counts = {
+                "modules": int(connection.execute("SELECT COUNT(*) FROM kernel_modules").fetchone()[0]),
+                "grants": int(connection.execute("SELECT COUNT(*) FROM kernel_grants").fetchone()[0]),
+                "events": int(connection.execute("SELECT COUNT(*) FROM kernel_events").fetchone()[0]),
+                "audit_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_audit_log").fetchone()[0]),
+                "plugin_manifests": int(connection.execute("SELECT COUNT(*) FROM kernel_plugin_manifests").fetchone()[0]),
+                "executions": int(connection.execute("SELECT COUNT(*) FROM kernel_executions").fetchone()[0]),
+                "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
+            }
         return {
             "ok": result == "ok" and not foreign_key_errors,
             "integrity": result,
