@@ -246,10 +246,14 @@ class OmegaCoordinationEngine:
             existing = self.fleet.store.get_task(task_id)
             if existing is None:
                 await self.fleet.submit(task_id, step["agent_id"], task_objective)
-                attempts = 1
-            elif existing["state"] == "failed" and step["attempts"] < step["max_attempts"]:
-                self.fleet.store.retry_task(task_id)
+                attempts = max(1, step["attempts"])
+            elif existing["state"] == "cancelled":
                 attempts = step["attempts"] + 1
+                if attempts > step["max_attempts"]:
+                    self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after cancellation")
+                    continue
+                task_id = f"{workflow_id}:{step['step_id']}:attempt:{attempts}"
+                await self.fleet.submit(task_id, step["agent_id"], task_objective)
             elif existing["state"] == "queued":
                 attempts = max(1, step["attempts"])
             else:
@@ -260,7 +264,7 @@ class OmegaCoordinationEngine:
 
     def reconcile(self, workflow_id: str) -> dict[str, Any]:
         workflow = self.get_workflow(workflow_id)
-        if workflow["status"] in {"awaiting_approval", "paused_conflict", "cancelled"}:
+        if workflow["status"] in {"awaiting_approval", "cancelled"}:
             return workflow
         for step in workflow["steps"]:
             if not step["task_id"] or step["state"] in {"succeeded", "cancelled"}:
@@ -277,6 +281,8 @@ class OmegaCoordinationEngine:
                 self.store.set_step(workflow_id, step["step_id"], task["state"],
                                     error=task.get("error"))
         workflow = self.get_workflow(workflow_id)
+        if workflow["status"] == "paused_conflict":
+            return workflow
         states = {step["state"] for step in workflow["steps"]}
         if states and states <= {"succeeded"}:
             target = "completed"
@@ -320,7 +326,9 @@ class OmegaCoordinationEngine:
             raise ValueError("Terminal workflow cannot be paused")
         self.store.set_workflow(workflow_id, "paused_conflict")
         for step in workflow["steps"]:
-            if step["state"] in {"ready", "blocked", "queued"}:
+            if step["task_id"]:
+                self.fleet.store.request_cancel(step["task_id"])
+            if step["state"] in {"ready", "blocked", "queued", "dispatched"}:
                 self.store.set_step(workflow_id, step["step_id"], "blocked")
         self._audit("omega.workflow.paused_for_conflict", {
             "workflow_id": workflow_id, "severity": severity, "description": description,
@@ -334,7 +342,7 @@ class OmegaCoordinationEngine:
         if any(step["state"] == "running" for step in workflow["steps"]):
             raise ValueError("A running agent task must finish or be cancelled before resume")
         for step in workflow["steps"]:
-            if step["state"] == "blocked" and not step["task_id"]:
+            if step["state"] in {"blocked", "cancelled"}:
                 dependency_states = {item["step_id"]: item["state"] for item in workflow["steps"]}
                 if all(dependency_states.get(dep) == "succeeded" for dep in step["depends_on"]):
                     self.store.set_step(workflow_id, step["step_id"], "ready")
