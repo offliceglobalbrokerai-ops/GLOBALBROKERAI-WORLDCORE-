@@ -252,3 +252,11 @@ administrative metadata from being mistaken for execution authority.
 Focused source tests cover assignment, claim, review, journal idempotency,
 approval gates, bounded recovery and monitoring. Tests have not been run in
 the target environment; no production readiness claim is made.
+
+
+The scheduler also exposes `POST /omega/agent-tasks/claim-next`, which
+atomically claims the highest-priority queued task and uses FIFO ordering for
+equal priorities. Command journal entries can move through recorded, running,
+completed, failed or cancelled states using
+`POST /omega/commands/{command_id}/transition`; these transitions record
+outcomes only and do not invoke external actions.
