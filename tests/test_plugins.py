@@ -112,3 +112,110 @@ def test_plugin_lifecycle_and_permission_changes_are_audited_and_persisted(tmp_p
     assert plugin["state"] == "disabled"
     assert plugin["granted_permissions"] == []
     assert plugin["permissions"] == ["calendar.read"]
+
+
+def _plugin_mission(client, plugin_id: str = "calendar-plugin") -> str:
+    from datetime import datetime, timedelta, timezone
+
+    assert client.post("/plugins", json={
+        "plugin_id": plugin_id,
+        "version": "1.0.0",
+        "permissions": ["calendar.read"],
+    }).status_code == 201
+    assert client.post(f"/plugins/{plugin_id}/enable").status_code == 200
+    assert client.post(
+        f"/plugins/{plugin_id}/permissions/grant",
+        json={"permission": "calendar.read"},
+    ).status_code == 200
+    response = client.post("/omniogen/missions", json={
+        "module_id": plugin_id,
+        "purpose": "Read calendar entries for the approved task.",
+        "capabilities": ["calendar.read"],
+        "forbidden_actions": ["calendar.delete"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 3,
+        "max_cost_units": 4,
+        "max_impact_units": 2,
+    })
+    assert response.status_code == 201, response.text
+    return response.json()["mission_id"]
+
+
+def test_plugin_authorization_requires_enabled_plugin_and_records_denial(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "plugin-authorize-denied.sqlite3"))
+    mission_id = _plugin_mission(client)
+    assert client.post("/plugins/calendar-plugin/disable").status_code == 200
+
+    denied = client.post("/plugins/calendar-plugin/authorize", json={
+        "mission_id": mission_id,
+        "permission": "calendar.read",
+        "action": "calendar.list",
+        "steps": 1,
+    })
+    assert denied.status_code == 403
+    assert "not enabled" in denied.json()["detail"]
+
+    evidence = client.get("/omniogen/missions/evidence").json()["receipts"]
+    assert any(
+        item["event_type"] == "plugin.authorization.denied"
+        and item["mission_id"] == mission_id
+        for item in evidence
+    )
+    mission = client.get(f"/omniogen/missions/{mission_id}").json()
+    assert mission["used_steps"] == 0
+
+
+def test_plugin_authorization_requires_explicit_grant_and_mission_capability(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "plugin-authorize-policy.sqlite3"))
+    mission_id = _plugin_mission(client)
+    assert client.post(
+        "/plugins/calendar-plugin/permissions/revoke",
+        json={"permission": "calendar.read"},
+    ).status_code == 200
+
+    denied = client.post("/plugins/calendar-plugin/authorize", json={
+        "mission_id": mission_id,
+        "permission": "calendar.read",
+        "action": "calendar.list",
+    })
+    assert denied.status_code == 403
+    assert "permission not granted" in denied.json()["detail"]
+
+    not_declared = client.post("/plugins/calendar-plugin/authorize", json={
+        "mission_id": mission_id,
+        "permission": "calendar.write",
+        "action": "calendar.update",
+    })
+    assert not_declared.status_code == 403
+    assert "not declared" in not_declared.json()["detail"]
+
+
+def test_plugin_authorization_consumes_mission_budget_but_never_executes_code(tmp_path) -> None:
+    client = TestClient(create_app(tmp_path / "plugin-authorize-approved.sqlite3"))
+    mission_id = _plugin_mission(client)
+
+    approved = client.post("/plugins/calendar-plugin/authorize", json={
+        "mission_id": mission_id,
+        "permission": "calendar.read",
+        "action": "calendar.list",
+        "steps": 2,
+        "cost_units": 1,
+        "impact_units": 1,
+    })
+    assert approved.status_code == 200, approved.text
+    result = approved.json()
+    assert result["authorized"] is True
+    assert result["execution_started"] is False
+    assert result["mission"]["used_steps"] == 2
+    assert result["mission"]["used_cost_units"] == 1
+    assert result["receipt"]["event_type"] == "plugin.authorization.approved"
+
+    over_budget = client.post("/plugins/calendar-plugin/authorize", json={
+        "mission_id": mission_id,
+        "permission": "calendar.read",
+        "action": "calendar.list",
+        "steps": 2,
+    })
+    assert over_budget.status_code == 403
+    assert "step budget exceeded" in over_budget.json()["detail"]
+    assert client.get("/omniogen/missions/evidence/verify").json()["valid"] is True
