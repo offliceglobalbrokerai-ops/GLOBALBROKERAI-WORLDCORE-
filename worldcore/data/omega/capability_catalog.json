@@ -1,0 +1,379 @@
+{
+  "schema_version": "1.0.0",
+  "authority": "OMEGA",
+  "function_id": "001",
+  "title": "Centrální řízení a rozhodování",
+  "status": "partial",
+  "status_semantics": {
+    "implemented": "Code and focused test evidence exist; runtime verification reported separately.",
+    "partial": "Some implementation exists, but end-to-end behavior is incomplete.",
+    "planned": "No sufficient implementation evidence."
+  },
+  "test_execution": "not_run_in_target_environment",
+  "subfunctions": [
+    {
+      "id": "001.01",
+      "title": "Příjem požadavků",
+      "description": "Přijmout textové, hlasové, API a interní požadavky; identifikovat odesílatele, validovat vstup a bezpečně jej zařadit.",
+      "status": "partial",
+      "evidence": [
+        "omega API routes",
+        "account-session authentication"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.02",
+      "title": "Rozpoznání záměru",
+      "description": "Klasifikovat typ požadavku, cílovou oblast, omezení, naléhavost a nejednoznačnost.",
+      "status": "planned",
+      "evidence": [],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.03",
+      "title": "Analýza kontextu",
+      "description": "Sestavit ověřený kontext z oprávněných zdrojů, historie a stavu úlohy.",
+      "status": "partial",
+      "evidence": [
+        "agent registry",
+        "task queue"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.04",
+      "title": "Analýza aktuálního stavu",
+      "description": "Zjistit provozní stav workerů, orchestrátoru, modulů, agentů, úloh a obnovy.",
+      "status": "partial",
+      "evidence": [
+        "snapshot",
+        "operational_monitor",
+        "module_inventory"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.05",
+      "title": "Stanovení cílů",
+      "description": "Převést požadavek na měřitelné cíle a kritéria přijetí.",
+      "status": "planned",
+      "evidence": [],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.06",
+      "title": "Rozdělení úkolů",
+      "description": "Rozdělit cíl na závislé dílčí úlohy a vytvořit proveditelný plán.",
+      "status": "partial",
+      "evidence": [
+        "coordinate_agent_task"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.07",
+      "title": "Stanovení priorit",
+      "description": "Určit prioritu a pořadí úloh podle omezených pravidel.",
+      "status": "partial",
+      "evidence": [
+        "agent task priority queue"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.08",
+      "title": "Vyhodnocení možností",
+      "description": "Porovnat povolené varianty řešení a zaznamenat důvody výběru.",
+      "status": "planned",
+      "evidence": [],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.09",
+      "title": "Analýza rizik",
+      "description": "Klasifikovat bezpečnostní, provozní, datová a další rizika.",
+      "status": "partial",
+      "evidence": [
+        "CentralPolicyDecisionService"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.10",
+      "title": "Kontrola oprávnění",
+      "description": "Vyhodnotit identitu, scope, pravidla a explicitní deny; při chybě rozhodování zamítnout.",
+      "status": "implemented",
+      "evidence": [
+        "evaluate_policy",
+        "POST /omega/decisions/evaluate"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.11",
+      "title": "Vydání rozhodnutí",
+      "description": "Vytvořit trvalý, dohledatelný výsledek rozhodnutí s důvody a povinnostmi.",
+      "status": "partial",
+      "evidence": [
+        "evaluate_policy",
+        "policy decision journal"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.12",
+      "title": "Výběr modulů",
+      "description": "Vyhledat moduly a ověřit jejich deklarované verze, závislosti a lifecycle stav.",
+      "status": "partial",
+      "evidence": [
+        "module_inventory",
+        "enable_module",
+        "disable_module"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.13",
+      "title": "Výběr AI agentů",
+      "description": "Vybrat povolené specialisty podle schopností a podporovaných typů úloh.",
+      "status": "partial",
+      "evidence": [
+        "agent_inventory",
+        "coordinate_agent_task"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.14",
+      "title": "Plánování činností",
+      "description": "Vytvořit plán kroků, přiřazení, pořadí a lease pro koordinátora.",
+      "status": "partial",
+      "evidence": [
+        "coordinate_agent_task",
+        "claim_next_agent_task"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.15",
+      "title": "Schvalování operací",
+      "description": "Vyžádat a zaznamenat explicitní schválení citlivých operací; schválení samo nic nevykoná.",
+      "status": "partial",
+      "evidence": [
+        "request_operation_approval",
+        "decide_operation_approval"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.16",
+      "title": "Řízení provedení",
+      "description": "Bezpečně spustit pouze explicitně registrované a autorizované akce; aktuální agent workflow je zatím plánovací.",
+      "status": "planned",
+      "evidence": [],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.17",
+      "title": "Kontrola výsledků",
+      "description": "Zkontrolovat výsledek proti kritériím a evidovat accepted/rework/rejected.",
+      "status": "partial",
+      "evidence": [
+        "review_agent_result"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.18",
+      "title": "Řešení chyb",
+      "description": "Klasifikovat selhání, omezit retry a evidovat obnovu; automatický restart není implementován.",
+      "status": "partial",
+      "evidence": [
+        "record_component_failure",
+        "advance_recovery"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.19",
+      "title": "Evidence rozhodnutí",
+      "description": "Uchovat rozhodnutí, příkazy, schválení a auditní události s idempotencí.",
+      "status": "partial",
+      "evidence": [
+        "evaluate_policy",
+        "journal_command",
+        "kernel audit events"
+      ],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    },
+    {
+      "id": "001.20",
+      "title": "Vyhodnocení úspěšnosti",
+      "description": "Vyhodnotit dosažení cíle, kvalitu a provozní výsledek na základě ověřených dat.",
+      "status": "planned",
+      "evidence": [],
+      "acceptance_criteria": [
+        "Explicit typed input/output contract",
+        "Authorization and scope checks",
+        "Defined error and timeout behavior",
+        "Audit trail without secret or task-content leakage",
+        "Unit and integration tests",
+        "Regression tests",
+        "Runtime verification before marking complete"
+      ]
+    }
+  ]
+}
