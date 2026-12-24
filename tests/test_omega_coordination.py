@@ -157,3 +157,84 @@ def test_workflow_api_creates_and_lists_coordinated_work(tmp_path, monkeypatch):
     assert listed.json()["workflows"][0]["workflow_id"] == workflow["workflow_id"]
     assert client.get("/omega/agents").json()["agents"]
     assert client.post("/omega/agents/run").status_code == 409
+
+
+def test_independent_auditor_step_blocks_downstream_work_until_operator_accepts(tmp_path):
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "review-gate.sqlite3"))
+        workflow = omega.create_agent_workflow("Review API integration and test the endpoint")
+        workflow_id = workflow["workflow_id"]
+        for agent_id in {step["agent_id"] for step in workflow["steps"]}:
+            async def handler(task, agent):
+                return {
+                    "agent_id": agent.agent_id,
+                    "text": "Independent findings and evidence",
+                    "evidence": ["test-report-1"],
+                }
+            omega.agent_fleet.register_handler(agent_id, handler)
+
+        await omega.dispatch_agent_workflow(workflow_id)
+        for index in range(3):
+            await omega.agent_fleet.run_pending()
+            omega.reconcile_agent_workflow(workflow_id)
+            if index < 2:
+                await omega.dispatch_agent_workflow(workflow_id)
+
+        pending = omega.get_agent_workflow(workflow_id)
+        auditor_step = pending["steps"][2]
+        assert auditor_step["state"] == "review_pending"
+        assert pending["steps"][3]["state"] == "blocked"
+
+        accepted = omega.review_agent_workflow_step(
+            workflow_id, auditor_step["step_id"], "accepted",
+            "Evidence and risk assessment verified", "operator-1",
+        )
+        assert accepted["steps"][2]["state"] == "succeeded"
+        assert accepted["steps"][3]["state"] == "blocked"
+
+        next_step = await omega.dispatch_agent_workflow(workflow_id)
+        assert next_step["steps"][3]["state"] == "dispatched"
+        reviews = omega.list_agent_reviews(auditor_step["task_id"])
+        assert reviews[-1]["outcome"] == "accepted"
+
+    asyncio.run(scenario())
+
+
+def test_independent_auditor_revision_request_pauses_and_requeues_with_feedback(tmp_path):
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "review-revision.sqlite3"))
+        workflow = omega.create_agent_workflow("Review API integration")
+        workflow_id = workflow["workflow_id"]
+        for agent_id in {step["agent_id"] for step in workflow["steps"]}:
+            async def handler(task, agent):
+                return {"agent_id": agent.agent_id, "text": "Initial review"}
+            omega.agent_fleet.register_handler(agent_id, handler)
+
+        await omega.dispatch_agent_workflow(workflow_id)
+        for index in range(3):
+            await omega.agent_fleet.run_pending()
+            omega.reconcile_agent_workflow(workflow_id)
+            if index < 2:
+                await omega.dispatch_agent_workflow(workflow_id)
+
+        auditor = omega.get_agent_workflow(workflow_id)["steps"][2]
+        paused = omega.review_agent_workflow_step(
+            workflow_id, auditor["step_id"], "needs_revision",
+            "The review omitted the migration rollback evidence", "operator-1",
+        )
+        assert paused["status"] == "paused_conflict"
+        assert paused["steps"][2]["state"] == "blocked"
+        assert paused["steps"][2]["error"] == "The review omitted the migration rollback evidence"
+
+        conflict = paused["pause_conflict"]
+        omega.resolve_context_conflict(
+            conflict["conflict_id"], "Rollback evidence has been added to the review brief"
+        )
+        omega.resume_agent_workflow(workflow_id)
+        redispatched = await omega.dispatch_agent_workflow(workflow_id)
+        assert redispatched["steps"][2]["state"] == "dispatched"
+        task = omega.agent_fleet.store.get_task(redispatched["steps"][2]["task_id"])
+        assert "revision_feedback" in task["objective"]
+        assert "rollback evidence" in task["objective"]
+
+    asyncio.run(scenario())
