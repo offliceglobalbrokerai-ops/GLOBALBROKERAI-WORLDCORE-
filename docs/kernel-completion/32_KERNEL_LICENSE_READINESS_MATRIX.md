@@ -45,6 +45,7 @@ replace authentication, tenant authorization or OS sandbox enforcement.
 | Commercial feature enforcement | No complete Kernel edition/feature matrix wired to all operations | NOT_IMPLEMENTED | Define editions and enforce paid features at every operation boundary, not in UI alone |
 | Packaging | Python project metadata and installer foundations | IMPLEMENTED_UNVERIFIED | Reproducible wheel/sdist, package-content audit and clean install/uninstall/upgrade |
 | Release provenance and SBOM | No complete Kernel release manifest/SBOM evidence identified | NOT_IMPLEMENTED | Reproducible build, hashes, signed manifest, dependency and license inventory |
+| Git release controls | Working branch is currently unprotected; latest observed commit is unsigned and has no reported status checks | BLOCKED | Establish reviewed branch/release controls and signed release provenance without enabling GitHub Actions |
 | Documentation and SDK | Kernel completion chapters and public exports | IMPLEMENTED_UNVERIFIED | Replace remaining placeholders, publish supported API/version policy and run contract tests |
 | Legal and ownership review | MIT source LICENSE present | BLOCKED | Confirm rights ownership, contributor provenance, dependency/data licenses, marks and commercial terms |
 
