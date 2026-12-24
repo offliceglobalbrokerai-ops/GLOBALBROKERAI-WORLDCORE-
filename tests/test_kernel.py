@@ -645,3 +645,11 @@ def test_kernel_api_compatibility_survives_restart_and_legacy_modules_default_to
     assert modules["future-module"].state is ModuleState.REGISTERED
     persisted = {item["module_id"]: item for item in restored.store.list_modules()}
     assert persisted["future-module"]["state"] == "enabled"
+
+
+def test_kernel_api_compatible_range_allows_activation(tmp_path):
+    kernel = Kernel(tmp_path / "kernel-api-compatible.sqlite3")
+    kernel.register_module("compatible-module", "1.0.0", kernel_api_constraint="^1.0.0")
+    assert kernel.enable_module("compatible-module").state is ModuleState.ENABLED
+    saved = {item["module_id"]: item for item in kernel.store.list_modules()}
+    assert saved["compatible-module"]["kernel_api_constraint"] == "^1.0.0"
