@@ -202,7 +202,6 @@ def test_repair_plan_conservatively_prioritizes_unknown_finding_severity(tmp_pat
     assert proposal["risk"] == "critical"
 
 
-
 def test_repair_plan_cannot_downgrade_known_critical_finding(tmp_path):
     kernel = Kernel(tmp_path / "repair-severity-floor.sqlite3")
     diagnostic = {
@@ -222,6 +221,7 @@ def test_repair_plan_cannot_downgrade_known_critical_finding(tmp_path):
     assert proposal["priority_floor_applied"] is True
     assert proposal["reported_severity"] == "low"
 
+
 def test_repair_plan_keeps_optional_sandbox_advisory_informational(tmp_path):
     kernel = Kernel(tmp_path / "repair-sandbox-advisory.sqlite3")
     diagnostic = {
@@ -240,6 +240,7 @@ def test_repair_plan_keeps_optional_sandbox_advisory_informational(tmp_path):
     assert proposal["severity"] == "info"
     assert proposal["priority_floor_applied"] is False
     assert proposal["risk"] == "medium"
+
 
 def test_repair_plan_and_approval_survive_kernel_restart(tmp_path):
     database = tmp_path / "repair-plan-persistence.sqlite3"
