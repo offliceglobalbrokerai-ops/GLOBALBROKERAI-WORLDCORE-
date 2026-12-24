@@ -23,6 +23,21 @@ WORLDCORE_HOME="$HOME/apps/worldcore" bash scripts/termux/install.sh
 The installer refuses to overwrite an existing non-Git directory. It does not
 silently pull or replace an existing checkout.
 
+## Initial administrator
+
+After installation and before starting the service, create the first local
+Kernel operator:
+
+```bash
+cd "$HOME/GLOBALBROKERAI-WORLDCORE"
+.venv/bin/python scripts/bootstrap_kernel_admin.py --database data/worldcore.sqlite3 --env-file data/kernel-admin.env
+```
+
+The command asks for an e-mail, display name and password without echoing the
+password. It creates the account locally and writes the operator allowlist to
+a private mode-0600 file. It refuses to overwrite an existing allowlist. Keep
+the file private; it is loaded automatically by the start script.
+
 ## Start
 
 The installer builds the production React interface into `frontend/dist`.
