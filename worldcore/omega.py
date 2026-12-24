@@ -212,7 +212,16 @@ class OmegaControlPlane:
     async def run_agent_tasks(self):
         """Run queued specialist tasks using only explicitly registered handlers."""
         self._require_authority()
-        return await self.agent_fleet.run_pending()
+        if self.agent_fleet.status()["configured_handler_count"] == 0:
+            raise RuntimeError("No explicitly configured agent runtime handlers are available")
+        completed = await self.agent_fleet.run_pending()
+        self.kernel.record_event(
+            "omega.agent_fleet.batch_finished",
+            {"processed_count": len(completed),
+             "states": [item.state.value for item in completed]},
+            actor_id="omega",
+        )
+        return completed
 
     def list_agent_tasks(self):
         """Return persisted specialist task state without exposing claim tokens."""
