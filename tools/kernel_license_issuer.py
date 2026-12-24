@@ -21,7 +21,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
 )
 
-KEY_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")\n\nROOT = Path(__file__).resolve().parents[1]
+KEY_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
+
+ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -149,7 +151,7 @@ def main() -> int:
             parser.error("refusing to overwrite public-key manifest")
         args.public_manifest.parent.mkdir(parents=True, exist_ok=True)
         args.public_manifest.write_text(
-            json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+            json.dumps(manifest, indent=2, sort_keys=True) + chr(10),
             encoding="utf-8",
         )
         print(f"Encrypted private key created: {args.private_key}")
@@ -166,7 +168,7 @@ def main() -> int:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
-        json.dumps(document, indent=2, sort_keys=True) + "\\n",
+        json.dumps(document, indent=2, sort_keys=True) + chr(10),
         encoding="utf-8",
     )
     print(f"Signed license created: {args.output}")
