@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from threading import RLock
@@ -52,6 +53,22 @@ class KernelRepairPlanner:
         self._plans: dict[str, dict[str, object]] = {}
         self._snapshots: dict[str, object] = {}
         self._lock = RLock()
+        for stored_plan in self._kernel.store.list_repair_plans():
+            plan_id = stored_plan.get("plan_id")
+            if not isinstance(plan_id, str) or not plan_id:
+                continue
+            if stored_plan.get("status") in {"executing", "applied", "rolling_back"}:
+                stored_plan["status"] = "recovery_required"
+                stored_plan["execution"] = {
+                    **(stored_plan.get("execution") or {}),
+                    "rollback": "snapshot_not_persisted",
+                    "recovery_note": (
+                        "The process restarted; the recovery snapshot is not stored. "
+                        "Do not retry or roll back automatically."
+                    ),
+                }
+                self._persist_plan(stored_plan)
+            self._plans[plan_id] = stored_plan
 
     def register_handler(self, operation: str, handler: RepairHandler) -> None:
         """Register trusted application code; never accept handlers from API input."""
@@ -137,6 +154,7 @@ class KernelRepairPlanner:
         body["plan_digest"] = self._digest(body)
         with self._lock:
             self._plans[plan_id] = body
+            self._persist_plan(body)
         self._kernel.record_event(
             "kernel.repair.plan_created",
             {"plan_id": plan_id, "proposal_count": len(proposals),
@@ -163,6 +181,7 @@ class KernelRepairPlanner:
                 raise ValueError("plan digest mismatch; review the current plan again")
             plan["approval"] = {"approver_id": approver_id, "plan_digest": plan_digest}
             plan["status"] = "approved"
+            self._persist_plan(plan)
             approved = deepcopy(plan)
         self._kernel.record_event(
             "kernel.repair.plan_approved",
@@ -193,6 +212,7 @@ class KernelRepairPlanner:
                 "finding": proposal["finding"],
             }
             plan["status"] = "executing"
+            self._persist_plan(plan)
         snapshot = None
         backup_completed = False
         try:
@@ -208,6 +228,7 @@ class KernelRepairPlanner:
                         "verified": True,
                         "rollback": "available",
                     }
+                    self._persist_plan(plan)
                     applied = deepcopy(plan)
                 self._kernel.record_event(
                     "kernel.repair.execution_verified",
@@ -235,6 +256,7 @@ class KernelRepairPlanner:
                     "error_type": type(exc).__name__,
                     "rollback": rollback_status,
                 }
+                self._persist_plan(plan)
                 failed = deepcopy(plan)
             self._kernel.record_event(
                 "kernel.repair.execution_failed",
@@ -261,11 +283,13 @@ class KernelRepairPlanner:
             context = {"plan_id": plan_id, "operation": proposal["operation"],
                        "finding": proposal["finding"]}
             plan["status"] = "rolling_back"
+            self._persist_plan(plan)
         try:
             handler.rollback(snapshot, context)
             with self._lock:
                 plan["status"] = "rolled_back"
                 plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
+                self._persist_plan(plan)
                 rolled_back = deepcopy(plan)
             self._kernel.record_event(
                 "kernel.repair.rolled_back", {"plan_id": plan_id}, actor_id=approver_id,
@@ -279,6 +303,7 @@ class KernelRepairPlanner:
                     "rollback": "failed",
                     "rollback_error_type": type(exc).__name__,
                 }
+                self._persist_plan(plan)
                 failed = deepcopy(plan)
             self._kernel.record_event(
                 "kernel.repair.rollback_failed",
@@ -286,6 +311,14 @@ class KernelRepairPlanner:
                 actor_id=approver_id,
             )
             return failed
+
+    def _persist_plan(self, plan: dict[str, object]) -> None:
+        """Durably store plan/approval metadata, never a recovery snapshot."""
+        self._kernel.store.save_repair_plan(
+            str(plan["plan_id"]),
+            plan,
+            datetime.now(timezone.utc).isoformat(),
+        )
 
     def _require_plan(self, plan_id: str) -> dict[str, object]:
         plan = self._plans.get(plan_id)
