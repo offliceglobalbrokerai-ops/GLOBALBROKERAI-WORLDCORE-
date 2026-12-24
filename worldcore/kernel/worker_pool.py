@@ -142,17 +142,24 @@ class KernelWorkerPool:
             if self._futures.get(execution_id) is not future:
                 return False
             cancel = getattr(self.supervisor, "cancel", None)
-            if cancel is None:
-                with self._lock:
-                    self._cancellation_failures += 1
-                return False
-            confirmed = bool(cancel(execution_id))
+        if not callable(cancel):
             with self._lock:
-                if confirmed:
-                    self._cancellations_confirmed += 1
-                else:
-                    self._cancellation_failures += 1
-            return confirmed
+                self._cancellation_failures += 1
+            return False
+        # Never call supervisor code while holding the pool lock: cancellation
+        # may synchronously trigger worker completion callbacks that need it.
+        try:
+            confirmed = bool(cancel(execution_id))
+        except Exception:
+            with self._lock:
+                self._cancellation_failures += 1
+            raise
+        with self._lock:
+            if confirmed:
+                self._cancellations_confirmed += 1
+            else:
+                self._cancellation_failures += 1
+        return confirmed
 
     def shutdown(self, *, wait: bool = True, cancel_pending: bool = False) -> None:
         """Stop accepting tasks and persist cancellation of queued executions."""
