@@ -203,6 +203,7 @@ class Kernel:
             self.events.publish(event)
         return changed
 
+    @_lifecycle_synchronized
     def require_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> None:
         """Authorize only when this tenant owns an explicit persisted grant."""
         self._validate_tenant_id(tenant_id)
@@ -309,12 +310,15 @@ class Kernel:
             )
         )
 
+    @_lifecycle_synchronized
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
 
+    @_lifecycle_synchronized
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
+    @_lifecycle_synchronized
     def record_event(self, name: str, payload: dict[str, object], *,
                      actor_id: str = "system", event_id: str | None = None) -> None:
         """Append an attributed, optionally idempotent event to the kernel audit chain."""
@@ -325,12 +329,15 @@ class Kernel:
         if inserted:
             self.events.publish(event)
 
+    @_lifecycle_synchronized
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_events(limit)
 
+    @_lifecycle_synchronized
     def list_audit(self, limit: int = 100) -> list[dict[str, object]]:
         return self.store.list_audit(limit)
 
+    @_lifecycle_synchronized
     def audit_integrity(self) -> dict[str, object]:
         return self.store.audit_integrity()
 
