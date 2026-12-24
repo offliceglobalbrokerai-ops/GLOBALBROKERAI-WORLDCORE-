@@ -1155,14 +1155,10 @@ def create_app(
         try:
             item = kernel.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies),
-                payload.dependency_constraints,
+                payload.dependency_constraints, actor_id=str(operator["user_id"]),
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.module.registered", {"module_id": item.module_id},
-            actor_id=str(operator["user_id"]),
-        )
         return {
             "module_id": item.module_id,
             "version": item.version,
@@ -1175,30 +1171,22 @@ def create_app(
     def enable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            item = kernel.enable_module(module_id)
+            item = kernel.enable_module(module_id, actor_id=str(operator["user_id"]))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.module.enabled", {"module_id": module_id},
-            actor_id=str(operator["user_id"]),
-        )
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
     def disable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            item = kernel.disable_module(module_id)
+            item = kernel.disable_module(module_id, actor_id=str(operator["user_id"]))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.module.disabled", {"module_id": module_id},
-            actor_id=str(operator["user_id"]),
-        )
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/audit", tags=["kernel"])
@@ -1224,15 +1212,11 @@ def create_app(
     def unregister_kernel_module(module_id: str, request: Request) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            item = kernel.unregister_module(module_id)
+            item = kernel.unregister_module(module_id, actor_id=str(operator["user_id"]))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.module.unregistered", {"module_id": module_id},
-            actor_id=str(operator["user_id"]),
-        )
         return {"module_id": item.module_id, "unregistered": True}
 
     @application.get("/kernel/capabilities", tags=["kernel"])
@@ -1253,16 +1237,13 @@ def create_app(
     ) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            changed = kernel.grant_capability(module_id, payload.capability)
+            changed = kernel.grant_capability(
+                module_id, payload.capability, actor_id=str(operator["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.capability.granted",
-            {"module_id": module_id, "capability": payload.capability},
-            actor_id=str(operator["user_id"]),
-        )
         return {
             "module_id": module_id, "capability": payload.capability,
             "granted": True, "changed": changed,
@@ -1274,16 +1255,13 @@ def create_app(
     ) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
-            changed = kernel.revoke_capability(module_id, payload.capability)
+            changed = kernel.revoke_capability(
+                module_id, payload.capability, actor_id=str(operator["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        kernel.record_event(
-            "kernel.admin.capability.revoked",
-            {"module_id": module_id, "capability": payload.capability},
-            actor_id=str(operator["user_id"]),
-        )
         return {
             "module_id": module_id, "capability": payload.capability,
             "revoked": changed,
