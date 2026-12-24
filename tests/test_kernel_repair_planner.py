@@ -238,3 +238,49 @@ def test_repair_plan_keeps_optional_sandbox_advisory_informational(tmp_path):
     assert proposal["priority_floor_applied"] is False
     assert proposal["risk"] == "medium"
 
+def test_repair_plan_and_approval_survive_kernel_restart(tmp_path):
+    database = tmp_path / "repair-plan-persistence.sqlite3"
+    first_kernel = Kernel(database)
+    plan = first_kernel.repair_planner.create_plan(_diagnostic())
+    approved = first_kernel.repair_planner.approve(
+        plan["plan_id"],
+        approver_id="operator-1",
+        plan_digest=plan["plan_digest"],
+    )
+
+    restarted_kernel = Kernel(database)
+    restored = restarted_kernel.repair_planner.get_plan(plan["plan_id"])
+
+    assert restored == approved
+    assert restored["status"] == "approved"
+    assert restored["approval"]["approver_id"] == "operator-1"
+    assert restored["plan_digest"] == plan["plan_digest"]
+    with pytest.raises(ValueError, match="reviewed handler"):
+        restarted_kernel.repair_planner.execute(
+            plan["plan_id"], approver_id="operator-1"
+        )
+
+
+def test_applied_plan_after_restart_requires_manual_recovery(tmp_path):
+    database = tmp_path / "repair-recovery-required.sqlite3"
+    first_kernel = Kernel(database)
+    handler, _ = _handler()
+    first_kernel.repair_planner.register_handler(
+        "module_dependency_reconciliation", handler
+    )
+    plan, _ = _approved_plan(first_kernel)
+    applied = first_kernel.repair_planner.execute(
+        plan["plan_id"], approver_id="operator-1"
+    )
+    assert applied["status"] == "applied"
+
+    restarted_kernel = Kernel(database)
+    restored = restarted_kernel.repair_planner.get_plan(plan["plan_id"])
+
+    assert restored["status"] == "recovery_required"
+    assert restored["execution"]["rollback"] == "snapshot_not_persisted"
+    with pytest.raises(ValueError, match="only an applied plan"):
+        restarted_kernel.repair_planner.rollback(
+            plan["plan_id"], approver_id="operator-1"
+        )
+
