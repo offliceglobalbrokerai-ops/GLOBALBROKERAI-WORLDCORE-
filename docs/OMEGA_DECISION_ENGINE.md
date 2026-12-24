@@ -20,3 +20,27 @@ The response includes each score component, ranked alternatives, reason codes, e
 ## Verification
 
 Regression tests: tests/test_omega_decision.py. Local test execution is required before marking this feature verified.
+
+
+## Operational task prioritization
+
+POST /omega/decisions/prioritize accepts 1–100 work items and ranks them using impact, urgency, risk, whether the task blocks other work, and unresolved dependency count.
+
+The score is:
+impact × 20 + urgency × 25 + risk × 15 + blocking_bonus × 20 − dependency_count × 5.
+
+Only items in ready or queued state can be recommended as the next actionable task. Blocked, in-progress and approval-waiting items remain visible but cannot be selected as the next actionable item. The result is a ranking only: execution remains disabled and operator review remains required.
+
+## Agent registry visibility
+
+The live OMEGA panel displays all 40 declared specialist roles and whether the host has explicitly registered a runtime handler for each role. A role without a handler is metadata only and cannot run tasks. Registry visibility does not grant kernel capabilities or credentials.
+
+## Test coverage added
+
+- Deterministic alternative scoring, evidence and budget gates.
+- Human review on ties, missing evidence and high-risk alternatives.
+- API persistence and execution-disabled response.
+- Task priority ordering, blocked-task exclusion and invalid-input handling.
+- Per-agent handler readiness in the 40-role registry.
+
+Tests have been added to the repository but have not yet been executed in this session.
