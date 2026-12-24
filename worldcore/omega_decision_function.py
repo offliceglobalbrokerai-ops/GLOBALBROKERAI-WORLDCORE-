@@ -147,6 +147,12 @@ class OmegaApprovalStore:
     def create(self, subject, payload, expires_at=None):
         if not isinstance(subject, str) or not subject.strip() or len(subject) > 300:
             raise ValueError("approval subject must contain 1 to 300 characters")
+        if not isinstance(payload, dict):
+            raise ValueError("approval payload must be an object")
+        try:
+            encoded_payload = json.dumps(payload, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("approval payload must contain finite JSON values") from exc
         if expires_at is not None:
             if not isinstance(expires_at, str):
                 raise ValueError("expires_at must be an ISO-8601 timestamp")
@@ -160,7 +166,7 @@ class OmegaApprovalStore:
         history = [{"action": "created", "actor": "omega", "at": now}]
         with self._lock, self._connect() as db:
             db.execute("INSERT INTO omega_approval_cases VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (case_id, subject.strip(), json.dumps(payload, sort_keys=True, allow_nan=False),
+                (case_id, subject.strip(), encoded_payload,
                  "pending", None, None, expires_at, json.dumps(history), now, now))
         return self.get(case_id)
 
@@ -180,7 +186,7 @@ class OmegaApprovalStore:
 
     def record_approver(self, case_id, approver_id, scopes):
         if (not isinstance(approver_id, str) or not approver_id.strip()
-                or not isinstance(scopes, list)
+                or not isinstance(scopes, list) or not scopes
                 or any(not isinstance(scope, str) or not scope.strip() for scope in scopes)):
             raise ValueError("verified approver identity and string scopes are required")
         now = self._now()
@@ -191,6 +197,10 @@ class OmegaApprovalStore:
                 raise KeyError("Approval case not found")
             if row["state"] != "pending":
                 raise ValueError("Approver can only be registered on a pending case")
+            if row["expires_at"] and datetime.fromisoformat(
+                row["expires_at"].replace("Z", "+00:00")
+            ) <= datetime.now(timezone.utc):
+                raise ValueError("Approval case has expired")
             history = json.loads(row["history"])
             history.append({"action": "approver_registered", "actor": approver_id.strip(),
                 "at": now, "scopes": sorted(set(scopes))})
@@ -203,12 +213,14 @@ class OmegaApprovalStore:
             raise ValueError("valid target state and authenticated actor are required")
         if not isinstance(note, str):
             raise ValueError("approval note must be text")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError("case_id must be non-empty text")
         now = self._now()
         allowed = {"approved": {"pending"}, "rejected": {"pending"},
             "changes_requested": {"pending"}, "paused": {"pending", "changes_requested"},
             "pending": {"paused", "changes_requested"},
             "closed": {"approved", "rejected", "changes_requested", "paused", "expired"},
-            "expired": {"pending"}}
+            "expired": {"pending", "paused", "changes_requested"}}
         with self._lock, self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
@@ -216,6 +228,10 @@ class OmegaApprovalStore:
                 raise KeyError("Approval case not found")
             if row["state"] not in allowed.get(target, set()):
                 raise ValueError(f"Invalid approval transition: {row['state']} -> {target}")
+            if target != "expired" and row["expires_at"] and datetime.fromisoformat(
+                row["expires_at"].replace("Z", "+00:00")
+            ) <= datetime.now(timezone.utc):
+                raise ValueError("Approval case has expired")
             history = json.loads(row["history"])
             history.append({"action": action, "actor": actor.strip(), "at": now,
                 "target_state": target, "scope": scope, "note": note[:1000]})
