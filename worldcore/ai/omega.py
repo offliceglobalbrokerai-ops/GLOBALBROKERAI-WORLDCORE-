@@ -430,7 +430,18 @@ class OMEGAControlPlane:
         commands=self.command_journal(100)["commands"]
         with self._coordination_connect() as connection:
             recovery=connection.execute("SELECT status,COUNT(*) AS count FROM omega_recovery GROUP BY status").fetchall()
-        return {"authority":"OMEGA","worker_status":self.snapshot()["status"],
+        orchestration_state = self._orchestrator.capacity_snapshot()
+        if (worker_state["consecutive_errors"] or orchestration_state["closed"]
+                or (worker_state["started"] and not worker_state["stopping"]
+                    and worker_state["alive"] < worker_state["workers"])):
+            worker_status = "degraded"
+        elif worker_state["stopping"]:
+            worker_status = "stopped" if worker_state["alive"] == 0 else "stopping"
+        elif worker_state["started"]:
+            worker_status = "running"
+        else:
+            worker_status = "ready"
+        return {"authority":"OMEGA","worker_status":worker_status,
                 "workers":worker_state,"agent_tasks":{"total":len(tasks),
                 "queued":sum(t["status"]=="queued" for t in tasks),
                 "running":sum(t["status"]=="running" for t in tasks),
