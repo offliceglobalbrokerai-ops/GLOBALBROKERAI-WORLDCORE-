@@ -1015,6 +1015,44 @@ def create_app(
         require_omega_operator(request)
         return omega.module_inventory()
 
+    @application.post("/omega/modules", status_code=201, tags=["omega"])
+    def omega_register_module(payload: KernelModuleCreate, request: Request) -> dict[str, object]:
+        """Register module metadata through OMEGA; registration never executes module code."""
+        operator = require_omega_operator(request)
+        try:
+            result = omega.register_module(
+                payload.module_id, payload.version, tuple(payload.dependencies),
+                payload.dependency_constraints,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="OMEGA kernel authority unavailable") from exc
+        kernel.record_event(
+            "omega.module.registered",
+            {"module_id": result["module_id"], "version": result["version"]},
+            actor_id=str(operator["user_id"]),
+        )
+        return result
+
+    @application.delete("/omega/modules/{module_id}", tags=["omega"])
+    def omega_unregister_module(module_id: str, request: Request) -> dict[str, object]:
+        """Unregister only a disabled module with no remaining dependents."""
+        operator = require_omega_operator(request)
+        try:
+            result = omega.unregister_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="OMEGA kernel authority unavailable") from exc
+        kernel.record_event(
+            "omega.module.unregistered", {"module_id": module_id},
+            actor_id=str(operator["user_id"]),
+        )
+        return result
+
     @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
     def omega_enable_module(module_id: str, request: Request) -> dict[str, object]:
         """Enable a registered module through OMEGA's kernel lifecycle authority."""
