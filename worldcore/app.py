@@ -20,7 +20,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
-from worldcore.omniogen.missions import create_mission_router
+from worldcore.omniogen.missions import MissionAuthorization, MissionStore, create_mission_router
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -41,6 +41,7 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
+    mission_contract_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class AuthRegister(BaseModel):
@@ -268,7 +269,8 @@ def create_app(
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
-    application.include_router(create_mission_router(database_path, kernel))
+    application.state.mission_store = MissionStore(database_path)
+    application.include_router(create_mission_router(database_path, kernel, application.state.mission_store))
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
@@ -782,7 +784,8 @@ def create_app(
     def create_task(payload: TaskCreate) -> dict[str, object]:
         """Persist a queued task; execution is a separate explicit operation."""
         return application.state.task_store.create_task(
-            prompt=payload.prompt, provider=payload.provider, model=payload.model
+            prompt=payload.prompt, provider=payload.provider, model=payload.model,
+            mission_contract_id=payload.mission_contract_id
         )
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
@@ -796,8 +799,31 @@ def create_app(
             raise HTTPException(status_code=409, detail="Task is not queued")
         try:
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
+            mission_id = task.get("mission_contract_id")
+            if mission_id:
+                mission = application.state.mission_store.get(str(mission_id))
+                if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
+                    raise PermissionError("Mission contract is not valid for the AI runtime")
+                application.state.mission_store.consume(
+                    str(mission_id),
+                    MissionAuthorization(
+                        capability=application.state.ai_runtime_capability,
+                        action="ai.task.execute",
+                        steps=1,
+                    ),
+                )
+                kernel.record_event(
+                    "omniogen.mission.task_authorized",
+                    {"mission_id": mission_id, "task_id": task_id},
+                    actor_id=application.state.ai_runtime_module_id,
+                )
+        except (PermissionError, KeyError) as exc:
+            kernel.record_event(
+                "omniogen.mission.task_denied",
+                {"task_id": task_id, "reason": str(exc)},
+                actor_id="omniogen",
+            )
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
         worker = TaskWorker(store, application.state.ai_orchestrator)
         completed = worker.run_task(task_id)
