@@ -98,3 +98,47 @@ def test_kernel_cli_reports_unknown_module_without_traceback(tmp_path, capsys):
     assert "KeyError" in error
     assert "unknown module" in error
     assert "Traceback" not in error
+
+
+def test_kernel_cli_install_creates_private_verified_instance(tmp_path, capsys):
+    import os
+    import stat
+
+    database = tmp_path / "private-kernel" / "data" / "kernel.sqlite3"
+    assert main(["--database", str(database), "install"]) == 0
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["installed"] is True
+    assert result["ok"] is True
+    assert database.is_file()
+    if os.name == "posix":
+        assert stat.S_IMODE(database.parent.stat().st_mode) == 0o700
+        assert stat.S_IMODE(database.stat().st_mode) == 0o600
+
+
+def test_kernel_cli_install_refuses_existing_database(tmp_path, capsys):
+    database = tmp_path / "private-kernel" / "kernel.sqlite3"
+    database.parent.mkdir(mode=0o700)
+    database.write_bytes(b"keep existing data")
+
+    assert main(["--database", str(database), "install"]) == 2
+    assert database.read_bytes() == b"keep existing data"
+    assert "FileExistsError" in capsys.readouterr().err
+
+
+def test_kernel_cli_install_refuses_symlink_database_directory(tmp_path, capsys):
+    import pytest
+
+    real_directory = tmp_path / "real"
+    real_directory.mkdir(mode=0o700)
+    linked_directory = tmp_path / "linked"
+    try:
+        linked_directory.symlink_to(real_directory, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symbolic links are unavailable: {exc}")
+
+    database = linked_directory / "kernel.sqlite3"
+    assert main(["--database", str(database), "install"]) == 2
+    assert not (real_directory / "kernel.sqlite3").exists()
+    assert "symbolic link" in capsys.readouterr().err
+
