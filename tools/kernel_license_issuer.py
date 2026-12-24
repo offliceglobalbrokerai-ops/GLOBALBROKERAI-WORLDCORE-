@@ -207,8 +207,15 @@ def main() -> int:
     args = parser.parse_args()
     password = getpass("Signing-key encryption password: ")
     if args.command == "generate-key":
-        if args.private_key.exists() or args.public_manifest.exists():
+        if (
+            args.private_key.exists()
+            or args.private_key.is_symlink()
+            or args.public_manifest.exists()
+            or args.public_manifest.is_symlink()
+        ):
             parser.error("refusing to overwrite an existing key or public manifest")
+        if args.private_key.resolve() == args.public_manifest.resolve():
+            parser.error("private key and public manifest must use different paths")
         confirmation = getpass("Repeat password: ")
         if password != confirmation:
             parser.error("passwords do not match")
@@ -223,7 +230,7 @@ def main() -> int:
         return 0
 
     if args.command == "revoke":
-        if args.output.exists():
+        if args.output.exists() or args.output.is_symlink():
             parser.error("refusing to overwrite an existing revocation document")
         document = issue_revocation_manifest(
             args.license_id,
@@ -240,7 +247,7 @@ def main() -> int:
         print(f"Signed revocation snapshot created: {args.output}")
         return 0
 
-    if args.output.exists():
+    if args.output.exists() or args.output.is_symlink():
         parser.error("refusing to overwrite an existing license document")
     document = issue_license(
         _read_json(args.claims),
