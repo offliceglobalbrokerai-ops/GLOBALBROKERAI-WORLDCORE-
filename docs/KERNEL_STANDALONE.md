@@ -33,7 +33,11 @@ POSIX systems it creates missing installation directories with mode `0700`
 and reserves the database file exclusively with mode `0600` before SQLite
 opens it or writes database/journal data. Windows uses the current account and
 parent-directory ACLs; this command does not create or validate Windows ACLs.
-The command verifies SQLite integrity before reporting installation success.
+The command verifies SQLite integrity before reporting installation success. The
+schema version is stored in SQLite `PRAGMA user_version` and updated in the same
+transaction as schema initialization. A database created by a newer WORLDCORE
+release is refused before schema changes are attempted; install the matching or
+newer software release rather than opening it with an older kernel.
 Use a directory reserved for this one installation; do not share its database
 between unrelated deployments.
 
@@ -62,8 +66,8 @@ worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored.
 - `status` reports storage, module dependency, capability, event-bus,
   resource-accounting and audit health.
 - `doctor` performs a read-only installation diagnostic and reports the kernel
-  health summary, SQLite integrity and foreign-key check, and audit-chain
-  integrity together. It exits 1 if any of these checks fails.
+  health summary, SQLite integrity and foreign-key check, schema version, and
+  audit-chain integrity together. It exits 1 if any of these checks fails.
 - `modules` prints the persisted module registry as JSON.
 - `register`, `enable`, `disable` and `unregister` manage declarative module lifecycle.
 - `grant` and `revoke` manage explicit module capability grants.
