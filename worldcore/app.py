@@ -809,7 +809,7 @@ def create_app(
             kernel.require_capability(mission["module_id"], payload.capability)
         except PermissionError:
             mission = {**mission, "capabilities": []}
-        result = ImpactPreview.assess(payload, mission)
+        result = ImpactPreview.assess(payload, mission, application.state.ai_orchestrator.available_providers())
         approval = application.state.impact_approval_store.save_preview(payload, result, tenant_id=None, actor_id="omniogen")
         result.update(approval)
         application.state.mission_store.append_receipt(
@@ -876,7 +876,7 @@ def create_app(
                         external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                         data_sensitivity="internal",
                         context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
-                    ), mission,
+                    ), mission, application.state.ai_orchestrator.available_providers(),
                 )
                 if execution_preview["decision"] == "approval_required":
                     approval_plan = ImpactPlan(
@@ -1067,7 +1067,7 @@ def create_app(
             kernel.require_capability(mission["module_id"], payload.capability)
         except PermissionError:
             mission = {**mission, "capabilities": []}
-        result = ImpactPreview.assess(payload, mission)
+        result = ImpactPreview.assess(payload, mission, application.state.ai_orchestrator.available_providers())
         approval = application.state.impact_approval_store.save_preview(
             payload, result, tenant_id=context.organization_id, actor_id=str(user["user_id"]),
         )
@@ -1171,7 +1171,7 @@ def create_app(
                     external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
                     data_sensitivity="internal",
                     context={"prompt_sha256": hashlib.sha256(str(task["prompt"]).strip().encode("utf-8")).hexdigest()},
-                ), mission,
+                ), mission, application.state.ai_orchestrator.available_providers(),
             )
             if execution_preview["decision"] == "approval_required":
                 approval_plan = ImpactPlan(
