@@ -129,6 +129,15 @@ class PluginPermission(BaseModel):
     permission: str = Field(min_length=1, max_length=100)
 
 
+class PluginAuthorizationRequest(BaseModel):
+    mission_id: str = Field(min_length=1, max_length=64)
+    permission: str = Field(min_length=1, max_length=128)
+    action: str = Field(min_length=1, max_length=200)
+    steps: int = Field(default=1, ge=1, le=1000)
+    cost_units: int = Field(default=0, ge=0, le=1_000_000)
+    impact_units: int = Field(default=0, ge=0, le=1_000_000)
+
+
 class TenantPluginPackageInstall(BaseModel):
     package_base64: str = Field(min_length=1, max_length=7_000_000)
     expected_sha256: str = Field(min_length=64, max_length=64)
@@ -707,6 +716,68 @@ def create_app(
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         kernel.record_event("kernel.plugin.permission.revoked", {"plugin_id": plugin_id, "permission": payload.permission})
         return application.state.plugin_engine.get(plugin_id)
+
+    @application.post("/plugins/{plugin_id}/authorize", tags=["plugins"])
+    def authorize_plugin_operation(
+        plugin_id: str, payload: PluginAuthorizationRequest
+    ) -> dict[str, object]:
+        mission = application.state.mission_store.get(payload.mission_id)
+        if mission is None:
+            raise HTTPException(status_code=404, detail="Mission contract not found")
+        details = {
+            "plugin_id": plugin_id,
+            "permission": payload.permission,
+            "action": payload.action,
+        }
+        try:
+            if mission["module_id"] != plugin_id:
+                raise PermissionError("mission contract belongs to another module")
+            application.state.plugin_engine.require_permission(plugin_id, payload.permission)
+            kernel.require_capability(plugin_id, payload.permission)
+            consumed = application.state.mission_store.consume(
+                payload.mission_id,
+                MissionAuthorization(
+                    capability=payload.permission,
+                    action=payload.action,
+                    steps=payload.steps,
+                    cost_units=payload.cost_units,
+                    impact_units=payload.impact_units,
+                ),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Plugin or mission contract not found") from exc
+        except PermissionError as exc:
+            application.state.mission_store.append_receipt(
+                payload.mission_id, "plugin.authorization.denied", plugin_id,
+                {**details, "reason": str(exc)},
+            )
+            kernel.record_event(
+                "kernel.plugin.authorization.denied",
+                {**details, "mission_id": payload.mission_id, "reason": str(exc)},
+                actor_id=plugin_id,
+            )
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        receipt = application.state.mission_store.append_receipt(
+            payload.mission_id, "plugin.authorization.approved", plugin_id,
+            {**details, "steps": payload.steps, "cost_units": payload.cost_units,
+             "impact_units": payload.impact_units},
+        )
+        kernel.record_event(
+            "kernel.plugin.authorization.approved",
+            {**details, "mission_id": payload.mission_id,
+             "receipt_id": receipt["receipt_id"]},
+            actor_id=plugin_id,
+        )
+        return {
+            "authorized": True,
+            "execution_started": False,
+            "message": "Authorization passed; no plugin code was executed.",
+            "mission": consumed,
+            "receipt": receipt,
+        }
 
     @application.post("/pico/analyze", tags=["pico"])
     def analyze_metric(payload: PicoAnalyzeRequest) -> dict[str, object]:
