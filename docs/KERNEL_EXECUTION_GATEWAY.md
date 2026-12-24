@@ -166,8 +166,12 @@ SQLite write: the execution must still be running, the owner token must match,
 and the lease must remain unexpired at the supplied transition timestamp.
 Successful completion clears the active owner and lease fields. A stale or
 foreign worker cannot commit a result after ownership has changed or expired.
-This is a persistence primitive; the current synchronous supervisor has not
-yet been wired to claim, renew and complete through this API.
+The synchronous `ExecutionSupervisor` is wired to this API: it atomically
+claims queued work with an owner token, renews the lease on a heartbeat thread,
+and commits success or failure through the owner-guarded transition. The
+heartbeat thread is stopped and joined in the supervisor's `finally` path.
+If lease ownership is lost, the supervisor refuses a successful terminal
+commit and requests best-effort cancellation of the external process.
 
 
 ## Supervisor-integrated worker leases
