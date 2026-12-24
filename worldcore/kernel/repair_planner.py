@@ -109,7 +109,9 @@ class KernelRepairPlanner:
                     )
                 ),
                 "priority_floor_applied": bool(finding.get("priority_floor_applied", False)),
-                "reported_severity": finding.get("reported_severity", finding.get("severity")),
+                "reported_severity": str(
+                    finding.get("reported_severity", finding.get("severity", "unknown"))
+                ),
                 "priority_model": str(finding.get("priority_model", "fixed-severity-v1")),
                 "operation": operation,
                 "risk": risk,
@@ -201,7 +203,11 @@ class KernelRepairPlanner:
             if handler.verify(operation_context):
                 with self._lock:
                     plan["status"] = "applied"
-                    plan["execution"] = {"result": result, "verified": True, "rollback": "available"}
+                    plan["execution"] = {
+                        "result": result,
+                        "verified": True,
+                        "rollback": "available",
+                    }
                     applied = deepcopy(plan)
                 self._kernel.record_event(
                     "kernel.repair.execution_verified",
@@ -219,7 +225,11 @@ class KernelRepairPlanner:
                 except Exception:
                     rollback_status = "failed"
             with self._lock:
-                plan["status"] = "rolled_back" if rollback_status == "completed" else "execution_failed"
+                plan["status"] = (
+                    "rolled_back"
+                    if rollback_status == "completed"
+                    else "execution_failed"
+                )
                 plan["execution"] = {
                     "verified": False,
                     "error_type": type(exc).__name__,
