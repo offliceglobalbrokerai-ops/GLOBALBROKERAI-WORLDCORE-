@@ -67,11 +67,33 @@ class ExecutionSupervisor:
         self._cancel_intents: set[str] = set()
         # Complete recovery before subscribing callbacks so a failed startup
         # lock cannot leak partially initialized subscriptions.
+        self.orphan_recovery: dict[str, int] | None = None
         if recover_on_startup:
             with self.store.exclusive_recovery_lock():
-                self.recovered_on_startup = self.store.recover_interrupted_executions(
-                    self._now(), older_than=recovery_before
+                recovery_time = self._now()
+                stale_executions = self.store.list_recoverable_executions(
+                    recovery_time, older_than=recovery_before
                 )
+                self.recovered_on_startup = self.store.recover_interrupted_executions(
+                    recovery_time, older_than=recovery_before
+                )
+                # Only terminate OS containment groups after the durable CAS has
+                # moved that exact execution out of "running". A late heartbeat
+                # therefore wins safely and its process is never killed here.
+                interrupted_ids = [
+                    str(row["execution_id"])
+                    for row in stale_executions
+                    if (
+                        (record := self.store.get_execution(str(row["execution_id"])))
+                        is not None
+                        and record["status"] == "interrupted"
+                    )
+                ]
+                recover_orphans = getattr(
+                    self.gateway, "recover_orphaned_executions", None
+                )
+                if interrupted_ids and callable(recover_orphans):
+                    self.orphan_recovery = recover_orphans(interrupted_ids)
         else:
             self.recovered_on_startup = 0
         self._unsubscribe_events = [
@@ -208,6 +230,7 @@ class ExecutionSupervisor:
             "timing": self.store.execution_timing_metrics(),
             "active_workers": active_workers,
             "recovered_on_startup": self.recovered_on_startup,
+            "orphan_process_recovery": self.orphan_recovery,
             "lease_renewal_failures": lease_renewal_failures,
             "lease_losses": lease_losses,
             "cancellation_requests": cancellation_requests,
