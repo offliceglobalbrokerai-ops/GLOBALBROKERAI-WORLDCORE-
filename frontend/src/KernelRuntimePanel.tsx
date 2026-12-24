@@ -280,7 +280,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
               <div className="list-row" key={proposal.operation + index} style={{ display: "block" }}>
                 <strong>{proposal.priority} · pořadí {proposal.priority_rank} · {proposal.severity.toUpperCase()} · {proposal.finding}</strong>
                 <p>{proposal.recommendation}</p>
-                <small>{proposal.priority_reason} · operace: {proposal.operation} · provozní riziko: {proposal.risk} · vratná: {proposal.reversible ? "ano" : "ne"} · {proposal.execution_note}</small>
+                <small>{proposal.priority_reason}{proposal.priority_floor_applied ? ` Nahlášená závažnost: ${proposal.reported_severity}.` : ""} · operace: {proposal.operation} · provozní riziko: {proposal.risk} · vratná: {proposal.reversible ? "ano" : "ne"} · {proposal.execution_note}</small>
               </div>
             ))}
             {repairPlan.proposals.length === 0 && <p className="muted">Diagnostika nenavrhla žádnou podporovanou opravu.</p>}
