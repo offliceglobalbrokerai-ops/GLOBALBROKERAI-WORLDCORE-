@@ -158,3 +158,35 @@ def test_recovery_assessment_rejects_health_checks_without_boolean_status(tmp_pa
         and item["evidence"]["missing_check"] == "sqlite"
         for item in assessment["findings"]
     )
+
+
+
+def test_recovery_assessment_reports_pending_encrypted_snapshot_cleanup(tmp_path):
+    kernel = Kernel(tmp_path / "recovery-pending-snapshot-cleanup.sqlite3")
+    plan = kernel.repair_planner.create_plan({
+        "status": "attention_required",
+        "findings": [{
+            "check": "module_dependencies",
+            "severity": "high",
+            "recommendation": "Review dependency state.",
+        }],
+    })
+    stored = kernel.repair_planner._plans[plan["plan_id"]]
+    stored["status"] = "rolled_back"
+    stored["execution"] = {
+        "rollback": "completed",
+        "snapshot_cleanup": "pending",
+    }
+    kernel.store.save_repair_plan(
+        plan["plan_id"], stored, "2026-12-24T12:00:00+00:00",
+    )
+
+    assessment = kernel.recovery_manager.assess(as_of="2026-12-24T12:00:00+00:00")
+
+    finding = next(
+        item for item in assessment["findings"]
+        if item["check"] == "snapshot_cleanup_pending"
+    )
+    assert finding["priority"] == "P2"
+    assert finding["evidence"]["count"] == 1
+    assert assessment["pending_snapshot_cleanup_count"] == 1
