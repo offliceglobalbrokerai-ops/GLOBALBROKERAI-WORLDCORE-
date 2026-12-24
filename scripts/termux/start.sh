@@ -1,7 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-INSTALL_DIR="${WORLDCORE_HOME:-$HOME/GLOBALBROKERAI-WORLDCORE}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="${WORLDCORE_HOME:-$(cd -- "$SCRIPT_DIR/../.." && pwd)}"
 PYTHON="$INSTALL_DIR/.venv/bin/python"
 
 if [ ! -x "$PYTHON" ]; then
