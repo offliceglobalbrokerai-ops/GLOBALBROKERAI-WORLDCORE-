@@ -211,7 +211,7 @@ def test_kernel_cli_upgrade_reports_schema_backup_and_integrity(tmp_path, capsys
     database = tmp_path / "kernel.sqlite3"
     assert main(["--database", str(database), "init"]) == 0
     capsys.readouterr()
-    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 3)
 
     assert main(["--database", str(database), "upgrade"]) == 0
     report = json.loads(capsys.readouterr().out)
