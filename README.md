@@ -93,12 +93,14 @@ The local metadata/governance core does not claim that third-party plugin code
 is safely isolated. Plugin execution remains fail-closed unless the required
 host OS sandbox controls are configured and independently verified.
 
-Offline Ed25519 license-document verification and runtime entitlement
-primitives are implemented as foundations, but do not yet constitute a
-complete commercial licensing lifecycle, global legal approval, revocation,
-machine binding, or enforcement across every paid feature. See the
-[OMNIOGEN licensing readiness matrix](docs/kernel-completion/32_KERNEL_LICENSE_READINESS_MATRIX.md)
-before treating any release as commercially licensable.
+Offline Ed25519 license verification and issuance, signed versioned revocation
+snapshots, local persistence and runtime revocation enforcement are implemented
+as source foundations. They remain unverified by local test execution and do
+not provide protected full-database rollback resistance, anti-clock-rollback,
+online activation, machine binding, payment integration, or complete enforcement
+across every paid service. No global legal approval or commercial release is
+claimed. See the [OMNIOGEN revocation design](docs/omniogen/04_SIGNED_OFFLINE_LICENSE_REVOCATION.md)
+and [licensing readiness matrix](docs/kernel-completion/32_KERNEL_LICENSE_READINESS_MATRIX.md).
 
 ## License
 
