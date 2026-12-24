@@ -182,3 +182,18 @@ def test_agent_task_store_migrates_legacy_schema_and_fences_cancellation(tmp_pat
     )
     assert finished["state"] == "cancelled"
     assert finished["result"] is None
+
+
+def test_agent_registry_status_exposes_runtime_handler_readiness_without_secrets():
+    fleet = AgentFleet()
+    async def handler(task, agent):
+        return {"ok": True}
+    fleet.register_handler("agent-15", handler)
+    status = fleet.status()
+    assert len(status["agents"]) == 40
+    quality = next(item for item in status["agents"] if item["agent_id"] == "agent-15")
+    coordinator = next(item for item in status["agents"] if item["agent_id"] == "agent-01")
+    assert quality["handler_configured"] is True
+    assert coordinator["handler_configured"] is False
+    assert quality["reports_to"] == "agent-01"
+    assert all("handler" not in item or isinstance(item["handler"], bool) for item in status["agents"])
