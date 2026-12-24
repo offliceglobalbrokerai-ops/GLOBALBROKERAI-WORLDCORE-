@@ -42,7 +42,7 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, [provider]);
+  }, [provider, missionContractId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
