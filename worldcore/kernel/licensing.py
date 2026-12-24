@@ -279,6 +279,23 @@ class KernelLicenseManager:
     def install_revocations(self, document: object, *, now: datetime | None = None):
         """Install only a signed snapshot with a strictly increasing sequence."""
         result = self.verify_revocations(document, now=now)
+        if result is not None and result.valid and self._revocation_document is not None:
+            previous = self._revocation_verifier.verify(
+                self._revocation_document,
+                minimum_sequence=self._revocation_sequence - 1,
+                now=now,
+            )
+            if not previous.valid:
+                return type(result)(
+                    False, "previous_revocation_manifest_invalid", result.sequence
+                )
+            if not set(previous.revoked_license_ids).issubset(
+                result.revoked_license_ids
+            ):
+                return type(result)(
+                    False, "revocation_list_rollback", result.sequence,
+                    result.revoked_license_ids,
+                )
         if result is not None and result.valid:
             self._revocation_document = deepcopy(document)
             self._revocation_sequence = result.sequence
