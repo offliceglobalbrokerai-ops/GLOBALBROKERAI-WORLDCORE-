@@ -53,6 +53,7 @@ def test_supervisor_rejects_invalid_worker_count(workers):
 @pytest.mark.parametrize(
     "interval",
     [0, -1, float("inf"), float("nan"), True, 3601, 10**10000],
+    ids=["zero", "negative-one", "infinity", "nan", "boolean", "over-limit", "huge-int"],
 )
 def test_supervisor_rejects_invalid_poll_interval(interval):
     with pytest.raises(ValueError, match="poll_interval"):
@@ -152,7 +153,11 @@ def test_supervisor_handles_thread_start_failure_without_unjoinable_threads(monk
 
 
 
-@pytest.mark.parametrize("timeout", [-1, float("inf"), float("nan"), True, 86_401, 10**10000])
+@pytest.mark.parametrize(
+    "timeout",
+    [-1, float("inf"), float("nan"), True, 86_401, 10**10000],
+    ids=["negative-one", "infinity", "nan", "boolean", "over-limit", "huge-int"],
+)
 def test_supervisor_rejects_invalid_shutdown_timeout(timeout):
     supervisor = TaskWorkerSupervisor(QueueWorker())
     with pytest.raises(ValueError, match="timeout"):
