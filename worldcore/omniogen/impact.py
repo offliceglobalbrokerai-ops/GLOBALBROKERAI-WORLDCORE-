@@ -221,11 +221,18 @@ class ImpactApprovalStore:
             ).fetchone()
             if row is None:
                 return False
+            expires_at = datetime.fromisoformat(row["expires_at"])
+            if row["approval_status"] == "approved" and expires_at <= datetime.now(timezone.utc):
+                db.execute(
+                    "UPDATE omniogen_impact_previews SET approval_status='expired' WHERE preview_id=? AND approval_status='approved'",
+                    (preview_id,),
+                )
+                return False
             valid = (
                 row["approval_status"] == "approved"
                 and row["mission_id"] == plan.mission_id
                 and row["plan_hash"] == self.plan_hash(plan)
-                and datetime.fromisoformat(row["expires_at"]) > datetime.now(timezone.utc)
+                and expires_at > datetime.now(timezone.utc)
             )
             if not valid:
                 return False
