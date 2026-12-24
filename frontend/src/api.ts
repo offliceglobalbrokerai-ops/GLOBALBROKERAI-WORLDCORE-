@@ -147,6 +147,24 @@ export const api = {
   kernelAudit: () => request<{ entries: KernelAuditEntry[] }>("/kernel/audit?limit=20"),
   kernelEvents: () => request<{ events: KernelEventEntry[] }>("/kernel/events?limit=20"),
   kernelCapabilities: () => request<{ grants: Record<string, string[]> }>("/kernel/capabilities"),
+
+  kernelRegisterModule: (payload: { module_id: string; version: string; dependencies: string[] }) =>
+    request<{ module_id: string; version: string; state: string; dependencies: string[] }>("/kernel/modules", { method: "POST", body: JSON.stringify(payload) }),
+  kernelEnableModule: (moduleId: string) =>
+    request<{ module_id: string; state: string }>(`/kernel/modules/${encodeURIComponent(moduleId)}/enable`, { method: "POST" }),
+  kernelDisableModule: (moduleId: string) =>
+    request<{ module_id: string; state: string }>(`/kernel/modules/${encodeURIComponent(moduleId)}/disable`, { method: "POST" }),
+  kernelUnregisterModule: (moduleId: string) =>
+    request<{ module_id: string; unregistered: boolean }>(`/kernel/modules/${encodeURIComponent(moduleId)}`, { method: "DELETE" }),
+  kernelGrantCapability: (moduleId: string, capability: string) =>
+    request<{ module_id: string; capability: string; granted: boolean; changed: boolean }>(`/kernel/modules/${encodeURIComponent(moduleId)}/capabilities/grant`, { method: "POST", body: JSON.stringify({ capability }) }),
+  kernelRevokeCapability: (moduleId: string, capability: string) =>
+    request<{ module_id: string; capability: string; revoked: boolean }>(`/kernel/modules/${encodeURIComponent(moduleId)}/capabilities/revoke`, { method: "POST", body: JSON.stringify({ capability }) }),
+  kernelConfig: () => request<{ settings: Array<{ key: string; value: unknown; updated_at?: string }> }>("/kernel/config"),
+  kernelSetConfig: (key: string, value: unknown) =>
+    request<{ key: string; value: unknown }>(`/kernel/config/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  kernelDeleteConfig: (key: string) =>
+    request<{ key: string; deleted: boolean }>(`/kernel/config/${encodeURIComponent(key)}`, { method: "DELETE" }),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
   createTask: (payload: { prompt: string; provider: string; model: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
