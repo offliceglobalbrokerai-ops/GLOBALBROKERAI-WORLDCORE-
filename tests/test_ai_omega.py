@@ -204,3 +204,40 @@ def test_omega_rejects_rebinding_to_a_different_kernel(tmp_path):
             omega.bind_kernel(second)
     finally:
         orchestrator.shutdown()
+
+
+
+def test_omega_coordinates_dependency_safe_module_lifecycle(tmp_path):
+    from worldcore.kernel.runtime import Kernel
+
+    orchestrator = AIOrchestrator()
+    kernel = Kernel(tmp_path / "omega-module-lifecycle.sqlite3")
+    try:
+        kernel.register_module("module.base", "1.0.0")
+        kernel.register_module("module.feature", "1.0.0", ("module.base",))
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        omega.bind_kernel(kernel)
+
+        with pytest.raises(ValueError, match="dependencies must be enabled"):
+            omega.enable_module("module.feature")
+
+        assert omega.enable_module("module.base")["state"] == "enabled"
+        assert omega.enable_module("module.feature")["state"] == "enabled"
+
+        with pytest.raises(ValueError, match="dependents must be disabled"):
+            omega.disable_module("module.base")
+
+        assert omega.disable_module("module.feature")["state"] == "disabled"
+        assert omega.disable_module("module.base")["state"] == "disabled"
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_lifecycle_control_requires_kernel_binding():
+    orchestrator = AIOrchestrator()
+    try:
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        with pytest.raises(RuntimeError, match="not bound"):
+            omega.enable_module("module.missing")
+    finally:
+        orchestrator.shutdown()
