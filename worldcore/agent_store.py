@@ -33,30 +33,51 @@ class AgentTaskStore:
 
     def _initialize(self) -> None:
         with self._lock, self._connection:
-            self._connection.execute(
-                """CREATE TABLE IF NOT EXISTS omega_agent_tasks (
-                    task_id TEXT PRIMARY KEY,
-                    agent_id TEXT NOT NULL,
-                    objective TEXT NOT NULL,
-                    state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed')),
-                    result TEXT,
-                    error TEXT,
-                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-                    claimed_at TEXT,
-                    claim_token TEXT
-                )"""
-            )
-            self._connection.execute(
-                """CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue
-                   ON omega_agent_tasks(state, created_at, task_id)"""
-            )
-
+            existing = self._connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='omega_agent_tasks'"
+            ).fetchone()
+            if existing is not None and "'cancelled'" not in str(existing["sql"]):
+                columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()}
+                self._connection.execute("DROP INDEX IF EXISTS idx_omega_agent_tasks_queue")
+                self._connection.execute("ALTER TABLE omega_agent_tasks RENAME TO omega_agent_tasks_legacy")
+                self._connection.execute("""CREATE TABLE omega_agent_tasks (
+                    task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, objective TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                    result TEXT, error TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    claimed_at TEXT, claim_token TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0)""")
+                attempt_expr = "attempt_count" if "attempt_count" in columns else "0"
+                cancel_expr = "cancel_requested" if "cancel_requested" in columns else "0"
+                self._connection.execute(
+                    f"INSERT INTO omega_agent_tasks (task_id,agent_id,objective,state,result,error,created_at,updated_at,claimed_at,claim_token,attempt_count,cancel_requested) SELECT task_id,agent_id,objective,state,result,error,created_at,updated_at,claimed_at,claim_token,{attempt_expr},{cancel_expr} FROM omega_agent_tasks_legacy"
+                )
+                self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
+            else:
+                self._connection.execute("""CREATE TABLE IF NOT EXISTS omega_agent_tasks (
+                    task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, objective TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                    result TEXT, error TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                    claimed_at TEXT, claim_token TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0)""")
+                columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()}
+                if "attempt_count" not in columns:
+                    self._connection.execute("ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
+                if "cancel_requested" not in columns:
+                    self._connection.execute("ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
+            self._connection.execute("CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue ON omega_agent_tasks(state,cancel_requested,created_at,task_id)")
     @staticmethod
     def _decode(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
         item["result"] = json.loads(item["result"]) if item["result"] is not None else None
         item.pop("claim_token", None)
+        item["attempt_count"] = int(item.get("attempt_count", 0))
+        item["cancel_requested"] = bool(item.get("cancel_requested", 0))
         return item
 
     def create_task(self, task_id: str, agent_id: str, objective: str) -> dict[str, Any]:
@@ -87,7 +108,7 @@ class AgentTaskStore:
         with self._lock, self._connection:
             self._connection.execute("BEGIN IMMEDIATE")
             row = self._connection.execute(
-                """SELECT task_id FROM omega_agent_tasks WHERE state='queued'
+                """SELECT task_id FROM omega_agent_tasks WHERE state='queued' AND cancel_requested=0
                    ORDER BY created_at, task_id LIMIT 1"""
             ).fetchone()
             if row is None:
@@ -126,8 +147,8 @@ class AgentTaskStore:
         self, task_id: str, claim_token: str, state: str,
         *, result: Any = None, error: str | None = None,
     ) -> dict[str, Any] | None:
-        if state not in {"succeeded", "failed"}:
-            raise ValueError("terminal task state must be succeeded or failed")
+        if state not in {"succeeded", "failed", "cancelled"}:
+            raise ValueError("terminal task state must be succeeded, failed or cancelled")
         if not claim_token:
             raise ValueError("claim_token is required")
         encoded = (
@@ -137,11 +158,14 @@ class AgentTaskStore:
         if encoded is not None and len(encoded.encode("utf-8")) > _MAX_RESULT_BYTES:
             raise ValueError("agent task result exceeds 1 MiB")
         with self._lock, self._connection:
+            current = self._connection.execute("SELECT cancel_requested FROM omega_agent_tasks WHERE task_id=? AND state='running' AND claim_token=?", (task_id, claim_token)).fetchone()
+            if current is None:
+                return None
+            if bool(current["cancel_requested"]):
+                state, encoded, error = "cancelled", None, "Cancellation requested; handler reached completion boundary"
             cursor = self._connection.execute(
-                """UPDATE omega_agent_tasks
-                   SET state=?, result=?, error=?, claimed_at=NULL, claim_token=NULL,
-                       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id=? AND state='running' AND claim_token=?""",
+                """UPDATE omega_agent_tasks SET state=?, result=?, error=?, claimed_at=NULL, claim_token=NULL,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE task_id=? AND state='running' AND claim_token=?""",
                 (state, encoded, error, task_id, claim_token),
             )
             if cursor.rowcount != 1:
@@ -151,6 +175,33 @@ class AgentTaskStore:
             ).fetchone()
         return self._decode(row)
 
+    def retry_task(self, task_id: str) -> dict[str, Any]:
+        """Requeue a failed task with a fresh fenced lease on its next claim."""
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                """UPDATE omega_agent_tasks SET state='queued', result=NULL, error=NULL,
+                   claimed_at=NULL, claim_token=NULL, cancel_requested=0, attempt_count=attempt_count+1,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE task_id=? AND state='failed' AND attempt_count < 5""", (task_id,)
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Task is not failed or retry limit reached")
+        return self.get_task(task_id)
+
+    def request_cancel(self, task_id: str) -> dict[str, Any]:
+        """Cancel queued work immediately or fence a running task at completion."""
+        with self._lock, self._connection:
+            self._connection.execute(
+                """UPDATE omega_agent_tasks SET
+                   state=CASE WHEN state='queued' THEN 'cancelled' ELSE state END,
+                   error=CASE WHEN state='queued' THEN 'Cancelled before execution' ELSE error END,
+                   cancel_requested=1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE task_id=? AND state IN ('queued','running')""", (task_id,)
+            )
+        task = self.get_task(task_id)
+        if task is None:
+            raise KeyError("Agent task not found")
+        return task
     def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
         if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
             raise ValueError("stale_after_seconds must be between 1 and 604800")
