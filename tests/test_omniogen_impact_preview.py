@@ -1,3 +1,5 @@
+import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
@@ -63,6 +65,13 @@ def test_impact_preview_is_side_effect_free_and_records_evidence(tmp_path):
     assert any(item["event_type"] == "impact.preview" for item in evidence["receipts"])
     assert "approved task" not in str(evidence["receipts"])
     assert evidence["verification"]["valid"] is True
+    with sqlite3.connect(tmp_path / "impact-safe.sqlite3") as db:
+        stored_plan = db.execute(
+            "SELECT plan_json FROM omniogen_impact_previews WHERE mission_id=?",
+            (mission["mission_id"],),
+        ).fetchone()[0]
+    assert "approved task" not in stored_plan
+    assert "context_sha256" in stored_plan
 
 
 def test_impact_preview_requires_approval_for_external_or_irreversible_actions(tmp_path):
