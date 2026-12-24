@@ -194,3 +194,22 @@ decision-journal write failure converts the result to deny. OMEGA records a
 separate operator-attributed kernel audit event containing only the decision
 ID and outcome metadata. This endpoint evaluates policy only; it does not
 execute the requested action or bypass the target module's own authorization.
+
+
+## Persistent AI agent registry
+
+OMEGA now maintains a SQLite-backed declarative agent registry. On first
+initialization it seeds the existing workforce specialist catalogue without
+changing its execution behavior. Operator-created profiles include a
+canonical ID, version, declared capabilities, supported task types and an
+autonomy label limited to L0-L2. The operator-only routes are
+`GET /omega/agents`, `POST /omega/agents`, and the per-agent
+`/enable` and `/disable` lifecycle routes. Mutations are recorded in the
+Kernel audit stream with the operator identity.
+
+Registry membership and enabled state are administrative metadata only.
+They do not grant tools, permissions, provider access, or execution rights;
+agent execution remains governed by the existing workforce and Kernel
+authorization paths. The registry persists in the application's SQLite
+database. Focused source tests cover seeding, persistence, lifecycle changes
+and invalid/duplicate profile rejection; tests have not been run here.
