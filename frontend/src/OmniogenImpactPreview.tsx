@@ -92,6 +92,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         data_sensitivity: isAiTask ? "internal" : sensitivity,
         context: isAiTask ? { task_prompt: taskPrompt } : {}
       }));
+      void refreshHistory();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
     finally { setBusy(false); }
   }
@@ -102,6 +103,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     try {
       const updated = await api.decideImpactPreview(result.preview_id, decision);
       setResult(current => current ? { ...current, approval_status: updated.approval_status, decided_by: updated.decided_by } : current);
+      void refreshHistory();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Rozhodnutí se nepodařilo uložit."); }
     finally { setDecisionBusy(false); }
   }
