@@ -228,7 +228,32 @@ class KernelStore:
             execution_schema = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='kernel_executions'"
             ).fetchone()
+            preserved_retry_rows: list[tuple[object, ...]] = []
+            preserved_dependency_rows: list[tuple[object, ...]] = []
             if execution_schema is not None and "'cancelled'" not in str(execution_schema["sql"]):
+                # Child tables must be detached before renaming the parent: SQLite
+                # otherwise rewrites their foreign keys to the legacy table name.
+                existing_tables = {
+                    row["name"] for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                if "kernel_execution_dependencies" in existing_tables:
+                    preserved_dependency_rows = [
+                        tuple(row) for row in connection.execute(
+                            """SELECT execution_id,depends_on_execution_id,created_at
+                               FROM kernel_execution_dependencies"""
+                        ).fetchall()
+                    ]
+                    connection.execute("DROP TABLE kernel_execution_dependencies")
+                if "kernel_execution_retries" in existing_tables:
+                    preserved_retry_rows = [
+                        tuple(row) for row in connection.execute(
+                            """SELECT parent_execution_id,retry_execution_id,created_at
+                               FROM kernel_execution_retries"""
+                        ).fetchall()
+                    ]
+                    connection.execute("DROP TABLE kernel_execution_retries")
                 # SQLite cannot alter a CHECK constraint in place. Rebuild the table
                 # transactionally and copy every existing execution record unchanged.
                 connection.execute(
@@ -291,6 +316,20 @@ class KernelStore:
                     FOREIGN KEY(depends_on_execution_id) REFERENCES kernel_executions(execution_id)
                 )"""
             )
+            if preserved_retry_rows:
+                connection.executemany(
+                    """INSERT INTO kernel_execution_retries
+                       (parent_execution_id,retry_execution_id,created_at)
+                       VALUES (?,?,?)""",
+                    preserved_retry_rows,
+                )
+            if preserved_dependency_rows:
+                connection.executemany(
+                    """INSERT INTO kernel_execution_dependencies
+                       (execution_id,depends_on_execution_id,created_at)
+                       VALUES (?,?,?)""",
+                    preserved_dependency_rows,
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_config (
                     config_key TEXT PRIMARY KEY,
