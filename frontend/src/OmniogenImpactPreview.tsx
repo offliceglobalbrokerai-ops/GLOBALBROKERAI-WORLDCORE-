@@ -3,6 +3,32 @@ import { api, type ImpactPreviewResult, type MissionContract } from "./api";
 
 type Props = { missions: MissionContract[]; selectedMissionId: string; onMissionChange: (id: string) => void };
 
+const impactLabels: Record<string, string> = {
+  mission_not_found_or_out_of_scope: "Kontrakt nebyl nalezen nebo je mimo rozsah.",
+  mission_not_active: "Kontrakt není aktivní.",
+  mission_expired: "Kontrakt vypršel.",
+  mission_expiry_invalid: "Kontrakt má neplatnou expiraci.",
+  capability_not_in_mission: "Požadovaná schopnost není v kontraktu.",
+  action_capability_mismatch: "Schopnost neodpovídá typu akce.",
+  action_not_supported_by_generic_preview: "Tento typ akce nemá podporovaný adaptér.",
+  action_explicitly_forbidden: "Akce je v kontraktu výslovně zakázána.",
+  step_budget_exceeded: "Překročen limit kroků.",
+  cost_budget_exceeded: "Překročen nákladový limit.",
+  impact_budget_exceeded: "Překročen limit dopadu.",
+  critical_action_requires_separate_specialized_workflow: "Kritická akce vyžaduje samostatný specializovaný postup.",
+  irreversible_action: "Nevratná akce.",
+  partially_reversible_action: "Částečně vratná akce.",
+  external_side_effect: "Vedlejší účinek mimo WORLDCORE.",
+  confidential_data: "Práce s důvěrnými daty.",
+  restricted_data: "Práce s omezenými daty.",
+  high_estimated_impact: "Vysoký odhadovaný dopad.",
+  high_estimated_cost: "Vysoký odhadovaný náklad.",
+};
+
+function impactLabel(code: string): string {
+  return impactLabels[code] ?? code.replace(/_/g, " ");
+}
+
 export default function OmniogenImpactPreview({ missions, selectedMissionId, onMissionChange }: Props) {
   const [action, setAction] = useState("ai.task.execute");
   const [target, setTarget] = useState("workspace/project");
@@ -109,7 +135,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     {result && <div className="omni-contract" aria-live="polite">
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" && result.approval_status === "approved" ? "SCHVÁLENO – PŘIPRAVENO KE SPUŠTĚNÍ" : result.decision === "approval_required" && result.approval_status === "rejected" ? "SCHVÁLENÍ ZAMÍTNUTO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
       <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
-      {result.risk_factors.length > 0 && <><h4>Faktory rizika</h4><ul>{result.risk_factors.map(factor => <li key={factor}>{factor.replace(/_/g, " ")}</li>)}</ul></>}
+      {result.risk_factors.length > 0 && <><h4>Faktory rizika</h4><ul>{result.risk_factors.map(factor => <li key={factor}>{impactLabel(factor)}</li>)}</ul></>}
       <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
       <div className="omni-row"><span>Stav schválení</span><strong>{result.approval_status.toUpperCase()}</strong></div>
       <div className="omni-row"><span>ID předběžného posouzení</span><strong>{result.preview_id}</strong></div>
@@ -119,7 +145,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <button className="omni-button primary" type="button" disabled={decisionBusy} onClick={() => void decide("approved")}>Schválit přesně tento plán</button>
         <button className="omni-button" type="button" disabled={decisionBusy} onClick={() => void decide("rejected")}>Zamítnout plán</button>
       </div>}
-      {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{reason.replace(/_/g, " ")}</li>)}</ul></>}
+      {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{impactLabel(reason)}</li>)}</ul></>}
       <h4>Opatření</h4><ul>{result.mitigations.map(item => <li key={item}>{item}</li>)}</ul>
       <div className="omni-row"><span>Rozpočet spotřebován</span><strong>{result.budget_consumed ? "ANO" : "NE"}</strong></div>
       <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
