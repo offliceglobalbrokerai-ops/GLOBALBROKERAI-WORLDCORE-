@@ -168,3 +168,49 @@ body:has(.kernel-welcome){background:#020b04}
   .kernel-welcome-steps li{font-size:16px;gap:12px}
   .kernel-welcome-brand{font-size:18px}
 }
+
+
+/* KERNEL X — unified green operator interface */
+body:has(.kernel-center){background:radial-gradient(ellipse at 18% -10%,#07551b 0,transparent 42%),#020b04}
+.kernel-center{background:linear-gradient(145deg,#00380e,#005b13 58%,#006b15);border:1px solid #168b35;color:#f1fff3}
+.kernel-center .panel-heading h2,.kernel-center h3{color:#f3fff4}
+.kernel-center .muted,.kernel-center .kernel-health-card p,.kernel-center .kernel-module-main>span,.kernel-center .kernel-module-main small{color:#b4d7bb}
+.kernel-center .eyebrow,.kernel-center .text-button{color:#9df5ae}
+.kernel-center .kernel-overview article,
+.kernel-center .kernel-health-card,
+.kernel-center .kernel-form,
+.kernel-center .kernel-module,
+.kernel-center .kernel-config-item,
+.kernel-center .kernel-login-form,
+.kernel-center .kernel-operational-checks{background:#063b13;border-color:#197b31;color:#edfff0}
+.kernel-center .kernel-overview span{color:#a7d7b0}
+.kernel-center .kernel-overview strong{color:#f2fff3}
+.kernel-center .kernel-tabs{border-bottom-color:#23833a}
+.kernel-center .kernel-tabs button{color:#b4d7bb}
+.kernel-center .kernel-tabs button.active{border-bottom-color:#55f078;color:#fff}
+.kernel-center .kernel-tab-content input,
+.kernel-center .kernel-tab-content select,
+.kernel-center .kernel-tab-content textarea,
+.kernel-center .kernel-login-form input{background:#02290c;border-color:#258b3e;color:#f3fff4}
+.kernel-center input::placeholder,.kernel-center textarea::placeholder{color:#88b894}
+.kernel-center input:focus,.kernel-center select:focus,.kernel-center textarea:focus{border-color:#65f084;box-shadow:0 0 0 2px #65f08430}
+.kernel-center .primary{background:#008f16;color:#fff;border:1px solid #25c448}
+.kernel-center .primary:hover{background:#00aa20}
+.kernel-center .secondary{background:#07521a;border:1px solid #269344;color:#eaffed}
+.kernel-center .secondary:hover{background:#0b6922}
+.kernel-center .kernel-danger{background:#351b19;border-color:#a34a3d;color:#ffc1b8}
+.kernel-center .kernel-notice{border-color:#2ca34a;background:#073b17;color:#c7ffd0}
+.kernel-center .kernel-check-row{background:#073b17}
+.kernel-center .kernel-check-row small{color:#b4d7bb}
+.kernel-center .kernel-json-row{background:#02290c;border-color:#197b31;color:#d4f5d9}
+.kernel-center .chip{background:#07521a;border-color:#269344;color:#eaffed}
+.kernel-center .hint{color:#b4d7bb}
+.kernel-center .status-good{color:#8cff9f}
+.kernel-center .status-bad{color:#ffb1a8}
+.kernel-center .kernel-installation-form{background:#063b13}
+.kernel-center button:focus-visible{outline:3px solid #83ff9b;outline-offset:3px}
+@media(max-width:600px){
+ .kernel-center{padding:14px}
+ .kernel-center .kernel-heading-actions{flex-wrap:wrap;gap:8px}
+ .kernel-center .kernel-tabs button{padding:12px 10px}
+}
