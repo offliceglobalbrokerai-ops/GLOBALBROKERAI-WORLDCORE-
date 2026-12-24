@@ -82,6 +82,7 @@ echo "== Kernel, worker, sandbox, plugin and tenant security tests =="
   tests/test_kernel_runtime_read_consistency.py \
   tests/test_kernel_self_doctor.py \
   tests/test_kernel_licensing.py \
+  tests/test_kernel_license_issuer.py \
   tests/test_kernel_resources.py \
   tests/test_kernel_sandbox_readiness.py \
   tests/test_kernel_store_concurrency.py \
