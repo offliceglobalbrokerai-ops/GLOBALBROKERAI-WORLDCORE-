@@ -177,6 +177,21 @@ class CgroupV2Manager:
         except OSError as exc:
             raise CgroupV2UnavailableError("execution cgroup could not be terminated and removed safely") from exc
 
+    def recover_orphaned_execution(self, execution_id: str) -> bool:
+        """Terminate a stale execution's exact cgroup after durable lease recovery.
+
+        The caller must first transition the execution out of the running state
+        while holding the kernel store's exclusive recovery lock. The deterministic
+        group name prevents cleanup from targeting an unrelated cgroup.
+        """
+        group = self.root / self._group_name(execution_id)
+        if not group.exists():
+            return False
+        if group.name != self._group_name(execution_id):
+            raise ValueError("execution cgroup identity does not match execution ID")
+        self.terminate_and_remove(group)
+        return True
+
     def remove(self, group: Path) -> None:
         """Remove an empty execution group; never recursively delete cgroup contents."""
         self._validate_group(group)
