@@ -158,6 +158,15 @@ class RepairExecutor:
         self._audit = audit or (lambda _event, _payload: None)
         self._runs: dict[str, _Execution] = {}
 
+    def register_operation(self, operation: RepairOperation) -> None:
+        if not operation.name or operation.name in self._operations:
+            raise ValueError("repair operation name must be unique and non-empty")
+        if operation.risk not in _RISK_ORDER:
+            raise ValueError("unsupported repair risk")
+        if operation.reversible and operation.rollback is None:
+            raise ValueError("reversible operations must provide rollback")
+        self._operations[operation.name] = operation
+
     def stage(self, plan: RepairPlan) -> str:
         if plan.plan_id in self._runs:
             raise RepairError("plan has already been staged")
