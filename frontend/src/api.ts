@@ -108,6 +108,33 @@ export type KernelRepairPlan = {
   execution: Record<string, unknown> | null;
 };
 
+export type KernelRecoveryFinding = {
+  check: string;
+  severity: string;
+  priority: string;
+  priority_score: number;
+  priority_rank: number;
+  title: string;
+  recommendation: string;
+  proposed_operation: string;
+  requires_operator_approval: boolean;
+  executable: boolean;
+  evidence: Record<string, unknown>;
+};
+export type KernelRecoveryAssessment = {
+  assessment_version: string;
+  as_of: string;
+  status: string;
+  automatic_recovery_performed: boolean;
+  automatic_actions_enabled: boolean;
+  health_status: string;
+  execution_status_counts: Record<string, number>;
+  stale_execution_count: number;
+  repair_plan_status_counts: Record<string, number>;
+  findings: KernelRecoveryFinding[];
+  operator_notice: string;
+};
+
 export type KernelAuditEntry = Record<string, unknown>;
 export type KernelEventEntry = Record<string, unknown>;
 export type KernelStatus = {
@@ -172,6 +199,7 @@ export const api = {
   kernelStatus: () => request<KernelStatus>("/kernel/status"),
   kernelHealth: () => request<KernelHealthReport>("/kernel/health"),
   kernelSelfDoctor: () => request<KernelDoctorReport>("/kernel/self-doctor"),
+  kernelRecoveryAssessment: () => request<KernelRecoveryAssessment>("/kernel/recovery-assessment"),
   kernelCreateRepairPlan: () => request<KernelRepairPlan>("/kernel/repair-plans", { method: "POST" }),
   kernelGetRepairPlan: (id: string) => request<KernelRepairPlan>(`/kernel/repair-plans/${encodeURIComponent(id)}`),
   kernelApproveRepairPlan: (id: string, plan_digest: string) =>
