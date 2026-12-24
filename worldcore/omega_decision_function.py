@@ -7,8 +7,13 @@ is available; no recommendation authorizes execution.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
+import sqlite3
 from math import isfinite
+from pathlib import Path
+from threading import RLock
 from typing import Any
+from uuid import uuid4
 
 OMEGA_DECISION_CENTER_ID = "omega.decision_center"
 OMEGA_DECISION_CENTER_NAME = "OMEGA – Decision & Approval Center"
@@ -101,6 +106,100 @@ class OmegaDecisionFunctionRegistry:
         return {"parent_function_id": self.parent["function_id"], "subfunction_count": 100,
                 "linked_count": 100, "depends_on": ["pico.omega.central_brain"], "valid": True}
 
+
+class OmegaApprovalStore:
+    """Durable approval-case ledger; identity proof remains external."""
+    _STATES = {"pending", "approved", "rejected", "changes_requested", "paused", "closed", "expired"}
+
+    def __init__(self, database_path: str) -> None:
+        self._lock = RLock()
+        self._anchor = None
+        if database_path == ":memory:":
+            self._database = f"file:omega_approvals_{uuid4().hex}?mode=memory&cache=shared"
+            self._anchor = sqlite3.connect(self._database, uri=True, timeout=10)
+            self._uri = True
+        else:
+            Path(database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+            self._database, self._uri = database_path, False
+        with self._connect() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS omega_approval_cases (case_id TEXT PRIMARY KEY, subject TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL, approver_id TEXT, approval_scope TEXT, expires_at TEXT, history TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_omega_approval_state ON omega_approval_cases(state, updated_at)")
+
+    def _connect(self):
+        db = sqlite3.connect(self._database, uri=self._uri, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    @staticmethod
+    def _now():
+        return datetime.now(timezone.utc).isoformat()
+
+    @staticmethod
+    def _decode(row):
+        if row is None:
+            return None
+        item = dict(row)
+        item["payload"] = json.loads(item["payload"])
+        item["history"] = json.loads(item["history"])
+        return item
+
+    def create(self, subject, payload, expires_at=None):
+        if not isinstance(subject, str) or not subject.strip() or len(subject) > 300:
+            raise ValueError("approval subject must contain 1 to 300 characters")
+        if expires_at is not None:
+            if not isinstance(expires_at, str):
+                raise ValueError("expires_at must be an ISO-8601 timestamp")
+            try:
+                expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("expires_at must be an ISO-8601 timestamp") from exc
+            if expiry.tzinfo is None:
+                raise ValueError("expires_at must include a timezone")
+        now, case_id = self._now(), str(uuid4())
+        history = [{"action": "created", "actor": "omega", "at": now}]
+        with self._lock, self._connect() as db:
+            db.execute("INSERT INTO omega_approval_cases VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (case_id, subject.strip(), json.dumps(payload, sort_keys=True, allow_nan=False),
+                 "pending", None, None, expires_at, json.dumps(history), now, now))
+        return self.get(case_id)
+
+    def get(self, case_id):
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
+        return self._decode(row)
+
+    def list(self, state=None, limit=100):
+        if state is not None and state not in self._STATES:
+            raise ValueError("unsupported approval state")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM omega_approval_cases WHERE (? IS NULL OR state=?) ORDER BY updated_at DESC LIMIT ?", (state, state, limit)).fetchall()
+        return [self._decode(row) for row in rows]
+
+    def transition(self, case_id, action, actor, target, scope=None, note=""):
+        if target not in self._STATES or not isinstance(actor, str) or not actor.strip():
+            raise ValueError("valid target state and authenticated actor are required")
+        now = self._now()
+        allowed = {"approved": {"pending"}, "rejected": {"pending"},
+            "changes_requested": {"pending"}, "paused": {"pending", "changes_requested"},
+            "pending": {"paused", "changes_requested"},
+            "closed": {"approved", "rejected", "changes_requested", "paused", "expired"},
+            "expired": {"pending"}}
+        with self._lock, self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
+            if row is None:
+                raise KeyError("Approval case not found")
+            if row["state"] not in allowed.get(target, set()):
+                raise ValueError(f"Invalid approval transition: {row['state']} -> {target}")
+            history = json.loads(row["history"])
+            history.append({"action": action, "actor": actor.strip(), "at": now,
+                "target_state": target, "scope": scope, "note": note[:1000]})
+            db.execute("UPDATE omega_approval_cases SET state=?, approver_id=COALESCE(?,approver_id), approval_scope=COALESCE(?,approval_scope), history=?, updated_at=? WHERE case_id=?",
+                (target, actor.strip(), scope, json.dumps(history, sort_keys=True), now, case_id))
+            updated = db.execute("SELECT * FROM omega_approval_cases WHERE case_id=?", (case_id,)).fetchone()
+        return self._decode(updated)
 
 class OmegaDecisionFunctionRuntime:
     """Executes native analysis; approval mutations are deliberately gated."""
