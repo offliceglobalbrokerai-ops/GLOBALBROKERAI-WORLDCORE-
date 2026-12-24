@@ -19,6 +19,15 @@ execution, external security review, or commercial release approval is claimed.
   snapshot cannot remove an ID already revoked by the currently installed one.
 - The snapshot is restored and re-verified on Kernel restart.
 
+## Customer runtime trust configuration
+
+The API loads operator public keys from the file named by
+`WORLDCORE_LICENSE_PUBLIC_KEY_MANIFEST`. The file may contain the single-key
+JSON manifest created by `generate-key`, a JSON array of those manifests, or an
+object with a `keys` array. The file is public verification material only; do
+not place private signing keys or passphrases there. A configured key is used
+for both license and revocation verification.
+
 ## Operator issuance
 
 Create a new signed snapshot with a sequence higher than the last distributed snapshot:
