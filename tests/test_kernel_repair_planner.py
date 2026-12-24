@@ -137,3 +137,60 @@ def test_unknown_repair_operation_cannot_be_registered(tmp_path):
     handler, _ = _handler()
     with pytest.raises(ValueError, match="allowlist"):
         kernel.repair_planner.register_handler("run_shell", handler)
+
+def test_repair_plan_preserves_self_doctor_priority_order_and_explanations(tmp_path):
+    kernel = Kernel(tmp_path / "repair-priority.sqlite3")
+    diagnostic = {
+        "status": "attention_required",
+        "findings": [
+            {
+                "check": "module_dependencies",
+                "severity": "high",
+                "recommendation": "Review dependencies.",
+            },
+            {
+                "check": "sqlite",
+                "severity": "critical",
+                "recommendation": "Preserve the database and investigate.",
+            },
+            {
+                "check": "audit_chain",
+                "severity": "critical",
+                "recommendation": "Preserve audit evidence.",
+            },
+        ],
+    }
+
+    plan = kernel.repair_planner.create_plan(diagnostic)
+
+    assert [item["finding"] for item in plan["proposals"]] == [
+        "audit_chain",
+        "sqlite",
+        "module_dependencies",
+    ]
+    assert [item["priority"] for item in plan["proposals"]] == ["P0", "P0", "P1"]
+    assert [item["priority_score"] for item in plan["proposals"]] == [100, 100, 80]
+    assert [item["priority_rank"] for item in plan["proposals"]] == [1, 2, 3]
+    assert all(item["priority_reason"] for item in plan["proposals"])
+    assert all(item["requires_approval"] for item in plan["proposals"])
+    assert all(not item["executable"] for item in plan["proposals"])
+
+
+def test_repair_plan_conservatively_prioritizes_unknown_finding_severity(tmp_path):
+    kernel = Kernel(tmp_path / "repair-unknown-priority.sqlite3")
+    diagnostic = {
+        "status": "attention_required",
+        "findings": [{
+            "check": "sqlite",
+            "severity": "unclassified",
+            "recommendation": "Review database state.",
+        }],
+    }
+
+    plan = kernel.repair_planner.create_plan(diagnostic)
+
+    proposal = plan["proposals"][0]
+    assert proposal["priority"] == "P1"
+    assert proposal["priority_score"] == 80
+    assert "conservatively escalated" in proposal["priority_reason"]
+    assert proposal["risk"] == "critical"
