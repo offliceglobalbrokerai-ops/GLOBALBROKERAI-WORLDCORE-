@@ -521,7 +521,12 @@ def load_kernel_license_verifiers_from_environment():
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("license public-key manifest is unreadable") from exc
-    entries = raw if isinstance(raw, list) else raw.get("keys", [raw]) if isinstance(raw, dict) else None
+    if isinstance(raw, list):
+        entries = raw
+    elif isinstance(raw, dict):
+        entries = raw.get("keys", [raw])
+    else:
+        entries = None
     if not isinstance(entries, list) or not entries or len(entries) > 32:
         raise ValueError("license public-key manifest must contain 1..32 keys")
     public_keys: dict[str, bytes] = {}
@@ -1122,7 +1127,11 @@ def create_app(
         )
         manager = kernel.license_manager
         if manager is None:
-            return {"configured": False, "installed": False, "reason": "license_verifier_not_configured"}
+            return {
+                "configured": False,
+                "installed": False,
+                "reason": "license_verifier_not_configured",
+            }
         document = manager.export_document()
         revocations = manager.export_revocations()
         revocation_payload = (
