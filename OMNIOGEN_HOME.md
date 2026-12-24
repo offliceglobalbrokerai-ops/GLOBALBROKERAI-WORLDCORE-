@@ -39,6 +39,7 @@ Jde o diagnostikované překážky, nikoli potvrzené opravy. Testy po opravě m
 | Datum | Změna | Commit / testy |
 |---|---|---|
 | 2026-12-24 | Vytvořen trvalý rozcestník OMNIOGEN HOME. | Záznam v commitu tohoto souboru; běh aplikace a testů čeká. |
+| 2026-12-24 | Opraveny tři známé překážky kolekce: přímá závislost `referencing`, explicitní ID extrémních pytest parametrů a `import_mode = "importlib"` kvůli duplicitním názvům testů. | Commity `335b614`, `2f9002c`; čeká na spuštění testů v lokálním Termux/Ubuntu. |
 
 ## Přímé odkazy
 - [Otevřít hlavní panel](frontend/src/KernelControlCenter.tsx)
