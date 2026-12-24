@@ -48,6 +48,7 @@ class KernelStore:
         self._lock = RLock()
         self._memory_recovery_lock = RLock()
         self._memory_connection: sqlite3.Connection | None = None
+        self._closed = False
         if self.database_path == ":memory:":
             self._memory_connection = sqlite3.connect(
                 ":memory:", timeout=10, check_same_thread=False
@@ -94,6 +95,24 @@ class KernelStore:
                     msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
             os.close(descriptor)
 
+    def close(self) -> None:
+        """Close the retained in-memory connection; safe to call more than once."""
+        with self._lock:
+            if self._closed:
+                return
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
+            self._closed = True
+
+    def __enter__(self) -> "KernelStore":
+        if self._closed:
+            raise RuntimeError("kernel store is closed")
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.close()
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         """Yield a transaction-scoped connection and always close owned handles.
@@ -102,6 +121,8 @@ class KernelStore:
         SQLite in-memory connection for each operation creates a different database.
         The store's re-entrant lock serializes access to that shared connection.
         """
+        if self._closed:
+            raise RuntimeError("kernel store is closed")
         connection = self._memory_connection
         owns_connection = connection is None
         if connection is None:
