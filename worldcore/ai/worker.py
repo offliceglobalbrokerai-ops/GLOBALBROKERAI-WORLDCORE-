@@ -21,6 +21,12 @@ class TaskWorker:
             return None
         return self._execute(task)
 
+    def run_claimed_task(self, task: dict[str, Any]) -> dict[str, Any]:
+        """Execute a task already atomically claimed by the API policy gate."""
+        if task.get("status") != "running":
+            raise ValueError("Only an already claimed task can be executed")
+        return self._execute(task)
+
     def run_once(self) -> dict[str, Any] | None:
         task = self.store.claim_task()
         if task is None:
