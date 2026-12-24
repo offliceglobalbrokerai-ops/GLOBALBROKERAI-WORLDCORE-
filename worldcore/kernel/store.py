@@ -1364,7 +1364,10 @@ class KernelStore:
         cls, backup_path: str | Path, destination: str | Path
     ) -> dict[str, object]:
         """Restore a verified backup to a new file without overwriting existing data."""
-        source_path = Path(backup_path).expanduser().resolve(strict=True)
+        requested_source = Path(backup_path).expanduser()
+        if requested_source.is_symlink():
+            raise ValueError("backup source must not be a symbolic link")
+        source_path = requested_source.resolve(strict=True)
         requested_target = Path(destination).expanduser()
         if requested_target.is_symlink():
             raise ValueError("restore destination must not be a symbolic link")
