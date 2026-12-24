@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from worldcore.kernel.prioritization import KernelFindingPrioritizer
+
 
 class KernelSelfDoctor:
     """Turns the kernel health snapshot into prioritized, actionable findings.
@@ -37,6 +39,7 @@ class KernelSelfDoctor:
 
     def __init__(self, kernel: Any) -> None:
         self._kernel = kernel
+        self._prioritizer = KernelFindingPrioritizer()
 
     def diagnose(self) -> dict[str, object]:
         """Return a timestamped diagnostic report without performing repairs."""
@@ -44,24 +47,35 @@ class KernelSelfDoctor:
         try:
             health = self._kernel.health.report()
         except Exception as exc:
-            finding = self._finding(
-                check="health_monitor",
-                severity="critical",
-                title="Kernel health monitor could not complete.",
-                recommendation=(
-                    "Inspect the health-monitor exception and the underlying kernel "
-                    "components before attempting a repair."
-                ),
-                evidence={"error_type": type(exc).__name__},
-            )
+            findings = self._prioritizer.prioritize([
+                self._finding(
+                    check="health_monitor",
+                    severity="critical",
+                    title="Kernel health monitor could not complete.",
+                    recommendation=(
+                        "Inspect the health-monitor exception and the underlying kernel "
+                        "components before attempting a repair."
+                    ),
+                    evidence={"error_type": type(exc).__name__},
+                )
+            ])
             return {
                 "component": "kernel-self-doctor",
                 "generated_at": generated_at,
                 "status": "diagnostic_error",
                 "ok": False,
                 "read_only": True,
-                "summary": {\n                    "checks": 0, "findings": 1, "critical": 1,\n                    "high": 0, "medium": 0, "low": 0, "info": 0,\n                },
-                "findings": [finding],
+                "summary": {
+                    "checks": 0,
+                    "findings": 1,
+                    "critical": 1,
+                    "high": 0,
+                    "medium": 0,
+                    "low": 0,
+                    "info": 0,
+                },
+                "priority_summary": self._priority_summary(findings),
+                "findings": findings,
                 "health": None,
             }
 
@@ -73,7 +87,9 @@ class KernelSelfDoctor:
                 check="health_report",
                 severity="critical",
                 title="Kernel health monitor returned an invalid report.",
-                recommendation=(\n                    "Inspect the health-monitor output contract and correct the report producer."\n                ),
+                recommendation=(
+                    "Inspect the health-monitor output contract and correct the report producer."
+                ),
                 evidence={"expected": "checks mapping"},
             ))
         else:
@@ -83,17 +99,21 @@ class KernelSelfDoctor:
                         check=str(check_name),
                         severity="high",
                         title="A health check returned an invalid result.",
-                        recommendation=(\n                            "Inspect the check implementation and ensure it returns a structured result."\n                        ),
+                        recommendation=(
+                            "Inspect the check implementation and ensure it returns a structured result."
+                        ),
                         evidence={"result_type": type(result).__name__},
                     ))
                     continue
                 if result.get("ok") is True:
                     continue
 
-                # Sandbox execution is an optional capability. Its absence is
-                # surfaced as informational, never misrepresented as core failure.
+                # Sandbox execution is optional. Its absence is informational,
+                # never misrepresented as a failure of the metadata kernel.
                 if check_name == "execution" and result.get("mode") in {
-                    "metadata_only", "disabled", "external_launcher_unverified",
+                    "metadata_only",
+                    "disabled",
+                    "external_launcher_unverified",
                     "external_launcher_reviewed_but_unverified",
                 }:
                     findings.append(self._finding(
@@ -130,6 +150,7 @@ class KernelSelfDoctor:
         }
         blocking = counts["critical"] + counts["high"] + counts["medium"]
         status = "attention_required" if blocking else ("advisory" if findings else "healthy")
+        prioritized = self._prioritizer.prioritize(findings)
         return {
             "component": "kernel-self-doctor",
             "generated_at": generated_at,
@@ -138,11 +159,19 @@ class KernelSelfDoctor:
             "read_only": True,
             "summary": {
                 "checks": len(checks),
-                "findings": len(findings),
+                "findings": len(prioritized),
                 **counts,
             },
-            "findings": findings,
+            "priority_summary": self._priority_summary(prioritized),
+            "findings": prioritized,
             "health": health,
+        }
+
+    def _priority_summary(self, findings: list[dict[str, object]]) -> dict[str, object]:
+        return {
+            "model": "fixed-severity-v1",
+            "score_semantics": "ordinal ranking; not probability or percentage",
+            "counts": self._prioritizer.summarize(findings),
         }
 
     @staticmethod
