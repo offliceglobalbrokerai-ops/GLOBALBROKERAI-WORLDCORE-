@@ -660,6 +660,7 @@ def create_app(
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
+    omega.bind_kernel(kernel)
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.organization_jurisdiction_governance = OrganizationJurisdictionGovernance(database_path)
@@ -1007,6 +1008,12 @@ def create_app(
         """Return OMEGA's privacy-safe local workforce and orchestration status."""
         require_omega_operator(request)
         return omega.snapshot()
+
+    @application.get("/omega/modules", tags=["omega"])
+    def omega_modules(request: Request) -> dict[str, object]:
+        """Return the operator-only metadata inventory coordinated by OMEGA."""
+        require_omega_operator(request)
+        return omega.module_inventory()
 
     @application.post("/omega/workers/start", tags=["omega"])
     def omega_start_workers(request: Request) -> dict[str, object]:
