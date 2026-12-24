@@ -21,6 +21,7 @@ from worldcore.kernel.worker_pool import KernelWorkerPool, WorkerPoolClosed, Wor
 from worldcore.kernel.self_doctor import KernelSelfDoctor
 from worldcore.kernel.prioritization import KernelFindingPrioritizer
 from worldcore.kernel.repair_planner import KernelRepairPlanner, RepairHandler
+from worldcore.kernel.licensing import KernelLicenseVerifier, LicenseVerification
 
 __all__ = [
     "CapabilityPolicy",
@@ -45,6 +46,8 @@ __all__ = [
     "KernelSelfDoctor",
     "KernelFindingPrioritizer",
     "KernelRepairPlanner",
+    "KernelLicenseVerifier",
+    "LicenseVerification",
     "RepairHandler",
     "ModuleDescriptor",
     "ModuleRegistry",
