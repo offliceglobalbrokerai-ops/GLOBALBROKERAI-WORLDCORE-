@@ -85,3 +85,16 @@ def test_kernel_cli_manages_module_lifecycle_and_capabilities(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["module_id"] == "module.demo"
     assert main(["--database", str(database), "modules"]) == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+
+def test_kernel_cli_reports_unknown_module_without_traceback(tmp_path, capsys):
+    database = tmp_path / "kernel.sqlite3"
+    assert main(["--database", str(database), "init"]) == 0
+    capsys.readouterr()
+
+    assert main(["--database", str(database), "enable", "missing.module"]) == 2
+    error = capsys.readouterr().err
+    assert "KeyError" in error
+    assert "unknown module" in error
+    assert "Traceback" not in error
