@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api } from "./api";
+import { api, type KernelStatus } from "./api";
 
 type KernelModule = { module_id: string; version: string; state: string; dependencies?: string[]; dependency_constraints?: Record<string, string> };
 type ConfigItem = { key: string; value: unknown; updated_at?: string };
@@ -8,7 +8,7 @@ const installationKey = "control_center.installation";
 const defaultInstallation: InstallationProfile = { name: "WORLDCORE Kernel", environment: "local" };
 type KernelSnapshot = {
   health: Record<string, unknown> | null;
-  status: Record<string, unknown> | null;
+  status: KernelStatus | null;
   modules: KernelModule[];
   settings: ConfigItem[];
   grants: Record<string, string[]>;
@@ -197,10 +197,12 @@ export default function KernelControlCenter() {
     if (saved) setConfigKey("");
   }
 
-  const healthy = snapshot.health?.status === "healthy" && snapshot.health?.ok === true;
-  const checks = (snapshot.health?.checks ?? {}) as Record<string, Record<string, unknown>>;
   const status = snapshot.status ?? {};
-  const workerPool = (status.worker_pool ?? {}) as Record<string, unknown>;
+  const healthy = status.status === "ready" && status.health?.ok === true;
+  const checks = (status.health?.checks ?? snapshot.health?.checks ?? {}) as Record<string, Record<string, unknown>>;
+  const databaseIntegrity = status.database_integrity ?? {};
+  const auditIntegrity = status.audit_integrity ?? snapshot.auditIntegrity ?? {};
+  const workerPool = status.worker_pool ?? {};
   const execution = checks.execution ?? {};
   const operationalChecks = Object.entries(checks).filter(([name]) => name !== "execution");
 
@@ -242,16 +244,18 @@ export default function KernelControlCenter() {
       {notice && <div className="kernel-notice" role="status">{notice}</div>}
 
       <div className="kernel-overview">
-        <article><span>STAV JÁDRA</span><strong className={healthy ? "status-good" : "status-bad"}>{display(snapshot.health?.status ?? "unknown").toUpperCase()}</strong></article>
+        <article><span>STAV JÁDRA</span><strong className={healthy ? "status-good" : "status-bad"}>{display(status.status ?? snapshot.health?.status ?? "unknown").toUpperCase()}</strong></article>
         <article><span>MODULY</span><strong>{snapshot.modules.length}</strong></article>
         <article><span>AKTIVNÍ MODULY</span><strong>{snapshot.modules.filter((item) => item.state === "enabled").length}</strong></article>
         <article><span>CAPABILITY GRANTS</span><strong>{Object.values(snapshot.grants).reduce((sum, items) => sum + items.length, 0)}</strong></article>
       </div>
 
       <div className="kernel-health-grid">
-        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Kontrola integrity</strong><span className={snapshot.auditIntegrity?.ok === true ? "status-good" : "status-bad"}>{snapshot.auditIntegrity?.ok === true ? "VALID" : "CHECK"}</span></div><p>{display(snapshot.auditIntegrity?.message ?? snapshot.auditIntegrity?.status ?? "Audit integrity status")}</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>SQLite databáze</strong><span className={databaseIntegrity.ok === true ? "status-good" : "status-bad"}>{databaseIntegrity.ok === true ? "VALID" : "CHECK"}</span></div><p>{display(databaseIntegrity.message ?? databaseIntegrity.status ?? "Databázová integrita zatím není dostupná.")}</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Auditní řetězec</strong><span className={auditIntegrity.ok === true ? "status-good" : "status-bad"}>{auditIntegrity.ok === true ? "VALID" : "CHECK"}</span></div><p>{display(auditIntegrity.message ?? auditIntegrity.status ?? "Audit integrity status")}</p></div>
         <div className="kernel-health-card"><div className="kernel-subhead"><strong>Plugin execution</strong><span className="status-bad">{display(execution.mode ?? "unknown").toUpperCase()}</span></div><p>Izolace OS není automaticky považována za ověřenou. Metadata kernelu mohou fungovat samostatně.</p></div>
-        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Worker pool</strong><span>{display(workerPool.pending ?? 0)} / {display(workerPool.max_pending ?? "—")} pending</span></div><p>Fronta: {display(workerPool.queued ?? 0)} · Běží: {display(workerPool.running ?? 0)} · Pracovníci: {display(workerPool.max_workers ?? "—")}</p><p>Odmítnuto – kapacita: {display(workerPool.rejected_capacity ?? 0)} · tenant limit: {display(workerPool.rejected_tenant ?? 0)}</p><p>Režim vykonávání: {display(status.execution ?? "unknown")}</p></div>
+        <div className="kernel-health-card"><div className="kernel-subhead"><strong>Worker pool</strong><span>{display(workerPool.pending ?? 0)} / {display(workerPool.max_pending ?? "—")} pending</span></div><p>Fronta: {display(workerPool.queued ?? 0)} · Běží: {display(workerPool.running ?? 0)} · Pracovníci: {display(workerPool.max_workers ?? "—")}</p><p>Odmítnuto – kapacita: {display(workerPool.rejected_capacity ?? 0)} · tenant limit: {display(workerPool.rejected_tenant ?? 0)}</p><p>Režim vykonávání: {display(status.execution ?? "unknown")}</p>
+          <p>Celkový stav: <strong className={status.status === "ready" ? "status-good" : "status-bad"}>{display(status.status ?? "unknown").toUpperCase()}</strong></p></div>
       </div>
 
       <div className="kernel-operational-checks">
