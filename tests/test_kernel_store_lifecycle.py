@@ -358,3 +358,34 @@ def test_worker_claim_enforces_execution_dependencies_atomically(tmp_path) -> No
         "2026-12-20T10:00:31+00:00",
         "2026-12-20T10:05:00+00:00",
     )
+
+
+def test_recovery_rejects_cutoff_later_than_recovery_time(tmp_path) -> None:
+    store = KernelStore(tmp_path / "recovery-time-order.sqlite3")
+    with pytest.raises(ValueError, match="older_than must not be later"):
+        store.recover_interrupted_executions(
+            "2026-12-20T10:00:00+00:00",
+            older_than="2026-12-20T10:00:01+00:00",
+        )
+
+
+def test_owned_completion_cannot_precede_worker_heartbeat(tmp_path) -> None:
+    store = KernelStore(tmp_path / "heartbeat-order.sqlite3")
+    store.create_execution(
+        "chronology-job", "tenant.example", "plugin.sample", "c" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+    assert store.claim_execution(
+        "chronology-job", "worker-a",
+        "2026-12-20T10:00:10+00:00",
+        "2026-12-20T10:05:00+00:00",
+    )
+
+    assert not store.transition_execution_owned(
+        "chronology-job", "worker-a", "running", "succeeded",
+        "2026-12-20T10:00:09+00:00", result={"ok": True},
+    )
+    record = store.get_execution("chronology-job")
+    assert record is not None
+    assert record["status"] == "running"
+    assert record["owner_token"] == "worker-a"
