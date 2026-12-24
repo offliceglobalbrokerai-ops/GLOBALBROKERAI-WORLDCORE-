@@ -51,7 +51,15 @@ def normalize_impact_plan(payload: ImpactPlan) -> ImpactPlan:
     context = dict(payload.context)
     context.pop("task_prompt", None)
     context["prompt_sha256"] = hashlib.sha256(task_prompt.strip().encode("utf-8")).hexdigest()
-    return ImpactPlan(**{**payload.dict(), "context": context})
+    provider_name = payload.target.partition(":")[0].strip().lower()
+    is_local_provider = (
+        provider_name in {"ollama", "local"} or provider_name.endswith("-local")
+    )
+    return ImpactPlan(**{
+        **payload.dict(),
+        "context": context,
+        "external_side_effect": not is_local_provider,
+    })
 
 
 class TaskCreate(BaseModel):
