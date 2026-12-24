@@ -143,3 +143,27 @@ def test_kernel_cli_install_refuses_symlink_database_directory(tmp_path, capsys)
     assert not (real_directory / "kernel.sqlite3").exists()
     assert "symbolic link" in capsys.readouterr().err
 
+
+
+def test_kernel_cli_install_reserves_database_with_private_mode_before_sqlite_open(
+    tmp_path, capsys, monkeypatch
+):
+    import os
+    import stat
+    import worldcore.kernel.cli as cli
+
+    database = tmp_path / "private-kernel" / "kernel.sqlite3"
+    original_store = cli.KernelStore
+    observed_modes = []
+
+    class InspectingStore(original_store):
+        def __init__(self, path):
+            if os.name == "posix":
+                observed_modes.append(stat.S_IMODE(path.stat().st_mode))
+            super().__init__(path)
+
+    monkeypatch.setattr(cli, "KernelStore", InspectingStore)
+    assert cli.main(["--database", str(database), "install"]) == 0
+    assert json.loads(capsys.readouterr().out)["installed"] is True
+    if os.name == "posix":
+        assert observed_modes == [0o600]
