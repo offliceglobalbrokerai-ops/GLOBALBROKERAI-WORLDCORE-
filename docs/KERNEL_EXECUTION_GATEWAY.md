@@ -553,9 +553,10 @@ terminated best-effort.
 This is process-tree lifecycle control, not a complete Windows sandbox:
 filesystem, network, token, integrity-level and syscall restrictions remain
 the responsibility of the configured trusted launcher and host policy.
-Assignment occurs immediately after process creation. This integration does
-not yet create the launcher in a suspended state, so a launcher that spawns
-descendants before assignment could create a short escape window.
-Do not treat this implementation as a hardened boundary for hostile launchers.
-A future launcher protocol must support suspended creation or an explicit
-attach-before-spawn handshake to remove that race.
+The launcher is created with the Windows `CREATE_SUSPENDED` flag. The
+supervisor assigns its process handle to the Job Object and resumes the primary
+thread only after assignment succeeds. If assignment or resume fails, startup
+fails closed and the suspended/direct launcher is terminated best-effort.
+This closes the initial descendant-spawn race for the supervised launcher;
+it does not replace the operator's responsibility to prevent the launcher from
+explicitly requesting breakaway behavior or otherwise escaping host policy.
