@@ -69,6 +69,77 @@ class ImpactPlan(BaseModel):
             raise ValueError("Impact Preview context exceeds the 65536-byte limit")
 
 
+class DependencyGraph:
+    """Bounded deterministic dependency analysis supplied with an ImpactPlan."""
+
+    MAX_NODES = 100
+    MAX_EDGES = 300
+
+    @classmethod
+    def analyze(cls, raw: Any, target: str) -> dict[str, Any]:
+        empty = {"nodes": [], "edges": [], "changed_node": None, "upstream": [],
+                 "downstream": [], "affected_nodes": [], "critical_path": []}
+        if raw is None:
+            return {"status": "not_provided", **empty, "warnings": ["dependency_graph_not_supplied"]}
+        if not isinstance(raw, dict):
+            return {"status": "invalid", **empty, "warnings": ["dependency_graph_must_be_object"]}
+        ns, es = raw.get("nodes"), raw.get("edges")
+        if not isinstance(ns, list) or not isinstance(es, list) or len(ns) > cls.MAX_NODES or len(es) > cls.MAX_EDGES:
+            return {"status": "invalid", **empty, "warnings": ["dependency_graph_shape_or_limit_invalid"]}
+        nodes: dict[str, dict[str, Any]] = {}
+        for item in ns:
+            if not isinstance(item, dict):
+                return {"status": "invalid", **empty, "warnings": ["dependency_node_must_be_object"]}
+            key, label = item.get("id"), item.get("label", item.get("id"))
+            kind, criticality = item.get("kind", "service"), item.get("criticality", "medium")
+            if (not isinstance(key, str) or not key or len(key) > 100 or key in nodes
+                    or not isinstance(label, str) or len(label) > 200
+                    or kind not in {"service", "module", "plugin", "data", "external", "workflow"}
+                    or criticality not in {"low", "medium", "high", "critical"}):
+                return {"status": "invalid", **empty, "warnings": ["dependency_node_fields_invalid"]}
+            nodes[key] = {"id": key, "label": label, "kind": kind, "criticality": criticality}
+        edges: list[dict[str, str]] = []
+        outgoing = {key: [] for key in nodes}
+        incoming = {key: [] for key in nodes}
+        for item in es:
+            if not isinstance(item, dict):
+                return {"status": "invalid", **empty, "warnings": ["dependency_edge_must_be_object"]}
+            src, dst, rel = item.get("source"), item.get("target"), item.get("relation", "depends_on")
+            if src not in nodes or dst not in nodes or src == dst or rel not in {"depends_on", "calls", "reads", "writes", "publishes_to"}:
+                return {"status": "invalid", **empty, "warnings": ["dependency_edge_reference_invalid"]}
+            edges.append({"source": src, "target": dst, "relation": rel})
+            outgoing[src].append(dst)
+            incoming[dst].append(src)
+        changed = target if target in nodes else None
+        if changed is None:
+            matches = [key for key, node in nodes.items() if node["label"].casefold() == target.casefold()]
+            changed = matches[0] if len(matches) == 1 else None
+        if changed is None:
+            return {"status": "target_not_in_graph", "nodes": list(nodes.values()), "edges": edges,
+                    "changed_node": None, "upstream": [], "downstream": [],
+                    "affected_nodes": [], "critical_path": [],
+                    "warnings": ["target_not_found_in_dependency_graph"]}
+
+        def walk(adjacency: dict[str, list[str]]) -> list[str]:
+            seen: set[str] = set()
+            queue, ordered = list(adjacency[changed]), []
+            while queue:
+                current = queue.pop(0)
+                if current in seen or current == changed:
+                    continue
+                seen.add(current)
+                ordered.append(current)
+                queue.extend(adjacency[current])
+            return ordered
+
+        upstream, downstream = walk(incoming), walk(outgoing)
+        affected = [changed, *downstream]
+        critical = [key for key in affected if nodes[key]["criticality"] in {"high", "critical"}]
+        return {"status": "analyzed", "nodes": list(nodes.values()), "edges": edges,
+                "changed_node": changed, "upstream": upstream, "downstream": downstream,
+                "affected_nodes": affected, "critical_path": critical, "warnings": []}
+
+
 class ImpactPreview:
     """Pure policy evaluation. It never dispatches actions or consumes mission budgets."""
 
@@ -194,6 +265,23 @@ class ImpactPreview:
             decision = "allow"
         if not mitigations and decision == "allow":
             mitigations.append("Bez dodatečné mitigace podle zadaných údajů; před provedením znovu ověřit kontrakt.")
+        dependency_graph = DependencyGraph.analyze(plan.context.get("dependency_graph"), plan.target)
+        if dependency_graph["status"] == "invalid":
+            reasons.append("dependency_graph_invalid")
+            decision = "block"
+        elif dependency_graph["status"] == "analyzed":
+            critical_count = len(dependency_graph["critical_path"])
+            if critical_count:
+                risk_factors.append("critical_dependency_affected")
+                risk_points += min(critical_count * 2, 6)
+                mitigations.append("Ověřit dopad na kritické závislosti a připravit plán obnovy.")
+            if len(dependency_graph["downstream"]) >= 5:
+                risk_factors.append("wide_dependency_blast_radius")
+                risk_points += 2
+                mitigations.append("Rozdělit změnu a ověřit navazující služby po jednotlivých krocích.")
+            risk = "critical" if risk_points >= 6 else "high" if risk_points >= 3 else "medium" if risk_points >= 1 else "low"
+            approval_required = risk in {"medium", "high", "critical"}
+            decision = "block" if reasons else "approval_required" if approval_required else "allow"
         return {
             "decision": decision,
             "risk": risk,
