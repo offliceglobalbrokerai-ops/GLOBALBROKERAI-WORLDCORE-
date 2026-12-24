@@ -307,3 +307,22 @@ def test_execution_schema_migration_preserves_retry_and_dependency_relations(tmp
     assert foreign_key_errors == []
     assert "'cancelled'" in execution_schema
     assert store.integrity_check()["ok"] is True
+
+
+def test_generic_transition_cannot_bypass_atomic_worker_claim(tmp_path) -> None:
+    store = KernelStore(tmp_path / "claim-required.sqlite3")
+    store.create_execution(
+        "unclaimed-job", "tenant.example", "plugin.sample", "a" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+
+    with pytest.raises(ValueError, match="claim_execution"):
+        store.transition_execution(
+            "unclaimed-job", "queued", "running",
+            "2026-12-20T10:00:01+00:00",
+        )
+
+    record = store.get_execution("unclaimed-job")
+    assert record is not None
+    assert record["status"] == "queued"
+    assert record["owner_token"] is None
