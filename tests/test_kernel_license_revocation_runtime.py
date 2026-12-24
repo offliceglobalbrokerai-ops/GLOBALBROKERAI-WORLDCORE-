@@ -109,3 +109,27 @@ def test_rejects_stale_revocation_snapshot_without_replacing_current(tmp_path):
         kernel.require_license_feature(
             "kernel.repair.planner", tenant_id="tenant-revocation-test"
         )
+
+ 
+
+def test_stored_revocations_fail_closed_without_trusted_revocation_key(tmp_path):
+    license_verifier, revocation_verifier, license_doc, revocation_doc = (
+        _signed_documents()
+    )
+    database = tmp_path / "missing-revocation-key.sqlite3"
+    first = Kernel(
+        database,
+        license_verifier=license_verifier,
+        license_revocation_verifier=revocation_verifier,
+    )
+    first.install_license(license_doc, tenant_id="tenant-revocation-test")
+    first.install_license_revocations(revocation_doc)
+    first.close()
+
+    restored = Kernel(database, license_verifier=license_verifier)
+    with pytest.raises(
+        PermissionError, match="revocation_verification_not_configured"
+    ):
+        restored.require_license_feature(
+            "kernel.repair.planner", tenant_id="tenant-revocation-test"
+        )
