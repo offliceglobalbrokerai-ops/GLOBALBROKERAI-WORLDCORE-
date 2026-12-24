@@ -10,6 +10,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [model, setModel] = useState("small");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [taskBusy, setTaskBusy] = useState(false);
+  const [taskStarted, setTaskStarted] = useState(false);
   const [taskOutcome, setTaskOutcome] = useState("");
   const [capability, setCapability] = useState("ai.execute");
   const [steps, setSteps] = useState(1);
@@ -31,7 +32,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
 
   async function preview() {
     if (!selectedMissionId) { setError("Nejprve vyber aktivní Mission Contract."); return; }
-    setBusy(true); setError(""); setResult(null); setTaskOutcome("");
+    setBusy(true); setError(""); setResult(null); setTaskOutcome(""); setTaskStarted(false);
     try {
       setResult(await api.previewImpact({
         mission_id: selectedMissionId, action: action.trim(), target: effectiveTarget, capability: effectiveCapability,
@@ -60,7 +61,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   async function executeApprovedTask() {
     if (!result || !selectedMissionId || !isAiTask || !taskPrompt.trim()) return;
     if (result.decision !== "allow" && !(result.decision === "approval_required" && result.approval_status === "approved")) return;
-    setTaskBusy(true); setError(""); setTaskOutcome("");
+    setTaskBusy(true); setTaskStarted(true); setError(""); setTaskOutcome("");
     try {
       const task = await api.createTask({
         prompt: taskPrompt.trim(), provider: provider.trim(), model: model.trim(),
@@ -122,7 +123,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
       {isAiTask && (result.decision === "allow" || (result.decision === "approval_required" && result.approval_status === "approved")) && <>
         <h4>Spuštění schválené AI úlohy</h4>
-        <button className="omni-button primary" type="button" disabled={taskBusy || !taskPrompt.trim()} onClick={() => void executeApprovedTask()}>{taskBusy ? "Spouštím…" : "Vytvořit a spustit úlohu podle tohoto posouzení"}</button>
+        <button className="omni-button primary" type="button" disabled={taskBusy || taskStarted || !taskPrompt.trim()} onClick={() => void executeApprovedTask()}>{taskBusy ? "Spouštím…" : "Vytvořit a spustit úlohu podle tohoto posouzení"}</button>
         {taskOutcome && <div className="omni-alert" role="status">{taskOutcome}</div>}
       </>}
       <p className="omni-note">U AI úlohy jsou odhad kroku, nákladů a dopadu nastaveny na 1 / 0 / 0, protože současný task runtime ještě neměří skutečnou spotřebu tokenů ani dopad. Vratnost a citlivost jsou v tomto runtime pevně nastaveny na vratnou / interní. Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení je uloženo pro přesný hash plánu, organizaci a 15minutové okno. Pro spuštění AI úlohy musí být její požadavek navázán na stejné ID schválení; změna plánu schválení zneplatní.</p>
