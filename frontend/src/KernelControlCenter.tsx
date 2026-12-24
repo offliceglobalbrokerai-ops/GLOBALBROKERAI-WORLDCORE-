@@ -38,6 +38,12 @@ export default function KernelControlCenter() {
   const [configKey, setConfigKey] = useState("");
   const [configValue, setConfigValue] = useState("{}");
   const [activeTab, setActiveTab] = useState<"modules" | "access" | "config" | "audit">("modules");
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [mfaChallenge, setMfaChallenge] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -62,7 +68,66 @@ export default function KernelControlCenter() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const token = sessionStorage.getItem("worldcore.session.token");
+    if (!token) {
+      setAuthChecking(false);
+      return;
+    }
+    api.authMe()
+      .then(() => { setAuthenticated(true); void refresh(); })
+      .catch(() => { sessionStorage.removeItem("worldcore.session.token"); })
+      .finally(() => setAuthChecking(false));
+  }, [refresh]);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setBusy("login");
+    try {
+      const result = await api.authLogin({ email: email.trim(), password });
+      if (result.mfa_required && result.challenge_token) {
+        setMfaChallenge(result.challenge_token);
+      } else if (result.access_token) {
+        sessionStorage.setItem("worldcore.session.token", result.access_token);
+        setAuthenticated(true);
+        setPassword("");
+        await refresh();
+      } else {
+        throw new Error("Přihlášení nevrátilo platnou relaci.");
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Přihlášení selhalo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function verifyMfa(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setBusy("mfa");
+    try {
+      const result = await api.authVerifyMfa({ challenge_token: mfaChallenge, code: mfaCode.trim() });
+      sessionStorage.setItem("worldcore.session.token", result.access_token);
+      setMfaChallenge("");
+      setMfaCode("");
+      setPassword("");
+      setAuthenticated(true);
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Ověření MFA selhalo.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function signOut() {
+    try { await api.authLogout(); } catch { /* Local session is cleared even if the server session expired. */ }
+    sessionStorage.removeItem("worldcore.session.token");
+    setAuthenticated(false);
+    setSnapshot(empty);
+  }
 
   async function perform(label: string, action: () => Promise<unknown>) {
     setBusy(label);
@@ -107,6 +172,29 @@ export default function KernelControlCenter() {
   const status = snapshot.status ?? {};
   const execution = checks.execution ?? {};
 
+  if (authChecking) return <section className="panel kernel-center"><p className="muted">Ověřuji přihlášení…</p></section>;
+  if (!authenticated) return (
+    <section className="panel kernel-center kernel-login">
+      <div className="panel-heading"><div><p className="eyebrow">SECURE ADMINISTRATION</p><h2>Přihlášení operátora Kernelu</h2><p className="muted">Administrace vyžaduje platnou účetní relaci a povolení WORLDCORE_KERNEL_ADMINS.</p></div></div>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {mfaChallenge ? (
+        <form className="kernel-login-form" onSubmit={(event) => void verifyMfa(event)}>
+          <label htmlFor="kernel-mfa-code">Jednorázový MFA kód</label>
+          <input id="kernel-mfa-code" value={mfaCode} onChange={(event) => setMfaCode(event.target.value)} autoComplete="one-time-code" required />
+          <button className="primary" type="submit" disabled={busy === "mfa"}>{busy === "mfa" ? "Ověřuji…" : "Ověřit a pokračovat"}</button>
+        </form>
+      ) : (
+        <form className="kernel-login-form" onSubmit={(event) => void signIn(event)}>
+          <label htmlFor="kernel-login-email">E-mail</label>
+          <input id="kernel-login-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <label htmlFor="kernel-login-password">Heslo</label>
+          <input id="kernel-login-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <button className="primary" type="submit" disabled={busy === "login"}>{busy === "login" ? "Přihlašuji…" : "Přihlásit se"}</button>
+        </form>
+      )}
+    </section>
+  );
+
   return (
     <section className="panel kernel-center" aria-label="Kernel Control Center">
       <div className="panel-heading kernel-heading">
@@ -114,6 +202,7 @@ export default function KernelControlCenter() {
         <div className="kernel-heading-actions">
           <span className={healthy ? "status-good" : "status-bad"}>{loading ? "NAČÍTÁNÍ" : healthy ? "CORE HEALTHY" : "CORE CHECK REQUIRED"}</span>
           <button className="secondary" onClick={() => void refresh()} disabled={loading || !!busy}>Obnovit</button>
+          <button className="secondary" onClick={() => void signOut()}>Odhlásit</button>
         </div>
       </div>
 
