@@ -285,7 +285,7 @@ export default function KernelRuntimePanel({ onClose }: { onClose: () => void })
             ))}
             {repairPlan.proposals.length === 0 && <p className="muted">Diagnostika nenavrhla žádnou podporovanou opravu.</p>}
             {repairPlan.status === "pending_approval" && <button className="secondary" onClick={() => void approveRepairPlan()} disabled={busy}>Schválit plán</button>}
-            {repairPlan.status === "approved" && <button className="secondary" onClick={() => void executeRepairPlan()} disabled={busy || !repairPlan.proposals.every((item) => item.executable)}>Provést schválenou opravu</button>}
+            {repairPlan.status === "approved" && <button className="secondary" onClick={() => void executeRepairPlan()} disabled={busy || repairPlan.proposals.length !== 1 || !repairPlan.proposals.every((item) => item.executable)}>Provést schválenou opravu</button>}
             {repairPlan.status === "applied" && <button className="secondary" onClick={() => void rollbackRepairPlan()} disabled={busy}>Vrátit opravu (rollback)</button>}
             {repairPlan.execution && <RuntimeRow label="Výsledek / rollback" value={repairPlan.execution} />}
           </>}
