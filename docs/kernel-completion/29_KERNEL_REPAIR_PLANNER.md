@@ -98,5 +98,8 @@ untrusted input or expose handler registration to ordinary API clients.
 
 `tests/test_kernel_repair_planner.py` covers read-only planning, audit events,
 digest-bound approval, actor binding, allowlist enforcement, backup-before-apply,
-post-repair verification, automatic compensation on failure and explicit rollback.
-These tests are source additions; they have not been executed in this environment.
+post-repair verification, automatic compensation on failure, explicit rollback,
+Self-Doctor priority order and explanations, unknown-severity handling, minimum-
+severity floors for critical checks, and preservation of informational sandbox
+advisories. These tests are source additions; they have not been executed in this
+environment.
