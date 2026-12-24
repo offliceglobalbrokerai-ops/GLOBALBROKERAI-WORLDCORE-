@@ -6,7 +6,7 @@ import json
 import math
 import secrets
 from datetime import UTC, datetime, timedelta
-from threading import Event, RLock, Thread
+from threading import Event as ThreadEvent, RLock, Thread
 from typing import Any
 
 from worldcore.kernel.events import Event
@@ -247,9 +247,9 @@ class ExecutionSupervisor:
                 self._cancellations_confirmed += 1
         return confirmed
 
-    def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[Event, Event, Thread]:
-        stop = Event()
-        lease_lost = Event()
+    def _start_heartbeat(self, execution_id: str, owner_token: str) -> tuple[ThreadEvent, ThreadEvent, Thread]:
+        stop = ThreadEvent()
+        lease_lost = ThreadEvent()
 
         def renew() -> None:
             while not stop.wait(self.heartbeat_interval_seconds):
