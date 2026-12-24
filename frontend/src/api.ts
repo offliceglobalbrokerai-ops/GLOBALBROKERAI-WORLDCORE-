@@ -61,7 +61,7 @@ export type OmegaWorkflow = {
 export type OmegaBrainPlan = {
   objective: string; domain: string; risk_level: string; decision: string;
   rationale: string; approval_required: boolean; execution_authorized: boolean;
-  steps: Array<{ step_id: string; title: string; owner_agent_id: string; purpose: string; requires_human_approval: boolean }>;
+  steps: Array<{ step_id: string; title: string; owner_agent_id: string; purpose: string; requires_human_approval: boolean; depends_on: string[] }>;
 };
 
 export type EntitlementCatalogue = {
