@@ -309,6 +309,63 @@ class ApprovalService:
         )
 
 
+class SchedulerService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def manage_deadlines(self, task_id: str, due_at: str, actor: str = "operator") -> dict[str, Any]:
+        if not task_id.strip() or not due_at.strip():
+            raise ValueError("task_id and due_at are required")
+        return self.omega.record_decision(
+            "deadline:" + task_id, due_at, "Task deadline registered in OMEGA context.",
+            actor=actor,
+        )
+
+    def allocate_resources(self, requested_workers: int = 1) -> dict[str, Any]:
+        if not isinstance(requested_workers, int) or requested_workers < 1:
+            raise ValueError("requested_workers must be a positive integer")
+        capacity = self.omega.agent_fleet.max_concurrency
+        return {"requested_workers": requested_workers,
+                "allocated_workers": min(requested_workers, capacity),
+                "capacity": capacity, "dispatch_authorized": False}
+
+
+class RecoveryService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def coordinate_repair(self, description: str, actor: str = "omega") -> dict[str, Any]:
+        if not description.strip():
+            raise ValueError("description is required")
+        event = self.omega.kernel.record_event(
+            "omega.recovery.repair_requested", {"description": description},
+            actor_id=actor,
+        )
+        return {"repair_plan_recorded": True, "execution_started": False, "event": event}
+
+    def recover(self, stale_after_seconds: int = 900) -> dict[str, Any]:
+        recovered = self.omega.agent_fleet.store.recover_stale_tasks(stale_after_seconds)
+        return {"recovered_stale_agent_tasks": recovered,
+                "stale_after_seconds": stale_after_seconds}
+
+
+class BackupService:
+    def __init__(self, omega: Any) -> None:
+        self.omega = omega
+
+    def verify_backup(self, backup_path: str) -> dict[str, Any]:
+        import sqlite3
+        from pathlib import Path
+        path = Path(backup_path).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError("backup file does not exist")
+        with sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True) as db:
+            result = db.execute("PRAGMA integrity_check").fetchone()
+        valid = bool(result and result[0] == "ok")
+        return {"backup_path": str(path), "valid": valid,
+                "integrity_result": result[0] if result else "no_result"}
+
+
 class QualityService:
     def __init__(self, omega: Any) -> None:
         self.omega = omega
@@ -343,5 +400,8 @@ def build_native_service_bindings(omega: Any) -> dict[str, object]:
         "incident_service": IncidentService(omega),
         "diagnostics_service": DiagnosticsService(omega),
         "approval_service": ApprovalService(omega),
+        "scheduler": SchedulerService(omega),
+        "recovery_service": RecoveryService(omega),
+        "backup_service": BackupService(omega),
         "release_service": ReleaseService(omega),
     }
