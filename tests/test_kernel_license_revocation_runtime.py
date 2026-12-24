@@ -49,16 +49,30 @@ def _signed_documents():
             private.sign(canonical_license_payload(revocation_claims))
         ).decode("ascii"),
     }
+    cleared_claims = {
+        "product_id": "globalbrokerai.kernel",
+        "sequence": 2,
+        "issued_at": (now + timedelta(seconds=1)).isoformat(),
+        "revoked_license_ids": [],
+    }
+    cleared_document = {
+        "key_id": "release-2026",
+        "payload": cleared_claims,
+        "signature": b64encode(
+            private.sign(canonical_license_payload(cleared_claims))
+        ).decode("ascii"),
+    }
     return (
         KernelLicenseVerifier({"release-2026": public}),
         KernelLicenseRevocationVerifier({"release-2026": public}),
         license_document,
         revocation_document,
+        cleared_document,
     )
 
 
 def test_revocation_blocks_entitlement_and_survives_restart(tmp_path):
-    license_verifier, revocation_verifier, license_doc, revocation_doc = (
+    license_verifier, revocation_verifier, license_doc, revocation_doc, cleared_doc = (
         _signed_documents()
     )
     database = tmp_path / "revocation.sqlite3"
@@ -133,3 +147,25 @@ def test_stored_revocations_fail_closed_without_trusted_revocation_key(tmp_path)
         restored.require_license_feature(
             "kernel.repair.planner", tenant_id="tenant-revocation-test"
         )
+
+ 
+
+def test_newer_snapshot_cannot_unrevoke_a_license(tmp_path):
+    license_verifier, revocation_verifier, license_doc, revocation_doc, cleared_doc = (
+        _signed_documents()
+    )
+    kernel = Kernel(
+        tmp_path / "monotonic-revocation.sqlite3",
+        license_verifier=license_verifier,
+        license_revocation_verifier=revocation_verifier,
+    )
+    kernel.install_license(license_doc, tenant_id="tenant-revocation-test")
+    kernel.install_license_revocations(revocation_doc)
+
+    with pytest.raises(PermissionError, match="revocation_list_rollback"):
+        kernel.install_license_revocations(cleared_doc)
+    with pytest.raises(PermissionError, match="license_revoked"):
+        kernel.require_license_feature(
+            "kernel.repair.planner", tenant_id="tenant-revocation-test"
+        )
+
