@@ -18,6 +18,12 @@ Call `kernel.recovery_manager.assess()` to receive:
 - counts of persisted repair plans by lifecycle status;
 - priority-ranked recommendations with bounded metadata-only evidence.
 
+The assessment is a sequential best-effort read across independent SQLite
+operations, not one transactionally consistent database snapshot. Concurrent
+execution changes may occur while the report is being assembled; the response
+marks this as `consistency: best_effort_non_atomic`. For incident decisions,
+quiesce relevant workers where possible and repeat the assessment.
+
 The default stale threshold is 300 seconds. It may be configured between 1 and
 604800 seconds. The optional `as_of` argument must be a timezone-aware ISO-8601
 timestamp, enabling deterministic tests and controlled incident reviews.
