@@ -76,12 +76,18 @@ export type KernelDoctorReport = {
   ok: boolean;
   read_only: boolean;
   summary: Record<string, number>;
-  findings: Array<{ check: string; severity: string; title: string; recommendation: string; evidence: Record<string, unknown>; automatic_repair: boolean }>;
+  findings: Array<{ check: string; severity: string; title: string; recommendation: string; evidence: Record<string, unknown>; automatic_repair: boolean; priority?: string; priority_score?: number; priority_rank?: number; priority_reason?: string }>;
+  priority_summary?: { model: string; score_semantics: string; counts: Record<string, number> };
   health: KernelHealthReport | null;
 };
 export type KernelRepairProposal = {
   finding: string;
   severity: string;
+  priority: string;
+  priority_score: number;
+  priority_rank: number;
+  priority_reason: string;
+  priority_model: string;
   operation: string;
   risk: string;
   reversible: boolean;
