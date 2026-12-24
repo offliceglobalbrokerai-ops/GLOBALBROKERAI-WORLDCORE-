@@ -67,6 +67,21 @@ class OmegaControlPlane:
         self._require_authority()
         return self.context.list_module_relations(module_id, limit)
 
+    def module_dependency_graph(self):
+        self._require_authority()
+        modules = self.kernel.list_modules()
+        nodes = [
+            {"module_id": item.module_id, "version": item.version, "state": item.state.value}
+            for item in modules
+        ]
+        edges = [
+            {"source_module": item.module_id, "target_module": dependency, "relation": "depends_on"}
+            for item in modules
+            for dependency in item.dependencies
+        ]
+        return {"nodes": nodes, "edges": edges, "source": "kernel_module_registry"}
+
+
     def review_agent_task(self, task_id: str, outcome: str, findings: str = "", evidence=None, reviewer: str = "omega"):
         self._require_authority()
         task = self.agent_fleet.store.get_task(task_id)
