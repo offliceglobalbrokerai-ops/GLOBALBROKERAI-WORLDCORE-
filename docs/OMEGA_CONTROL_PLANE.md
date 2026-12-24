@@ -66,3 +66,20 @@ self-disable in the UI and backend. The panel also displays the initialized
 service bindings and pinned external-component integration states. These
 inventories remain descriptive: a bound object or enabled module is not a
 substitute for a service-level health probe or production certification.
+
+
+## Central Brain
+
+- `POST /omega/brain/plan` accepts a bounded objective (1–4,000 characters).
+- The deterministic planner classifies a domain, routes specialist analysis to a
+  registered agent role, and returns a four-step reviewable plan.
+- Potentially irreversible, externally visible, financial, or access-control
+  operations are marked high risk and require human approval.
+- The independent auditor role is included in every plan.
+- The planner is deliberately non-executing: `execution_authorized=false`.
+  It cannot call tools, mutate kernel state, access credentials, or perform
+  transactions. A later execution layer must separately enforce identity,
+  permissions, tenant scope, budgets, approval records, idempotency and audit.
+- This is deterministic policy routing, not a claim of autonomous general
+  intelligence. It is the safe initial decision layer to be extended with
+  evidence-backed context and separately authorized agent adapters.
