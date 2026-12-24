@@ -517,3 +517,23 @@ to run and dispatch capacity becomes available. It does not reserve capacity,
 preempt running work, guarantee tenant-level fairness, or create an automatic
 scheduler. Invalid timestamps and non-positive or boolean intervals are
 rejected. Persisted priority remains unchanged.
+
+
+## Identity-safe cgroup cleanup
+
+Linux cgroup cleanup accepts only a direct child of the configured delegated
+root whose name matches the WorldCore execution-group digest format. The
+manager rejects symbolic links and resolved paths that do not exactly match
+the requested group path. This prevents a stale execution ID from redirecting
+cleanup into another execution's cgroup through a symlink.
+
+When startup recovery is enabled, the supervisor first commits stale execution
+state as `interrupted` under the exclusive store recovery lock. It then asks
+the configured cgroup manager to terminate and remove only the deterministic
+cgroup for those interrupted execution IDs. If cgroup containment is not
+configured, orphan-process cleanup is unavailable and is reported as such;
+POSIX process-group signalling alone cannot discover or reliably reap a
+process tree after the supervising host process has disappeared.
+
+This recovery path is Linux cgroup v2-specific. Windows Job Objects and
+persistent cross-platform process identity recovery are not implemented.
