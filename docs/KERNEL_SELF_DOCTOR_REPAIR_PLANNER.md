@@ -51,3 +51,13 @@ The local API exposes `GET /kernel/self-doctor` for the same read-only report. I
 ## Workspace panel
 
 The main workspace includes a Kernel Self-Doctor panel backed by `GET /kernel/self-doctor` and `GET /kernel/repairs/operations`. It displays severity, evidence summary, recommended next steps, and the reviewed repair-operation catalogue. The panel does not expose a generic command runner or execute a repair from a diagnostic finding.
+
+
+## Privileged repair API
+
+- `POST /kernel/repairs/plans` creates and stages a plan from current finding IDs and allow-listed operation names.
+- `POST /kernel/repairs/plans/{plan_id}/approve` requires the one-time approval token.
+- `POST /kernel/repairs/plans/{plan_id}/execute` executes only an approved plan.
+- `POST /kernel/repairs/plans/{plan_id}/rollback` attempts a reverse-order rollback and reports irreversible or failed rollback items.
+
+All four mutation endpoints require an authenticated platform OMEGA operator (`WORLDCORE_OMEGA_ADMINS`). Approval and execution are separate requests. Audit records include the requesting/approving operator identity. Plans, tokens, and rollback handles remain in process memory; a restart discards them. Do not register production repair operations until durable plan journaling and restart recovery are implemented and tested.
