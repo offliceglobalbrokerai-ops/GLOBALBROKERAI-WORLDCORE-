@@ -173,6 +173,9 @@ def test_ai_task_bound_to_revoked_mission_is_denied(tmp_path):
     assert task.status_code == 201
     assert client.post(f"/tasks/{task.json()['task_id']}/run").status_code == 403
     assert client.get(f"/tasks/{task.json()['task_id']}").json()["status"] == "queued"
+    evidence = client.get("/omniogen/missions/evidence").json()
+    assert any(item["event_type"] == "action.denied" for item in evidence["receipts"])
+    assert evidence["verification"]["valid"] is True
 
 
 def test_execution_receipts_form_verifiable_hash_chain(tmp_path):
