@@ -210,7 +210,14 @@ class ModuleRegistry:
             return sorted(self._modules.values(), key=lambda item: item.module_id)
 
     def restore(self, module_id: str, state: ModuleState) -> RegisteredModule:
-        """Restore persisted state after dependencies have been registered."""
+        """Restore a validated lifecycle state after dependencies are registered.
+
+        Only ModuleState members are accepted. Silently accepting strings or
+        arbitrary values would create entries that bypass identity-based state
+        checks throughout the runtime.
+        """
+        if not isinstance(state, ModuleState):
+            raise ValueError("state must be a ModuleState value")
         with self._lock:
             current = self._require(module_id)
             if state is ModuleState.ENABLED:
