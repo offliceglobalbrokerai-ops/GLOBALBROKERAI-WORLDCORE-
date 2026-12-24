@@ -40,16 +40,16 @@ replace authentication, tenant authorization or OS sandbox enforcement.
 | Finding prioritization | `prioritization.py` | IMPLEMENTED_UNVERIFIED | Deterministic ordering and malformed/unknown severity regression tests |
 | Repair Planner | `repair_planner.py` | IMPLEMENTED_UNVERIFIED | Persistent plans/snapshots, adapter safety, approval separation and real rollback drills |
 | Kernel Control Center | `KernelRuntimePanel.tsx` | IMPLEMENTED_UNVERIFIED | Frontend build, API contract tests, browser smoke/accessibility and visual regression |
-| Offline license verification | `licensing.py`, schema and tests | IMPLEMENTED_UNVERIFIED | Run tests; add key lifecycle, activation policy, clock rollback and entitlement enforcement |
-| License issuance and revocation | No controlled issuer or signed revocation distribution | NOT_IMPLEMENTED | Separate offline issuer, key custody/rotation, signed revocation/update policy and audit |
-| Commercial feature enforcement | No complete Kernel edition/feature matrix wired to all operations | NOT_IMPLEMENTED | Define editions and enforce paid features at every operation boundary, not in UI alone |
+| Offline license verification | `licensing.py`, schema and tests | IMPLEMENTED_UNVERIFIED | Run verifier and issuer tests; clock rollback and entitlement enforcement remain open |
+| Offline license issuance | `tools/kernel_license_issuer.py` creates encrypted PKCS8 Ed25519 keys and signs claims; tool tests and key-custody guide added | IMPLEMENTED_UNVERIFIED | Run issuer tests; independent key-custody review, rotation and operator controls remain open |\n| License revocation | No signed revocation distribution or runtime revocation check | NOT_IMPLEMENTED | Signed revocation manifest, monotonic versioning, offline update policy and audit; no immediate offline revocation guarantee |
+| Commercial feature enforcement | Verifier can answer whether one signed claim grants a feature; no complete Kernel edition/feature matrix wired to all operations | NOT_IMPLEMENTED | Define editions and enforce paid features at every operation boundary, not in UI alone |
 | Packaging | Python project metadata and installer foundations | IMPLEMENTED_UNVERIFIED | Reproducible wheel/sdist, package-content audit and clean install/uninstall/upgrade |
 | Release provenance and SBOM | No complete Kernel release manifest/SBOM evidence identified | NOT_IMPLEMENTED | Reproducible build, hashes, signed manifest, dependency and license inventory |
 | Git release controls | Working branch is currently unprotected; latest observed commit is unsigned and has no reported status checks | BLOCKED | Establish reviewed branch/release controls and signed release provenance without enabling GitHub Actions |
 | Documentation and SDK | Kernel completion chapters and public exports | IMPLEMENTED_UNVERIFIED | Replace remaining placeholders, publish supported API/version policy and run contract tests |
 | Legal and ownership review | MIT source LICENSE present | BLOCKED | Confirm rights ownership, contributor provenance, dependency/data licenses, marks and commercial terms |
 
-## Non-negotiable security boundaries
+## Offline issuer evidence\n\nThe operator-side issuer is documented in `33_OFFLINE_KERNEL_LICENSE_ISSUER.md`. It is deliberately outside the customer package. It does not implement revocation, key rotation orchestration, payment processing, or anti-clock-rollback guarantees. Its source and tests are not accepted until the local pre-test runner has been executed on the frozen candidate.\n\n## Non-negotiable security boundaries
 
 - Free Core must start and remain useful offline without billing, cloud,
   external AI or a remote license server.
