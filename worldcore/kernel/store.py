@@ -133,26 +133,28 @@ class KernelStore:
 
         A single connection is retained for :memory: stores because opening a new
         SQLite in-memory connection for each operation creates a different database.
-        The store's re-entrant lock serializes access to that shared connection.
+        Hold the re-entrant lock for the entire transaction so shared in-memory
+        connections cannot be used concurrently or closed during an active operation.
         """
-        if self._closed:
-            raise RuntimeError("kernel store is closed")
-        connection = self._memory_connection
-        owns_connection = connection is None
-        if connection is None:
-            connection = sqlite3.connect(self.database_path, timeout=10)
-        try:
-            connection.execute("PRAGMA busy_timeout = 10000")
-            connection.execute("PRAGMA foreign_keys = ON")
-            connection.row_factory = sqlite3.Row
-            yield connection
-            connection.commit()
-        except BaseException:
-            connection.rollback()
-            raise
-        finally:
-            if owns_connection:
-                connection.close()
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("kernel store is closed")
+            connection = self._memory_connection
+            owns_connection = connection is None
+            if connection is None:
+                connection = sqlite3.connect(self.database_path, timeout=10)
+            try:
+                connection.execute("PRAGMA busy_timeout = 10000")
+                connection.execute("PRAGMA foreign_keys = ON")
+                connection.row_factory = sqlite3.Row
+                yield connection
+                connection.commit()
+            except BaseException:
+                connection.rollback()
+                raise
+            finally:
+                if owns_connection:
+                    connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
