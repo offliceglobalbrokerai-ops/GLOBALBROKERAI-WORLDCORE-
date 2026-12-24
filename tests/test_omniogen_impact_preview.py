@@ -252,3 +252,29 @@ def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
     })
     assert replay.status_code == 201
     assert client.post(f"/tasks/{replay.json()['task_id']}/run").status_code == 403
+
+
+
+def test_blocked_execution_preview_never_dispatches_provider(tmp_path):
+    calls = []
+
+    class LocalProvider:
+        name = "ollama"
+
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            calls.append(prompt)
+            return ProviderResponse(text="must not run", provider=self.name, model=model)
+
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(LocalProvider())
+    client = TestClient(create_app(tmp_path / "impact-blocked-dispatch.sqlite3", orchestrator))
+    mission = _mission(client, forbidden_actions=["ai.task.execute"])
+    task = client.post("/tasks", json={
+        "prompt": "forbidden task", "provider": "ollama", "model": "small",
+        "mission_contract_id": mission["mission_id"],
+    })
+    assert task.status_code == 201
+    denied = client.post(f"/tasks/{task.json()['task_id']}/run")
+    assert denied.status_code == 403
+    assert calls == []
+    assert client.get(f"/omniogen/missions/{mission['mission_id']}").json()["used_steps"] == 0
