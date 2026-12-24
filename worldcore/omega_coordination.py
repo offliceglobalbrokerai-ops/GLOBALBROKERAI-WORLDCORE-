@@ -435,7 +435,7 @@ class OmegaCoordinationEngine:
         for step in workflow["steps"]:
             if step["task_id"]:
                 self.fleet.store.request_cancel(step["task_id"])
-            if step["state"] in {"ready", "blocked", "queued", "dispatched"}:
+            if step["state"] in {"ready", "queued", "dispatched"}:
                 self.store.set_step(workflow_id, step["step_id"], "blocked")
         self._audit("omega.workflow.paused_for_conflict", {
             "workflow_id": workflow_id, "conflict_id": conflict["conflict_id"],
