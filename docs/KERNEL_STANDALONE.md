@@ -37,7 +37,11 @@ The command verifies SQLite integrity before reporting installation success. The
 schema version is stored in SQLite `PRAGMA user_version` and updated in the same
 transaction as schema initialization. A database created by a newer WORLDCORE
 release is refused before schema changes are attempted; install the matching or
-newer software release rather than opening it with an older kernel.
+newer software release rather than opening it with an older kernel. Before upgrading
+an existing file-backed database, the kernel creates a private, timestamped SQLite
+backup beside it and verifies database integrity and the audit chain when present.
+A failed schema transaction rolls back while the pre-migration backup is retained
+for operator-led recovery. In-memory stores do not create filesystem backups.
 Use a directory reserved for this one installation; do not share its database
 between unrelated deployments.
 
