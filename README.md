@@ -11,6 +11,27 @@ A modular, local-first intelligence platform designed to run without mandatory p
 - Docker and hosted deployment are optional.
 - External integrations must be opt-in and document their cost and data handling.
 
+
+## Standalone WORLDCORE Kernel
+
+The kernel can be initialized and operated independently of the platform API:
+
+```bash
+pip install -e .
+worldcore-kernel --database ./data/kernel.sqlite3 init
+worldcore-kernel --database ./data/kernel.sqlite3 status
+worldcore-kernel --database ./data/kernel.sqlite3 modules
+worldcore-kernel --database ./data/kernel.sqlite3 audit
+worldcore-kernel --database ./data/kernel.sqlite3 backup ./backups/kernel.sqlite3
+worldcore-kernel restore ./backups/kernel.sqlite3 --destination ./data/restored-kernel.sqlite3
+```
+
+The CLI reports machine-readable JSON and returns a non-zero exit status when a
+health or integrity check fails. Restore always targets a new file and refuses
+to overwrite an existing destination. This CLI manages the local metadata
+kernel; it does not claim that optional plugin OS sandboxing is configured or
+certified. See [the standalone kernel operations guide](docs/KERNEL_STANDALONE.md).
+
 ## Kernel execution gateway
 
 The kernel exposes a fail-closed library gateway that checks enabled-module capability grants, accounts explicit resource reservations, validates finite JSON payloads, and delegates execution only to the configured external sandbox supervisor. It is not a public plugin invocation endpoint and does not provide OS isolation itself. See [docs/KERNEL_EXECUTION_GATEWAY.md](docs/KERNEL_EXECUTION_GATEWAY.md) and [docs/PLUGIN_SANDBOX.md](docs/PLUGIN_SANDBOX.md).
