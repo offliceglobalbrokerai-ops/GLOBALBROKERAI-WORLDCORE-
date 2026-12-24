@@ -50,3 +50,51 @@ def test_job_object_is_removed_from_supervisor_registry_after_finish():
         supervisor._active_jobs.pop("execution-a")
 
     assert "execution-a" not in supervisor._active_jobs
+
+
+
+def test_resume_primary_thread_uses_windows_resume_api():
+    from worldcore.plugins.windows_job import WindowsJobObject
+
+    class FakeKernel32:
+        def __init__(self):
+            self.resumed = []
+
+        def ResumeThread(self, handle):
+            self.resumed.append(handle)
+            return 1
+
+    job = WindowsJobObject.__new__(WindowsJobObject)
+    job._handle = 99
+    job._kernel32 = FakeKernel32()
+    job.resume_primary_thread(123)
+    assert len(job._kernel32.resumed) == 1
+
+
+def test_resume_primary_thread_fails_closed_when_api_fails():
+    from worldcore.plugins.windows_job import (
+        WindowsJobObject,
+        WindowsJobObjectUnavailable,
+    )
+
+    class FakeKernel32:
+        def ResumeThread(self, handle):
+            return 0xFFFFFFFF
+
+    job = WindowsJobObject.__new__(WindowsJobObject)
+    job._handle = 99
+    job._kernel32 = FakeKernel32()
+    with pytest.raises(WindowsJobObjectUnavailable, match="ResumeThread failed"):
+        job.resume_primary_thread(123)
+
+
+def test_resume_primary_thread_rejects_missing_thread_handle():
+    from worldcore.plugins.windows_job import (
+        WindowsJobObject,
+        WindowsJobObjectUnavailable,
+    )
+
+    job = WindowsJobObject.__new__(WindowsJobObject)
+    job._handle = 99
+    with pytest.raises(WindowsJobObjectUnavailable, match="no primary thread"):
+        job.resume_primary_thread(0)
