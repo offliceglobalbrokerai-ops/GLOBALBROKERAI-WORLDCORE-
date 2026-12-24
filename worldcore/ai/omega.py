@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from threading import RLock
 from typing import Any
+import json
+import re
+import sqlite3
+from pathlib import Path
 
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.supervisor import TaskWorkerSupervisor
 from worldcore.ai.worker import TaskWorker
+from worldcore.ai.workforce import WORKERS
 
 
 class OMEGAControlPlane:
@@ -24,6 +29,7 @@ class OMEGAControlPlane:
         *,
         workers: int = 1,
         poll_interval: float = 2.0,
+        agent_registry_path: str | Path = ":memory:",
     ) -> None:
         self._orchestrator = orchestrator
         self._supervisor = TaskWorkerSupervisor(
@@ -32,6 +38,112 @@ class OMEGAControlPlane:
         self._lock = RLock()
         self._kernel: Any | None = None
         self._decision_service: Any | None = None
+        self._agent_registry_path = str(agent_registry_path)
+        self._initialize_agent_registry()
+
+    def _initialize_agent_registry(self) -> None:
+        """Create a durable, declarative agent registry and seed known workforce profiles."""
+        if self._agent_registry_path != ":memory:":
+            Path(self._agent_registry_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self._agent_registry_path, timeout=10) as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS omega_agents (
+                    agent_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    capabilities_json TEXT NOT NULL,
+                    supported_tasks_json TEXT NOT NULL,
+                    autonomy_level TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    source TEXT NOT NULL DEFAULT 'operator',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            for profile in WORKERS:
+                connection.execute(
+                    """INSERT OR IGNORE INTO omega_agents
+                    (agent_id,name,description,capabilities_json,supported_tasks_json,
+                     autonomy_level,version,enabled,source)
+                    VALUES(?,?,?,?,?,?,?,1,'builtin')""",
+                    (profile.worker_id, profile.name, profile.description,
+                     json.dumps(list(profile.capabilities)),
+                     json.dumps(list(profile.supported_tasks)),
+                     profile.autonomy_level, profile.version),
+                )
+
+    def agent_inventory(self) -> dict[str, Any]:
+        """Return persisted agent identities and declared capabilities, never execute them."""
+        with sqlite3.connect(self._agent_registry_path, timeout=10) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute(
+                "SELECT * FROM omega_agents ORDER BY agent_id"
+            ).fetchall()
+        agents = [{
+            "agent_id": row["agent_id"], "name": row["name"],
+            "description": row["description"],
+            "capabilities": json.loads(row["capabilities_json"]),
+            "supported_tasks": json.loads(row["supported_tasks_json"]),
+            "autonomy_level": row["autonomy_level"], "version": row["version"],
+            "state": "enabled" if row["enabled"] else "disabled",
+            "source": row["source"],
+        } for row in rows]
+        return {
+            "authority": "OMEGA", "status": "available",
+            "count": len(agents),
+            "state_counts": {
+                "enabled": sum(a["state"] == "enabled" for a in agents),
+                "disabled": sum(a["state"] == "disabled" for a in agents),
+            },
+            "agents": agents,
+        }
+
+    def register_agent(
+        self, agent_id: str, name: str, description: str,
+        capabilities: list[str], supported_tasks: list[str],
+        autonomy_level: str = "L0", version: str = "1.0.0",
+    ) -> dict[str, Any]:
+        """Persist a declarative agent profile; registration grants no execution rights."""
+        token = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$")
+        if not isinstance(agent_id, str) or not token.fullmatch(agent_id):
+            raise ValueError("agent_id must be a lowercase canonical identifier")
+        if not isinstance(name, str) or not name.strip() or len(name) > 120:
+            raise ValueError("agent name is required and limited to 120 characters")
+        if not isinstance(description, str) or len(description) > 1000:
+            raise ValueError("agent description exceeds 1000 characters")
+        if autonomy_level not in {"L0", "L1", "L2"}:
+            raise ValueError("autonomy_level must be L0, L1 or L2")
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            raise ValueError("version must use semantic major.minor.patch form")
+        for field_name, values in (("capabilities", capabilities), ("supported_tasks", supported_tasks)):
+            if not isinstance(values, list) or not 1 <= len(values) <= 32:
+                raise ValueError(f"{field_name} must contain 1-32 entries")
+            if any(not isinstance(v, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", v) for v in values):
+                raise ValueError(f"{field_name} contains an invalid identifier")
+            if len(set(values)) != len(values):
+                raise ValueError(f"{field_name} entries must be unique")
+        with sqlite3.connect(self._agent_registry_path, timeout=10) as connection:
+            connection.execute(
+                """INSERT INTO omega_agents
+                (agent_id,name,description,capabilities_json,supported_tasks_json,
+                 autonomy_level,version,enabled,source)
+                VALUES(?,?,?,?,?,?,?,1,'operator')""",
+                (agent_id, name.strip(), description, json.dumps(capabilities),
+                 json.dumps(supported_tasks), autonomy_level, version),
+            )
+        return next(a for a in self.agent_inventory()["agents"] if a["agent_id"] == agent_id)
+
+    def set_agent_enabled(self, agent_id: str, enabled: bool) -> dict[str, Any]:
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be boolean")
+        with sqlite3.connect(self._agent_registry_path, timeout=10) as connection:
+            cursor = connection.execute(
+                "UPDATE omega_agents SET enabled=? WHERE agent_id=?",
+                (int(enabled), agent_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(agent_id)
+        return next(a for a in self.agent_inventory()["agents"] if a["agent_id"] == agent_id)
 
     def bind_kernel(self, kernel: Any) -> None:
         """Attach the local kernel as OMEGA's authoritative module/policy/event plane.
