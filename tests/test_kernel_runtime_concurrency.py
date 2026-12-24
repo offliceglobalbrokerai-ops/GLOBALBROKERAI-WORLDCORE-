@@ -1,3 +1,8 @@
+"""Concurrency regression test for tenant-scoped Kernel capability changes."""
+
+from worldcore.kernel import Kernel
+
+
 def test_kernel_serializes_concurrent_tenant_capability_changes(tmp_path, monkeypatch):
     from threading import Event, Thread
 
