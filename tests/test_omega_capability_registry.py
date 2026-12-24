@@ -9,6 +9,12 @@ def test_catalog_has_500_functions_and_one_baseline_subfunction_each():
     registry = OmegaCapabilityRegistry()
     functions = registry.list_functions()
     assert len(functions) == 500
+    for number in range(1, 501):
+        function = registry.get_function(f"{number:03d}")
+        assert len(function["subfunctions"]) == 2
+        assert [sub["subfunction_id"] for sub in function["subfunctions"]] == [
+            f"{number:03d}.01", f"{number:03d}.02"
+        ]
     assert [item["function_id"] for item in functions] == [
         f"{number:03d}" for number in range(1, 501)
     ]
@@ -96,3 +102,8 @@ def test_second_subfunction_rejects_invalid_results(request_id, scope_id, result
             "001", request_id, scope_id, result
         )
 
+
+
+def test_second_subfunction_can_be_retrieved_by_id():
+    subfunction = OmegaCapabilityRegistry().get_subfunction("001", "001.02")
+    assert subfunction["operation"] == "validate_result"
