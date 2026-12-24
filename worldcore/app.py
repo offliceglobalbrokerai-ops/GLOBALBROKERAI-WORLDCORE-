@@ -1064,11 +1064,16 @@ def create_app(
         return setting
 
     @application.put("/kernel/config/{key}", tags=["kernel"])
-    def set_kernel_config(key: str, payload: KernelConfigUpdate, request: Request) -> dict[str, object]:
+    def set_kernel_config(
+        key: str, payload: KernelConfigUpdate, request: Request
+    ) -> dict[str, object]:
         operator = require_kernel_operator(request)
         try:
             setting = kernel.config.set(key, payload.value)
-            kernel.record_event("kernel.admin.config.updated", {"key": key}, actor_id=str(operator["user_id"]))
+            kernel.record_event(
+                "kernel.admin.config.updated", {"key": key},
+                actor_id=str(operator["user_id"]),
+            )
             return setting
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1082,7 +1087,10 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         if not deleted:
             raise HTTPException(status_code=404, detail="Configuration key not found")
-        kernel.record_event("kernel.admin.config.deleted", {"key": key}, actor_id=str(operator["user_id"]))
+        kernel.record_event(
+            "kernel.admin.config.deleted", {"key": key},
+            actor_id=str(operator["user_id"]),
+        )
         return {"key": key, "deleted": True}
 
     @application.get("/kernel/status", tags=["kernel"])
@@ -1138,7 +1146,10 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.module.registered", {"module_id": item.module_id}, actor_id=str(operator["user_id"]))
+        kernel.record_event(
+            "kernel.admin.module.registered", {"module_id": item.module_id},
+            actor_id=str(operator["user_id"]),
+        )
         return {
             "module_id": item.module_id,
             "version": item.version,
@@ -1156,7 +1167,10 @@ def create_app(
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.module.enabled", {"module_id": module_id}, actor_id=str(operator["user_id"]))
+        kernel.record_event(
+            "kernel.admin.module.enabled", {"module_id": module_id},
+            actor_id=str(operator["user_id"]),
+        )
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
@@ -1168,11 +1182,16 @@ def create_app(
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.module.disabled", {"module_id": module_id}, actor_id=str(operator["user_id"]))
+        kernel.record_event(
+            "kernel.admin.module.disabled", {"module_id": module_id},
+            actor_id=str(operator["user_id"]),
+        )
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/audit", tags=["kernel"])
-    def list_kernel_audit(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    def list_kernel_audit(
+        request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ) -> dict[str, object]:
         require_kernel_operator(request)
         return {"entries": kernel.list_audit(limit)}
 
@@ -1197,11 +1216,16 @@ def create_app(
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.module.unregistered", {"module_id": module_id}, actor_id=str(operator["user_id"]))
+        kernel.record_event(
+            "kernel.admin.module.unregistered", {"module_id": module_id},
+            actor_id=str(operator["user_id"]),
+        )
         return {"module_id": item.module_id, "unregistered": True}
 
     @application.get("/kernel/capabilities", tags=["kernel"])
-    def list_kernel_capabilities(request: Request, module_id: str | None = None) -> dict[str, object]:
+    def list_kernel_capabilities(
+        request: Request, module_id: str | None = None
+    ) -> dict[str, object]:
         require_kernel_operator(request)
         grants = kernel.list_capabilities(module_id)
         internal_id = application.state.ai_runtime_module_id
@@ -1221,8 +1245,15 @@ def create_app(
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.capability.granted", {"module_id": module_id, "capability": payload.capability}, actor_id=str(operator["user_id"]))
-        return {"module_id": module_id, "capability": payload.capability, "granted": True, "changed": changed}
+        kernel.record_event(
+            "kernel.admin.capability.granted",
+            {"module_id": module_id, "capability": payload.capability},
+            actor_id=str(operator["user_id"]),
+        )
+        return {
+            "module_id": module_id, "capability": payload.capability,
+            "granted": True, "changed": changed,
+        }
 
     @application.post("/kernel/modules/{module_id}/capabilities/revoke", tags=["kernel"])
     def revoke_kernel_capability(
@@ -1235,8 +1266,15 @@ def create_app(
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        kernel.record_event("kernel.admin.capability.revoked", {"module_id": module_id, "capability": payload.capability}, actor_id=str(operator["user_id"]))
-        return {"module_id": module_id, "capability": payload.capability, "revoked": changed}
+        kernel.record_event(
+            "kernel.admin.capability.revoked",
+            {"module_id": module_id, "capability": payload.capability},
+            actor_id=str(operator["user_id"]),
+        )
+        return {
+            "module_id": module_id, "capability": payload.capability,
+            "revoked": changed,
+        }
 
 
     @application.get("/organizations/{organization_id}/plugins", tags=["tenant-plugins"])
