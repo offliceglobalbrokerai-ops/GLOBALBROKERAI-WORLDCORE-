@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type OmegaStatus } from "./api";
+import { api, type OmegaBrainPlan, type OmegaStatus } from "./api";
 
 export default function OmegaPanel() {
   const [status, setStatus] = useState<OmegaStatus | null>(null);
@@ -7,6 +7,9 @@ export default function OmegaPanel() {
   const [loading, setLoading] = useState(true);
   const [busyModule, setBusyModule] = useState("");
   const [notice, setNotice] = useState("");
+  const [objective, setObjective] = useState("");
+  const [brainPlan, setBrainPlan] = useState<OmegaBrainPlan | null>(null);
+  const [brainBusy, setBrainBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -21,6 +24,19 @@ export default function OmegaPanel() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const createBrainPlan = async () => {
+    setBrainBusy(true);
+    setError("");
+    setBrainPlan(null);
+    try {
+      setBrainPlan(await api.omegaBrainPlan(objective));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Central Brain planning failed");
+    } finally {
+      setBrainBusy(false);
+    }
+  };
 
   const setModuleState = async (moduleId: string, enabled: boolean) => {
     setBusyModule(moduleId);
@@ -47,6 +63,8 @@ export default function OmegaPanel() {
       {notice && <p className="notice" role="status">{notice}</p>}
       {loading ? <p className="muted">Loading OMEGA inventory...</p> : status ? <>
         <div className="status-list">
+          <div className="status-row"><span>Central Brain</span><strong>{status.central_brain.version} · {status.central_brain.mode}</strong></div>
+          <div className="status-row"><span>Autonomous execution</span><strong>DISABLED</strong></div>
           <div className="status-row"><span>Authority</span><strong className="status-good">{status.authority.module_id} · {status.authority.state}</strong></div>
           <div className="status-row"><span>Readiness</span><strong>{status.readiness.toUpperCase()}</strong></div>
           <div className="status-row"><span>Production certification</span><strong className="status-bad">{status.production_ready ? "CERTIFIED" : "NOT CERTIFIED"}</strong></div>
@@ -58,6 +76,18 @@ export default function OmegaPanel() {
           <div className="status-row"><span>Maximum handler concurrency</span><strong>{status.agent_fleet.max_concurrency}</strong></div>
           <div className="status-row"><span>Linked external components</span><strong>{status.external_component_count}</strong></div>
         </div>
+        <div className="subheading">CENTRAL BRAIN · objective planner</div>
+        <p className="muted">Zadej cíl. OMEGA jej rozdělí na kroky, přiřadí odborné agenty a vyhodnotí riziko. Plán nic nespouští ani nemění systém.</p>
+        <textarea aria-label="OMEGA objective" value={objective} onChange={(event) => setObjective(event.target.value)} maxLength={4000} placeholder="Např. Prověř zabezpečení kernelu a navrhni opravy..." />
+        <button className="primary" onClick={() => void createBrainPlan()} disabled={brainBusy || !objective.trim()}>{brainBusy ? "Planning..." : "Create OMEGA plan"}</button>
+        {brainPlan && <div className="brain-plan" aria-live="polite">
+          <div className="status-row"><span>Domain</span><strong>{brainPlan.domain}</strong></div>
+          <div className="status-row"><span>Risk</span><strong>{brainPlan.risk_level.toUpperCase()}</strong></div>
+          <div className="status-row"><span>Decision</span><strong>{brainPlan.decision}</strong></div>
+          <p className="muted">{brainPlan.rationale}</p>
+          {brainPlan.steps.map((step) => <div className="status-row" key={step.step_id}><span><strong>{step.title}</strong><small>{step.purpose}</small></span><strong>{step.owner_agent_id}{step.requires_human_approval ? " · approval" : ""}</strong></div>)}
+          <p className="muted">Execution authorized: NO</p>
+        </div>}
         <div className="subheading">Module command center</div>
         <p className="muted">OMEGA controls registered module lifecycle. The kernel validates dependencies and persists audited state changes.</p>
         <div className="table-wrap"><table><thead><tr><th>Module</th><th>Version</th><th>State</th><th>Command</th></tr></thead><tbody>
