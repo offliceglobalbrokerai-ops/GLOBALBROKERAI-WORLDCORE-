@@ -73,11 +73,11 @@ class Kernel:
         try:
             self._restore()
             saved_license = self.config.get("kernel.license.document")
-            if self.license_manager is not None and saved_license is not None:
+            if self.license_manager is not None:
                 saved_revocations = self.config.get("kernel.license.revocations")
                 self.license_manager = KernelLicenseManager(
                     license_verifier,
-                    saved_license["value"],
+                    saved_license["value"] if saved_license is not None else None,
                     revocation_verifier=license_revocation_verifier,
                     revocation_document=(
                         saved_revocations["value"] if saved_revocations is not None else None
