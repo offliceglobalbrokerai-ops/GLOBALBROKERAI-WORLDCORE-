@@ -229,6 +229,15 @@ class AgentFleet:
             error=row.get("error"),
         )
 
+    def has_handler(self, agent_id: str) -> bool:
+        return agent_id in self._handlers
+
+    def queued_agents_without_handlers(self) -> list[str]:
+        return sorted(
+            agent_id for agent_id in self.store.queued_agent_ids()
+            if agent_id not in self._handlers
+        )
+
     def status(self) -> dict[str, Any]:
         tasks = self.store.list_tasks(500)
         counts = self.store.counts_by_state()
@@ -240,6 +249,7 @@ class AgentFleet:
             "running_count": counts.get("running", 0),
             "succeeded_count": counts.get("succeeded", 0),
             "failed_count": counts.get("failed", 0),
+            "cancelled_count": counts.get("cancelled", 0),
             "task_count": sum(counts.values()),
             "tasks": [
                 {
