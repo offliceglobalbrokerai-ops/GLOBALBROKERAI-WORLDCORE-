@@ -42,6 +42,9 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [ledgerValid, setLedgerValid] = useState<boolean | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [purpose, setPurpose] = useState("Bezpečně dokončit úkol bez rozšíření oprávnění.");
+  const [maxSteps, setMaxSteps] = useState(8);
+  const [maxCostUnits, setMaxCostUnits] = useState(0);
+  const [maxImpactUnits, setMaxImpactUnits] = useState(0);
   const [selectedMissionId, setSelectedMissionId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -85,7 +88,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
         module_id: "worldcore.ai-runtime", purpose: purpose.trim(), capabilities: ["ai.execute"],
         forbidden_actions: ["external_write", "financial_transfer", "delete"],
         expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-        max_steps: 8, max_cost_units: 0, max_impact_units: 0
+        max_steps: maxSteps, max_cost_units: maxCostUnits, max_impact_units: maxImpactUnits
       });
       setNotice("Kontrakt byl vytvořen a uložen serverem. Kernel ověřil aktivní modul a udělenou schopnost.");
       setSelectedMissionId(created.mission_id);
@@ -99,7 +102,9 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     if (!selectedMission) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      await api.authorizeMission(selectedMission.mission_id, { capability: "ai.execute", action: "ai.task.execute", steps: 1 });
+      const capability = selectedMission.capabilities[0];
+      if (!capability) throw new Error("Kontrakt neobsahuje žádnou schopnost k ověření.");
+      await api.authorizeMission(selectedMission.mission_id, { capability, action: "omniogen.authorization.check", steps: 1 });
       setNotice("Kernel povolil kontrolní akci a odečetl jeden krok z rozpočtu. Tímto se nespustil samostatný AI úkol.");
       await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Autorizace byla zamítnuta."); await refresh(); }
@@ -176,13 +181,20 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
       <label className="omni-field">Účel úkolu<textarea rows={3} maxLength={4000} value={purpose} onChange={(event) => setPurpose(event.target.value)} /></label>
       <div className="omni-row"><span>Modul / schopnost</span><strong>worldcore.ai-runtime / ai.execute</strong></div>
       <div className="omni-row"><span>Zakázané operace</span><strong>externí zápis · finanční převod · mazání</strong></div>
-      <div className="omni-row"><span>Expirace / rozpočet</span><strong>60 minut / 8 kroků</strong></div>
+      <div className="omni-row"><span>Expirace</span><strong>60 minut</strong></div>
+      <div className="omni-grid">
+        <label className="omni-field">Max. kroky<input type="number" min={1} max={10000} value={maxSteps} onChange={(event) => setMaxSteps(Math.max(1, Math.min(10000, Number(event.target.value) || 1)))} /></label>
+        <label className="omni-field">Max. nákladové jednotky<input type="number" min={0} max={1000000} value={maxCostUnits} onChange={(event) => setMaxCostUnits(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+        <label className="omni-field">Max. jednotky dopadu<input type="number" min={0} max={1000000} value={maxImpactUnits} onChange={(event) => setMaxImpactUnits(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+      </div>
       <button className="omni-button primary" type="button" disabled={busy || !purpose.trim()} onClick={() => void createMission()}>{busy ? "Provádím…" : "Vytvořit serverový kontrakt"}</button>
       <div className="omni-contract">
         <label className="omni-field">Uložené kontrakty<select value={selectedMissionId} onChange={(event) => setSelectedMissionId(event.target.value)}><option value="">Vyber kontrakt</option>{missions.map((item) => <option key={item.mission_id} value={item.mission_id}>{item.status.toUpperCase()} · {item.purpose.slice(0, 60)}</option>)}</select></label>
         {selectedMission ? <>
           <div className="omni-row"><span>Stav</span><strong>{selectedMission.status.toUpperCase()}</strong></div>
           <div className="omni-row"><span>Spotřebované kroky</span><strong>{selectedMission.used_steps} / {selectedMission.max_steps}</strong></div>
+          <div className="omni-row"><span>Nákladové jednotky</span><strong>{selectedMission.used_cost_units} / {selectedMission.max_cost_units}</strong></div>
+          <div className="omni-row"><span>Jednotky dopadu</span><strong>{selectedMission.used_impact_units} / {selectedMission.max_impact_units}</strong></div>
           <div className="omni-row"><span>Kontrakt ID</span><strong>{selectedMission.mission_id}</strong></div>
           <button className="omni-button primary" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void authorizeMission()}>Otestovat serverové povolení</button>
           <button className="omni-button" type="button" disabled={busy || selectedMission.status !== "active"} onClick={() => void revokeMission()}>Odvolat kontrakt</button>
