@@ -10,6 +10,7 @@ from worldcore.kernel.events import Event
 from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
 from worldcore.omega_brain import OmegaCentralBrain
+from worldcore.omega_context import OmegaContextStore
 
 
 def _serialized_omega_mutation(method):
@@ -34,6 +35,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
+        self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
             ":memory:"
@@ -48,6 +50,50 @@ class OmegaControlPlane:
             current = kernel.register_module(self.module_id, self.version)
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id)
+
+    def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
+        self._require_authority()
+        return self.context.record_decision(subject, decision, rationale, evidence, actor)
+
+    def list_decisions(self, subject: str | None = None, limit: int = 100):
+        self._require_authority()
+        return self.context.list_decisions(subject, limit)
+
+    def link_modules(self, source_module: str, target_module: str, relation: str, rationale: str = ""):
+        self._require_authority()
+        return self.context.link_modules(source_module, target_module, relation, rationale)
+
+    def list_module_relations(self, module_id: str | None = None, limit: int = 500):
+        self._require_authority()
+        return self.context.list_module_relations(module_id, limit)
+
+    def review_agent_task(self, task_id: str, outcome: str, findings: str = "", evidence=None, reviewer: str = "omega"):
+        self._require_authority()
+        task = self.agent_fleet.store.get_task(task_id)
+        if task is None:
+            raise KeyError("Agent task not found")
+        if task["state"] != "succeeded" and outcome == "accepted":
+            raise ValueError("Only a succeeded task can be accepted")
+        return self.context.record_agent_review(
+            task_id, task["agent_id"], outcome, findings, evidence, reviewer
+        )
+
+    def list_agent_reviews(self, task_id: str | None = None, limit: int = 100):
+        self._require_authority()
+        return self.context.list_agent_reviews(task_id, limit)
+
+    def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
+                                source_type: str = "manual", source_id: str = "omega"):
+        self._require_authority()
+        return self.context.create_conflict(subject, description, severity, source_type, source_id)
+
+    def list_context_conflicts(self, status: str | None = None, limit: int = 100):
+        self._require_authority()
+        return self.context.list_conflicts(status, limit)
+
+    def resolve_context_conflict(self, conflict_id: str, resolution: str, status: str = "resolved"):
+        self._require_authority()
+        return self.context.resolve_conflict(conflict_id, resolution, status)
 
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
