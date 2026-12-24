@@ -53,6 +53,36 @@ echo "=== Building React frontend ==="
 )
 cp -R "$ROOT/frontend/dist/." "$STAGE/frontend/"
 
+echo "=== Verifying production frontend assets ==="
+"$PYTHON" - "$STAGE/frontend" <<'PY'
+from html.parser import HTMLParser
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1]).resolve()
+index = root / "index.html"
+if not index.is_file():
+    raise SystemExit("Frontend build did not produce index.html")
+
+class AssetParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.assets = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key in {"src", "href"} and value and value.startswith("/") and not value.startswith("//"):
+                self.assets.append(value.split("?", 1)[0].split("#", 1)[0])
+
+parser = AssetParser()
+parser.feed(index.read_text(encoding="utf-8"))
+for asset in parser.assets:
+    target = (root / asset.lstrip("/")).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise SystemExit(f"Frontend build references a missing or unsafe asset: {asset}")
+print(f"Verified index.html and {len(parser.assets)} local asset references.")
+PY
+
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$STAGE/"
 cp "$ROOT/pyproject.toml" "$STAGE/"
 cp "$ROOT/docs/TERMUX.md" "$ROOT/docs/ARCHITECTURE.md" "$ROOT/docs/RELEASE_AND_SECURITY_GATES.md" "$ROOT/docs/INSTALLING_RELEASE.md" "$STAGE/docs/"
