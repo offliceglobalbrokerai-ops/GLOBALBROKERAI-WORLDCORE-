@@ -1135,8 +1135,9 @@ def create_app(
         return {"providers": list(application.state.ai_orchestrator.available_providers())}
 
     @application.post("/omniogen/impact-preview", tags=["omniogen"])
-    def preview_impact(payload: ImpactPlan):
+    def preview_impact(payload: ImpactPlan, request: Request):
         payload = normalize_impact_plan(payload)
+        actor_id = resolve_impact_actor(request)
         mission = application.state.mission_store.get(payload.mission_id)
         if mission is None or mission["module_id"] != application.state.ai_runtime_module_id:
             raise HTTPException(status_code=404, detail="Mission Contract not found for this runtime")
@@ -1145,26 +1146,27 @@ def create_app(
         except PermissionError:
             mission = {**mission, "capabilities": []}
         result = ImpactPreview.assess(payload, mission, application.state.ai_orchestrator.available_providers())
-        approval = application.state.impact_approval_store.save_preview(payload, result, tenant_id=None, actor_id="omniogen")
+        approval = application.state.impact_approval_store.save_preview(payload, result, tenant_id=None, actor_id=actor_id)
         result.update(approval)
         application.state.mission_store.append_receipt(
-            payload.mission_id, "impact.preview", "omniogen",
+            payload.mission_id, "impact.preview", actor_id,
             {key: value for key, value in result.items() if key != "mission_id"},
         )
         return result
 
     @application.post("/omniogen/impact-preview/{preview_id}/decision", tags=["omniogen"])
-    def decide_impact_preview(preview_id: str, payload: ImpactDecision):
+    def decide_impact_preview(preview_id: str, payload: ImpactDecision, request: Request):
+        actor_id = resolve_impact_actor(request)
         try:
             decision = application.state.impact_approval_store.decide(
-                preview_id, payload.decision, tenant_id=None, actor_id="installation-admin",
+                preview_id, payload.decision, tenant_id=None, actor_id=actor_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         if decision is None:
             raise HTTPException(status_code=404, detail="Impact Preview not found")
         application.state.mission_store.append_receipt(
-            decision["mission_id"], "impact." + payload.decision, "installation-admin",
+            decision["mission_id"], "impact." + payload.decision, actor_id,
             {"preview_id": preview_id, "plan_hash": decision["plan_hash"]},
         )
         return {"preview_id": preview_id, "approval_status": decision["approval_status"], "decided_by": decision["decided_by"]}
@@ -1973,6 +1975,30 @@ def create_app(
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
         return user, token.strip()
+
+    def resolve_impact_actor(request: Request) -> str:
+        """Return a stable, non-secret actor label for Impact Preview evidence."""
+        authorization = request.headers.get("authorization", "")
+        scheme, _, token = authorization.partition(" ")
+        if application.state.api_auth_enabled:
+            if scheme.lower() != "bearer" or not admin_token or not hmac.compare_digest(
+                authorization, f"Bearer {admin_token}"
+            ):
+                raise HTTPException(
+                    status_code=401, detail="Administrative bearer token required",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            fingerprint = hashlib.sha256(admin_token.encode("utf-8")).hexdigest()[:16]
+            return f"api-admin:{fingerprint}"
+        if scheme.lower() == "bearer" and token.strip():
+            user = application.state.auth_service.authenticate(token.strip())
+            if user is None:
+                raise HTTPException(
+                    status_code=401, detail="Account session is invalid or expired",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return f"account:{user['user_id']}"
+        return "local-installation-session"
 
 
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
