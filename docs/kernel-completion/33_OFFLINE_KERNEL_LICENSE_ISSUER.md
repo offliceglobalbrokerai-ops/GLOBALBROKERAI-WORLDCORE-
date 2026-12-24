@@ -40,11 +40,14 @@ writing a license envelope.
 
 ## Operational constraints
 
-- The issuer does not provide key rotation orchestration, revocation lists,
+- The issuer now supports signed offline revocation snapshots through the
+  `revoke` command. It still does not provide key rotation orchestration,
   license inventory, customer account management, payment integration or
   remote activation.
-- Revocation is **not implemented**. Expiring a license is not equivalent to
-  immediate revocation.
+- Revocation is snapshot-based and offline. Use a strictly increasing sequence
+  and distribute the signed snapshot to customer installations. A disconnected
+  installation cannot receive immediate revocation. See
+  `docs/omniogen/04_SIGNED_OFFLINE_LICENSE_REVOCATION.md`.
 - A public-key manifest update and retirement policy must be designed before
   customer release. Keep old public keys only as long as required to verify
   already-issued documents.
@@ -62,8 +65,8 @@ writing a license envelope.
 Run the issuer tests through `scripts/prepare_kernel_pretest.sh` or:
 
 ```bash
-python -m pytest -q tests/test_kernel_licensing.py tests/test_kernel_license_issuer.py
-ruff check tools/kernel_license_issuer.py tests/test_kernel_license_issuer.py
+python -m pytest -q tests/test_kernel_licensing.py tests/test_kernel_license_issuer.py tests/test_kernel_license_revocation.py tests/test_kernel_license_revocation_runtime.py
+ruff check tools/kernel_license_issuer.py tests/test_kernel_license_issuer.py worldcore/kernel/revocation.py tests/test_kernel_license_revocation.py tests/test_kernel_license_revocation_runtime.py
 ```
 
 These tests are source-level checks only until executed on the named release
