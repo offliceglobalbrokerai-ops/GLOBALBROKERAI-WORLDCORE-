@@ -1158,7 +1158,8 @@ class KernelStore:
                 cursor = connection.execute(
                     f"""UPDATE kernel_executions
                         SET status='interrupted',error_code='process_restart',
-                            updated_at=?,owner_token=NULL,lease_expires_at=NULL
+                            updated_at=?,owner_token=NULL,heartbeat_at=NULL,
+                            lease_expires_at=NULL
                         WHERE execution_id=? AND {stale_predicate}""",
                     (updated_at, execution_id, updated_at, older_than),
                 )
