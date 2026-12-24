@@ -160,7 +160,13 @@ class KernelRepairPlanner:
                 with self._lock:
                     plan["status"] = "applied"
                     plan["execution"] = {"result": result, "verified": True, "rollback": "available"}
-                    return deepcopy(plan)
+                    applied = deepcopy(plan)
+                self._kernel.record_event(
+                    "kernel.repair.execution_verified",
+                    {"plan_id": plan_id, "operation": proposal["operation"]},
+                    actor_id=approver_id,
+                )
+                return applied
             raise RuntimeError("post-repair verification failed")
         except Exception as exc:
             rollback_status = "not_available"
