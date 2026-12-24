@@ -22,6 +22,8 @@ def _lifecycle_synchronized(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
         with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("kernel instance is closed")
             return method(self, *args, **kwargs)
     return wrapped
 
@@ -38,6 +40,7 @@ class Kernel:
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self._lifecycle_lock = RLock()
+        self._closed = False
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
@@ -47,7 +50,35 @@ class Kernel:
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
         self.repair_planner = KernelRepairPlanner(self)
-        self._restore()
+        try:
+            self._restore()
+        except Exception:
+            self._closed = True
+            raise
+
+    @property
+    def is_closed(self) -> bool:
+        """Return whether this Kernel façade has been closed."""
+        with self._lifecycle_lock:
+            return self._closed
+
+    def close(self) -> None:
+        """Close this Kernel façade and reject subsequent public operations.
+
+        KernelStore opens short-lived SQLite connections per operation, so there
+        is no persistent database handle to leak or close here.
+        """
+        with self._lifecycle_lock:
+            self._closed = True
+
+    def __enter__(self) -> "Kernel":
+        with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("kernel instance is closed")
+            return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        self.close()
 
     @_lifecycle_synchronized
     def register_module(
