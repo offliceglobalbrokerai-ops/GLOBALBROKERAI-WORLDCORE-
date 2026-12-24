@@ -39,7 +39,8 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         estimated_impact_units: isAiTask ? 0 : impact,
         reversibility: isAiTask ? "reversible" : reversibility,
         external_side_effect: effectiveExternal,
-        data_sensitivity: isAiTask ? "internal" : sensitivity
+        data_sensitivity: isAiTask ? "internal" : sensitivity,
+        context: isAiTask ? { task_prompt: taskPrompt } : {}
       }));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
     finally { setBusy(false); }
@@ -99,7 +100,8 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
     {isAiTask
       ? <div className="omni-note">Cíl: {effectiveTarget}. Externí účinek: {effectiveExternal ? "ano" : "ne"} (odvozeno z poskytovatele).</div>
       : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => { setExternal(event.target.checked); setResult(null); }} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
-    <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() : target.trim()) || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
+    {isAiTask && <label className="omni-field">Přesné zadání AI úlohy<textarea value={taskPrompt} onChange={event => { setTaskPrompt(event.target.value); setResult(null); }} rows={3} maxLength={100000} placeholder="Zadání, které bude následně předáno schválenému AI poskytovateli…" /></label>}
+    <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() && taskPrompt.trim() : target.trim()) || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
       <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
@@ -118,7 +120,6 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
       {isAiTask && (result.decision === "allow" || (result.decision === "approval_required" && result.approval_status === "approved")) && <>
         <h4>Spuštění schválené AI úlohy</h4>
-        <label className="omni-field">Zadání pro AI<textarea value={taskPrompt} onChange={event => setTaskPrompt(event.target.value)} rows={3} maxLength={100000} placeholder="Popiš úlohu, kterou má AI provést…" /></label>
         <button className="omni-button primary" type="button" disabled={taskBusy || !taskPrompt.trim()} onClick={() => void executeApprovedTask()}>{taskBusy ? "Spouštím…" : "Vytvořit a spustit úlohu podle tohoto posouzení"}</button>
         {taskOutcome && <div className="omni-alert" role="status">{taskOutcome}</div>}
       </>}
