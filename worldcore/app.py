@@ -507,6 +507,7 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
         version="0.4.0",
         description="Local-first modular intelligence platform",
     )
+    frontend_dir = os.environ.get("WORLDCORE_FRONTEND_DIR", "").strip()
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
     application.state.api_auth_enabled = bool(admin_token or read_token)
@@ -539,7 +540,17 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
             )
         )
         token_required = bool(admin_token or read_token) or remote_client
-        if token_required and request.url.path != "/health" and not account_managed:
+        static_frontend_request = bool(frontend_dir) and (
+            request.url.path == "/"
+            or request.url.path.startswith("/assets/")
+            or request.url.path == "/favicon.ico"
+        )
+        if (
+            token_required
+            and request.url.path != "/health"
+            and not account_managed
+            and not static_frontend_request
+        ):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -4277,7 +4288,6 @@ def create_app(    database_path: str | Path = "data/worldcore.db",
     # Optional same-origin production UI. API routes are registered above this
     # catch-all mount, so unmatched browser paths are served by the React app
     # while /health, /auth/*, /kernel/* and other API endpoints remain intact.
-    frontend_dir = os.environ.get("WORLDCORE_FRONTEND_DIR", "").strip()
     if frontend_dir:
         frontend_path = Path(frontend_dir).expanduser().resolve()
         if not frontend_path.is_dir() or not (frontend_path / "index.html").is_file():
