@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, type ImpactPreviewResult, type MissionContract } from "./api";
+import { useEffect, useState } from "react";
+import { api, type ImpactPreviewHistoryRecord, type ImpactPreviewResult, type MissionContract } from "./api";
 
 type Props = { missions: MissionContract[]; selectedMissionId: string; onMissionChange: (id: string) => void };
 
@@ -52,6 +52,25 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
   const [busy, setBusy] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [error, setError] = useState("");
+  const [history, setHistory] = useState<ImpactPreviewHistoryRecord[]>([]);
+  const [selectedHistory, setSelectedHistory] = useState<ImpactPreviewHistoryRecord | null>(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+
+  async function refreshHistory() {
+    setHistoryBusy(true); setHistoryError("");
+    try { setHistory((await api.impactPreviewHistory(50)).previews); }
+    catch (reason) { setHistoryError(reason instanceof Error ? reason.message : "Historii se nepodařilo načíst."); }
+    finally { setHistoryBusy(false); }
+  }
+
+  async function openHistoryItem(previewId: string) {
+    setHistoryError("");
+    try { setSelectedHistory(await api.getImpactPreviewHistoryItem(previewId)); }
+    catch (reason) { setHistoryError(reason instanceof Error ? reason.message : "Detail se nepodařilo načíst."); }
+  }
+
+  useEffect(() => { void refreshHistory(); }, []);
 
   const isAiTask = action.trim() === "ai.task.execute";
   const providerHasExternalEffect = !["ollama", "local"].includes(provider.trim().toLowerCase()) && !provider.trim().toLowerCase().endsWith("-local");
