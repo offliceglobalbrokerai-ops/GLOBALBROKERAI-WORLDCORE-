@@ -153,6 +153,61 @@ class OmegaDecisionEngine:
             "actor": actor.strip(),
         }
 
+
+    def prioritize_tasks(self, tasks: list[dict[str, Any]]) -> dict[str, Any]:
+        """Rank operational tasks; blocked work can never be selected as next."""
+        if not isinstance(tasks, list) or not 1 <= len(tasks) <= 100:
+            raise ValueError("tasks must contain between 1 and 100 items")
+        ranked = []
+        seen: set[str] = set()
+        allowed_states = {"ready", "queued", "in_progress", "blocked", "awaiting_approval"}
+        for task in tasks:
+            if not isinstance(task, dict):
+                raise ValueError("each task must be an object")
+            task_id, title, state = task.get("task_id"), task.get("title"), task.get("state", "ready")
+            if not isinstance(task_id, str) or not task_id.strip() or len(task_id) > 100:
+                raise ValueError("each task requires a task_id of 1 to 100 characters")
+            if task_id in seen:
+                raise ValueError("task_id values must be unique")
+            seen.add(task_id)
+            if not isinstance(title, str) or not title.strip() or len(title) > 200:
+                raise ValueError("each task requires a title of 1 to 200 characters")
+            if state not in allowed_states:
+                raise ValueError("unsupported task state")
+            impact = self._integer(task, "impact", 1, 5)
+            urgency = self._integer(task, "urgency", 1, 5)
+            risk = self._integer(task, "risk", 1, 5)
+            dependency_count = task.get("dependency_count", 0)
+            if isinstance(dependency_count, bool) or not isinstance(dependency_count, int) or not 0 <= dependency_count <= 100:
+                raise ValueError("dependency_count must be an integer between 0 and 100")
+            blocking_others = task.get("blocking_others", False)
+            if not isinstance(blocking_others, bool):
+                raise ValueError("blocking_others must be boolean")
+            actionable = state in {"ready", "queued"}
+            score = impact * 20 + urgency * 25 + risk * 15 + (20 if blocking_others else 0) - dependency_count * 5
+            ranked.append({
+                "task_id": task_id, "title": title.strip(), "state": state,
+                "impact": impact, "urgency": urgency, "risk": risk,
+                "dependency_count": dependency_count, "blocking_others": blocking_others,
+                "actionable": actionable, "score": score,
+                "score_breakdown": {
+                    "impact": impact * 20, "urgency": urgency * 25,
+                    "risk": risk * 15, "blocking_bonus": 20 if blocking_others else 0,
+                    "dependency_penalty": dependency_count * 5,
+                },
+            })
+        ranked.sort(key=lambda item: (not item["actionable"], -item["score"], item["task_id"]))
+        next_task = next((item["task_id"] for item in ranked if item["actionable"]), None)
+        return {
+            "prioritization_id": str(uuid4()),
+            "status": "priority_order_ready" if next_task else "no_actionable_tasks",
+            "recommended_next_task_id": next_task,
+            "execution_authorized": False,
+            "human_review_required": True,
+            "formula": "impact*20 + urgency*25 + risk*15 + blocking_bonus*20 - dependency_count*5",
+            "ranked_tasks": ranked,
+        }
+
     @staticmethod
     def _integer(raw: dict[str, Any], key: str, minimum: int, maximum: int) -> int:
         value = raw.get(key)
