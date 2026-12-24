@@ -263,6 +263,10 @@ class OmegaCoordinationEngine:
                 continue
             self.store.set_step(workflow_id, step["step_id"], "dispatched",
                                 task_id=task_id, attempts=attempts, error=None)
+            self._audit("omega.workflow.step.dispatched", {
+                "workflow_id": workflow_id, "step_id": step["step_id"],
+                "task_id": task_id, "agent_id": step["agent_id"], "attempt": attempts,
+            }, "omega")
         return self.reconcile(workflow_id)
 
     def reconcile(self, workflow_id: str) -> dict[str, Any]:
@@ -275,14 +279,28 @@ class OmegaCoordinationEngine:
             task = self.fleet.store.get_task(step["task_id"])
             if task is None:
                 continue
-            if task["state"] == "running":
+            if task["state"] == "running" and step["state"] != "running":
                 self.store.set_step(workflow_id, step["step_id"], "running")
-            elif task["state"] == "succeeded":
+                self._audit("omega.workflow.step.started", {
+                    "workflow_id": workflow_id, "step_id": step["step_id"],
+                    "task_id": step["task_id"], "agent_id": step["agent_id"],
+                }, "agent-fleet")
+            elif task["state"] == "succeeded" and step["state"] != "succeeded":
                 self.store.set_step(workflow_id, step["step_id"], "succeeded",
                                     result=task.get("result"), error=None)
-            elif task["state"] in {"failed", "cancelled"}:
+                self._audit("omega.workflow.step.succeeded", {
+                    "workflow_id": workflow_id, "step_id": step["step_id"],
+                    "task_id": step["task_id"], "agent_id": step["agent_id"],
+                    "result_present": task.get("result") is not None,
+                }, "agent-fleet")
+            elif task["state"] in {"failed", "cancelled"} and step["state"] != task["state"]:
                 self.store.set_step(workflow_id, step["step_id"], task["state"],
                                     error=task.get("error"))
+                self._audit(f"omega.workflow.step.{task['state']}", {
+                    "workflow_id": workflow_id, "step_id": step["step_id"],
+                    "task_id": step["task_id"], "agent_id": step["agent_id"],
+                    "error": task.get("error"),
+                }, "agent-fleet")
         workflow = self.get_workflow(workflow_id)
         if workflow["status"] == "paused_conflict":
             return workflow
@@ -325,8 +343,8 @@ class OmegaCoordinationEngine:
     def pause_for_conflict(self, workflow_id: str, description: str,
                            severity: str = "high") -> dict[str, Any]:
         workflow = self.get_workflow(workflow_id)
-        if workflow["status"] in {"completed", "cancelled"}:
-            raise ValueError("Terminal workflow cannot be paused")
+        if workflow["status"] in {"completed", "cancelled", "awaiting_approval"}:
+            raise ValueError("Workflow cannot be paused in its current state")
         conflict = self.context.create_conflict(
             subject=f"workflow:{workflow_id}",
             description=description,
