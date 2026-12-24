@@ -84,21 +84,21 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
       {isAiTask ? <>
         <label className="omni-field">AI poskytovatel<input value={provider} onChange={event => { setProvider(event.target.value); setResult(null); }} maxLength={100} /></label>
         <label className="omni-field">Model<input value={model} onChange={event => { setModel(event.target.value); setResult(null); }} maxLength={200} /></label>
-      </> : <label className="omni-field">Cílový zdroj<input value={target} onChange={event => setTarget(event.target.value); setResult(null)} maxLength={500} /></label>}
-      <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => setCapability(event.target.value); setResult(null)} maxLength={128} /></label>
-      <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} disabled={isAiTask} onChange={event => setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1))); setResult(null)} /></label>
-      <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} disabled={isAiTask} onChange={event => setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null)} /></label>
-      <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} disabled={isAiTask} onChange={event => setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null)} /></label>
-      <label className="omni-field">Vratnost<select value={reversibility} disabled={isAiTask} onChange={event => setReversibility(event.target.value as typeof reversibility); setResult(null)}>
+      </> : <label className="omni-field">Cílový zdroj<input value={target} onChange={event => { setTarget(event.target.value); setResult(null); }} maxLength={500} /></label>}
+      <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => { setCapability(event.target.value); setResult(null); }} maxLength={128} /></label>
+      <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} disabled={isAiTask} onChange={event => { setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1))); setResult(null); }} /></label>
+      <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} disabled={isAiTask} onChange={event => { setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null); }} /></label>
+      <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} disabled={isAiTask} onChange={event => { setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0))); setResult(null); }} /></label>
+      <label className="omni-field">Vratnost<select value={reversibility} disabled={isAiTask} onChange={event => { setReversibility(event.target.value as typeof reversibility); setResult(null); }}>
         <option value="reversible">Vratná</option><option value="partially_reversible">Částečně vratná</option><option value="irreversible">Nevratná</option>
       </select></label>
-      <label className="omni-field">Citlivost dat<select value={sensitivity} disabled={isAiTask} onChange={event => setSensitivity(event.target.value as typeof sensitivity); setResult(null)}>
+      <label className="omni-field">Citlivost dat<select value={sensitivity} disabled={isAiTask} onChange={event => { setSensitivity(event.target.value as typeof sensitivity); setResult(null); }}>
         <option value="public">Veřejná</option><option value="internal">Interní</option><option value="confidential">Důvěrná</option><option value="restricted">Omezená</option>
       </select></label>
     </div>
     {isAiTask
       ? <div className="omni-note">Cíl: {effectiveTarget}. Externí účinek: {effectiveExternal ? "ano" : "ne"} (odvozeno z poskytovatele).</div>
-      : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => setExternal(event.target.checked); setResult(null)} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
+      : <label className="omni-field"><input style={{ width: "auto", display: "inline-block" }} type="checkbox" checked={external} onChange={event => { setExternal(event.target.checked); setResult(null); }} /> Akce má vedlejší účinek mimo WORLDCORE</label>}
     <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !(isAiTask ? provider.trim() && model.trim() : target.trim()) || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
     {error && <div className="omni-alert" role="alert">{error}</div>}
     {result && <div className="omni-contract" aria-live="polite">
