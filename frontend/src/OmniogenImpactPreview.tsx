@@ -75,7 +75,7 @@ export default function OmniogenImpactPreview({ missions, selectedMissionId, onM
         <button className="omni-button primary" type="button" disabled={decisionBusy} onClick={() => void decide("approved")}>Schválit přesně tento plán</button>
         <button className="omni-button" type="button" disabled={decisionBusy} onClick={() => void decide("rejected")}>Zamítnout plán</button>
       </div>}
-      {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{reason.replaceAll("_", " ")}</li>)}</ul></>}
+      {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{reason.replace(/_/g, " ")}</li>)}</ul></>}
       <h4>Opatření</h4><ul>{result.mitigations.map(item => <li key={item}>{item}</li>)}</ul>
       <div className="omni-row"><span>Rozpočet spotřebován</span><strong>{result.budget_consumed ? "ANO" : "NE"}</strong></div>
       <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
