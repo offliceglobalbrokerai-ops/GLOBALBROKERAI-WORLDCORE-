@@ -701,8 +701,18 @@ def create_app(
     )
 
     def shutdown_kernel_execution() -> None:
-        application.state.kernel_worker_pool.shutdown(wait=True, cancel_pending=True)
-        application.state.execution_supervisor.close()
+        # Drain/cancel queued work before releasing the supervisor subscriptions
+        # and persistent kernel store. Worker-pool shutdown waits for active
+        # executions, so the store remains available until all workers finish.
+        try:
+            application.state.kernel_worker_pool.shutdown(
+                wait=True, cancel_pending=True
+            )
+        finally:
+            try:
+                application.state.execution_supervisor.close()
+            finally:
+                kernel.close()
 
     application.add_event_handler("shutdown", shutdown_kernel_execution)
     application.state.tenant_plugin_runtime_policy = TenantPluginRuntimePolicy(
