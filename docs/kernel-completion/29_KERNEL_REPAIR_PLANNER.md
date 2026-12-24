@@ -65,8 +65,10 @@ After restart, a plan found in `executing`, `applied`, `rolling_back`,
 `execution_failed`, or `rollback_failed` state is changed to
 `recovery_required`; automatic retry and rollback are blocked.
 An operator must perform a separately controlled manual recovery. Pending and
-approved plans are restored, but execution still requires the trusted handler to
-be registered again by application code. Durable plan state is not a substitute
+approved plans are restored, but all runtime handler-availability flags are reset
+to unavailable after restart. A fresh plan must be created and approved after
+trusted handler registration; a stale approval cannot activate a newly registered
+handler. Durable plan state is not a substitute
 for transactional event/audit coupling; expiry, retention, cross-process
 concurrency controls, transactional coupling between plan writes and audit events,
 and encrypted snapshot storage remain future hardening work.
