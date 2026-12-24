@@ -389,3 +389,28 @@ def test_owned_completion_cannot_precede_worker_heartbeat(tmp_path) -> None:
     assert record is not None
     assert record["status"] == "running"
     assert record["owner_token"] == "worker-a"
+
+
+def test_constructor_closes_memory_connection_when_initialization_fails(monkeypatch) -> None:
+    real_connect = sqlite3.connect
+    inner = real_connect(":memory:")
+
+    class TrackingConnection:
+        closed = False
+
+        def close(self) -> None:
+            self.closed = True
+            inner.close()
+
+    tracked = TrackingConnection()
+
+    def fail_initialize(self) -> None:
+        raise RuntimeError("schema initialization failed")
+
+    monkeypatch.setattr(sqlite3, "connect", lambda *args, **kwargs: tracked)
+    monkeypatch.setattr(KernelStore, "_initialize", fail_initialize)
+
+    with pytest.raises(RuntimeError, match="schema initialization failed"):
+        KernelStore(":memory:")
+
+    assert tracked.closed is True
