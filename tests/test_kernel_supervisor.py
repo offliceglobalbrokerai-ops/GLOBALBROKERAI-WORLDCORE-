@@ -1063,3 +1063,62 @@ def test_interrupted_execution_is_never_replayed_automatically(tmp_path):
 
     assert record["status"] == "interrupted"
     assert gateway.calls == 0
+
+
+def test_supervisor_startup_recovery_runs_inside_exclusive_store_lock(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    original_lock = kernel.store.exclusive_recovery_lock
+    original_recover = kernel.store.recover_interrupted_executions
+    state = {"locked": False}
+
+    @contextmanager
+    def tracked_lock():
+        with original_lock():
+            state["locked"] = True
+            try:
+                yield
+            finally:
+                state["locked"] = False
+
+    def checked_recovery(*args, **kwargs):
+        assert state["locked"] is True
+        return original_recover(*args, **kwargs)
+
+    monkeypatch.setattr(kernel.store, "exclusive_recovery_lock", tracked_lock)
+    monkeypatch.setattr(kernel.store, "recover_interrupted_executions", checked_recovery)
+
+    supervisor = ExecutionSupervisor(
+        kernel, gateway, recover_on_startup=True,
+        recovery_before="2026-01-02T00:00:00Z",
+    )
+
+    assert supervisor.recovered_on_startup == 0
+    assert state["locked"] is False
+    supervisor.close()
+
+
+def test_supervisor_recovery_lock_failure_prevents_event_subscriptions(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    kernel = _kernel(tmp_path)
+    gateway = KernelExecutionGateway(kernel, PluginProcessSupervisor())
+    before = kernel.events.subscriber_count()
+
+    @contextmanager
+    def unavailable_lock():
+        raise RuntimeError("another process owns the recovery lock")
+        yield
+
+    monkeypatch.setattr(kernel.store, "exclusive_recovery_lock", unavailable_lock)
+
+    with pytest.raises(RuntimeError, match="another process owns"):
+        ExecutionSupervisor(
+            kernel, gateway, recover_on_startup=True,
+            recovery_before="2026-01-02T00:00:00Z",
+        )
+
+    assert kernel.events.subscriber_count() == before
+
