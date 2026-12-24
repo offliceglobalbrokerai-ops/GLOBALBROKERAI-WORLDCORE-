@@ -49,6 +49,22 @@ persist plan state and snapshot references, add expiry and concurrency controls,
 and expose authenticated operator endpoints in the customer panel. Until then,
 the API is the Python kernel interface, not a remote HTTP workflow.
 
+## HTTP API
+
+Authenticated operator endpoints are available:
+
+- `POST /kernel/repair-plans` — create a plan from the current Self-Doctor report.
+- `GET /kernel/repair-plans/{plan_id}` — read a plan.
+- `POST /kernel/repair-plans/{plan_id}/approve` — approve the supplied `plan_digest`.
+- `POST /kernel/repair-plans/{plan_id}/execute` — execute as the approving platform global administrator.
+- `POST /kernel/repair-plans/{plan_id}/rollback` — compensate an applied plan as the approving platform global administrator.
+
+The endpoints require an authenticated account and jurisdiction roles. Read access
+allows global administrators, reviewers and auditors; plan creation and approval
+allow global administrators and reviewers; execution and rollback require the
+global administrator role. The customer Kernel Runtime panel includes the
+plan/approval/execution/rollback controls and displays adapter availability.
+
 ## Python API
 
 ```python
