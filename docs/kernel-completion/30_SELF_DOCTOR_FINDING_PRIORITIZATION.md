@@ -92,7 +92,9 @@ Run locally from the repository root:
 
 ```bash
 python -m pytest -q tests/test_kernel_prioritization.py tests/test_kernel_self_doctor.py
-python -m ruff check worldcore/kernel/prioritization.py worldcore/kernel/self_doctor.py tests/test_kernel_prioritization.py tests/test_kernel_self_doctor.py
+python -m ruff check \\
+  worldcore/kernel/prioritization.py worldcore/kernel/self_doctor.py \\
+  tests/test_kernel_prioritization.py tests/test_kernel_self_doctor.py
 ```
 
 The repository write does not execute these commands. Results must be recorded only
