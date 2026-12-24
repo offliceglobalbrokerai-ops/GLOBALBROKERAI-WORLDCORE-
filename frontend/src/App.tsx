@@ -23,13 +23,17 @@ function App() {
   const [prompt, setPrompt] = useState("");
   const [provider, setProvider] = useState("ollama");
   const [model, setModel] = useState("qwen2.5:latest");
+  const [missionContracts, setMissionContracts] = useState<Array<{ mission_id: string; purpose: string; status: string; used_steps: number; max_steps: number }>>([]);
+  const [missionContractId, setMissionContractId] = useState("");
 
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [health, providers, tasks, modules, plugins, entitlements] = await Promise.all([
-        api.health(), api.providers(), api.tasks(), api.modules(), api.plugins(), api.entitlements()
+      const [health, providers, tasks, modules, plugins, entitlements, missions] = await Promise.all([
+        api.health(), api.providers(), api.tasks(), api.modules(), api.plugins(), api.entitlements(), api.missions()
       ]);
+      setMissionContracts(missions.missions);
+      if (missionContractId && !missions.missions.some((mission) => mission.mission_id === missionContractId && mission.status === "active")) setMissionContractId("");
       setData({ healthy: health.status === "ok", providers: providers.providers, tasks: tasks.tasks, modules: modules.modules, plugins: plugins.plugins, entitlements });
       if (providers.providers.length && !providers.providers.includes(provider)) setProvider(providers.providers[0]);
     } catch (reason) {
@@ -48,7 +52,7 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const task = await api.createTask({ prompt: prompt.trim(), provider, model: model.trim() });
+      const task = await api.createTask({ prompt: prompt.trim(), provider, model: model.trim(), ...(missionContractId ? { mission_contract_id: missionContractId } : {}) });
       setPrompt("");
       await api.runTask(task.task_id);
       await refresh();
@@ -93,7 +97,7 @@ function App() {
         <div className="local-pill">LOCAL-FIRST <span>·</span> NO PAID FALLBACK</div>
       </section>
 
-      <OmniogenControlDeck />
+      <OmniogenControlDeck onMissionCreated={() => { void refresh(); }} />
 
       {error && <div className="alert" role="alert">{error}</div>}
 
@@ -128,6 +132,9 @@ function App() {
             <div className="field-row">
               <div><label htmlFor="provider">Provider</label><select id="provider" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={!data.providers.length}>{data.providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
               <div><label htmlFor="model">Model</label><input id="model" value={model} onChange={(event) => setModel(event.target.value)} required /></div>
+            </div>
+            <div className="field-row">
+              <div><label htmlFor="mission-contract">OMNIOGEN Mission Contract</label><select id="mission-contract" value={missionContractId} onChange={(event) => setMissionContractId(event.target.value)}><option value="">Bez smlouvy (standardní oprávnění kernelu)</option>{missionContracts.filter((mission) => mission.status === "active").map((mission) => <option key={mission.mission_id} value={mission.mission_id}>{mission.purpose.slice(0, 70)} · {mission.used_steps}/{mission.max_steps}</option>)}</select></div>
             </div>
             <button className="primary" type="submit" disabled={busy || !data.providers.length || !prompt.trim()}>{busy ? "Working..." : "Create and run task"}</button>
             {!data.providers.length && <p className="hint">No provider registered. Configure a local provider in the backend first.</p>}
