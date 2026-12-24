@@ -59,6 +59,16 @@ export type OmegaWorkflow = {
   pause_conflict?: OmegaContextConflict;
 };
 
+export type OmegaDecisionEvaluation = {
+  decision_id: string; subject: string; status: string; recommended_option_id: string | null;
+  approval_required: boolean; execution_authorized: false; human_decision_required: true;
+  reason_codes: string[]; scoring: { formula: string; weights: Record<string, number>; budget_penalty: number; tie_policy: string };
+  ranked_options: Array<{ option_id: string; title: string; score: number; impact: number; confidence: number;
+    reversibility: number; risk: number; cost: number; budget_fit: boolean; evidence_refs: string[];
+    score_breakdown: Record<string, number> }>;
+  stored_decision_id: string; context_conflict: OmegaContextConflict | null;
+};
+
 export type OmegaBrainPlan = {
   objective: string; domain: string; risk_level: string; decision: string;
   rationale: string; approval_required: boolean; execution_authorized: boolean;
@@ -150,6 +160,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
+  omegaEvaluateDecision: (payload: { subject: string; options: Array<Record<string, unknown>>; budget?: number }) => request<OmegaDecisionEvaluation>("/omega/decisions/evaluate", { method: "POST", body: JSON.stringify(payload) }),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
   omegaAgents: () => request<{ agents: OmegaAgentRole[] }>("/omega/agents"),
   omegaRunAgents: () => request<{ count: number; tasks: Array<{ task_id: string; agent_id: string; state: string; result: unknown; error: string | null }> }>("/omega/agents/run", { method: "POST" }),
