@@ -62,7 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     database = args.database
-    if args.command != "init" and database != ":memory:" and not Path(database).expanduser().is_file():
+    database_exists = database == ":memory:" or Path(database).expanduser().is_file()
+    if args.command != "init" and not database_exists:
         _emit({
             "ok": False,
             "error": "kernel_not_initialized",
