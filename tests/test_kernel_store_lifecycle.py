@@ -414,3 +414,13 @@ def test_constructor_closes_memory_connection_when_initialization_fails(monkeypa
         KernelStore(":memory:")
 
     assert tracked.closed is True
+
+
+def test_database_path_expands_home_directory_consistently(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    store = KernelStore("~/kernel-data/store.sqlite3")
+
+    expected = tmp_path / "kernel-data" / "store.sqlite3"
+    assert store.database_path == str(expected)
+    assert expected.is_file()
+    assert store.integrity_check()["ok"] is True
