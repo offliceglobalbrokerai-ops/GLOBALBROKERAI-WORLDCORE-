@@ -91,6 +91,7 @@ class PluginProcessSupervisor:
         self.reviewed = bool(reviewed)
         self._active_lock = threading.RLock()
         self._active_processes: dict[str, subprocess.Popen] = {}
+        self._active_jobs: dict[str, object] = {}
         # Execution IDs are reserved before Popen to make startup cancellable.
         self._starting_ids: set[str] = set()
         self._cancelled_ids: set[str] = set()
@@ -163,13 +164,15 @@ class PluginProcessSupervisor:
             raise ValueError("execution_id must be a non-empty string")
         with self._active_lock:
             process = self._active_processes.get(execution_id)
+            job = self._active_jobs.get(execution_id)
+            job = self._active_jobs.get(execution_id)
             if process is None:
                 if execution_id in self._starting_ids:
                     self._cancelled_ids.add(execution_id)
                     return True
                 return False
             try:
-                self._terminate_process(process)
+                self._terminate_process(process, job)
             except OSError:
                 # Do not report cancellation if the OS refused process control.
                 return False
@@ -184,7 +187,7 @@ class PluginProcessSupervisor:
             process = self._active_processes.get(execution_id)
             if process is not None:
                 try:
-                    self._terminate_process(process)
+                    self._terminate_process(process, job)
                 except OSError:
                     return False
                 self._cancelled_ids.add(execution_id)
@@ -243,9 +246,11 @@ class PluginProcessSupervisor:
         return {"cgroups_terminated_and_removed": cleaned, "cgroups_not_found": missing}
 
     @staticmethod
-    def _terminate_process(process: subprocess.Popen) -> None:
+    def _terminate_process(process: subprocess.Popen, job: object | None = None) -> None:
         import signal
-        if os.name == "posix":
+        if job is not None:
+            job.terminate()
+        elif os.name == "posix":
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -321,7 +326,11 @@ class PluginProcessSupervisor:
                     )
                 self._starting_ids.add(execution_id)
         cgroup_group: Path | None = None
+        windows_job = None
         try:
+            if os.name == "nt":
+                from worldcore.plugins.windows_job import WindowsJobObject
+                windows_job = WindowsJobObject()
             if self._cgroup_manager is not None:
                 effective_limits = self._cgroup_limits
                 if memory_limit_mb is not None:
@@ -342,7 +351,11 @@ class PluginProcessSupervisor:
                 env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
                 close_fds=True, start_new_session=(os.name == "posix"),
             )
+            if windows_job is not None:
+                windows_job.assign(int(process._handle))
         except BaseException:
+            if windows_job is not None:
+                windows_job.close()
             if cgroup_group is not None:
                 try:
                     getattr(self._cgroup_manager, "terminate_and_remove", self._cgroup_manager.remove)(cgroup_group)
@@ -359,10 +372,12 @@ class PluginProcessSupervisor:
                 startup_cancelled = execution_id in self._cancelled_ids
                 if not startup_cancelled:
                     self._active_processes[execution_id] = process
+                    if windows_job is not None:
+                        self._active_jobs[execution_id] = windows_job
             if startup_cancelled:
                 termination_error: OSError | None = None
                 try:
-                    self._terminate_process(process)
+                    self._terminate_process(process, windows_job)
                 except OSError as exc:
                     termination_error = exc
                     # Best-effort direct-child cleanup if process-group control
@@ -385,8 +400,12 @@ class PluginProcessSupervisor:
                 finally:
                     with self._active_lock:
                         self._active_processes.pop(execution_id, None)
+                        self._active_jobs.pop(execution_id, None)
                         self._starting_ids.discard(execution_id)
                         self._cancelled_ids.discard(execution_id)
+                    if windows_job is not None:
+                        windows_job.close()
+                        windows_job = None
                     if cgroup_group is not None:
                         getattr(self._cgroup_manager, "terminate_and_remove", self._cgroup_manager.remove)(cgroup_group)
                         cgroup_group = None
@@ -402,7 +421,7 @@ class PluginProcessSupervisor:
 
         def terminate_process() -> None:
             # Kill descendants too, even if the process-group leader exited.
-            self._terminate_process(process)
+            self._terminate_process(process, windows_job)
 
         def drain(name: str, stream: object) -> None:
             # Read in bounded chunks and terminate immediately on overflow.
@@ -443,13 +462,21 @@ class PluginProcessSupervisor:
                     raise SandboxExecutionError("execution cgroup could not be removed; process containment may remain") from exc
                 cgroup_group = None
 
+        def cleanup_windows_job() -> None:
+            nonlocal windows_job
+            if windows_job is not None:
+                windows_job.close()
+                windows_job = None
+
         def unregister_process() -> None:
             if execution_id is not None:
                 with self._active_lock:
                     self._active_processes.pop(execution_id, None)
+                    self._active_jobs.pop(execution_id, None)
                     self._starting_ids.discard(execution_id)
                     self._cancelled_ids.discard(execution_id)
             cleanup_cgroup()
+            cleanup_windows_job()
 
         def finish_process() -> bool:
             """Atomically close cancellation registration and consume its outcome."""
@@ -458,9 +485,11 @@ class PluginProcessSupervisor:
             with self._active_lock:
                 was_cancelled = execution_id in self._cancelled_ids
                 self._active_processes.pop(execution_id, None)
+                self._active_jobs.pop(execution_id, None)
                 self._starting_ids.discard(execution_id)
                 self._cancelled_ids.discard(execution_id)
             cleanup_cgroup()
+            cleanup_windows_job()
             return was_cancelled
 
         def bounded_cleanup() -> None:
