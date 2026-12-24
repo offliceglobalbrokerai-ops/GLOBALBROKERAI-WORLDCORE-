@@ -51,6 +51,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
   const [testCostUnits, setTestCostUnits] = useState(0);
   const [testImpactUnits, setTestImpactUnits] = useState(0);
   const [selectedMissionId, setSelectedMissionId] = useState("");
+  const [pluginActionDraft, setPluginActionDraft] = useState("calendar.list");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -229,6 +230,26 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     finally { setBusy(false); }
   }
 
+  async function authorizePlugin(pluginId: string) {
+    if (!selectedMissionId) { setError("Vyber aktivní Mission Contract."); return; }
+    if (!permissionDraft.trim()) { setError("Zadej oprávnění, které má Mission Contract ověřit."); return; }
+    if (!pluginActionDraft.trim()) { setError("Zadej přesný název požadované akce."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api.authorizePlugin(pluginId, {
+        mission_id: selectedMissionId,
+        permission: permissionDraft.trim(),
+        action: pluginActionDraft.trim(),
+        steps: 1,
+      });
+      setNotice(result.execution_started
+        ? "Autorizace proběhla."
+        : "OMEGA autorizovala požadavek. Kód pluginu nebyl spuštěn; důkazní záznam byl uložen.");
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Autorizace pluginu byla zamítnuta."); }
+    finally { setBusy(false); }
+  }
+
   return <section className="omni-deck" aria-label="OMNIOGEN technical operations control panel">
     <style>{styles}</style>
     <div className="omni-header">
@@ -383,9 +404,25 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
           <button className="omni-button" type="button" disabled={busy || !permissionDraft.trim()} onClick={() => void managePlugin(plugin.plugin_id, "revoke")}>Odebrat oprávnění</button>
           <button className="omni-button" type="button" disabled={busy} onClick={() => void managePlugin(plugin.plugin_id, "unregister")}>Odregistrovat</button>
         </div>
+        <div className="omni-contract">
+          <h3>OMEGA · ověřit požadavek</h3>
+          <label className="omni-field">Mission Contract
+            <select value={selectedMissionId} onChange={(event) => setSelectedMissionId(event.target.value)}>
+              <option value="">Vyber kontrakt</option>
+              {missions.filter((mission) => mission.module_id === plugin.plugin_id && mission.status === "active").map((mission) =>
+                <option key={mission.mission_id} value={mission.mission_id}>{mission.purpose.slice(0, 90)} · {mission.mission_id.slice(0, 8)}</option>
+              )}
+            </select>
+          </label>
+          <label className="omni-field">Požadovaná akce
+            <input value={pluginActionDraft} onChange={(event) => setPluginActionDraft(event.target.value)} placeholder="calendar.list" maxLength={200} />
+          </label>
+          <button className="omni-button primary" type="button" disabled={busy || plugin.state !== "enabled" || !selectedMissionId || !permissionDraft.trim() || !pluginActionDraft.trim()} onClick={() => void authorizePlugin(plugin.plugin_id)}>Ověřit oprávnění přes OMEGA</button>
+          <p className="omni-note">Ověří stav pluginu, manifest, udělené oprávnění, vlastníka Mission Contractu a jeho limity. Úspěch znamená pouze autorizaci; spuštění externího kódu se zde neprovádí.</p>
+        </div>
       </div>)}
       {plugins.length === 0 && <p>API nevrátilo žádné registrované pluginy.</p>}
-      <p className="omni-note">PluginEngine spravuje metadata, stav a oprávnění; sám nespouští nedůvěryhodný kód. Před produkčním připojením externích nástrojů musí být každé volání vynuceno přes serverový policy enforcement a Mission Contract.</p>
+      <p className="omni-note">PluginEngine spravuje metadata a oprávnění. Každý požadavek nyní prochází serverovou OMEGA autorizací a Mission Contractem; izolovaný externí executor zůstává další fází.</p>
     </div>}
   </section>;
 }
