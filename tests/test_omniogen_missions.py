@@ -139,3 +139,37 @@ def test_ai_task_bound_to_revoked_mission_is_denied(tmp_path):
     assert task.status_code == 201
     assert client.post(f"/tasks/{task.json()['task_id']}/run").status_code == 403
     assert client.get(f"/tasks/{task.json()['task_id']}").json()["status"] == "queued"
+
+
+def test_execution_receipts_form_verifiable_hash_chain(tmp_path):
+    _app, client = _setup(tmp_path)
+    created = _create(client)
+    mission_id = created.json()["mission_id"]
+    assert client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read", "steps": 1
+    }).status_code == 200
+    assert client.post(f"/omniogen/missions/{mission_id}/revoke").json()["revoked"] is True
+
+    evidence = client.get("/omniogen/missions/evidence")
+    assert evidence.status_code == 200
+    payload = evidence.json()
+    assert payload["verification"]["valid"] is True
+    assert payload["verification"]["checked"] == 3
+    assert {item["event_type"] for item in payload["receipts"]} == {
+        "mission.created", "action.authorized", "mission.revoked"
+    }
+
+
+def test_execution_receipt_verifier_detects_tampering(tmp_path):
+    app, client = _setup(tmp_path)
+    mission_id = _create(client).json()["mission_id"]
+    store = app.state.mission_store
+    with store._connect() as db:
+        db.execute(
+            "UPDATE omniogen_execution_receipts SET details=? WHERE mission_id=?",
+            ('{"tampered":true}', mission_id),
+        )
+    verification = client.get("/omniogen/missions/evidence/verify")
+    assert verification.status_code == 200
+    assert verification.json()["valid"] is False
+    assert verification.json()["reason"] == "receipt_hash_mismatch"
