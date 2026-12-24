@@ -394,7 +394,15 @@ class OmegaControlPlane:
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         self._require_authority()
-        return self.decision_function_runtime.execute(function_id, payload)
+        result = self.decision_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "decision_subfunction.execute",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "completed")),
+            details={"result_status": result.get("status"),
+                     "execution_authorized": result.get("execution_authorized", False)},
+        )
+        return result
 
     def list_governance_functions(self) -> dict[str, Any]:
         """List the third OMEGA main function and its 100 linked subfunctions."""
@@ -413,7 +421,15 @@ class OmegaControlPlane:
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         self._require_authority()
-        return self.governance_function_runtime.execute(function_id, payload)
+        result = self.governance_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "governance_subfunction.execute",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "completed")),
+            details={"result_status": result.get("status"),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
 
     def list_evidence_functions(self) -> dict[str, Any]:
         """List the fifth OMEGA main function and its 100 linked subfunctions."""
@@ -495,6 +511,10 @@ class OmegaControlPlane:
         self._require_authority()
         return self.evidence_function_runtime.store.history(function_id)
 
+    def subfunction_evidence_activity(self, function_id: str, limit: int = 100):
+        self._require_authority()
+        return self.evidence_function_runtime.list_activity(function_id, limit)
+
     def list_execution_functions(self) -> dict[str, Any]:
         """List the fourth OMEGA main function and its 100 linked subfunctions."""
         self._require_authority()
@@ -512,7 +532,16 @@ class OmegaControlPlane:
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         self._require_authority()
-        return self.execution_function_runtime.execute(function_id, payload)
+        result = self.execution_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "execution_subfunction.execute",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "completed")),
+            details={"result_status": result.get("status"),
+                     "execution_authorized": result.get("execution_authorized", False),
+                     "dispatch_enabled": result.get("result", {}).get("dispatch_enabled", False)},
+        )
+        return result
 
     def create_execution_task(
         self, title: str, payload: dict[str, Any] | None = None, actor: str = "omega"
