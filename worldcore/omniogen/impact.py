@@ -197,6 +197,7 @@ class ImpactApprovalStore:
                 raise ValueError("Impact Preview is not awaiting approval")
             if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
                 db.execute("UPDATE omniogen_impact_previews SET approval_status='expired' WHERE preview_id=?", (preview_id,))
+                db.commit()
                 raise ValueError("Impact Preview approval has expired")
             db.execute(
                 "UPDATE omniogen_impact_previews SET approval_status=?,decided_by=? WHERE preview_id=? AND approval_status='pending'",
