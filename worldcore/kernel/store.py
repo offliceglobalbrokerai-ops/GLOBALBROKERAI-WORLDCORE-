@@ -385,7 +385,8 @@ class KernelStore:
         source_path = Path(self.database_path).expanduser().resolve(strict=True)
         timestamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%f%z")
         target = source_path.with_name(
-            f"{source_path.name}.pre-migration-v{schema_version}-to-v{self.SCHEMA_VERSION}-{timestamp}.sqlite3"
+            f"{source_path.name}.pre-migration-v{schema_version}-"
+            f"to-v{self.SCHEMA_VERSION}-{timestamp}.sqlite3"
         )
         flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(target, flags, 0o600)
