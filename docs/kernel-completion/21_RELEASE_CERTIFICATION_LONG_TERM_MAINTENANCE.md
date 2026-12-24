@@ -10,7 +10,30 @@ This chapter extends existing kernel-completion chapters 01–05. It must integr
 
 ## Architecture and requirements
 
-undefined
+The release pipeline is a local, reproducible sequence with four distinct
+artifacts: reviewed source commit, reproducible package build, signed release
+manifest and retained verification evidence. No GitHub Actions, hosted build,
+cloud service, billing system or remote license server is required.
+
+Release metadata must bind the exact source commit, package filenames and
+SHA-256 digests, Python/platform compatibility, dependency lock/SBOM, test
+evidence, security disposition, migration notes and rollback procedure.
+Release signatures use a separately controlled signing identity; private keys
+never enter the repository or customer package.
+
+The Kernel source license and commercial product entitlement are separate
+controls. The repository currently carries an MIT source license. The offline
+Ed25519 license verifier is documented in
+[31_OFFLINE_KERNEL_LICENSE_VERIFICATION.md](31_OFFLINE_KERNEL_LICENSE_VERIFICATION.md).
+It verifies claims but does not yet provide issuance, activation persistence,
+clock-rollback resistance, revocation distribution, machine-count enforcement
+or complete feature-boundary integration. These remain explicit release
+blockers until implemented and tested.
+
+A release candidate must pass the matrix in
+[32_KERNEL_LICENSE_READINESS_MATRIX.md](32_KERNEL_LICENSE_READINESS_MATRIX.md).
+No status may be promoted from IMPLEMENTED_UNVERIFIED to TESTED or ACCEPTED
+without retained evidence tied to the exact candidate commit.
 
 ## Cross-cutting invariants
 
