@@ -22,5 +22,6 @@ chmod 700 "$ROOT/data"
 chmod 700 "$ROOT"
 printf '\nGLOBALBROKERAI – WORLD CORE X installed.\n'
 printf 'Start with: %s\n' "$ROOT/scripts/release/start.sh"
+printf 'Create the first Kernel operator: %s\n' "$ROOT/.venv/bin/python $ROOT/scripts/bootstrap_kernel_admin.py --database $ROOT/data/worldcore.sqlite3 --env-file $ROOT/data/kernel-admin.env"
 printf 'Local interface: http://127.0.0.1:8000/\n'
 printf 'API health:      http://127.0.0.1:8000/health\n'
