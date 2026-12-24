@@ -78,6 +78,7 @@ class RepairOperation:
 class _Execution:
     plan: RepairPlan
     approval_token: str
+    requested_by: str | None = None
     approved_by: str | None = None
     completed: list[tuple[RepairOperation, Any]] = field(default_factory=list)
     status: str = "planned"
@@ -181,14 +182,22 @@ class RepairExecutor:
             raise ValueError("reversible operations must provide rollback")
         self._operations[operation.name] = operation
 
-    def stage(self, plan: RepairPlan) -> str:
+    def stage(self, plan: RepairPlan, *, requested_by: str | None = None) -> str:
         if plan.plan_id in self._runs:
             raise RepairError("plan has already been staged")
+        if requested_by is not None and not requested_by.strip():
+            raise ValueError("requested_by must be a non-empty operator identity")
         token = secrets.token_urlsafe(24)
-        self._runs[plan.plan_id] = _Execution(plan=plan, approval_token=token)
+        self._runs[plan.plan_id] = _Execution(
+            plan=plan, approval_token=token, requested_by=requested_by
+        )
         self._audit(
             "kernel.repair.plan_staged",
-            {"plan_id": plan.plan_id, "items": len(plan.items)},
+            {
+                "plan_id": plan.plan_id,
+                "items": len(plan.items),
+                "requested_by": requested_by,
+            },
         )
         return token
 
@@ -229,6 +238,7 @@ class RepairExecutor:
                 self._audit("kernel.repair.operation_succeeded", {
                     "plan_id": plan_id, "operation": item.operation,
                     "finding_id": item.finding_id,
+                    "approved_by": run.approved_by,
                 })
             run.status = "succeeded"
         except Exception as exc:
@@ -243,6 +253,7 @@ class RepairExecutor:
                         "plan_id": plan_id,
                         "error_type": type(exc).__name__,
                         "rollback_error_type": type(rollback_exc).__name__,
+                        "approved_by": run.approved_by,
                     })
                 except Exception as audit_exc:
                     raise RepairError(
@@ -256,6 +267,7 @@ class RepairExecutor:
                 self._audit("kernel.repair.execution_failed", {
                     "plan_id": plan_id, "error_type": type(exc).__name__,
                     "rolled_back": rolled_back, "not_rolled_back": retained,
+                    "approved_by": run.approved_by,
                 })
             except Exception as audit_exc:
                 raise RepairError("repair failed and failure could not be audited") from audit_exc
@@ -273,6 +285,7 @@ class RepairExecutor:
         self._audit("kernel.repair.rollback_completed", {
             "plan_id": plan_id, "rolled_back": rolled_back,
             "not_rolled_back": retained,
+            "approved_by": run.approved_by,
         })
         return {
             "plan_id": plan_id, "status": run.status,
