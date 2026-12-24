@@ -1,0 +1,68 @@
+import { useState } from "react";
+import { api, type ImpactPreviewResult, type MissionContract } from "./api";
+
+type Props = { missions: MissionContract[]; selectedMissionId: string; onMissionChange: (id: string) => void };
+
+export default function OmniogenImpactPreview({ missions, selectedMissionId, onMissionChange }: Props) {
+  const [action, setAction] = useState("files.read");
+  const [target, setTarget] = useState("workspace/project");
+  const [capability, setCapability] = useState("ai.execute");
+  const [steps, setSteps] = useState(1);
+  const [cost, setCost] = useState(0);
+  const [impact, setImpact] = useState(0);
+  const [reversibility, setReversibility] = useState<"reversible" | "partially_reversible" | "irreversible">("reversible");
+  const [external, setExternal] = useState(false);
+  const [sensitivity, setSensitivity] = useState<"public" | "internal" | "confidential" | "restricted">("internal");
+  const [result, setResult] = useState<ImpactPreviewResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function preview() {
+    if (!selectedMissionId) { setError("Nejprve vyber aktivní Mission Contract."); return; }
+    setBusy(true); setError(""); setResult(null);
+    try {
+      setResult(await api.previewImpact({
+        mission_id: selectedMissionId, action: action.trim(), target: target.trim(), capability: capability.trim(),
+        estimated_steps: steps, estimated_cost_units: cost, estimated_impact_units: impact,
+        reversibility, external_side_effect: external, data_sensitivity: sensitivity
+      }));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Impact Preview se nepodařilo vyhodnotit."); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="omni-detail">
+    <div className="omni-domain">02 / PRE-ACTION CONSEQUENCE REVIEW</div>
+    <h3>Impact Preview · analýza před akcí</h3>
+    <p>Server vyhodnotí navrženou akci proti aktivnímu kontraktu, oprávněním a zbývajícím rozpočtům. Náhled nic nespouští a nespotřebovává rozpočet.</p>
+    <label className="omni-field">Mission Contract<select value={selectedMissionId} onChange={event => { onMissionChange(event.target.value); setResult(null); }}>
+      <option value="">Vyber kontrakt</option>{missions.map(m => <option key={m.mission_id} value={m.mission_id}>{m.status.toUpperCase()} · {m.purpose.slice(0, 55)}</option>)}
+    </select></label>
+    <div className="omni-grid">
+      <label className="omni-field">Typ akce<input value={action} onChange={event => setAction(event.target.value)} maxLength={200} /></label>
+      <label className="omni-field">Cílový zdroj<input value={target} onChange={event => setTarget(event.target.value)} maxLength={500} /></label>
+      <label className="omni-field">Požadovaná schopnost<input value={capability} onChange={event => setCapability(event.target.value)} maxLength={128} /></label>
+      <label className="omni-field">Odhad kroků<input type="number" min={1} max={1000} value={steps} onChange={event => setSteps(Math.max(1, Math.min(1000, Number(event.target.value) || 1)))} /></label>
+      <label className="omni-field">Odhad nákladů<input type="number" min={0} max={1000000} value={cost} onChange={event => setCost(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+      <label className="omni-field">Odhad dopadu<input type="number" min={0} max={1000000} value={impact} onChange={event => setImpact(Math.max(0, Math.min(1000000, Number(event.target.value) || 0)))} /></label>
+      <label className="omni-field">Vratnost<select value={reversibility} onChange={event => setReversibility(event.target.value as typeof reversibility)}>
+        <option value="reversible">Vratná</option><option value="partially_reversible">Částečně vratná</option><option value="irreversible">Nevratná</option>
+      </select></label>
+      <label className="omni-field">Citlivost dat<select value={sensitivity} onChange={event => setSensitivity(event.target.value as typeof sensitivity)}>
+        <option value="public">Veřejná</option><option value="internal">Interní</option><option value="confidential">Důvěrná</option><option value="restricted">Omezená</option>
+      </select></label>
+    </div>
+    <label className="omni-field"><input type="checkbox" checked={external} onChange={event => setExternal(event.target.checked)} /> Akce má vedlejší účinek mimo WORLDCORE</label>
+    <button className="omni-button primary" type="button" disabled={busy || !selectedMissionId || !action.trim() || !target.trim() || !capability.trim()} onClick={() => void preview()}>{busy ? "Vyhodnocuji…" : "Vyhodnotit dopady před akcí"}</button>
+    {error && <div className="omni-alert" role="alert">{error}</div>}
+    {result && <div className="omni-contract" aria-live="polite">
+      <div className="omni-row"><span>Rozhodnutí</span><strong>{result.decision === "allow" ? "POVOLENO – NÍZKÉ RIZIKO" : result.decision === "approval_required" ? "VYŽADUJE SCHVÁLENÍ" : "BLOKOVÁNO"}</strong></div>
+      <div className="omni-row"><span>Klasifikace rizika</span><strong>{result.risk.toUpperCase()} · {result.risk_points} bodů</strong></div>
+      <div className="omni-row"><span>Model vyhodnocení</span><strong>{result.model}</strong></div>
+      {result.reasons.length > 0 && <><h4>Důvody</h4><ul>{result.reasons.map(reason => <li key={reason}>{reason.replaceAll("_", " ")}</li>)}</ul></>}
+      <h4>Opatření</h4><ul>{result.mitigations.map(item => <li key={item}>{item}</li>)}</ul>
+      <div className="omni-row"><span>Rozpočet spotřebován</span><strong>{result.budget_consumed ? "ANO" : "NE"}</strong></div>
+      <div className="omni-row"><span>Akce spuštěna</span><strong>{result.execution_started ? "ANO" : "NE"}</strong></div>
+      <p className="omni-note">Výsledek je předběžné deterministické vyhodnocení z dodaných údajů, nikoli simulace skutečného dependency graphu. Schválení zatím není workflow; akce vyžadující schválení se automaticky nespouštějí.</p>
+    </div>}
+  </div>;
+}
