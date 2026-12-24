@@ -22,6 +22,20 @@ python -m pip install -e .
 
 This installs the `worldcore-kernel` command.
 
+Create a new, private standalone installation with:
+
+```bash
+worldcore-kernel --database ./var/worldcore/kernel.sqlite3 install
+```
+
+`install` refuses an existing database and symbolic-link path components. On
+POSIX systems it creates missing installation directories with mode `0700`
+and the new database with mode `0600`. Windows uses the current account and
+parent-directory ACLs; this command does not create or validate Windows ACLs.
+The command verifies SQLite integrity before reporting installation success.
+Use a directory reserved for this one installation; do not share its database
+between unrelated deployments.
+
 ## Commands
 
 Select a database for every operation. The default is
