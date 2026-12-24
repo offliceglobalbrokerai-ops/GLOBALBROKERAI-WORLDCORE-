@@ -9,12 +9,12 @@ from worldcore.plugins.tenant_packages import TenantPluginPackageManager
 from worldcore.plugins.tenant_store import TenantPluginStore
 
 
-def package(plugin_id, version, permissions):
+def package(plugin_id, version, permissions, entrypoint=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("plugin.json", json.dumps({
             "plugin_id": plugin_id, "version": version,
-            "description": "test package", "permissions": permissions,
+            "description": "test package", "permissions": permissions, "entrypoint": entrypoint,
         }))
         archive.writestr("README.md", "metadata-only package")
     return stream.getvalue()
@@ -74,3 +74,24 @@ def test_duplicate_package_install_does_not_leave_orphaned_directory(tmp_path):
         manager.install("org-a", "crm.connector", data, digest, "user-a")
     assert len(manager.list_versions("org-a", "crm.connector")) == 1
     assert manager.health("org-a", "crm.connector", "1.0.0")["healthy"] is True
+
+
+def test_execution_info_requires_declared_entrypoint_and_stays_inside_tenant(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"], "src/main.py")
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    info = manager.execution_info("org-a", "crm.connector", "1.0.0")
+    assert info["entrypoint"] == "src/main.py"
+    assert (tmp_path / "tenant_plugin_packages").resolve() in __import__("pathlib").Path(info["package_root"]).resolve().parents
+    with pytest.raises(KeyError):
+        manager.execution_info("org-b", "crm.connector", "1.0.0")
+
+
+def test_execution_info_fails_closed_when_manifest_has_no_entrypoint(tmp_path):
+    metadata, manager = setup_manager(tmp_path)
+    metadata.register("org-a", "crm.connector", "1.0.0", "CRM", ["crm.read"], "user-a")
+    data = package("crm.connector", "1.0.0", ["crm.read"])
+    manager.install("org-a", "crm.connector", data, hashlib.sha256(data).hexdigest(), "user-a")
+    with pytest.raises(ValueError, match="no declared entrypoint"):
+        manager.execution_info("org-a", "crm.connector", "1.0.0")
