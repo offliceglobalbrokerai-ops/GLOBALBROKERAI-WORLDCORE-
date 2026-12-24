@@ -167,3 +167,39 @@ def test_kernel_cli_install_reserves_database_with_private_mode_before_sqlite_op
     assert json.loads(capsys.readouterr().out)["installed"] is True
     if os.name == "posix":
         assert observed_modes == [0o600]
+
+
+def test_kernel_cli_doctor_reports_health_database_and_audit(tmp_path, capsys):
+    database = tmp_path / "kernel.sqlite3"
+    assert main(["--database", str(database), "init"]) == 0
+    capsys.readouterr()
+
+    assert main(["--database", str(database), "doctor"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is True
+    assert report["health"]["ok"] is True
+    assert report["database_integrity"]["ok"] is True
+    assert report["database_integrity"]["integrity"] == "ok"
+    assert report["database_integrity"]["foreign_key_errors"] == 0
+    assert report["audit_integrity"]["ok"] is True
+
+
+def test_kernel_cli_doctor_returns_nonzero_when_database_integrity_fails(
+    tmp_path, capsys, monkeypatch
+):
+    import worldcore.kernel.cli as cli
+
+    database = tmp_path / "kernel.sqlite3"
+    assert main(["--database", str(database), "init"]) == 0
+    capsys.readouterr()
+    original = cli.KernelStore.integrity_check
+
+    def failed_integrity_check(store):
+        report = original(store)
+        return {**report, "ok": False, "integrity": "simulated failure"}
+
+    monkeypatch.setattr(cli.KernelStore, "integrity_check", failed_integrity_check)
+    assert main(["--database", str(database), "doctor"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["ok"] is False
+    assert report["database_integrity"]["integrity"] == "simulated failure"
