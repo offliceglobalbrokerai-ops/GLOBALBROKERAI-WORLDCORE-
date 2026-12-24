@@ -49,6 +49,7 @@ def test_impact_preview_is_side_effect_free_and_records_evidence(tmp_path):
     result = client.post("/omniogen/impact-preview", json=_plan(mission["mission_id"]))
     assert result.status_code == 200
     assert result.json()["decision"] == "allow"
+    assert len(result.json()["plan_hash"]) == 64
     assert result.json()["risk"] == "low"
     assert result.json()["budget_consumed"] is False
     assert result.json()["execution_started"] is False
@@ -222,6 +223,7 @@ def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
     ))
     assert preview.status_code == 200
     assert preview.json()["decision"] == "approval_required"
+    assert len(preview.json()["plan_hash"]) == 64
     preview_id = preview.json()["preview_id"]
 
     approved = client.post(
