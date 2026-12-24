@@ -125,6 +125,7 @@ export type KernelRecoveryAssessment = {
   assessment_version: string;
   as_of: string;
   status: string;
+  read_only: boolean;
   automatic_recovery_performed: boolean;
   automatic_actions_enabled: boolean;
   health_status: string;
