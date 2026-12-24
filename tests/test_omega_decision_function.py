@@ -45,19 +45,31 @@ def test_decision_center_routes_evaluation_to_existing_decision_engine(tmp_path)
         kernel.close()
 
 
-def test_decision_center_unimplemented_capabilities_fail_closed(tmp_path):
+def test_decision_center_analysis_is_implemented_and_approval_is_gated(tmp_path):
     kernel = Kernel(tmp_path / "omega-decision-gates.db")
     try:
         omega = OmegaControlPlane(kernel)
-        result = omega.execute_decision_subfunction(
-            f"{OMEGA_DECISION_CENTER_ID}.050", {}
+        analysis = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.050",
+            {"subject": "Deployment", "options": [
+                {"option_id": "a", "impact": 4, "risk": 2, "cost": 10},
+                {"option_id": "b", "impact": 3, "risk": 1, "cost": 8},
+            ]},
         )
-        assert result["status"] == "adapter_required"
-        assert result["executed"] is False
+        assert analysis["status"] == "completed"
+        assert analysis["executed"] is True
+        assert analysis["execution_authorized"] is False
+        approval = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.070", {"case_id": "case-1", "approver": "operator"}
+        )
+        assert approval["status"] == "approval_adapter_required"
+        assert approval["executed"] is False
+        assert approval["execution_authorized"] is False
         coverage = omega.list_decision_function_capabilities()
         assert coverage["total"] == 100
-        assert coverage["implemented"] == 2
-        assert coverage["adapter_required"] == 98
+        assert coverage["implemented"] == 85
+        assert coverage["adapter_required"] == 15
+        assert coverage["approval_gated"] == 15
     finally:
         kernel.close()
 
@@ -99,5 +111,39 @@ def test_decision_center_is_attached_to_unified_omega_function_catalog(tmp_path)
             item["parent_function_id"] == OMEGA_DECISION_CENTER_ID
             for item in decision_group["subfunctions"]
         )
+    finally:
+        kernel.close()
+
+
+
+def test_decision_center_normalizes_and_validates_request(tmp_path):
+    kernel = Kernel(tmp_path / "omega-decision-validation.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        normalized = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.002", {"subject": "  Choose   rollout  "}
+        )
+        assert normalized["result"]["subject"] == "Choose rollout"
+        completeness = omega.execute_decision_subfunction(
+            f"{OMEGA_DECISION_CENTER_ID}.003",
+            {"subject": "Rollout", "options": [{"option_id": "a"}, {"option_id": "b"}]},
+        )
+        assert completeness["result"]["complete"] is True
+    finally:
+        kernel.close()
+
+
+def test_decision_center_rejects_invalid_payloads(tmp_path):
+    kernel = Kernel(tmp_path / "omega-decision-invalid.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        try:
+            omega.execute_decision_subfunction(
+                f"{OMEGA_DECISION_CENTER_ID}.026", {"criteria": "not-a-list"}
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid criteria payload must be rejected")
     finally:
         kernel.close()
