@@ -23,6 +23,20 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="initialize the kernel database")
     commands.add_parser("status", help="show kernel health and storage integrity")
     commands.add_parser("modules", help="list registered kernel modules")
+    register = commands.add_parser("register", help="register a declarative module")
+    register.add_argument("module_id")
+    register.add_argument("version")
+    register.add_argument("--depends", action="append", default=[])
+    enable = commands.add_parser("enable", help="enable a registered module")
+    enable.add_argument("module_id")
+    disable = commands.add_parser("disable", help="disable an enabled module")
+    disable.add_argument("module_id")
+    unregister = commands.add_parser("unregister", help="remove a registered module")
+    unregister.add_argument("module_id")
+    for action, help_text in (("grant", "grant a module capability"), ("revoke", "revoke a module capability")):
+        capability = commands.add_parser(action, help=help_text)
+        capability.add_argument("module_id")
+        capability.add_argument("capability")
     commands.add_parser("audit", help="verify the append-only audit chain")
     backup = commands.add_parser("backup", help="create and verify a new database backup")
     backup.add_argument("destination", type=Path)
@@ -55,6 +69,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0 if report["ok"] else 1
             if args.command == "modules":
                 _emit([asdict(module) for module in kernel.list_modules()])
+                return 0
+            if args.command == "register":
+                module = kernel.register_module(args.module_id, args.version, tuple(args.depends))
+                _emit(asdict(module))
+                return 0
+            if args.command == "enable":
+                _emit(asdict(kernel.enable_module(args.module_id)))
+                return 0
+            if args.command == "disable":
+                _emit(asdict(kernel.disable_module(args.module_id)))
+                return 0
+            if args.command == "unregister":
+                _emit(asdict(kernel.unregister_module(args.module_id)))
+                return 0
+            if args.command == "grant":
+                _emit({"changed": kernel.grant_capability(args.module_id, args.capability)})
+                return 0
+            if args.command == "revoke":
+                _emit({"changed": kernel.revoke_capability(args.module_id, args.capability)})
                 return 0
             if args.command == "audit":
                 report = kernel.audit_integrity()
