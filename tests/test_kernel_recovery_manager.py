@@ -111,3 +111,22 @@ def test_recovery_assessment_requires_timezone_aware_timestamp(tmp_path, value):
     kernel = Kernel(tmp_path / "recovery-invalid-time.sqlite3")
     with pytest.raises(ValueError, match="timezone-aware"):
         kernel.recovery_manager.assess(as_of=value)
+
+
+
+def test_recovery_assessment_does_not_treat_missing_health_checks_as_healthy(tmp_path, monkeypatch):
+    kernel = Kernel(tmp_path / "recovery-missing-health-check.sqlite3")
+    monkeypatch.setattr(
+        kernel.health, "report",
+        lambda: {"status": "healthy", "checks": {"sqlite": {"ok": True}}},
+    )
+
+    assessment = kernel.recovery_manager.assess(as_of="2026-12-24T12:00:00+00:00")
+
+    missing = [
+        item for item in assessment["findings"]
+        if item["check"] == "health_check_missing"
+    ]
+    assert assessment["status"] == "attention_required"
+    assert len(missing) == 3
+    assert all(item["executable"] is False for item in missing)
