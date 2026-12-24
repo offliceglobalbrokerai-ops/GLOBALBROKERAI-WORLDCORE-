@@ -74,6 +74,32 @@ class OMEGAControlPlane:
             "event_subscribers": kernel.events.subscriber_count(),
         }
 
+    def enable_module(self, module_id: str) -> dict[str, Any]:
+        """Coordinate an authorized-by-caller lifecycle transition through Kernel."""
+        with self._lock:
+            if self._kernel is None:
+                raise RuntimeError("OMEGA kernel authority is not bound")
+            entry = self._kernel.enable_module(module_id)
+            return {
+                "authority": "OMEGA",
+                "module_id": entry.module_id,
+                "version": entry.version,
+                "state": entry.state.value,
+            }
+
+    def disable_module(self, module_id: str) -> dict[str, Any]:
+        """Coordinate a dependency-safe module disable through Kernel."""
+        with self._lock:
+            if self._kernel is None:
+                raise RuntimeError("OMEGA kernel authority is not bound")
+            entry = self._kernel.disable_module(module_id)
+            return {
+                "authority": "OMEGA",
+                "module_id": entry.module_id,
+                "version": entry.version,
+                "state": entry.state.value,
+            }
+
     def start(self) -> dict[str, Any]:
         """Explicitly start the worker fleet; repeated starts are rejected."""
         with self._lock:
