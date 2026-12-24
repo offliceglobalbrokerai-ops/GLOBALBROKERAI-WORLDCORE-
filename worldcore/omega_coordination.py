@@ -361,13 +361,19 @@ class OmegaCoordinationEngine:
         workflow = self.get_workflow(workflow_id)
         if workflow["status"] in {"completed", "cancelled", "awaiting_approval"}:
             raise ValueError("Workflow cannot be paused in its current state")
-        conflict = self.context.create_conflict(
-            subject=f"workflow:{workflow_id}",
-            description=description,
-            severity=severity,
-            source_type="agent_workflow",
-            source_id=workflow_id,
+        existing_conflicts = self.context.list_conflicts("open", 500)
+        conflict = next(
+            (item for item in existing_conflicts if item.get("source_id") == workflow_id),
+            None,
         )
+        if conflict is None:
+            conflict = self.context.create_conflict(
+                subject=f"workflow:{workflow_id}",
+                description=description,
+                severity=severity,
+                source_type="agent_workflow",
+                source_id=workflow_id,
+            )
         self.store.set_workflow(workflow_id, "paused_conflict")
         for step in workflow["steps"]:
             if step["task_id"]:
