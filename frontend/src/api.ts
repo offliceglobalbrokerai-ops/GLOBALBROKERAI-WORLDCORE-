@@ -24,6 +24,23 @@ export type OmegaStatus = {
 
 export type OmegaContextConflict = { conflict_id: string; subject: string; description: string; severity: string; source_type: string; source_id: string; status: string; resolution: string | null; created_at: string; resolved_at: string | null };
 
+export type OmegaAuditEntry = {
+  sequence: number; event_id: string; actor_id: string; action: string;
+  payload: Record<string, unknown>; occurred_at: string;
+  previous_hash: string; entry_hash: string;
+};
+export type OmegaAuditHistory = {
+  audit_entries: OmegaAuditEntry[];
+  events: Array<{ event_id: string; name: string; payload: Record<string, unknown>; occurred_at: string }>;
+  decisions: Array<Record<string, unknown>>;
+  agent_reviews: Array<Record<string, unknown>>;
+  conflicts: Array<Record<string, unknown>>;
+  limit: number; source: string;
+};
+export type OmegaAuditIntegrity = {
+  ok: boolean; entries: number; invalid_sequence: number | null; reason: string | null;
+};
+
 export type OmegaBrainPlan = {
   objective: string; domain: string; risk_level: string; decision: string;
   rationale: string; approval_required: boolean; execution_authorized: boolean;
@@ -117,6 +134,15 @@ export const api = {
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
   omegaContextConflicts: () => request<{ conflicts: OmegaContextConflict[] }>("/omega/context/conflicts?status=open&limit=50"),
+  omegaAuditHistory: (filters: { limit?: number; action?: string; actor?: string; search?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.limit) params.set("limit", String(filters.limit));
+    if (filters.action) params.set("action", filters.action);
+    if (filters.actor) params.set("actor", filters.actor);
+    if (filters.search) params.set("search", filters.search);
+    return request<OmegaAuditHistory>(`/omega/audit/history?${params.toString()}`);
+  },
+  omegaAuditIntegrity: () => request<OmegaAuditIntegrity>("/omega/audit/integrity"),
   omegaModuleGraph: () => request<{ nodes: Array<{ module_id: string; version: string; state: string }>; edges: Array<{ source_module: string; target_module: string; relation: string }>; source: string }>("/omega/context/module-graph"),
   omegaRecordDecision: (payload: { subject: string; decision: string; rationale?: string; actor?: string }) => request<{ decision_id: string; conflict: OmegaContextConflict | null }>("/omega/context/decisions", { method: "POST", body: JSON.stringify(payload) }),
   omegaSetModuleState: (moduleId: string, enabled: boolean) =>
