@@ -273,6 +273,22 @@ class OmegaControlPlane:
         self._require_authority()
         return self.subfunction_runtime.execute(function_id, payload)
 
+    def execute_chain(
+        self,
+        step_payloads: dict[int | str, dict[str, Any]],
+        start_sequence: int = 1,
+        end_sequence: int = 100,
+        stop_on_error: bool = True,
+    ) -> dict[str, Any]:
+        """Execute an explicitly contracted, ordered PICO–OMEGA subfunction chain."""
+        self._require_authority()
+        return self.subfunction_runtime.execute_chain(
+            step_payloads,
+            start_sequence=start_sequence,
+            end_sequence=end_sequence,
+            stop_on_error=stop_on_error,
+        )
+
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
         self._require_authority()
