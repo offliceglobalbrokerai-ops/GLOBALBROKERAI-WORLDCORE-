@@ -221,7 +221,7 @@ class KernelLicenseManager:
         if not isinstance(verifier, KernelLicenseVerifier):
             raise TypeError("verifier must be a KernelLicenseVerifier")
         self._verifier = verifier
-        self._document = document
+        self._document = deepcopy(document)
 
     @property
     def has_document(self) -> bool:
