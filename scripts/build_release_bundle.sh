@@ -12,6 +12,8 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 command -v "$PYTHON" >/dev/null 2>&1 || fail "Python interpreter '$PYTHON' not found."
 command -v "$NODE" >/dev/null 2>&1 || fail "Node.js executable '$NODE' not found."
 command -v "$NPM" >/dev/null 2>&1 || fail "npm executable '$NPM' not found."
+command -v tar >/dev/null 2>&1 || fail "tar is required to create the release archive."
+command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is required to verify the release archive."
 
 "$PYTHON" - <<'PY'
 import sys
