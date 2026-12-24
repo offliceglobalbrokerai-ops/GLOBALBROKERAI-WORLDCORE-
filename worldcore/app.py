@@ -1015,6 +1015,32 @@ def create_app(
         require_omega_operator(request)
         return omega.module_inventory()
 
+    @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
+    def omega_enable_module(module_id: str, request: Request) -> dict[str, object]:
+        """Enable a registered module through OMEGA's kernel lifecycle authority."""
+        require_omega_operator(request)
+        try:
+            return omega.enable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="OMEGA kernel authority unavailable") from exc
+
+    @application.post("/omega/modules/{module_id}/disable", tags=["omega"])
+    def omega_disable_module(module_id: str, request: Request) -> dict[str, object]:
+        """Disable a module through OMEGA with dependency safety enforced by Kernel."""
+        require_omega_operator(request)
+        try:
+            return omega.disable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail="OMEGA kernel authority unavailable") from exc
+
     @application.post("/omega/workers/start", tags=["omega"])
     def omega_start_workers(request: Request) -> dict[str, object]:
         """Explicitly start the bounded local AI worker fleet."""
