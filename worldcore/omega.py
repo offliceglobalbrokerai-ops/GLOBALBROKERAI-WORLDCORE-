@@ -9,6 +9,7 @@ from worldcore.kernel import Kernel, ModuleState, ModuleDescriptor
 from worldcore.kernel.events import Event
 from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
+from worldcore.omega_brain import OmegaCentralBrain
 
 
 def _serialized_omega_mutation(method):
@@ -32,6 +33,7 @@ class OmegaControlPlane:
 
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
+        self.brain = OmegaCentralBrain()
         self._services: dict[str, object] = {}
         agent_database_path = (
             ":memory:"
@@ -46,6 +48,11 @@ class OmegaControlPlane:
             current = kernel.register_module(self.module_id, self.version)
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id)
+
+    def plan_objective(self, objective: str) -> dict[str, Any]:
+        """Create a reviewable Central Brain plan; never execute its steps."""
+        self._require_authority()
+        return self.brain.plan(objective).to_dict()
 
     async def submit_agent_task(
         self, task_id: str, agent_id: str, objective: str
@@ -86,6 +93,7 @@ class OmegaControlPlane:
                 "state": authority.state.value,
             },
             "health": health,
+            "central_brain": {"version": self.brain.version, "mode": "deterministic_policy_planner", "execution_enabled": False},
             "modules": [
                 {
                     "module_id": item.module_id,
