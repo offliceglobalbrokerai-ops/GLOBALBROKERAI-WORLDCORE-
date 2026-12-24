@@ -144,6 +144,7 @@ class OmegaControlPlane:
                 "mode": "deterministic_policy_planner",
                 "execution_enabled": False,
             },
+            "context_intelligence": self.context.summary(),
             "modules": [
                 {
                     "module_id": item.module_id,
