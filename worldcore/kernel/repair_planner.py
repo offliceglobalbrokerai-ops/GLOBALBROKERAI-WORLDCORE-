@@ -65,7 +65,7 @@ class KernelRepairPlanner:
             proposal = self._PROPOSALS.get(str(check))
             if proposal is None:
                 continue
-            operation, risk, reversible = proposal
+            operation, risk, _ = proposal
             proposals.append({
                 "finding": str(check),
                 "severity": str(finding.get("severity", "unknown")),
