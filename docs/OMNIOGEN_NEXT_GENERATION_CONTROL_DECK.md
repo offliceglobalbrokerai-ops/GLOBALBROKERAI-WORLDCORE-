@@ -104,3 +104,16 @@ Read-only endpoints:
 The OMNIOGEN panel includes a live Evidence Ledger view that reads these endpoints and displays chain status, verified count, receipt events, and hash prefixes. Regression tests cover a valid lifecycle chain and detection of a modified receipt payload.
 
 Security boundary: this is tamper-evident integrity checking, not a digital signature or immutable external anchoring. An attacker able to rewrite the complete local database can recompute the chain. Signed receipts, protected key custody, external checkpoint anchoring, tenant/owner isolation, and comprehensive execution-boundary coverage remain future work. No test or frontend build result is claimed until executed.
+
+
+## OMNIOGEN technical operations panel
+
+The frontend entry point now presents OMNIOGEN as the primary control center and exposes five navigable views:
+
+- **Operational overview:** live reads from kernel health, module registry, plugins, AI tasks, mission contracts, and evidence verification endpoints. Failed sources are reported rather than silently treated as healthy.
+- **Mission Contracts:** create a bounded mission, inspect stored contracts, request a server authorization check, and revoke an active contract.
+- **Evidence Ledger:** inspect hash-chained receipts and re-run integrity verification.
+- **AI Workforce:** inspect actual task records and their provider/model/status.
+- **Plugin Control:** inspect registered plugins and distinguish requested permissions from granted permissions.
+
+The overview also shows the intended Proof-Carrying Execution pipeline and marks architecture-only modules separately from partially implemented backend features. UI presence is not treated as proof that a backend capability is complete. Frontend type-check/build and backend test execution are still required before release.
