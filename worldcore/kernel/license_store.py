@@ -51,7 +51,7 @@ class LicenseDocumentStore:
             raise ValueError("refusing to write through a symbolic link")
         encoded = (
             json.dumps(safe_document, ensure_ascii=False, sort_keys=True, indent=2)
-            + "\\n"
+            + "\n"
         ).encode("utf-8")
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent
