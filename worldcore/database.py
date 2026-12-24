@@ -140,6 +140,30 @@ class TaskStore:
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
+    def release_task_claim(self, task_id: str) -> bool:
+        """Return a policy-denied claim to queued without counting an execution attempt."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT attempt_count FROM tasks WHERE task_id=? AND status='running'",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            released = connection.execute(
+                """UPDATE tasks SET status='queued', attempt_count=MAX(0, attempt_count - 1),
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id=? AND status='running'""",
+                (task_id,),
+            )
+            if released.rowcount != 1:
+                return False
+            connection.execute(
+                "DELETE FROM task_attempts WHERE task_id=? AND attempt_number=? AND status='running'",
+                (task_id, row["attempt_count"]),
+            )
+        return True
+
     def retry_failed_task(
         self, task_id: str, *, impact_approval_id: str | None = None,
         tenant_id: str | None = None,
