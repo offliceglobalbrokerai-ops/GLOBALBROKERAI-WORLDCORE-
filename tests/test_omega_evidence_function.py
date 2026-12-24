@@ -98,6 +98,30 @@ def test_decision_governance_and_execution_are_recorded_in_shared_evidence(tmp_p
         kernel.close()
 
 
+def test_central_brain_planning_and_runtime_are_recorded_in_shared_evidence(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-central-brain.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        plan = omega.plan_objective("Review the OMEGA architecture")
+        plan_activity = omega.subfunction_evidence_activity(
+            "pico.omega.central_brain.009"
+        )
+        assert len(plan_activity) == 1
+        assert plan_activity[0]["operation"] == "central_brain.plan_objective"
+        assert plan_activity[0]["outcome"] == plan["decision"]
+        assert plan_activity[0]["details"]["execution_authorized"] is False
+
+        check_id = "pico.omega.central_brain.100"
+        result = omega.execute_subfunction(check_id)
+        activity = omega.subfunction_evidence_activity(check_id)
+        assert result["executed"] is True
+        assert len(activity) == 1
+        assert activity[0]["operation"] == "central_brain_subfunction.execute"
+        assert activity[0]["outcome"] == "completed"
+    finally:
+        kernel.close()
+
+
 def test_evidence_rejects_invalid_transitions_and_unknown_ids(tmp_path):
     kernel = Kernel(tmp_path / "evidence-invalid.db")
     try:
