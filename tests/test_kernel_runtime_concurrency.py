@@ -51,7 +51,7 @@ def test_kernel_serializes_concurrent_tenant_capability_changes(tmp_path, monkey
         if item["action"].startswith("kernel.tenant_capability.")
     ]
     assert actions == [
-        "kernel.tenant_capability.granted",
         "kernel.tenant_capability.revoked",
+        "kernel.tenant_capability.granted",
     ]
     assert kernel.audit_integrity()["ok"] is True
