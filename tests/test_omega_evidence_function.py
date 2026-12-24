@@ -1,0 +1,63 @@
+"""Tests for OMEGA-wide subfunction evidence and control."""
+import pytest
+from worldcore.kernel import Kernel
+from worldcore.omega import OmegaControlPlane
+from worldcore.omega_evidence_function_registry import OMEGA_EVIDENCE_CENTER_ID
+
+def test_evidence_registry_has_100_linked_subfunctions(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-registry.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        catalog = omega.list_evidence_functions()
+        assert catalog["validation"]["valid"] is True
+        assert len(catalog["subfunctions"]) == 100
+        assert [x["sequence"] for x in catalog["subfunctions"]] == list(range(1, 101))
+        assert all(x["parent_function_id"] == OMEGA_EVIDENCE_CENTER_ID for x in catalog["subfunctions"])
+    finally:
+        kernel.close()
+
+def test_evidence_center_manages_all_500_subfunctions(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-global.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        catalog = omega.list_functions()
+        assert catalog["main_function_count"] == 5
+        assert catalog["total_subfunction_count"] == 500
+        assert catalog["all_links_valid"] is True
+        evidence = omega.synchronize_subfunction_evidence()
+        assert evidence["registered_count"] == 500
+        assert evidence["evidence_count"] == 500
+    finally:
+        kernel.close()
+
+def test_evidence_status_lifecycle_is_persistent_and_audited(tmp_path):
+    database = tmp_path / "evidence-lifecycle.db"
+    kernel = Kernel(database)
+    try:
+        omega = OmegaControlPlane(kernel)
+        omega.synchronize_subfunction_evidence()
+        function_id = "pico.omega.central_brain.001"
+        active = omega.transition_subfunction_evidence(function_id, "active", "operator", "approved")
+        assert active["status"] == "active"
+        assert len(omega.subfunction_evidence_history(function_id)) == 1
+        assert any(x["function_id"] == function_id for x in omega.list_subfunction_evidence(status="active"))
+    finally:
+        kernel.close()
+    reopened = Kernel(database)
+    try:
+        omega = OmegaControlPlane(reopened)
+        assert omega.get_subfunction_evidence(function_id)["status"] == "active"
+    finally:
+        reopened.close()
+
+def test_evidence_rejects_invalid_transitions_and_unknown_ids(tmp_path):
+    kernel = Kernel(tmp_path / "evidence-invalid.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        omega.synchronize_subfunction_evidence()
+        with pytest.raises(ValueError):
+            omega.transition_subfunction_evidence("pico.omega.central_brain.001", "completed")
+        with pytest.raises(KeyError):
+            omega.get_subfunction_evidence("unknown.subfunction")
+    finally:
+        kernel.close()
