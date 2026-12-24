@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from worldcore.kernel import Kernel
+from worldcore.kernel import Kernel, RepairHandler
 from worldcore.kernel.snapshot_codec import KernelAeadSnapshotCodec
 
 
@@ -113,3 +113,47 @@ def test_kernel_loads_configured_recovery_keyring_from_environment(monkeypatch, 
     kernel = Kernel(tmp_path / "recovery-codec-env.sqlite3")
 
     assert isinstance(kernel.repair_planner._snapshot_codec, KernelAeadSnapshotCodec)
+
+
+
+def test_aes_gcm_codec_persists_and_restores_real_repair_snapshot(tmp_path):
+    database = tmp_path / "omniogen-aes-gcm-repair.sqlite3"
+    codec = KernelAeadSnapshotCodec({"runtime-key": b"q" * 32}, active_key_id="runtime-key")
+    rollback_values = []
+    handler = RepairHandler(
+        backup=lambda _context: {"before": "sensitive-backup-marker"},
+        apply=lambda _context: {"changed": True},
+        verify=lambda _context: True,
+        rollback=lambda snapshot, _context: rollback_values.append(snapshot["before"]),
+    )
+    kernel = Kernel(database, repair_snapshot_codec=codec)
+    kernel.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    plan = kernel.repair_planner.create_plan({
+        "status": "attention_required",
+        "findings": [{
+            "check": "module_dependencies",
+            "severity": "high",
+            "recommendation": "Review module dependency state.",
+        }],
+    })
+    kernel.repair_planner.approve(
+        plan["plan_id"], approver_id="operator-1", plan_digest=plan["plan_digest"],
+    )
+
+    applied = kernel.repair_planner.execute(
+        plan["plan_id"], approver_id="operator-1",
+    )
+
+    assert applied["status"] == "applied"
+    stored = kernel.store.get_repair_snapshot(plan["plan_id"])
+    assert stored is not None
+    assert b"sensitive-backup-marker" not in stored["ciphertext"]
+
+    restarted = Kernel(database, repair_snapshot_codec=codec)
+    restarted.repair_planner.register_handler("module_dependency_reconciliation", handler)
+    rolled_back = restarted.repair_planner.rollback(
+        plan["plan_id"], approver_id="operator-1",
+    )
+
+    assert rolled_back["status"] == "rolled_back"
+    assert rollback_values == ["sensitive-backup-marker"]
