@@ -15,6 +15,7 @@ from worldcore.omega_function_runtime import OmegaSubfunctionRuntime
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
+from worldcore.omega_service_bindings import build_native_service_bindings
 
 
 def _serialized_omega_mutation(method):
@@ -40,7 +41,6 @@ class OmegaControlPlane:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
         self.function_registry = OmegaFunctionRegistry()
-        self.subfunction_runtime = OmegaSubfunctionRuntime(self)
         self.decision_engine = OmegaDecisionEngine()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -66,6 +66,8 @@ class OmegaControlPlane:
             current = kernel.register_module(self.module_id, self.version)
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id)
+        self._services = build_native_service_bindings(self)
+        self.subfunction_runtime = OmegaSubfunctionRuntime(self)
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
