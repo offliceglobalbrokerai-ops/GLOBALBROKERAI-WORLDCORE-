@@ -54,7 +54,6 @@ class WindowsJobObject:
 
     _KILL_ON_JOB_CLOSE = 0x00002000
     _EXTENDED_LIMIT_INFORMATION = 9
-    _RESUME_THREAD_FAILED = 0xFFFFFFFF
 
     def __init__(self) -> None:
         if not hasattr(ctypes, "WinDLL"):
