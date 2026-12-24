@@ -64,7 +64,9 @@ class Kernel:
             self._restore()
             saved_license = self.config.get("kernel.license.document")
             if self.license_manager is not None and saved_license is not None:
-                self.license_manager = KernelLicenseManager(\n                    license_verifier, saved_license["value"]\n                )
+                self.license_manager = KernelLicenseManager(
+                    license_verifier, saved_license["value"]
+                )
         except Exception:
             self._closed = True
             raise
