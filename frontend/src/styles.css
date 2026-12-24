@@ -115,3 +115,5 @@
 .kernel-notice{margin-bottom:14px;padding:10px 12px;border:1px solid #32654f;background:#142b25;color:#9fe0c0;border-radius:6px;font-size:11px}
 @media(max-width:850px){.kernel-form,.kernel-access-form,.kernel-config-form{grid-template-columns:1fr 1fr}.kernel-form .primary{width:100%}.kernel-health-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.kernel-heading{flex-direction:column}.kernel-heading-actions{width:100%;justify-content:space-between}.kernel-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.kernel-health-grid,.kernel-audit-grid{grid-template-columns:1fr}.kernel-form,.kernel-access-form,.kernel-config-form{grid-template-columns:1fr}.kernel-module,.kernel-config-item{align-items:flex-start;flex-direction:column}.kernel-actions{width:100%}.kernel-actions button{flex:1}}
+
+.kernel-login{max-width:680px;margin:0 auto 18px}.kernel-login-form{display:grid;gap:10px;max-width:460px}.kernel-login-form label{font-size:11px;color:#aab8c7}.kernel-login-form .primary{margin-top:8px}
