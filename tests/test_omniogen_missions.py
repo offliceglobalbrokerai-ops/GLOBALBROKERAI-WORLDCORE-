@@ -616,11 +616,22 @@ def test_impact_preview_records_real_request_actor_in_approval_evidence(tmp_path
     preview = client.post("/omniogen/impact-preview", headers=headers, json={
         "mission_id": mission.json()["mission_id"], "action": "ai.task.execute",
         "target": "ollama:small", "capability": "ai.execute",
-        "external_side_effect": True, "context": {"task_prompt": "actor audit"},
+        "external_side_effect": True, "context": {
+            "task_prompt": "actor audit",
+            "dependency_graph": {
+                "nodes": [
+                    {"id": "ollama:small", "label": "AI provider", "kind": "external", "criticality": "medium"},
+                    {"id": "workspace-data", "label": "Workspace data", "kind": "data", "criticality": "critical"},
+                ],
+                "edges": [{"source": "ollama:small", "target": "workspace-data", "relation": "writes"}],
+            },
+        },
     })
     assert preview.status_code == 200
     preview_id = preview.json()["preview_id"]
     assert preview.json()["requested_by"].startswith("api-admin:")
+    assert preview.json()["dependency_graph"]["status"] == "analyzed"
+    assert preview.json()["dependency_graph"]["downstream"] == ["workspace-data"]
     expected_actor = "api-admin:" + hashlib.sha256(b"impact-admin-test-token").hexdigest()[:16]
     with app.state.impact_approval_store._connect() as db:
         saved = db.execute(
