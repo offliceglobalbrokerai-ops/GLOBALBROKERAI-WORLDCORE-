@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -15,10 +16,23 @@ class FakeProvider:
         return ProviderResponse(text=f"result:{prompt}", provider=self.name, model=model)
 
 
+def _mission_contract(client: TestClient) -> str:
+    response = client.post("/omniogen/missions", json={
+        "module_id": "worldcore.ai-runtime",
+        "purpose": "Execute a bounded AI task",
+        "capabilities": ["ai.execute"],
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "max_steps": 10,
+    })
+    assert response.status_code == 201
+    return response.json()["mission_id"]
+
+
 def test_task_api_creates_lists_and_reads_task(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "api.sqlite3"))
+    mission_id = _mission_contract(client)
     response = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
+        "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen", "mission_contract_id": mission_id}
     )
     assert response.status_code == 201
     task = response.json()
@@ -32,6 +46,9 @@ def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
     assert client.post(
         "/tasks", json={"prompt": "", "provider": "ollama", "model": "qwen"}
     ).status_code == 422
+    assert client.post(
+        "/tasks", json={"prompt": "missing contract", "provider": "ollama", "model": "qwen"}
+    ).status_code == 422
     assert client.get("/tasks/not-a-real-id").status_code == 404
 
 
@@ -39,8 +56,9 @@ def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
     client = TestClient(create_app(tmp_path / "api.sqlite3", orchestrator))
+    mission_id = _mission_contract(client)
     created = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "local-test", "model": "fake-model"}
+        "/tasks", json={"prompt": "hello", "provider": "local-test", "model": "fake-model", "mission_contract_id": mission_id}
     ).json()
     response = client.post(f"/tasks/{created['task_id']}/run")
     assert response.status_code == 200
@@ -51,8 +69,9 @@ def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
 
 def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
     client = TestClient(create_app(tmp_path / "api.sqlite3", AIOrchestrator()))
+    mission_id = _mission_contract(client)
     created = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "paid-cloud", "model": "model"}
+        "/tasks", json={"prompt": "hello", "provider": "paid-cloud", "model": "model", "mission_contract_id": mission_id}
     ).json()
     response = client.post(f"/tasks/{created['task_id']}/run")
     assert response.status_code == 502
