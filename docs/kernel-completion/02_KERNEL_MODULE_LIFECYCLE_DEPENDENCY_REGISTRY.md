@@ -22,12 +22,12 @@ Canonical states:
 - `FAILED`: activation or health check failed;
 - `UNREGISTERED`: removed from active registry while historical records remain.
 
-The current registry exposes registered/enabled/disabled. Add new states only with an explicit compatibility migration and a transition table. Existing public state values must not be reinterpreted.
+The current registry exposes registered/enabled/disabled. Add new states only with an explicit compatibility migration and a transition table. Each module also carries a persisted `kernel_api_constraint` (stable semantic-version range, default `*` for legacy registrations). Activation checks this range against `Kernel.API_VERSION` before changing state. On restart, previously enabled modules that are no longer API-compatible (or whose dependency chain cannot be enabled) are held in the in-memory `REGISTERED` state; their durable metadata and prior state are not overwritten. Operators can inspect and upgrade the module before re-enabling it. Existing public state values must not be reinterpreted.
 
 ## 3. Transition rules
 
 - A module cannot register twice under the same tenant and module identity/version key.
-- Dependencies must exist, be valid and satisfy declared version ranges before activation. The registry now supports stable MAJOR.MINOR.PATCH constraints using exact versions, comparison terms, caret ranges and tilde ranges; these constraints are persisted with module metadata, included in registration audit events, preserved through enable/disable transitions, and revalidated on enable and restart.
+- Dependencies must exist, be valid and satisfy declared version ranges before activation. The module's declared Kernel API range must also include the running Kernel API version; legacy modules without this metadata retain the wildcard compatibility default. The registry now supports stable MAJOR.MINOR.PATCH constraints using exact versions, comparison terms, caret ranges and tilde ranges; these constraints are persisted with module metadata, included in registration audit events, preserved through enable/disable transitions, and revalidated on enable and restart.
 - Cycles are rejected with a diagnostic path.
 - Dependencies are enabled before dependents.
 - Dependents are quiesced/disabled before dependencies.
