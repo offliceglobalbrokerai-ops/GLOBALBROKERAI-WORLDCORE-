@@ -9,6 +9,7 @@ export type OmegaStatus = {
   initialized_service_count: number;
   external_component_count: number;
   agent_count: number;
+  central_brain: { version: string; mode: string; execution_enabled: boolean };
   agent_fleet: { agent_count: number; configured_handler_count: number; max_concurrency: number; queued_count: number; execution_mode: string };
   external_components: Array<{
     path: string;
@@ -18,6 +19,12 @@ export type OmegaStatus = {
     integration_state: string;
   }>;
   services: Record<string, { initialized: boolean; implementation: string | null }>;
+};
+
+export type OmegaBrainPlan = {
+  objective: string; domain: string; risk_level: string; decision: string;
+  rationale: string; approval_required: boolean; execution_authorized: boolean;
+  steps: Array<{ step_id: string; title: string; owner_agent_id: string; purpose: string; requires_human_approval: boolean }>;
 };
 
 export type EntitlementCatalogue = {
@@ -105,6 +112,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
+  omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
   omegaSetModuleState: (moduleId: string, enabled: boolean) =>
     request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
