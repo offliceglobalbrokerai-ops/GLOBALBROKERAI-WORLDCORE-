@@ -624,14 +624,14 @@ def test_kernel_store_creates_verified_backup_before_schema_upgrade(tmp_path, mo
     upgraded = KernelStore(database)
     report = upgraded.integrity_check()
     backup_path = report["last_migration_backup"]
-    assert report["schema_version"] == 2
+    assert report["schema_version"] == 3
     assert backup_path
     assert Path(backup_path).is_file()
     assert Path(backup_path).stat().st_mode & 0o077 == 0
     assert upgraded.list_modules()[0]["module_id"] == "upgrade-preserve"
 
     backup = sqlite3.connect(backup_path)
-    assert backup.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert backup.execute("PRAGMA user_version").fetchone()[0] == 2
     assert backup.execute(
         "SELECT module_id FROM kernel_modules WHERE module_id='upgrade-preserve'"
     ).fetchone()[0] == "upgrade-preserve"
@@ -659,7 +659,7 @@ def test_failed_schema_upgrade_rolls_back_and_keeps_pre_migration_backup(tmp_pat
         KernelStore(database)
 
     connection = sqlite3.connect(database)
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
     assert connection.execute(
         "SELECT module_id FROM kernel_modules WHERE module_id='rollback-preserve'"
     ).fetchone()[0] == "rollback-preserve"
@@ -690,7 +690,7 @@ def test_kernel_store_refuses_migration_when_backup_creation_fails(tmp_path, mon
         KernelStore(database)
 
     connection = sqlite3.connect(database)
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
     assert connection.execute(
         "SELECT module_id FROM kernel_modules WHERE module_id='must-remain'"
     ).fetchone()[0] == "must-remain"
