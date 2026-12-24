@@ -1,12 +1,9 @@
 from datetime import datetime, timedelta, timezone
-import json
+import base64
 import os
-from pathlib import Path
 import stat
 
 import pytest
-from cryptography.hazmat.primitives import serialization
-
 from tools.kernel_license_issuer import generate_keypair, issue_license
 from worldcore.kernel.licensing import KernelLicenseVerifier
 
@@ -45,7 +42,7 @@ def test_issued_document_is_accepted_by_customer_verifier(tmp_path):
         private_path=private_path,
         password="a-long-test-password",
     )
-    public_key = __import__("base64").b64decode(manifest["public_key_base64"])
+    public_key = base64.b64decode(manifest["public_key_base64"])
     result = KernelLicenseVerifier({"release-test": public_key}).verify(
         document, tenant_id="tenant-test"
     )
