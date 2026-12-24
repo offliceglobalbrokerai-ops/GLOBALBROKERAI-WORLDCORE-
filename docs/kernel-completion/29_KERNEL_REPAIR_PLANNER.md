@@ -3,9 +3,12 @@
 ## Scope
 
 The Repair Planner is an approval-gated orchestration component attached to
-`Kernel.repair_planner`. Plan and approval metadata is persisted in the kernel
-SQLite database. Recovery snapshots remain process-local and are never written
-to the plan table. It converts Self-Doctor findings into bounded,
+`Kernel.repair_planner`. Plan and approval metadata is persisted in the kernel SQLite database. Recovery
+snapshots are stored separately as opaque ciphertext only when a trusted snapshot
+codec is explicitly configured. The codec must provide authenticated encryption,
+key management outside the customer database, and context binding to the plan and
+operation. The kernel stores a SHA-256 digest of ciphertext for corruption detection;
+that digest is not a substitute for authenticated encryption. It converts Self-Doctor findings into bounded,
 reviewable proposals. Findings are re-ranked with the shared deterministic
 `fixed-severity-v1` prioritizer before proposals are created, so caller-supplied
 input order cannot lower a critical finding beneath a lower-severity finding.
@@ -58,9 +61,16 @@ non-executable until a separately reviewed implementation is supplied.
 ## Current limitations
 
 Plan and approval metadata survives process restart in the `kernel_repair_plans`
-table. The planner deliberately does not persist arbitrary recovery snapshot
-objects: handlers may return sensitive or non-serializable material, and this
-release has no dedicated encrypted snapshot vault or key-rotation contract.
+table. The planner never persists plaintext or arbitrary recovery snapshot objects.
+Without a configured trusted codec, snapshots remain process-local and an applied
+plan becomes `recovery_required` after restart. With a codec, only non-empty
+ciphertext bytes are stored in the separate `kernel_repair_snapshots` table.
+The codec is responsible for authenticated encryption, key lifecycle, and binding
+the ciphertext to the supplied plan/operation context. If ciphertext integrity or
+decryption fails, the plan is quarantined as `recovery_required` and rollback is
+blocked. A successful rollback deletes the stored ciphertext. In-flight states
+remain manual-recovery cases after restart because the exact point of interruption
+is uncertain.
 On load, each persisted plan is checked against its immutable-content digest.
 A mismatch is quarantined as `integrity_error` and all actions are blocked.
 After restart, a plan found in `executing`, `applied`, `rolling_back`,
@@ -142,3 +152,16 @@ The digest is an integrity consistency check, not a cryptographic signature or
 protection against an attacker who can rewrite both the database and application
 process memory. The new tampering tests are source additions and have not been
 executed in this environment.
+
+
+## Encrypted snapshot codec contract
+
+Pass `repair_snapshot_codec` to `Kernel(...)`. The trusted codec must expose
+`seal(snapshot, context) -> non-empty bytes` and
+`open(ciphertext, context) -> snapshot`. Production implementations must use
+authenticated encryption (AEAD), bind the plan ID and operation as associated
+context, keep keys outside the customer database, support key rotation, and fail
+closed on authentication errors. The built-in SQLite layer stores ciphertext only
+and verifies its SHA-256 digest before decryption. No default codec or encryption
+key is supplied by the Kernel. The test codec is deliberately non-cryptographic
+and is not suitable for production.
