@@ -22,6 +22,7 @@ def test_omega_audit_history_unifies_kernel_and_context_records(tmp_path, monkey
     assert payload["source"] == "kernel_audit_log_and_omega_context"
     assert any(row["action"] == "test.audit.entry" for row in payload["audit_entries"])
     assert any(row["subject"] == "audit.test" for row in payload["decisions"])
+    assert any(row["action"] == "omega.context.decision.recorded" for row in payload["audit_entries"])
     assert payload["events"]
 
     integrity = client.get("/omega/audit/integrity")
