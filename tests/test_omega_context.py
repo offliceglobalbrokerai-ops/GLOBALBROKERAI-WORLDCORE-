@@ -112,13 +112,13 @@ def test_context_store_supports_in_memory_database():
 
 def test_omega_module_graph_uses_live_kernel_dependencies(tmp_path):
     kernel = Kernel(tmp_path / "module-graph.sqlite3")
-    kernel.register_module("worldcore.crm", "1.0.0", ("worldcore.identity",))
     omega = OmegaControlPlane(kernel)
+    omega.register_module("worldcore.crm", "1.0.0", ("worldcore.omega",))
     graph = omega.module_dependency_graph()
 
     assert {"module_id": "worldcore.crm", "version": "1.0.0", "state": "registered"} in graph["nodes"]
     assert {
         "source_module": "worldcore.crm",
-        "target_module": "worldcore.identity",
+        "target_module": "worldcore.omega",
         "relation": "depends_on",
     } in graph["edges"]
