@@ -11,6 +11,8 @@ def _lifecycle_synchronized(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
         with self._lifecycle_lock:
+            if getattr(self, "_closed", False):
+                raise RuntimeError("kernel is closed")
             return method(self, *args, **kwargs)
     return wrapped
 
@@ -35,6 +37,7 @@ class Kernel:
 
     def __init__(self, database_path: str | Path = "data/worldcore.db") -> None:
         self._lifecycle_lock = RLock()
+        self._closed = False
         self.registry = ModuleRegistry()
         self.policy = CapabilityPolicy()
         self.events = EventBus()
@@ -348,11 +351,15 @@ class Kernel:
 
     @_lifecycle_synchronized
     def close(self) -> None:
-        """Close the kernel's persistent store and reject further store-backed work."""
-        self.store.close()
+        """Close the kernel's persistent store and reject further operations."""
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self.store.close()
+            self._closed = True
 
     def __enter__(self) -> "Kernel":
-        if self.store._closed:
+        if self._closed:
             raise RuntimeError("kernel is closed")
         return self
 
