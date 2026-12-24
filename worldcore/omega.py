@@ -11,6 +11,7 @@ from worldcore.component_registry import list_pinned_components
 from worldcore.agents import AgentFleet
 from worldcore.omega_brain import OmegaCentralBrain
 from worldcore.omega_context import OmegaContextStore
+from worldcore.omega_coordination import OmegaCoordinationEngine
 
 
 def _serialized_omega_mutation(method):
@@ -44,6 +45,14 @@ class OmegaControlPlane:
         )
         self.agent_fleet = AgentFleet(
             max_concurrency=4, database_path=agent_database_path
+        )
+        self.coordination = OmegaCoordinationEngine(
+            self.brain,
+            self.agent_fleet,
+            kernel.store.database_path,
+            lambda name, payload, actor: self.kernel.record_event(
+                name, payload, actor_id=actor
+            ),
         )
         current = kernel.registry.get(self.module_id)
         if current is None:
@@ -209,6 +218,46 @@ class OmegaControlPlane:
         self._require_authority()
         return self.agent_fleet.store.list_tasks(500)
 
+    def create_agent_workflow(self, objective: str, max_attempts: int = 3):
+        self._require_authority()
+        return self.coordination.create_workflow(objective, max_attempts)
+
+    def get_agent_workflow(self, workflow_id: str):
+        self._require_authority()
+        return self.coordination.get_workflow(workflow_id)
+
+    def list_agent_workflows(self, limit: int = 100):
+        self._require_authority()
+        return self.coordination.list_workflows(limit)
+
+    def approve_agent_workflow(self, workflow_id: str, approved_by: str):
+        self._require_authority()
+        return self.coordination.approve_workflow(workflow_id, approved_by)
+
+    async def dispatch_agent_workflow(self, workflow_id: str):
+        self._require_authority()
+        return await self.coordination.dispatch_ready(workflow_id)
+
+    def reconcile_agent_workflow(self, workflow_id: str):
+        self._require_authority()
+        return self.coordination.reconcile(workflow_id)
+
+    def retry_agent_workflow_step(self, workflow_id: str, step_id: str):
+        self._require_authority()
+        return self.coordination.retry_step(workflow_id, step_id)
+
+    def pause_agent_workflow(self, workflow_id: str, description: str, severity: str = "high"):
+        self._require_authority()
+        return self.coordination.pause_for_conflict(workflow_id, description, severity)
+
+    def resume_agent_workflow(self, workflow_id: str):
+        self._require_authority()
+        return self.coordination.resume_workflow(workflow_id)
+
+    def cancel_agent_workflow(self, workflow_id: str):
+        self._require_authority()
+        return self.coordination.cancel_workflow(workflow_id)
+
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
         authority = self.kernel.registry.get(self.module_id)
@@ -253,6 +302,7 @@ class OmegaControlPlane:
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
             "agent_fleet": self.agent_fleet.status(),
+            "agent_coordination": self.coordination.status(),
             "agent_count": len(self.agent_fleet.status()["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
