@@ -73,7 +73,7 @@ def test_impact_preview_is_side_effect_free_and_records_evidence(tmp_path):
     assert "context_sha256" in stored_plan
 
 
-def test_impact_preview_requires_approval_for_external_or_irreversible_actions(tmp_path):
+def test_impact_preview_requires_approval_for_irreversible_actions(tmp_path):
     client = TestClient(create_app(tmp_path / "impact-approval.sqlite3"))
     mission = _mission(client)
     result = client.post("/omniogen/impact-preview", json=_plan(
@@ -83,7 +83,6 @@ def test_impact_preview_requires_approval_for_external_or_irreversible_actions(t
     assert result.json()["decision"] == "approval_required"
     assert result.json()["approval_required"] is True
     assert result.json()["risk"] in {"high", "critical"}
-    assert "external_side_effect" in result.json()["risk_factors"]
     assert "irreversible_action" in result.json()["risk_factors"]
     assert result.json()["execution_started"] is False
     current = client.get(f"/omniogen/missions/{mission['mission_id']}").json()
@@ -221,7 +220,7 @@ def test_tenant_impact_preview_is_organization_scoped(tmp_path):
 
     pending = client.post(
         f"/organizations/{org_a}/omniogen/impact-preview", headers=owner_a,
-        json=_plan(mission_id, external_side_effect=True),
+        json=_plan(mission_id, reversibility="irreversible"),
     )
     assert pending.status_code == 200
     assert pending.json()["approval_status"] == "pending"
@@ -262,6 +261,7 @@ def test_approved_preview_is_bound_to_exact_task_and_consumed_once(tmp_path):
     ))
     assert preview.status_code == 200
     assert preview.json()["decision"] == "approval_required"
+    assert "external_side_effect" in preview.json()["risk_factors"]
     assert len(preview.json()["plan_hash"]) == 64
     alternate_prompt = client.post("/omniogen/impact-preview", json=_plan(
         mission["mission_id"], target="remote-provider:small", external_side_effect=True,
