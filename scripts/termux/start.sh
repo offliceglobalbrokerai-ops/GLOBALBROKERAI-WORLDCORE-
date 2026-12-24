@@ -11,5 +11,14 @@ if [ ! -x "$PYTHON" ]; then
   exit 1
 fi
 
+FRONTEND_DIR="$INSTALL_DIR/frontend/dist"
+if [ ! -f "$FRONTEND_DIR/index.html" ]; then
+  printf 'WORLDCORE production interface not found: %s\\n' "$FRONTEND_DIR" >&2
+  printf '%s\\n' "Run scripts/termux/install.sh or rebuild the frontend with npm run build."
+  exit 1
+fi
+
 cd "$INSTALL_DIR"
+export WORLDCORE_FRONTEND_DIR="$FRONTEND_DIR"
+export WORLDCORE_DATABASE_PATH="${WORLDCORE_DATABASE_PATH:-$INSTALL_DIR/data/worldcore.sqlite3}"
 exec "$INSTALL_DIR/.venv/bin/worldcore-serve" --host 127.0.0.1 --port 8000
