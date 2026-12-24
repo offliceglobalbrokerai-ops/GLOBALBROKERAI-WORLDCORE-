@@ -120,7 +120,8 @@ class Kernel:
                 entry.module_id, entry.version, entry.state.value, entry.dependencies,
                 event_id=event.event_id, event_name=event.name, payload=event.payload,
                 occurred_at=event.occurred_at.isoformat(),
-                dependency_constraints=entry.dependency_constraints, actor_id=actor_id,
+                dependency_constraints=entry.dependency_constraints,
+                kernel_api_constraint=entry.kernel_api_constraint, actor_id=actor_id,
             )
         except Exception:
             if previous is not None:
@@ -427,6 +428,8 @@ class Kernel:
                     self.registry.get(dependency).state is not ModuleState.ENABLED
                     for dependency in dependencies
                 ):
+                    if any(dependency in pending for dependency in dependencies):
+                        continue
                     self.registry.restore(module_id, ModuleState.REGISTERED)
                     pending.pop(module_id)
                     progressed = True
