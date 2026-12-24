@@ -80,6 +80,27 @@ attributed to the operator's account ID.
 
 Do not put passwords, bearer tokens or API credentials in kernel configuration.
 
+## Multiple independent installations
+
+The Kernel Control Center frontend is a shared software interface distributed
+with the repository. It does not create a shared control plane or shared
+customer database. Each deployment must use its own protected Kernel SQLite
+database, operator account configuration, backup location and service
+credentials. Never point unrelated customer deployments at the same writable
+Kernel database.
+
+The Control Center's **Installation** tab stores a display name and environment
+label under the `control_center.installation` key in that installation's own
+Kernel configuration store. The existing authenticated, operator-only
+configuration endpoint writes this profile and records the mutation in that
+installation's audit chain. The profile is operational metadata, not a tenant
+isolation mechanism; isolation depends on separate databases, service
+processes, filesystem permissions and secrets for each deployment.
+
+Updating the shared frontend code changes the interface delivered by the next
+software release. It does not merge or overwrite the independent installation
+profiles or customer data.
+
 ## Operational boundaries
 
 - Keep the database and backup directories writable only by the service
