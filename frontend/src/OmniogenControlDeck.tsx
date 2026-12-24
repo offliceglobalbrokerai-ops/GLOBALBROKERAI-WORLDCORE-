@@ -6,7 +6,7 @@ type Props = { onMissionCreated?: () => void };
 type Module = { id: string; title: string; domain: string; description: string; advantage: string; status: "LIVE" | "PARTIAL" | "DESIGN"; capabilities: string[] };
 
 const modules: Module[] = [
-  { id: "mission", title: "Mission Contract", domain: "INTENT & AUTHORITY", description: "Každý úkol dostane explicitní účel, seznam schopností, zakázané akce, expiraci a rozpočet.", advantage: "Oprávnění se kontrolují na serveru před autorizací a spotřeba rozpočtu se ukládá atomicky.", status: "LIVE", capabilities: ["Účel a rozsah úkolu", "Schopnosti a zakázané akce", "Expirace kontraktu", "Limity kroků, nákladů a dopadu"] },
+  { id: "mission", title: "Mission Contract", domain: "INTENT & AUTHORITY", description: "Každý úkol dostane explicitní účel, seznam schopností, zakázané akce, expiraci a rozpočet.", advantage: "Oprávnění se kontrolují na serveru před autorizací a spotřeba rozpočtu se ukládá atomicky.", status: "PARTIAL", capabilities: ["Účel a rozsah úkolu", "Schopnosti a zakázané akce", "Expirace kontraktu", "Limity kroků, nákladů a dopadu"] },
   { id: "evidence", title: "Execution Evidence", domain: "PROOF & AUDIT", description: "Každá životní událost kontraktu vytváří navázaný důkazní záznam.", advantage: "SHA-256 řetězec lze znovu přepočítat a odhalit pozměnění jednotlivého záznamu.", status: "PARTIAL", capabilities: ["Záznam vytvoření a autorizace", "Záznam zamítnutí a odvolání", "Ověření integrity řetězce", "Historie a hash každé události"] },
   { id: "governor", title: "Autonomy Governor", domain: "AUTONOMY LIMITS", description: "Pevné limity autonomie, které agent nesmí sám navýšit.", advantage: "Rozpočet kroků, nákladů a dopadu vynucuje serverová autorizační vrstva.", status: "PARTIAL", capabilities: ["Počet kroků", "Nákladové jednotky", "Jednotky dopadu", "Zamítnutí překročení limitu"] },
   { id: "impact", title: "Impact Preview", domain: "PRE-ACTION ANALYSIS", description: "Před akcí vyhodnotí dopady, vedlejší účinky a vratnost.", advantage: "Budoucí consequence graph propojí změnu s jejími závislostmi a provozními důsledky.", status: "DESIGN", capabilities: ["Graf závislostí", "Klasifikace vedlejších účinků", "Vratnost operace", "Vyžádání schválení"] },
@@ -147,7 +147,7 @@ export default function OmniogenControlDeck({ onMissionCreated }: Props) {
     {tab === "overview" && <>
       <div className="omni-grid">
         {modules.map((item) => <button key={item.id} className="omni-module" type="button" aria-pressed={selectedModule === item.id} onClick={() => setSelectedModule(item.id)}>
-          <div className="omni-domain">{item.domain}</div><h3>{item.title}</h3><p>{item.description}</p><span className={`omni-status ${item.status.toLowerCase()}`}>{item.status === "LIVE" ? "SERVER LIVE" : item.status === "PARTIAL" ? "ČÁSTEČNĚ NAPOJENO" : "ARCHITEKTURA"}</span>
+          <div className="omni-domain">{item.domain}</div><h3>{item.title}</h3><p>{item.description}</p><span className={`omni-status ${item.status.toLowerCase()}`}>{item.status === "LIVE" ? "LIVE API" : item.status === "PARTIAL" ? "IMPLEMENTOVÁNO / ČÁSTEČNĚ NAPOJENO" : "ARCHITEKTURA"}</span>
         </button>)}
       </div>
       <div className="omni-detail">
