@@ -51,6 +51,22 @@ export type Task = {
   created_at?: string;
 };
 
+export type MissionContract = {
+  mission_id: string;
+  module_id: string;
+  purpose: string;
+  capabilities: string[];
+  forbidden_actions: string[];
+  expires_at: string;
+  max_steps: number;
+  max_cost_units: number;
+  max_impact_units: number;
+  used_steps: number;
+  used_cost_units: number;
+  used_impact_units: number;
+  status: "active" | "revoked" | string;
+};
+
 export type Plugin = {
   plugin_id: string;
   version: string;
@@ -87,10 +103,17 @@ export const api = {
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
-  createTask: (payload: { prompt: string; provider: string; model: string }) =>
+  createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
     request<Task>(`/tasks/${encodeURIComponent(taskId)}/run`, { method: "POST" }),
+  missions: () => request<{ missions: MissionContract[] }>("/omniogen/missions"),
+  createMission: (payload: { module_id: string; purpose: string; capabilities: string[]; forbidden_actions: string[]; expires_at: string; max_steps: number; max_cost_units: number; max_impact_units: number }) =>
+    request<MissionContract>("/omniogen/missions", { method: "POST", body: JSON.stringify(payload) }),
+  authorizeMission: (missionId: string, payload: { capability: string; action: string; steps?: number; cost_units?: number; impact_units?: number }) =>
+    request<{ authorized: boolean; mission: MissionContract }>(`/omniogen/missions/${encodeURIComponent(missionId)}/authorize`, { method: "POST", body: JSON.stringify(payload) }),
+  revokeMission: (missionId: string) =>
+    request<{ mission_id: string; revoked: boolean }>(`/omniogen/missions/${encodeURIComponent(missionId)}/revoke`, { method: "POST" }),
   picoMetrics: () => request<{ metrics: PicoMetric[] }>("/pico/metrics"),
   picoHistory: (metricId: string) => request<{ metric_id: string; observations: PicoObservation[] }>(`/pico/metrics/${encodeURIComponent(metricId)}?limit=1000`),
   picoSummary: (metricId: string) => request<PicoSummary>(`/pico/metrics/${encodeURIComponent(metricId)}/summary`),
