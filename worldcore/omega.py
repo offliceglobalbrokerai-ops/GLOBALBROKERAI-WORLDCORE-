@@ -357,9 +357,17 @@ class OmegaControlPlane:
     def execute_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """Execute one explicitly implemented subfunction; adapter-gate the rest."""
+        """Execute one explicitly implemented subfunction and record its evidence."""
         self._require_authority()
-        return self.subfunction_runtime.execute(function_id, payload)
+        result = self.subfunction_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "central_brain_subfunction.execute",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "completed")),
+            details={"executed": result.get("executed", False),
+                     "required_adapter": result.get("required_adapter")},
+        )
+        return result
 
     def execute_chain(
         self,
@@ -370,12 +378,25 @@ class OmegaControlPlane:
     ) -> dict[str, Any]:
         """Execute an explicitly contracted, ordered PICO–OMEGA subfunction chain."""
         self._require_authority()
-        return self.subfunction_runtime.execute_chain(
+        result = self.subfunction_runtime.execute_chain(
             step_payloads,
             start_sequence=start_sequence,
             end_sequence=end_sequence,
             stop_on_error=stop_on_error,
         )
+        for step in result.get("results", []):
+            function_id = step.get("function_id")
+            if not isinstance(function_id, str):
+                continue
+            payload = step_payloads.get(step.get("sequence"), step_payloads.get(str(step.get("sequence")), {}))
+            self.evidence_function_runtime.record_activity(
+                function_id, "central_brain_subfunction.chain",
+                actor=str(payload.get("actor", "omega")) if isinstance(payload, dict) else "omega",
+                outcome=str(step.get("status", "unknown")),
+                details={"executed": step.get("executed", False),
+                         "chain_status": result.get("status")},
+            )
+        return result
 
     def list_decision_functions(self) -> dict[str, Any]:
         """List the second OMEGA main function and its 100 linked subfunctions."""
@@ -594,7 +615,15 @@ class OmegaControlPlane:
     def plan_objective(self, objective: str) -> dict[str, Any]:
         """Create a reviewable Central Brain plan; never execute its steps."""
         self._require_authority()
-        return self.brain.plan(objective).to_dict()
+        result = self.brain.plan(objective).to_dict()
+        self.evidence_function_runtime.record_activity(
+            "pico.omega.central_brain.009", "central_brain.plan_objective",
+            actor="omega", outcome=result["decision"],
+            details={"domain": result["domain"], "risk_level": result["risk_level"],
+                     "approval_required": result["approval_required"],
+                     "execution_authorized": False},
+        )
+        return result
 
     async def submit_agent_task(
         self, task_id: str, agent_id: str, objective: str
