@@ -18,7 +18,7 @@ class OmegaSubfunctionRuntime:
 
     def __init__(self, omega: Any) -> None:
         self.omega = omega
-        self.registry = omega.function_registry
+        self.registry = omega.function_registry\n        self.adapters = OmegaAdapterRegistry(omega)
         self._handlers: dict[int, Callable[[dict[str, Any]], Any]] = {
             1: self._receive_command,
             2: self._normalize_request,
