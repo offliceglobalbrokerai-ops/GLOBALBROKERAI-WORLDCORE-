@@ -13,6 +13,10 @@ from pydantic import BaseModel, Field
 
 
 class ImpactPlan(BaseModel):
+    MAX_CONTEXT_BYTES = 65_536
+    MAX_CONTEXT_DEPTH = 12
+    MAX_CONTEXT_NODES = 2_000
+
     mission_id: str = Field(min_length=1, max_length=64)
     action: str = Field(min_length=1, max_length=200)
     target: str = Field(min_length=1, max_length=500)
@@ -24,6 +28,45 @@ class ImpactPlan(BaseModel):
     external_side_effect: bool = False
     data_sensitivity: Literal["public", "internal", "confidential", "restricted"] = "internal"
     context: dict[str, Any] = Field(default_factory=dict)
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
+        self._validate_context_limits()
+
+    def _validate_context_limits(self) -> None:
+        if len(self.context) > 30:
+            raise ValueError("Impact Preview context cannot contain more than 30 top-level keys")
+
+        nodes = 0
+
+        def inspect(value: Any, depth: int) -> None:
+            nonlocal nodes
+            nodes += 1
+            if nodes > self.MAX_CONTEXT_NODES:
+                raise ValueError("Impact Preview context exceeds the 2000-node limit")
+            if depth > self.MAX_CONTEXT_DEPTH:
+                raise ValueError("Impact Preview context exceeds the 12-level depth limit")
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    if not isinstance(key, str):
+                        raise ValueError("Impact Preview context object keys must be strings")
+                    inspect(child, depth + 1)
+            elif isinstance(value, list):
+                for child in value:
+                    inspect(child, depth + 1)
+            elif value is not None and not isinstance(value, (str, int, float, bool)):
+                raise ValueError("Impact Preview context must contain JSON-compatible values")
+
+        inspect(self.context, 0)
+        try:
+            encoded = json.dumps(
+                self.context, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, UnicodeError) as exc:
+            raise ValueError("Impact Preview context must be valid JSON") from exc
+        if len(encoded) > self.MAX_CONTEXT_BYTES:
+            raise ValueError("Impact Preview context exceeds the 65536-byte limit")
 
 
 class ImpactPreview:
