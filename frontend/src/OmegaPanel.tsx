@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaStatus } from "./api";
+import OmegaAuditPanel from "./OmegaAuditPanel";
 
 export default function OmegaPanel() {
   const [status, setStatus] = useState<OmegaStatus | null>(null);
@@ -161,6 +162,7 @@ export default function OmegaPanel() {
           </tr>)}
         </tbody></table></div>
       </> : <p className="muted">OMEGA could not be reached.</p>}
+      <OmegaAuditPanel />
     </section>
   );
 }
