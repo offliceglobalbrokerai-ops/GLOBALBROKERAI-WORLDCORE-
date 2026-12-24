@@ -198,6 +198,8 @@ def test_repair_plan_conservatively_prioritizes_unknown_finding_severity(tmp_pat
     assert "Minimum severity floor" in proposal["priority_reason"]
     assert proposal["risk"] == "critical"
 
+
+
 def test_repair_plan_cannot_downgrade_known_critical_finding(tmp_path):
     kernel = Kernel(tmp_path / "repair-severity-floor.sqlite3")
     diagnostic = {
