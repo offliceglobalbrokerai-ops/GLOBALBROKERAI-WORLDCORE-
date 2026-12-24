@@ -8,8 +8,11 @@ reviewable proposals. Findings are re-ranked with the shared deterministic
 `fixed-severity-v1` prioritizer before proposals are created, so caller-supplied
 input order cannot lower a critical finding beneath a lower-severity finding.
 Each proposal carries `priority`, `priority_score`, `priority_rank`,
-`priority_reason`, and `priority_model` alongside its separate repair-operation
-`risk`. It never derives executable code, shell commands, file paths, SQL, or
+`priority_reason`, `priority_model`, `priority_floor_applied`, and
+`reported_severity` alongside its separate repair-operation `risk`. The planner
+also enforces minimum severity floors for SQLite integrity, audit-chain integrity,
+module dependencies, and capability grants. A supplied diagnostic cannot downgrade
+a known critical or high-impact check; the original reported severity remains visible. It never derives executable code, shell commands, file paths, SQL, or
 arbitrary operations from diagnostic evidence.
 
 ## Lifecycle
