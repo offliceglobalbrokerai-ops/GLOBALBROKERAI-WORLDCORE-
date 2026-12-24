@@ -25,6 +25,30 @@ except ImportError:  # pragma: no cover - POSIX fallback
 
 _MAX_REPAIR_SNAPSHOT_BYTES = 16 * 1024 * 1024
 
+_MAX_TENANT_CONFIG_VALUE_BYTES = 8 * 1024
+_MAX_TENANT_CONFIG_ENTRIES = 256
+_TENANT_CONFIG_TENANT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_TENANT_CONFIG_KEY = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+_TENANT_CONFIG_FORBIDDEN = (
+    "secret", "password", "token", "credential", "private", "api_key", "apikey",
+)
+
+
+def _validate_tenant_config_identity(tenant_id: str, key: str | None = None) -> None:
+    if (
+        not isinstance(tenant_id, str)
+        or _TENANT_CONFIG_TENANT.fullmatch(tenant_id) is None
+    ):
+        raise ValueError("tenant_id must be a canonical ASCII identifier")
+    if key is not None and (
+        not isinstance(key, str)
+        or len(key) > 100
+        or _TENANT_CONFIG_KEY.fullmatch(key) is None
+        or any(part in key for part in _TENANT_CONFIG_FORBIDDEN)
+    ):
+        raise ValueError("tenant configuration key is invalid or secret-like")
+
+
 
 def _validate_timestamp(value: object, field: str) -> str:
     """Require an ISO-8601 timestamp with an explicit UTC offset."""
@@ -1284,9 +1308,12 @@ class KernelStore:
         actor_id: str = "system",
     ) -> bool:
         """Atomically persist one tenant setting and its non-secret audit event."""
+        _validate_tenant_config_identity(tenant_id, key)
         encoded = json.dumps(
             value, sort_keys=True, separators=(",", ":"), allow_nan=False,
         )
+        if len(encoded.encode("utf-8")) > _MAX_TENANT_CONFIG_VALUE_BYTES:
+            raise ValueError("tenant configuration value exceeds 8 KiB")
         _validate_timestamp(updated_at, "updated_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -1299,7 +1326,7 @@ class KernelStore:
                     "SELECT COUNT(*) AS count FROM kernel_tenant_config WHERE tenant_id=?",
                     (tenant_id,),
                 ).fetchone()["count"]
-                if count >= 256:
+                if count >= _MAX_TENANT_CONFIG_ENTRIES:
                     raise ValueError("tenant configuration entry limit reached")
             connection.execute(
                 """INSERT INTO kernel_tenant_config
@@ -1313,6 +1340,7 @@ class KernelStore:
             )
 
     def get_tenant_config(self, tenant_id: str, key: str) -> dict[str, object] | None:
+        _validate_tenant_config_identity(tenant_id, key)
         with self._lock, self._connect() as connection:
             row = connection.execute(
                 """SELECT tenant_id,config_key,config_value,updated_at
@@ -1327,6 +1355,7 @@ class KernelStore:
         }
 
     def list_tenant_config(self, tenant_id: str) -> list[dict[str, object]]:
+        _validate_tenant_config_identity(tenant_id)
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 """SELECT tenant_id,config_key,config_value,updated_at
@@ -1347,6 +1376,7 @@ class KernelStore:
         actor_id: str = "system",
     ) -> tuple[bool, bool]:
         """Atomically delete one tenant setting and append its audit event."""
+        _validate_tenant_config_identity(tenant_id, key)
         _validate_timestamp(updated_at, "updated_at")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
