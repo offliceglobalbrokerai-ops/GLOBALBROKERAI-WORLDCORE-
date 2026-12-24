@@ -24,9 +24,18 @@ def test_evidence_center_manages_all_500_subfunctions(tmp_path):
         assert catalog["main_function_count"] == 5
         assert catalog["total_subfunction_count"] == 500
         assert catalog["all_links_valid"] is True
+        assert all(
+            group["parent"]["evidence_controller"] == OMEGA_EVIDENCE_CENTER_ID
+            for group in catalog["function_groups"]
+        )
+        links = omega.validate_subfunction_evidence_links()
+        assert links["valid"] is True
+        assert links["expected_count"] == 500
+        assert links["evidence_count"] == 500
         evidence = omega.synchronize_subfunction_evidence()
         assert evidence["registered_count"] == 500
         assert evidence["evidence_count"] == 500
+        assert omega.list_evidence_function_capabilities()["managed_scope"] == "all_omega_subfunctions"
     finally:
         kernel.close()
 
