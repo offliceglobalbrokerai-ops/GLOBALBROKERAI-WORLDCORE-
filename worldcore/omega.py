@@ -19,6 +19,10 @@ from worldcore.omega_decision_function import (
     OmegaDecisionFunctionRegistry,
     OmegaDecisionFunctionRuntime,
 )
+from worldcore.omega_governance_function import (
+    OmegaGovernanceFunctionRegistry,
+    OmegaGovernanceFunctionRuntime,
+)
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -47,6 +51,7 @@ class OmegaControlPlane:
         self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
         self.decision_function_registry = OmegaDecisionFunctionRegistry()
+        self.governance_function_registry = OmegaGovernanceFunctionRegistry()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -74,6 +79,7 @@ class OmegaControlPlane:
         self._services = build_native_service_bindings(self)
         self.subfunction_runtime = OmegaSubfunctionRuntime(self)
         self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
+        self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
