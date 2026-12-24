@@ -261,6 +261,15 @@ class OmegaControlPlane:
         self._require_authority()
         return self.coordination.retry_step(workflow_id, step_id)
 
+    def review_agent_workflow_step(
+        self, workflow_id: str, step_id: str, outcome: str,
+        findings: str = "", reviewer: str = "operator",
+    ):
+        self._require_authority()
+        return self.coordination.review_step(
+            workflow_id, step_id, outcome, findings, reviewer
+        )
+
     def pause_agent_workflow(self, workflow_id: str, description: str, severity: str = "high"):
         self._require_authority()
         return self.coordination.pause_for_conflict(workflow_id, description, severity)
