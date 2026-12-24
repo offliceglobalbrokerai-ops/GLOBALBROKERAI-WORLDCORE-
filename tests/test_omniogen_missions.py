@@ -210,3 +210,18 @@ def test_execution_receipt_verifier_detects_tampering(tmp_path):
     assert verification.status_code == 200
     assert verification.json()["valid"] is False
     assert verification.json()["reason"] == "receipt_hash_mismatch"
+
+def test_execution_evidence_limit_does_not_limit_integrity_verification(tmp_path):
+    _app, client = _setup(tmp_path)
+    mission_id = _create(client).json()["mission_id"]
+    assert client.post(f"/omniogen/missions/{mission_id}/authorize", json={
+        "capability": "files.read", "action": "read"
+    }).status_code == 200
+    assert client.post(f"/omniogen/missions/{mission_id}/revoke").json()["revoked"] is True
+
+    response = client.get("/omniogen/missions/evidence?limit=1")
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["receipts"]) == 1
+    assert payload["verification"]["checked"] == 3
+    assert payload["verification"]["valid"] is True
