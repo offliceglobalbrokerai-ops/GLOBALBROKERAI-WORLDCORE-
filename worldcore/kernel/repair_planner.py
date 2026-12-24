@@ -2,8 +2,8 @@
 
 The planner never infers executable code from diagnostic evidence. Operations must
 be registered by trusted application code and provide backup, apply, verify and
-rollback callables. Plan and approval metadata is durable; recovery snapshots are stored as ciphertext only when a trusted authenticated-
-encryption codec is configured.
+rollback callables. Plan and approval metadata is durable; recovery snapshots are
+stored as ciphertext only when a trusted authenticated-encryption codec is configured.
 """
 from __future__ import annotations
 
