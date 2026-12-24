@@ -241,3 +241,45 @@ def test_omega_lifecycle_control_requires_kernel_binding():
             omega.enable_module("module.missing")
     finally:
         orchestrator.shutdown()
+
+
+def test_omega_registers_and_unregisters_modules_through_kernel(tmp_path):
+    from worldcore.kernel.runtime import Kernel
+
+    orchestrator = AIOrchestrator()
+    kernel = Kernel(tmp_path / "omega-module-registry.sqlite3")
+    omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+    try:
+        omega.bind_kernel(kernel)
+        base = omega.register_module("module.base", "1.2.0")
+        assert base["authority"] == "OMEGA"
+        assert base["state"] == "registered"
+
+        child = omega.register_module(
+            "module.child", "2.0.0", ("module.base",),
+            {"module.base": ">=1.0.0,<2.0.0"},
+        )
+        assert child["dependencies"] == ["module.base"]
+        assert omega.module_inventory()["state_counts"] == {
+            "registered": 2, "enabled": 0, "disabled": 0,
+        }
+
+        with pytest.raises(ValueError, match="remove dependent modules first"):
+            omega.unregister_module("module.base")
+        assert omega.unregister_module("module.child")["state"] == "unregistered"
+        assert omega.unregister_module("module.base")["state"] == "unregistered"
+        assert omega.module_inventory()["count"] == 0
+    finally:
+        orchestrator.shutdown()
+
+
+def test_omega_registry_mutations_require_kernel_binding():
+    orchestrator = AIOrchestrator()
+    try:
+        omega = OMEGAControlPlane(IdleWorker(), orchestrator)
+        with pytest.raises(RuntimeError, match="not bound"):
+            omega.register_module("module.alpha", "1.0.0")
+        with pytest.raises(RuntimeError, match="not bound"):
+            omega.unregister_module("module.alpha")
+    finally:
+        orchestrator.shutdown()
