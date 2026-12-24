@@ -157,6 +157,7 @@ class Kernel:
         return changed
 
     @_lifecycle_synchronized
+    @_lifecycle_synchronized
     def grant_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
         """Persist a capability grant scoped to exactly one tenant and module."""
         self._validate_tenant_id(tenant_id)
@@ -177,6 +178,7 @@ class Kernel:
         return changed
 
     @_lifecycle_synchronized
+    @_lifecycle_synchronized
     def revoke_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> bool:
         """Revoke only the selected tenant's grant; never affect other tenants."""
         self._validate_tenant_id(tenant_id)
@@ -196,6 +198,7 @@ class Kernel:
             self.events.publish(event)
         return changed
 
+    @_lifecycle_synchronized
     def require_tenant_capability(self, tenant_id: str, module_id: str, capability: str) -> None:
         """Authorize only when this tenant owns an explicit persisted grant."""
         self._validate_tenant_id(tenant_id)
@@ -302,12 +305,15 @@ class Kernel:
             )
         )
 
+    @_lifecycle_synchronized
     def list_modules(self) -> list[RegisteredModule]:
         return self.registry.list_modules()
 
+    @_lifecycle_synchronized
     def list_capabilities(self, module_id: str | None = None) -> dict[str, list[str]]:
         return self.policy.list_grants(module_id)
 
+    @_lifecycle_synchronized
     def record_event(self, name: str, payload: dict[str, object], *,
                      actor_id: str = "system", event_id: str | None = None) -> None:
         """Append an attributed, optionally idempotent event to the kernel audit chain."""
