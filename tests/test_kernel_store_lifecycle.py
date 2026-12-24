@@ -83,3 +83,55 @@ def test_store_context_manager_closes_in_memory_database() -> None:
 
     with pytest.raises(RuntimeError, match="kernel store is closed"):
         store.list_modules()
+
+
+def test_audit_and_integrity_checks_use_managed_connections(tmp_path) -> None:
+    store = KernelStore(tmp_path / "audit.sqlite3")
+    store.save_module("core", "1.0.0", "registered", ())
+
+    assert store.audit_integrity()["ok"] is True
+    integrity = store.integrity_check()
+    assert integrity["ok"] is True
+    assert integrity["integrity"] == "ok"
+    assert integrity["counts"]["modules"] == 1
+
+
+def test_backup_uses_managed_source_connection(tmp_path) -> None:
+    store = KernelStore(tmp_path / "live.sqlite3")
+    store.save_module("core", "1.0.0", "registered", ())
+
+    backup = store.backup_to(tmp_path / "backup.sqlite3")
+
+    assert backup["ok"] is True
+    assert backup["integrity"] == "ok"
+    assert backup["counts"]["modules"] == 1
+
+
+def test_only_one_worker_can_claim_execution_across_store_instances(tmp_path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    database = tmp_path / "workers.sqlite3"
+    first = KernelStore(database)
+    second = KernelStore(database)
+    first.create_execution(
+        "shared-job", "tenant.example", "plugin.sample", "b" * 64,
+        "2026-12-20T10:00:00+00:00",
+    )
+
+    def claim(store: KernelStore, owner: str) -> bool:
+        return store.claim_execution(
+            "shared-job", owner,
+            "2026-12-20T10:00:01+00:00",
+            "2026-12-20T10:05:00+00:00",
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(
+            lambda args: claim(*args),
+            [(first, "worker-a"), (second, "worker-b")],
+        ))
+
+    assert sorted(results) == [False, True]
+    record = first.get_execution("shared-job")
+    assert record is not None
+    assert record["owner_token"] in {"worker-a", "worker-b"}
