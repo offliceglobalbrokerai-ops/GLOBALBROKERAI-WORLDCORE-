@@ -1,6 +1,7 @@
 """Kernel façade coordinating lifecycle, policy, persistence and events."""
 
 from dataclasses import dataclass
+from typing import Any
 from functools import wraps
 from pathlib import Path
 import re
@@ -48,6 +49,7 @@ class Kernel:
         database_path: str | Path = "data/worldcore.db",
         *,
         license_verifier: KernelLicenseVerifier | None = None,
+        repair_snapshot_codec: Any | None = None,
     ) -> None:
         self._lifecycle_lock = RLock()
         self._closed = False
@@ -59,7 +61,7 @@ class Kernel:
         self.resources = ResourceManager()
         self.health = KernelHealthMonitor(self)
         self.self_doctor = KernelSelfDoctor(self)
-        self.repair_planner = KernelRepairPlanner(self)
+        self.repair_planner = KernelRepairPlanner(self, snapshot_codec=repair_snapshot_codec)
         self.license_manager = (
             KernelLicenseManager(license_verifier)
             if license_verifier is not None else None
