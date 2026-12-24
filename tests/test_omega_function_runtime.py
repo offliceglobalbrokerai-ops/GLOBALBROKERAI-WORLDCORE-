@@ -30,19 +30,22 @@ def test_runtime_gates_capabilities_without_required_adapters(tmp_path):
     try:
         omega = OmegaControlPlane(kernel)
         result = omega.execute_subfunction(
-            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.016"
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.016",
+            {"function_id": "pico.omega.extension.test",
+             "parent_function_id": PICO_OMEGA_CENTRAL_BRAIN_ID,
+             "name": "Test extension capability"},
         )
         coverage = omega.list_subfunction_capabilities()
 
-        assert result["status"] == "adapter_unavailable"
-        assert result["executed"] is False
-        assert result["required_adapter"] == "function_registry_write_adapter"
+        assert result["status"] == "completed"
+        assert result["executed"] is True
+        assert result["result"]["function_id"] == "pico.omega.extension.test"
         assert coverage["adapter_attached"] == 61
-        assert coverage["adapter_connected"] == 46
-        assert coverage["adapter_binding_pending"] == 61 - coverage["adapter_connected"]
+        assert coverage["adapter_connected"] == 61
+        assert coverage["adapter_binding_pending"] == 0
         assert coverage["total"] == 100
         assert coverage["implemented"] > 0
-        assert coverage["adapter_required"] == 61 - coverage["adapter_connected"]
+        assert coverage["adapter_required"] == 0
         assert coverage["implemented"] + coverage["adapter_attached"] == 100
     finally:
         kernel.close()
@@ -91,5 +94,47 @@ def test_native_agent_adapter_enqueues_and_lists_work(tmp_path):
         assert listed["status"] == "completed"
         assert any(task["task_id"] == "adapter-test-001"
                    for task in listed["result"]["tasks"])
+    finally:
+        kernel.close()
+
+
+
+def test_remaining_adapter_services_are_bound_and_fail_closed(tmp_path):
+    kernel = Kernel(tmp_path / "omega-remaining-adapters.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        coverage = omega.list_subfunction_capabilities()
+        assert coverage["adapter_attached"] == 61
+        assert coverage["adapter_connected"] == 61
+        assert coverage["adapter_binding_pending"] == 0
+
+        identity = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.054",
+            {"subject": "user-123", "issuer": "unconfigured-issuer", "claims": {"role": "user"}},
+        )
+        assert identity["status"] == "completed"
+        assert identity["result"]["verified"] is False
+
+        connector = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.085",
+            {"connector_id": "test-provider", "provider": "example-provider",
+             "capabilities": ["read"]},
+        )
+        assert connector["result"]["status"] == "configured_not_connected"
+
+        sync = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.089",
+            {"connector_id": "test-provider"},
+        )
+        assert sync["result"]["status"] == "blocked_not_connected"
+        assert sync["result"]["synchronized"] is False
+
+        tests = omega.execute_subfunction(
+            f"{PICO_OMEGA_CENTRAL_BRAIN_ID}.094",
+            {"results": [{"status": "passed"}, {"status": "failed"}]},
+        )
+        assert tests["result"]["counts"]["passed"] == 1
+        assert tests["result"]["counts"]["failed"] == 1
+        assert tests["result"]["executed_by_omega"] is False
     finally:
         kernel.close()
