@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMEGA – katalog funkcí</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#12345b;background:#f3f7fc}body{max-width:1100px;margin:0 auto;padding:24px}
+.panel{background:white;border:1px solid #d5e2ef;border-radius:14px;padding:18px;margin:14px 0}
+button{display:block;width:100%;text-align:left;background:white;border:1px solid #c8d8e9;border-radius:9px;padding:12px;margin:6px 0;color:#12345b;cursor:pointer}
+button:hover{background:#edf5ff;border-color:#79a9dc}.muted{color:#60758b;font-size:13px}input{padding:10px;border:1px solid #c8d8e9;border-radius:8px;width:min(100%,360px)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f9fd;padding:14px;border-radius:9px}
+</style></head><body>
+<h1>OMEGA – Central Brain</h1><p class="muted">Klikací katalog: hlavní funkce → podfunkce → detail.</p>
+<section class="panel"><input id="search" placeholder="Hledat podle ID nebo názvu"> <span id="count" class="muted"></span></section>
+<section class="panel"><h2 id="heading">1. Hlavní funkce</h2><div id="list"></div></section>
+<section class="panel"><h2>Detail</h2><pre id="detail">Vyberte položku.</pre></section>
+<script>
+const list=document.querySelector('#list'),heading=document.querySelector('#heading'),detail=document.querySelector('#detail'),search=document.querySelector('#search'),count=document.querySelector('#count');let functions=[];
+async function get(path=''){const r=await fetch('/omega/capabilities'+path);if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+function show(){heading.textContent='1. Hlavní funkce';list.replaceChildren();const q=search.value.toLocaleLowerCase();const found=functions.filter(x=>x.function_id.includes(q)||x.title.toLocaleLowerCase().includes(q));count.textContent=found.length+' / 500';for(const f of found){const b=document.createElement('button');b.textContent=f.function_id+' · '+f.title+'  ›';b.onclick=()=>openFunction(f.function_id);list.append(b)}}
+async function openFunction(id){const f=await get('/'+id);heading.textContent='2. '+f.function_id+' · '+f.title;list.replaceChildren();for(const s of f.subfunctions){const b=document.createElement('button');b.textContent=s.subfunction_id+' · '+s.name+'  ›';b.onclick=()=>openSubfunction(id,s.subfunction_id);list.append(b)}detail.textContent='Vyberte podfunkci pro otevření jejího detailu.'}
+async function openSubfunction(id,sid){const d=await get('/'+id+'/subfunctions/'+sid);detail.textContent=JSON.stringify(d,null,2)}
+search.addEventListener('input',show);get().then(d=>{functions=d.functions;show()}).catch(e=>{count.textContent='Chyba: '+e.message});
+</script></body></html>
