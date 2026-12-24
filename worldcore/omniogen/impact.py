@@ -43,7 +43,11 @@ class ImpactPreview:
     }
 
     @staticmethod
-    def assess(plan: ImpactPlan, mission: dict[str, Any] | None) -> dict[str, Any]:
+    def assess(
+        plan: ImpactPlan,
+        mission: dict[str, Any] | None,
+        available_providers: list[str] | None = None,
+    ) -> dict[str, Any]:
         reasons: list[str] = []
         risk_factors: list[str] = []
         mitigations: list[str] = []
@@ -74,6 +78,10 @@ class ImpactPreview:
                 reasons.append("cost_budget_exceeded")
             if mission.get("used_impact_units", 0) + plan.estimated_impact_units > mission.get("max_impact_units", 0):
                 reasons.append("impact_budget_exceeded")
+        if plan.action == "ai.task.execute" and available_providers is not None:
+            provider_name = plan.target.partition(":")[0]
+            if provider_name not in available_providers:
+                reasons.append("provider_not_available")
         if plan.action in ImpactPreview.CRITICAL_ACTIONS:
             reasons.append("critical_action_requires_separate_specialized_workflow")
         if plan.reversibility == "irreversible":
@@ -121,6 +129,7 @@ class ImpactPreview:
             "capability_not_in_mission": "Doplň požadovanou schopnost do kontraktu až po samostatném schválení rozsahu.",
             "action_capability_mismatch": "Použij schopnost odpovídající typu akce.",
             "action_not_supported_by_generic_preview": "Použij výslovně podporovaný adaptér pro daný typ akce.",
+            "provider_not_available": "Vyber poskytovatele, který je aktuálně registrován v AI runtime.",
             "action_explicitly_forbidden": "Neměň zákaz automaticky; vyžádej nové posouzení účelu a oprávnění.",
             "step_budget_exceeded": "Sniž počet kroků nebo vytvoř nový kontrakt s výslovně schváleným limitem.",
             "cost_budget_exceeded": "Sniž odhad nákladů nebo požádej o nové schválení rozpočtu.",
