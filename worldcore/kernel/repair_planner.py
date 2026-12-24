@@ -309,9 +309,6 @@ class KernelRepairPlanner:
                     rollback_status = "completed"
                 except Exception:
                     rollback_status = "failed"
-            if rollback_status == "completed":
-                self._kernel.store.delete_repair_snapshot(plan_id)
-                self._snapshots.pop(plan_id, None)
             with self._lock:
                 plan["status"] = (
                     "rolled_back"
@@ -325,6 +322,9 @@ class KernelRepairPlanner:
                 }
                 self._persist_plan(plan)
                 failed = deepcopy(plan)
+            if rollback_status == "completed":
+                self._kernel.store.delete_repair_snapshot(plan_id)
+                self._snapshots.pop(plan_id, None)
             self._kernel.record_event(
                 "kernel.repair.execution_failed",
                 {"plan_id": plan_id, "error_type": type(exc).__name__,
@@ -354,13 +354,13 @@ class KernelRepairPlanner:
             self._persist_plan(plan)
         try:
             handler.rollback(snapshot, context)
-            self._kernel.store.delete_repair_snapshot(plan_id)
-            self._snapshots.pop(plan_id, None)
             with self._lock:
                 plan["status"] = "rolled_back"
                 plan["execution"] = {**(plan.get("execution") or {}), "rollback": "completed"}
                 self._persist_plan(plan)
                 rolled_back = deepcopy(plan)
+            self._kernel.store.delete_repair_snapshot(plan_id)
+            self._snapshots.pop(plan_id, None)
             self._kernel.record_event(
                 "kernel.repair.rolled_back", {"plan_id": plan_id}, actor_id=approver_id,
             )
