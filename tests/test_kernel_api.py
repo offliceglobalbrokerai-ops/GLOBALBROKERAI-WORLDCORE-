@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from worldcore.app import app
@@ -7,20 +9,43 @@ module_registry = app.state.module_registry
 client = TestClient(app)
 
 
+def kernel_admin_headers(test_client):
+    suffix = uuid4().hex
+    email = f"kernel-admin-{suffix}@example.com"
+    password = "kernel-test-password-2026"
+    created = test_client.post("/auth/register", json={
+        "email": email,
+        "display_name": "Kernel Test Admin",
+        "password": password,
+    })
+    assert created.status_code == 201
+    user_id = created.json()["user_id"]
+    login = test_client.post("/auth/login", json={
+        "email": email,
+        "password": password,
+    })
+    assert login.status_code == 200
+    test_client.app.state.jurisdiction_access.seed_from_environment(admins=user_id)
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 def test_kernel_module_listing_is_empty_by_default() -> None:
-    response = client.get("/kernel/modules")
+    headers = kernel_admin_headers(client)
+    response = client.get("/kernel/modules", headers=headers)
     assert response.status_code == 200
     assert response.json() == {"modules": []}
 
 
 def test_kernel_module_listing_reports_registered_modules() -> None:
+    headers = kernel_admin_headers(client)
+
     class SampleModule:
         module_id = "sample-api-test"
         version = "1.0.0"
 
     module_registry.register(SampleModule())
     try:
-        response = client.get("/kernel/modules")
+        response = client.get("/kernel/modules", headers=headers)
         assert response.status_code == 200
         assert response.json() == {
             "modules": [
@@ -41,25 +66,28 @@ def test_kernel_management_api_persists_modules_and_capabilities(tmp_path) -> No
     from worldcore.app import create_app
 
     local_client = TestClient(create_app(tmp_path / "kernel-api.sqlite3"))
+    headers = kernel_admin_headers(local_client)
     registered = local_client.post(
         "/kernel/modules",
         json={"module_id": "api-core", "version": "1.0.0", "dependencies": []},
+        headers=headers,
     )
     assert registered.status_code == 201
     assert registered.json()["state"] == "registered"
 
-    enabled = local_client.post("/kernel/modules/api-core/enable")
+    enabled = local_client.post("/kernel/modules/api-core/enable", headers=headers)
     assert enabled.status_code == 200
     assert enabled.json()["state"] == "enabled"
 
     granted = local_client.post(
         "/kernel/modules/api-core/capabilities/grant",
         json={"capability": "storage.read"},
+        headers=headers,
     )
     assert granted.status_code == 200
     assert granted.json()["granted"] is True
 
-    listed = local_client.get("/kernel/capabilities?module_id=api-core")
+    listed = local_client.get("/kernel/capabilities?module_id=api-core", headers=headers)
     assert listed.json()["grants"] == {"api-core": ["storage.read"]}
 
 
@@ -67,7 +95,8 @@ def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> 
     from worldcore.app import create_app
 
     local_client = TestClient(create_app(tmp_path / "kernel-deps.sqlite3"))
-    local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"})
+    headers = kernel_admin_headers(local_client)
+    local_client.post("/kernel/modules", json={"module_id": "api-base", "version": "1.0.0"}, headers=headers)
     local_client.post(
         "/kernel/modules",
         json={
@@ -75,8 +104,9 @@ def test_kernel_management_api_rejects_dependency_order_violations(tmp_path) -> 
             "version": "1.0.0",
             "dependencies": ["api-base"],
         },
+        headers=headers,
     )
-    response = local_client.post("/kernel/modules/api-child/enable")
+    response = local_client.post("/kernel/modules/api-child/enable", headers=headers)
     assert response.status_code == 409
 
 
@@ -140,17 +170,20 @@ def test_plugin_uninstall_removes_manifest_registry_and_grants(tmp_path) -> None
     removed = client.delete("/plugins/removable-plugin")
     assert removed.status_code == 200
     assert client.get("/plugins").json()["plugins"] == []
-    assert client.get("/kernel/modules").json()["modules"] == []
-    assert client.get("/kernel/capabilities").json()["grants"] == {}
+    headers = kernel_admin_headers(client)
+    assert client.get("/kernel/modules", headers=headers).json()["modules"] == []
+    assert client.get("/kernel/capabilities", headers=headers).json()["grants"] == {}
 
 
 def test_kernel_module_api_persists_dependency_version_constraints(tmp_path):
     from worldcore.app import create_app
 
     client = TestClient(create_app(tmp_path / "kernel-version-constraints.sqlite3"))
+    headers = kernel_admin_headers(client)
     base = client.post(
         "/kernel/modules",
         json={"module_id": "versioned-base", "version": "1.4.2"},
+        headers=headers,
     )
     child = client.post(
         "/kernel/modules",
@@ -160,19 +193,21 @@ def test_kernel_module_api_persists_dependency_version_constraints(tmp_path):
             "dependencies": ["versioned-base"],
             "dependency_constraints": {"versioned-base": "^1.2.0"},
         },
+        headers=headers,
     )
     assert base.status_code == 201
     assert child.status_code == 201
     assert child.json()["dependency_constraints"] == {"versioned-base": "^1.2.0"}
-    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
-    assert client.post("/kernel/modules/versioned-child/enable").status_code == 200
+    assert client.post("/kernel/modules/versioned-base/enable", headers=headers).status_code == 200
+    assert client.post("/kernel/modules/versioned-child/enable", headers=headers).status_code == 200
 
 
 def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
     from worldcore.app import create_app
 
     client = TestClient(create_app(tmp_path / "kernel-version-mismatch.sqlite3"))
-    client.post("/kernel/modules", json={"module_id": "versioned-base", "version": "2.0.0"})
+    headers = kernel_admin_headers(client)
+    client.post("/kernel/modules", json={"module_id": "versioned-base", "version": "2.0.0"}, headers=headers)
     client.post(
         "/kernel/modules",
         json={
@@ -181,9 +216,10 @@ def test_kernel_module_api_rejects_incompatible_dependency_version(tmp_path):
             "dependencies": ["versioned-base"],
             "dependency_constraints": {"versioned-base": "^1.0.0"},
         },
+        headers=headers,
     )
-    assert client.post("/kernel/modules/versioned-base/enable").status_code == 200
-    response = client.post("/kernel/modules/versioned-child/enable")
+    assert client.post("/kernel/modules/versioned-base/enable", headers=headers).status_code == 200
+    response = client.post("/kernel/modules/versioned-child/enable", headers=headers)
     assert response.status_code == 409
 
 
@@ -192,7 +228,8 @@ def test_kernel_status_reports_fail_closed_execution_and_worker_capacity(tmp_pat
     from worldcore.app import create_app
 
     local_client = TestClient(create_app(tmp_path / "kernel-status.sqlite3"))
-    response = local_client.get("/kernel/status")
+    headers = kernel_admin_headers(local_client)
+    response = local_client.get("/kernel/status", headers=headers)
     assert response.status_code == 200
     body = response.json()
     assert body["execution"] == "disabled-fail-closed"
@@ -206,7 +243,8 @@ def test_kernel_self_doctor_api_returns_read_only_diagnosis(tmp_path):
     from worldcore.app import create_app
 
     client = TestClient(create_app(tmp_path / "kernel-self-doctor-api.sqlite3"))
-    response = client.get("/kernel/self-doctor")
+    headers = kernel_admin_headers(client)
+    response = client.get("/kernel/self-doctor", headers=headers)
 
     assert response.status_code == 200
     report = response.json()
