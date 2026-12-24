@@ -213,4 +213,4 @@ def test_kernel_self_doctor_api_returns_read_only_diagnosis(tmp_path):
     assert report["component"] == "kernel-self-doctor"
     assert report["read_only"] is True
     assert report["status"] in {"healthy", "advisory"}
-    assert report["automatic_repair"] is False
+    assert all(item["automatic_repair"] is False for item in report["findings"])
