@@ -236,9 +236,14 @@ class OmegaCoordinationEngine:
             if step["state"] == "blocked":
                 self.store.set_step(workflow_id, step["step_id"], "ready")
             task_id = step["task_id"] or f"{workflow_id}:{step['step_id']}"
-            prior_results = {
-                dep: dependency_map[dep]["result"] for dep in step["depends_on"]
-            }
+            prior_results = {}
+            for dependency_id in step["depends_on"]:
+                dependency_result = dependency_map[dependency_id]["result"]
+                encoded_result = json.dumps(dependency_result, ensure_ascii=False, sort_keys=True)
+                prior_results[dependency_id] = (
+                    dependency_result if len(encoded_result) <= 6000
+                    else {"truncated": True, "preview": encoded_result[:6000]}
+                )
             task_objective = json.dumps({
                 "workflow_objective": workflow["objective"],
                 "step_title": step["title"],
