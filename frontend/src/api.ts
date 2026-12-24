@@ -89,6 +89,17 @@ export type ImpactPreviewResult = {
     cost: { used: number; maximum: number; remaining: number; requested: number };
     impact: { used: number; maximum: number; remaining: number; requested: number };
   };
+  dependency_graph: {
+    status: "not_provided" | "invalid" | "target_not_in_graph" | "analyzed";
+    nodes: Array<{ id: string; label: string; kind: string; criticality: string }>;
+    edges: Array<{ source: string; target: string; relation: string }>;
+    changed_node: string | null;
+    upstream: string[];
+    downstream: string[];
+    affected_nodes: string[];
+    critical_path: string[];
+    warnings: string[];
+  };
   approval_policy: {
     medium_risk_or_higher_requires_human_approval: boolean;
     risk_thresholds: { low: string; medium: string; high: string; critical: string };
