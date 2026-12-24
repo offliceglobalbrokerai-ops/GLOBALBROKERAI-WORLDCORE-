@@ -21,7 +21,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omniogen.missions import MissionAuthorization, MissionCreate, MissionStore, create_mission_router
-from worldcore.omniogen.impact import ImpactPlan, ImpactPreview
+from worldcore.omniogen.impact import ImpactDecision, ImpactPlan, ImpactPreview, ImpactApprovalStore
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -43,6 +43,7 @@ class TaskCreate(BaseModel):
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
     mission_contract_id: str | None = Field(default=None, min_length=1, max_length=64)
+    impact_approval_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class AuthRegister(BaseModel):
@@ -271,6 +272,7 @@ def create_app(
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
     application.state.mission_store = MissionStore(database_path)
+    application.state.impact_approval_store = ImpactApprovalStore(database_path)
     application.include_router(create_mission_router(database_path, kernel, application.state.mission_store))
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
@@ -791,11 +793,29 @@ def create_app(
         except PermissionError:
             mission = {**mission, "capabilities": []}
         result = ImpactPreview.assess(payload, mission)
+        approval = application.state.impact_approval_store.save_preview(payload, result, tenant_id=None, actor_id="omniogen")
+        result.update(approval)
         application.state.mission_store.append_receipt(
             payload.mission_id, "impact.preview", "omniogen",
-            {key: value for key, value in result.items() if key not in {"mission_id"}},
+            {key: value for key, value in result.items() if key != "mission_id"},
         )
         return result
+
+    @application.post("/omniogen/impact-preview/{preview_id}/decision", tags=["omniogen"])
+    def decide_impact_preview(preview_id: str, payload: ImpactDecision):
+        try:
+            decision = application.state.impact_approval_store.decide(
+                preview_id, payload.decision, tenant_id=None, actor_id="installation-admin",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if decision is None:
+            raise HTTPException(status_code=404, detail="Impact Preview not found")
+        application.state.mission_store.append_receipt(
+            decision["mission_id"], "impact." + payload.decision, "installation-admin",
+            {"preview_id": preview_id, "plan_hash": decision["plan_hash"]},
+        )
+        return {"preview_id": preview_id, "approval_status": decision["approval_status"], "decided_by": decision["decided_by"]}
 
     @application.post("/tasks", status_code=201, tags=["tasks"])
     def create_task(payload: TaskCreate) -> dict[str, object]:
@@ -807,7 +827,8 @@ def create_app(
             raise HTTPException(status_code=403, detail="Mission Contract is not valid for the AI runtime")
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
-            mission_contract_id=payload.mission_contract_id
+            mission_contract_id=payload.mission_contract_id,
+            impact_approval_id=payload.impact_approval_id,
         )
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
@@ -839,8 +860,21 @@ def create_app(
                         data_sensitivity="internal",
                     ), mission,
                 )
-                if execution_preview["decision"] != "allow":
-                    raise PermissionError("Impact Preview blocked task execution: " + ",".join(execution_preview["reasons"] or ["approval_required"]))
+                if execution_preview["decision"] == "approval_required":
+                    approval_plan = ImpactPlan(
+                        mission_id=str(mission_id), action="ai.task.execute",
+                        target=f"{task['provider']}:{task['model']}",
+                        capability=application.state.ai_runtime_capability,
+                        estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
+                        reversibility="reversible",
+                        external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
+                        data_sensitivity="internal",
+                    )
+                    if not application.state.impact_approval_store.is_approved(
+                        task.get("impact_approval_id"), approval_plan, tenant_id=None,
+                    ):
+                        raise PermissionError("Impact Preview approval is required or does not match this exact task")
+                    execution_preview["decision"] = "allow"
                 application.state.mission_store.append_receipt(
                     str(mission_id), "impact.execution_gate", application.state.ai_runtime_module_id,
                     {"task_id": task_id, "decision": execution_preview["decision"], "risk": execution_preview["risk"]},
@@ -1009,12 +1043,38 @@ def create_app(
         except PermissionError:
             mission = {**mission, "capabilities": []}
         result = ImpactPreview.assess(payload, mission)
+        approval = application.state.impact_approval_store.save_preview(
+            payload, result, tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+        )
+        result.update(approval)
         application.state.mission_store.append_receipt(
             payload.mission_id, "impact.preview", str(user["user_id"]),
             {key: value for key, value in result.items() if key != "mission_id"},
             tenant_id=context.organization_id,
         )
         return result
+
+    @application.post("/organizations/{organization_id}/omniogen/impact-preview/{preview_id}/decision", tags=["tenant-omniogen"])
+    def decide_tenant_impact_preview(organization_id: str, preview_id: str, payload: ImpactDecision, request: Request):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(organization_id, str(user["user_id"]), "admin")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        try:
+            decision = application.state.impact_approval_store.decide(
+                preview_id, payload.decision, tenant_id=context.organization_id, actor_id=str(user["user_id"]),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if decision is None:
+            raise HTTPException(status_code=404, detail="Impact Preview not found")
+        application.state.mission_store.append_receipt(
+            decision["mission_id"], "impact." + payload.decision, str(user["user_id"]),
+            {"preview_id": preview_id, "plan_hash": decision["plan_hash"]},
+            tenant_id=context.organization_id,
+        )
+        return {"preview_id": preview_id, "approval_status": decision["approval_status"], "decided_by": decision["decided_by"]}
 
     @application.post("/organizations/{organization_id}/tasks", status_code=201, tags=["tenant-tasks"])
     def create_tenant_task(organization_id: str, payload: TaskCreate, request: Request):
@@ -1031,6 +1091,7 @@ def create_app(
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
             tenant_id=context.organization_id, mission_contract_id=payload.mission_contract_id,
+            impact_approval_id=payload.impact_approval_id,
         )
 
     @application.get("/organizations/{organization_id}/tasks", tags=["tenant-tasks"])
@@ -1086,6 +1147,21 @@ def create_app(
                     data_sensitivity="internal",
                 ), mission,
             )
+            if execution_preview["decision"] == "approval_required":
+                approval_plan = ImpactPlan(
+                    mission_id=str(mission_id), action="ai.task.execute",
+                    target=f"{task['provider']}:{task['model']}",
+                    capability=application.state.ai_runtime_capability,
+                    estimated_steps=1, estimated_cost_units=0, estimated_impact_units=0,
+                    reversibility="reversible",
+                    external_side_effect=str(task["provider"]).lower() not in {"ollama", "local"} and not str(task["provider"]).lower().endswith("-local"),
+                    data_sensitivity="internal",
+                )
+                if not application.state.impact_approval_store.is_approved(
+                    task.get("impact_approval_id"), approval_plan, tenant_id=context.organization_id,
+                ):
+                    raise PermissionError("Impact Preview approval is required or does not match this exact task")
+                execution_preview["decision"] = "allow"
             if execution_preview["decision"] != "allow":
                 raise PermissionError("Impact Preview blocked task execution: " + ",".join(execution_preview["reasons"] or ["approval_required"]))
             application.state.mission_store.append_receipt(
