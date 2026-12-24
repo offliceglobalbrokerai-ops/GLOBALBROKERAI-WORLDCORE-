@@ -331,6 +331,41 @@ class ImpactApprovalStore:
                 raise ValueError("Impact Preview disappeared during decision")
             return dict(updated)
 
+    @staticmethod
+    def _public_record(row: sqlite3.Row) -> dict[str, Any]:
+        """Expose preview metadata without returning the stored plan/context payload."""
+        return {
+            "preview_id": row["preview_id"],
+            "tenant_id": row["tenant_id"],
+            "mission_id": row["mission_id"],
+            "plan_hash": row["plan_hash"],
+            "decision": row["decision"],
+            "approval_status": row["approval_status"],
+            "created_at": row["created_at"],
+            "expires_at": row["expires_at"],
+            "requested_by": row["requested_by"],
+            "decided_by": row["decided_by"],
+        }
+
+    def list_previews(self, *, tenant_id: str | None, limit: int = 50) -> list[dict[str, Any]]:
+        bounded_limit = max(1, min(int(limit), 200))
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT * FROM omniogen_impact_previews
+                   WHERE tenant_id IS ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT ?""",
+                (tenant_id, bounded_limit),
+            ).fetchall()
+        return [self._public_record(row) for row in rows]
+
+    def get_preview(self, preview_id: str, *, tenant_id: str | None) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM omniogen_impact_previews WHERE preview_id=? AND tenant_id IS ?",
+                (preview_id, tenant_id),
+            ).fetchone()
+        return self._public_record(row) if row is not None else None
+
     def check_approval(self, preview_id: str | None, plan: ImpactPlan, *, tenant_id: str | None) -> bool:
         """Check a fresh approval without consuming it; execution consumes it atomically."""
         if not preview_id:
