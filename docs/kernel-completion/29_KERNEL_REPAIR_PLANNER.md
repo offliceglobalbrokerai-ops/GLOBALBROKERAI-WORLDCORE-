@@ -19,7 +19,9 @@ arbitrary operations from diagnostic evidence.
 
 ## Lifecycle
 
-1. `create_plan()` creates a plan with a stable plan ID and SHA-256 digest.
+1. `create_plan()` creates a plan with a stable plan ID and SHA-256 digest over
+   immutable diagnostic/proposal content; lifecycle state and approval metadata
+   are deliberately excluded so the digest remains verifiable after transitions.
 2. The operator reviews the exact proposal, risk, reversibility and adapter status.
 3. `approve(plan_id, approver_id, plan_digest)` binds approval to that exact digest.
 4. `execute(plan_id, approver_id)` requires the same approving operator and exactly
@@ -57,13 +59,17 @@ Plan and approval metadata survives process restart in the `kernel_repair_plans`
 table. The planner deliberately does not persist arbitrary recovery snapshot
 objects: handlers may return sensitive or non-serializable material, and this
 release has no dedicated encrypted snapshot vault or key-rotation contract.
-After restart, a plan found in `executing`, `applied`, or `rolling_back` state
-is changed to `recovery_required`; automatic retry and rollback are blocked.
+On load, each persisted plan is checked against its immutable-content digest.
+A mismatch is quarantined as `integrity_error` and all actions are blocked.
+After restart, a plan found in `executing`, `applied`, `rolling_back`,
+`execution_failed`, or `rollback_failed` state is changed to
+`recovery_required`; automatic retry and rollback are blocked.
 An operator must perform a separately controlled manual recovery. Pending and
 approved plans are restored, but execution still requires the trusted handler to
 be registered again by application code. Durable plan state is not a substitute
 for transactional event/audit coupling; expiry, retention, cross-process
-concurrency controls and encrypted snapshot storage remain future hardening work.
+concurrency controls, transactional coupling between plan writes and audit events,
+and encrypted snapshot storage remain future hardening work.
 
 ## HTTP API
 
