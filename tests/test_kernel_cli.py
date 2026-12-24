@@ -203,3 +203,20 @@ def test_kernel_cli_doctor_returns_nonzero_when_database_integrity_fails(
     report = json.loads(capsys.readouterr().out)
     assert report["ok"] is False
     assert report["database_integrity"]["integrity"] == "simulated failure"
+
+
+def test_kernel_cli_upgrade_reports_schema_backup_and_integrity(tmp_path, capsys, monkeypatch):
+    from worldcore.kernel.store import KernelStore
+
+    database = tmp_path / "kernel.sqlite3"
+    assert main(["--database", str(database), "init"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(KernelStore, "SCHEMA_VERSION", 2)
+
+    assert main(["--database", str(database), "upgrade"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["upgraded"] is True
+    assert report["schema_version"] == 2
+    assert report["migration_backup"]
+    assert report["database_integrity"]["ok"] is True
+    assert report["audit_integrity"]["ok"] is True
