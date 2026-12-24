@@ -23,6 +23,8 @@ from worldcore.omega_governance_function import (
     OmegaGovernanceFunctionRegistry,
     OmegaGovernanceFunctionRuntime,
 )
+from worldcore.omega_execution_function import OmegaExecutionFunctionRuntime
+from worldcore.omega_execution_function_registry import OmegaExecutionFunctionRegistry
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -52,6 +54,7 @@ class OmegaControlPlane:
         self.decision_engine = OmegaDecisionEngine()
         self.decision_function_registry = OmegaDecisionFunctionRegistry()
         self.governance_function_registry = OmegaGovernanceFunctionRegistry()
+        self.execution_function_registry = OmegaExecutionFunctionRegistry()
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -80,6 +83,7 @@ class OmegaControlPlane:
         self.subfunction_runtime = OmegaSubfunctionRuntime(self)
         self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
+        self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
@@ -277,7 +281,12 @@ class OmegaControlPlane:
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
-        groups = [brain, decision, governance]
+        execution = {
+            "parent": dict(self.execution_function_registry.parent),
+            "subfunctions": self.execution_function_registry.list_subfunctions(),
+            "validation": self.execution_function_registry.validate(),
+        }
+        groups = [brain, decision, governance, execution]
         return {
             **brain,
             "main_functions": [group["parent"] for group in groups],
@@ -302,12 +311,13 @@ class OmegaControlPlane:
         }
 
     def validate_all_function_links(self) -> dict[str, Any]:
-        """Validate parent links for both OMEGA main functions."""
+        """Validate parent links for all registered OMEGA main functions."""
         self._require_authority()
         brain = self.function_registry.validate()
         decision = self.decision_function_registry.validate()
         governance = self.governance_function_registry.validate()
-        validations = [brain, decision, governance]
+        execution = self.execution_function_registry.validate()
+        validations = [brain, decision, governance, execution]
         return {
             "valid": all(item["valid"] for item in validations),
             "main_function_count": len(validations),
@@ -385,6 +395,60 @@ class OmegaControlPlane:
     ) -> dict[str, Any]:
         self._require_authority()
         return self.governance_function_runtime.execute(function_id, payload)
+
+    def list_execution_functions(self) -> dict[str, Any]:
+        """List the fourth OMEGA main function and its 100 linked subfunctions."""
+        self._require_authority()
+        return {
+            "parent": dict(self.execution_function_registry.parent),
+            "subfunctions": self.execution_function_registry.list_subfunctions(),
+            "validation": self.execution_function_registry.validate(),
+        }
+
+    def list_execution_function_capabilities(self) -> dict[str, Any]:
+        self._require_authority()
+        return self.execution_function_runtime.list_capabilities()
+
+    def execute_execution_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        self._require_authority()
+        return self.execution_function_runtime.execute(function_id, payload)
+
+    def create_execution_task(
+        self, title: str, payload: dict[str, Any] | None = None, actor: str = "omega"
+    ) -> dict[str, Any]:
+        self._require_authority()
+        task = self.execution_function_runtime.tasks.create(title, payload, actor)
+        self.kernel.record_event(
+            "omega.execution.task.created",
+            {"task_id": task["task_id"], "title": task["title"]},
+            actor_id=actor,
+        )
+        return task
+
+    def get_execution_task(self, task_id: str) -> dict[str, Any]:
+        self._require_authority()
+        task = self.execution_function_runtime.tasks.get(task_id)
+        if task is None:
+            raise KeyError("Execution task not found")
+        return task
+
+    def list_execution_tasks(self, state: str | None = None, limit: int = 100):
+        self._require_authority()
+        return self.execution_function_runtime.tasks.list(state, limit)
+
+    def transition_execution_task(
+        self, task_id: str, state: str, actor: str = "omega", note: str = ""
+    ) -> dict[str, Any]:
+        self._require_authority()
+        task = self.execution_function_runtime.tasks.transition(task_id, state, actor, note)
+        self.kernel.record_event(
+            "omega.execution.task.transitioned",
+            {"task_id": task_id, "state": state, "note": note[:1000]},
+            actor_id=actor,
+        )
+        return task
 
     def list_approval_cases(self, state: str | None = None, limit: int = 100):
         """List persistent OMEGA approval cases for the authorized control plane."""
