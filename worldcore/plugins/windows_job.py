@@ -68,12 +68,14 @@ class WindowsJobObject:
         kernel32.SetInformationJobObject.restype = wintypes.BOOL
         kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
-        kernel32.ResumeThread.argtypes = [wintypes.HANDLE]
-        kernel32.ResumeThread.restype = wintypes.DWORD
         kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
         kernel32.TerminateJobObject.restype = wintypes.BOOL
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         kernel32.CloseHandle.restype = wintypes.BOOL
+        ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+        ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
+        ntdll.NtResumeProcess.restype = ctypes.c_long
+        self._ntdll = ntdll
         self._kernel32 = kernel32
         self._handle = kernel32.CreateJobObjectW(None, None)
         if not self._handle:
@@ -102,15 +104,17 @@ class WindowsJobObject:
         ):
             raise self._error("AssignProcessToJobObject failed")
 
-    def resume_primary_thread(self, thread_handle: int) -> None:
-        """Resume a launcher created with CREATE_SUSPENDED after job assignment."""
+    def resume_suspended_process(self, process_handle: int) -> None:
+        """Resume the suspended launcher only after it has joined this Job Object."""
         if not self._handle:
             raise WindowsJobObjectUnavailable("Job Object is already closed")
-        if not thread_handle:
-            raise WindowsJobObjectUnavailable("suspended launcher has no primary thread handle")
-        result = self._kernel32.ResumeThread(wintypes.HANDLE(thread_handle))
-        if result == self._RESUME_THREAD_FAILED:
-            raise self._error("ResumeThread failed")
+        if not process_handle:
+            raise WindowsJobObjectUnavailable("suspended launcher has no process handle")
+        status = self._ntdll.NtResumeProcess(wintypes.HANDLE(process_handle))
+        if status < 0:
+            raise WindowsJobObjectUnavailable(
+                f"NtResumeProcess failed (NTSTATUS 0x{status & 0xFFFFFFFF:08X})"
+            )
 
     def terminate(self, exit_code: int = 1) -> None:
         if self._handle and not self._kernel32.TerminateJobObject(
