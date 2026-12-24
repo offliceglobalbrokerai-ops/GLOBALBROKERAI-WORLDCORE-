@@ -103,6 +103,18 @@ export const api = {
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
+  registerPlugin: (payload: { plugin_id: string; version: string; description: string; permissions: string[] }) =>
+    request<Plugin>("/plugins", { method: "POST", body: JSON.stringify(payload) }),
+  enablePlugin: (pluginId: string) =>
+    request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/enable`, { method: "POST" }),
+  disablePlugin: (pluginId: string) =>
+    request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/disable`, { method: "POST" }),
+  grantPluginPermission: (pluginId: string, permission: string) =>
+    request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/grant`, { method: "POST", body: JSON.stringify({ permission }) }),
+  revokePluginPermission: (pluginId: string, permission: string) =>
+    request<Plugin>(`/plugins/${encodeURIComponent(pluginId)}/permissions/revoke`, { method: "POST", body: JSON.stringify({ permission }) }),
+  unregisterPlugin: (pluginId: string) =>
+    request<{ plugin_id: string; unregistered: boolean }>(`/plugins/${encodeURIComponent(pluginId)}`, { method: "DELETE" }),
   createTask: (payload: { prompt: string; provider: string; model: string; mission_contract_id?: string }) =>
     request<Task>("/tasks", { method: "POST", body: JSON.stringify(payload) }),
   runTask: (taskId: string) =>
