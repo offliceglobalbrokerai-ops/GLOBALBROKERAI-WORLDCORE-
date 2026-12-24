@@ -88,6 +88,13 @@ class OmegaControlPlane:
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
         self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
+        self.evidence_function_runtime.synchronize([
+            self.function_registry,
+            self.decision_function_registry,
+            self.governance_function_registry,
+            self.execution_function_registry,
+            self.evidence_function_registry,
+        ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
