@@ -42,6 +42,7 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
+    subfunction_id: str | None = Field(default=None, min_length=8, max_length=8)
 
 
 class SubfunctionStatusUpdate(BaseModel):
@@ -870,6 +871,7 @@ def create_app(
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
             owner_user_id=str(user["user_id"]),
+            subfunction_id=payload.subfunction_id,
         )
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
@@ -925,6 +927,8 @@ def create_app(
         return application.state.task_store.create_task(
             prompt=payload.prompt, provider=payload.provider, model=payload.model,
             tenant_id=context.organization_id,
+            owner_user_id=str(user["user_id"]),
+            subfunction_id=payload.subfunction_id,
         )
 
     @application.get("/organizations/{organization_id}/tasks", tags=["tenant-tasks"])
