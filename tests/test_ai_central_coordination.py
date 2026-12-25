@@ -22,10 +22,10 @@ class FakeProvider:
 
 
 @pytest.fixture
-def runtime():
+def runtime(tmp_path):
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
-    return CentralCoordinationRuntime(orchestrator, TaskStore(":memory:"))
+    return CentralCoordinationRuntime(orchestrator, TaskStore(tmp_path / "tasks.db"))
 
 
 def test_catalog_contains_500_unique_subfunctions():
