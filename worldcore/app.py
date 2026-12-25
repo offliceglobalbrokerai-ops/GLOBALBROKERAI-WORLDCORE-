@@ -1998,6 +1998,34 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @application.post("/ai/orchestrator/subfunctions/{subfunction_id}/execute-async", tags=["ai-orchestrator"])
+    async def execute_ai_orchestrator_subfunction_async(
+        subfunction_id: str, payload: dict[str, object], request: Request
+    ):
+        user, _ = require_account(request)
+        action = payload.get("action")
+        data = payload.get("payload", {})
+        if not isinstance(action, str) or not isinstance(data, dict):
+            raise HTTPException(status_code=422, detail="action and object payload are required")
+        try:
+            sequence = int(subfunction_id.rsplit(".", 1)[-1])
+        except (AttributeError, ValueError):
+            sequence = 0
+        if not 401 <= sequence <= 450:
+            raise HTTPException(status_code=422, detail="Async execution is reserved for workflow subfunctions")
+        data = dict(data)
+        data["tenant_id"] = str(user["user_id"])
+        try:
+            return await application.state.ai_central_coordination.execute_async(
+                subfunction_id, action=action, payload=data
+            )
+        except UnknownSubfunction as exc:
+            raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="AI Orchestrator resource not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     return application
 
 
