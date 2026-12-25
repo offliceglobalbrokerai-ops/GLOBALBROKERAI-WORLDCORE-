@@ -10,6 +10,7 @@ from typing import Any
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.database import TaskStore
+from worldcore.agents import list_agents
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,10 @@ class CentralCoordinationRuntime:
     logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
-    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore) -> None:
+    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
+        self.agent_fleet = agent_fleet
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -128,6 +130,37 @@ class CentralCoordinationRuntime:
 
         if spec.operation == "models" and action == "list":
             return {"providers": list(self.orchestrator.available_providers())}
+
+        if spec.operation == "agents" and action == "list":
+            definitions = list_agents()
+            configured = {
+                item["agent_id"]: self.agent_fleet.has_handler(item["agent_id"])
+                for item in definitions
+            } if self.agent_fleet is not None else {}
+            return {
+                "agents": [
+                    {**item, "handler_configured": configured.get(item["agent_id"], False)}
+                    for item in definitions
+                ],
+                "total": len(definitions),
+            }
+
+        if spec.operation == "agents" and action == "status":
+            if self.agent_fleet is None:
+                return {
+                    "available": False,
+                    "reason": "agent_fleet_not_attached",
+                    "agent_count": len(list_agents()),
+                    "configured_handler_count": 0,
+                }
+            fleet_status = self.agent_fleet.status()
+            return {
+                "available": True,
+                "agent_count": fleet_status["agent_count"],
+                "configured_handler_count": fleet_status["configured_handler_count"],
+                "max_concurrency": fleet_status["max_concurrency"],
+                "execution_mode": fleet_status["execution_mode"],
+            }
 
         if spec.operation == "requests" and action == "validate":
             prompt = data.get("prompt")
@@ -199,8 +232,9 @@ class CentralCoordinationRuntime:
             f"Action {action!r} is not available for {subfunction_id} ({spec.operation})"
         )
 
-    @staticmethod
-    def _runtime_status(operation: str) -> str:
+    def _runtime_status(self, operation: str) -> str:
         if operation in {"control", "models", "requests", "tasks"}:
+            return "shared_runtime_connected"
+        if operation == "agents" and self.agent_fleet is not None:
             return "shared_runtime_connected"
         return "registered_not_connected"
