@@ -424,6 +424,14 @@ class OmegaDecisionCenter:
             raise ValueError("every chain entry must be a non-empty subfunction ID")
         if len(subfunction_ids) > 500 or len(set(subfunction_ids)) != len(subfunction_ids):
             raise ValueError("chain must contain at most 500 unique subfunction IDs")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError("case_id is required")
+        unknown_ids = [item for item in subfunction_ids if item not in self.handlers]
+        if unknown_ids:
+            raise KeyError(f"Unknown OMEGA Decision Center subfunction: {unknown_ids[0]}")
+        tenant_id, case_id = tenant_id.strip(), case_id.strip()
         if payload is None:
             context = {}
         elif isinstance(payload, dict):
