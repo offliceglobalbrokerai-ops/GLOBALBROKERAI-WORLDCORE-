@@ -238,6 +238,36 @@ class CapabilityExecutionRuntime:
             raise RuntimeError("Capability handler is not registered")
         return handler(dict(payload or {}))
 
+    def list_decision_center_capabilities(self, group_number: int | None = None):
+        """Expose the separate 002 Decision Center catalog through AI Orchestrator."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.list_orchestrator_decision_capabilities(group_number)
+
+    def execute_decision_center_capability(
+        self, subfunction_id: str, *, tenant_id: str, case_id: str,
+        payload: dict[str, Any] | None = None,
+        expected_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Route one 002 capability through the bound OMEGA control plane."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.execute_orchestrator_decision_capability(
+            subfunction_id, payload if payload is not None else {}, tenant_id, case_id,
+            expected_revision=expected_revision,
+        )
+
+    def execute_decision_center_chain(
+        self, subfunction_ids: list[str], *, tenant_id: str, case_id: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute a connected 002 capability chain through OMEGA."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.execute_orchestrator_decision_chain(
+            subfunction_ids, payload if payload is not None else {}, tenant_id, case_id
+        )
+
     def is_provider_isolated(self, tenant_id: str, provider: str) -> bool:
         isolation_key = CATALOG[58].capability_key
         state = self.store.get(tenant_id, isolation_key)

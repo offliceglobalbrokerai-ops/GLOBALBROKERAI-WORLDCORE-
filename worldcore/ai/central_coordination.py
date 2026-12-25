@@ -182,6 +182,49 @@ class CentralCoordinationRuntime:
             "evidence_ledger": self.evidence_store.verify(),
         }
 
+    def list_decision_center_capabilities(
+        self, group_number: int | None = None
+    ) -> list[dict[str, Any]]:
+        """List the 500 capabilities of AI Orchestrator main function 002."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not attached")
+        self.capability_runtime.omega_control_plane = self.omega_control_plane
+        return self.capability_runtime.list_decision_center_capabilities(group_number)
+
+    def execute_decision_center_capability(
+        self,
+        subfunction_id: str,
+        *,
+        tenant_id: str,
+        case_id: str,
+        payload: dict[str, Any] | None = None,
+        expected_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Execute one 002 capability through the attached OMEGA control plane."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not attached")
+        self.capability_runtime.omega_control_plane = self.omega_control_plane
+        return self.capability_runtime.execute_decision_center_capability(
+            subfunction_id, tenant_id=tenant_id, case_id=case_id,
+            payload=payload, expected_revision=expected_revision,
+        )
+
+    def execute_decision_center_chain(
+        self,
+        subfunction_ids: list[str],
+        *,
+        tenant_id: str,
+        case_id: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute an ordered 002 capability chain through OMEGA."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not attached")
+        self.capability_runtime.omega_control_plane = self.omega_control_plane
+        return self.capability_runtime.execute_decision_center_chain(
+            subfunction_ids, tenant_id=tenant_id, case_id=case_id, payload=payload
+        )
+
     def execute(
         self,
         subfunction_id: str,
