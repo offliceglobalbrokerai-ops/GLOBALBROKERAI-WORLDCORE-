@@ -89,3 +89,21 @@ def test_repair_without_registered_adapter_is_blocked(tmp_path: Path) -> None:
     result = engine.run_component("sample/service", repair=True)
     assert result["repair"]["status"] == "BLOCKED"
     assert result["overall"] == "ATTENTION_REQUIRED"
+
+
+def test_verified_baseline_restores_a_broken_module(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    source = root / "worldcore" / "sample" / "service.py"
+    engine = GlobalAutoRepairEngine(root)
+
+    baseline_result = engine.run_component("sample/service", save_baseline=True)
+    assert baseline_result["overall"] == "PASS"
+
+    source.write_text("def damaged(:\\n", encoding="utf-8")
+    repaired = engine.run_component("sample/service", repair=True)
+
+    assert repaired["repair"]["status"] == "REPAIRED"
+    assert repaired["repair"]["baseline_used"] is True
+    assert repaired["repair"]["verified"] is True
+    assert repaired["overall"] == "PASS"
+    assert "return 42" in source.read_text(encoding="utf-8")
