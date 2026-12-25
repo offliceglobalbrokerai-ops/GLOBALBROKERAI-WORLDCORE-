@@ -13,6 +13,7 @@ from worldcore.auth import AuthService
 from worldcore.auth.rate_limit import AuthRateLimiter
 
 from worldcore.ai.orchestrator import AIOrchestrator
+from worldcore.ai.central_coordination import CentralCoordinationRuntime, UnknownSubfunction
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.agent_adapter import register_ai_agent_handlers
@@ -357,6 +358,9 @@ def create_app(
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
+    application.state.ai_central_coordination = CentralCoordinationRuntime(
+        orchestrator, application.state.task_store
+    )
     kernel = Kernel(database_path)
     omega = OmegaControlPlane(kernel)
     agent_provider = os.environ.get("WORLDCORE_AGENT_PROVIDER", "").strip()
@@ -1942,6 +1946,35 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"events": application.state.organization_access.history(organization_id, limit)}
+
+
+    @application.get("/ai/orchestrator/subfunctions", tags=["ai-orchestrator"])
+    def list_ai_orchestrator_subfunctions(domain: str | None = None):
+        return {
+            "items": application.state.ai_central_coordination.list_subfunctions(domain=domain),
+            "total": len(application.state.ai_central_coordination.list_subfunctions(domain=domain)),
+        }
+
+    @application.get("/ai/orchestrator/subfunctions/status", tags=["ai-orchestrator"])
+    def ai_orchestrator_subfunctions_status():
+        return application.state.ai_central_coordination.status()
+
+    @application.post("/ai/orchestrator/subfunctions/{subfunction_id}/execute", tags=["ai-orchestrator"])
+    def execute_ai_orchestrator_subfunction(
+        subfunction_id: str, payload: dict[str, object]
+    ):
+        action = payload.get("action")
+        data = payload.get("payload", {})
+        if not isinstance(action, str) or not isinstance(data, dict):
+            raise HTTPException(status_code=422, detail="action and object payload are required")
+        try:
+            return application.state.ai_central_coordination.execute(
+                subfunction_id, action=action, payload=data
+            )
+        except UnknownSubfunction as exc:
+            raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     return application
 
