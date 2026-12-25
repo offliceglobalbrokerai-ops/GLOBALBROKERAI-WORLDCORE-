@@ -30,6 +30,8 @@ from worldcore.omega_evidence_function_registry import OmegaEvidenceFunctionRegi
 from worldcore.omega_intelligence_function import OmegaIntelligenceFunctionRuntime
 from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunctionRegistry
 from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
+from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRegistry
+from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -62,6 +64,7 @@ class OmegaControlPlane:
         self.execution_function_registry = OmegaExecutionFunctionRegistry()
         self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
         self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
+        self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
         self.main_function_registry = OmegaMainFunctionRegistry([
             self.function_registry,
             self.decision_function_registry,
@@ -69,6 +72,7 @@ class OmegaControlPlane:
             self.execution_function_registry,
             self.evidence_function_registry,
             self.intelligence_function_registry,
+            self.workforce_function_registry,
         ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -101,6 +105,7 @@ class OmegaControlPlane:
         self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
         self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
+        self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
@@ -108,6 +113,7 @@ class OmegaControlPlane:
             self.execution_function_registry,
             self.evidence_function_registry,
             self.intelligence_function_registry,
+            self.workforce_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -289,7 +295,7 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List all six OMEGA main functions and their 600 linked subfunctions."""
+        """List all seven OMEGA main functions and their 700 linked subfunctions."""
         self._require_authority()
         groups = []
         for registry in self.main_function_registry.registries:
@@ -355,6 +361,36 @@ class OmegaControlPlane:
             outcome=str(result.get("status", "adapter_required")),
             details={"executed": result.get("executed", False),
                      "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
+
+    def list_workforce_functions(self) -> dict[str, Any]:
+        """List function 007 and its 100 registered workforce capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.workforce_function_registry.parent),
+            "subfunctions": self.workforce_function_registry.list_subfunctions(),
+            "validation": self.workforce_function_registry.validate(),
+            "capabilities": self.workforce_function_runtime.list_capabilities(),
+        }
+
+    def execute_workforce_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Run a read-only workforce capability; agent dispatch remains disabled."""
+        self._require_authority()
+        result = self.workforce_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "workforce_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        self.kernel.record_event(
+            "omega.workforce.subfunction.executed",
+            {"function_id": function_id, "mutation_applied": False},
+            actor_id=str((payload or {}).get("actor", "omega"))[:120],
         )
         return result
 
