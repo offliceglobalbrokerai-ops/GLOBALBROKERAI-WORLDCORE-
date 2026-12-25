@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./UnifiedPlatformTree.css";
 
+type Node = { id: string; title: string; description: string; children: string[] };
 type Branch = { name: string; head_sha: string; category: string; status: string; verified: boolean };
 type PullRequest = { number: number; title: string; draft: boolean; head_branch: string; base_branch: string; html_url: string; status: string };
 type Submodule = { name: string; path: string; url: string; branch: string; integration_status: string; verified: boolean };
@@ -47,7 +48,7 @@ export default function UnifiedPlatformTree() {
   function collapseAll() { setOpen({}); }
 
   return <section className="panel unified-tree-panel" aria-label="Unified platform tree">
-    <div className="panel-heading"><div><p className="eyebrow">GLOBALBROKERAI / WORLD CORE X</p><h2>Unified Platform Tree</h2><p className="muted">Jeden strom pro celý ekosystém. Každá položka zůstává samostatně evidovaná.</p></div><span className="tag">INVENTORY</span></div>
+    <div className="panel-heading"><div><p className="eyebrow">GLOBALBROKERAI / WORLD CORE X</p><h2>Unified Platform Tree</h2><p className="muted">Jeden strom pro celý ekosystém. Každá položka zůstává samostatně evidovaná.</p></div><span className="tag">INVENTORY</span></div><p className="muted"><a href="/docs/INTEGRATION_DEPENDENCY_AUDIT.md">Otevřít audit závislostí a konfliktů všech PR</a></p>
     <div className="unified-tree-stats">
       <div><strong>{inventory?.snapshot.branch_count ?? "—"}</strong><span>Branches</span></div>
       <div><strong>{inventory?.snapshot.open_pull_request_count ?? "—"}</strong><span>Open PRs</span></div>
