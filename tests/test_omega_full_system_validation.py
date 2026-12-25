@@ -65,7 +65,8 @@ def _all_registry_items(omega):
 
 def test_omega_has_exactly_ten_functions_and_one_thousand_linked_subfunctions(omega):
     report = omega.list_functions()
-    assert report["main_function_count"] == 1\n    assert report["internal_domain_count"] == 10
+    assert report["main_function_count"] == 1
+    assert report["internal_domain_count"] == 10
     assert report["total_subfunction_count"] == 1000
     assert report["all_links_valid"] is True
     items = _all_registry_items(omega)
