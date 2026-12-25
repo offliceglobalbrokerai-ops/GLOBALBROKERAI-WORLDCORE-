@@ -132,6 +132,7 @@ class CentralCoordinationRuntime:
             "independently_implemented_subfunctions": 0,
             "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
             "providers": list(self.orchestrator.available_providers()),
+            "evidence_ledger": self.evidence_store.verify(),
         }
 
     def execute(
@@ -291,6 +292,20 @@ class CentralCoordinationRuntime:
                 "workflow_count": coordination_status.get("workflow_count", 0),
                 "workflow_status_counts": coordination_status.get("status_counts", {}),
             }
+
+        if spec.operation == "monitoring" and action == "evidence_list":
+            tenant_id = data.get("tenant_id")
+            limit = data.get("limit", 100)
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
+            return {
+                "items": self.evidence_store.list(tenant_id=tenant_id, limit=limit),
+                "tenant_id": tenant_id,
+                "limit": limit,
+            }
+
+        if spec.operation == "monitoring" and action == "evidence_verify":
+            return self.evidence_store.verify()
 
         if spec.operation == "monitoring" and action == "audit_integrity":
             if self.omega_control_plane is None:
