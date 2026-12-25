@@ -134,7 +134,7 @@ def test_bridge_rejects_tenant_scope_mismatch_before_dispatch():
 
 
 def test_bridge_rejects_missing_tenant_scope():
-    bridge, omega, runtime, _ = make_bridge()
+    bridge, omega, runtime, _, _ = make_bridge()
     with pytest.raises(ContractValidationError, match="tenant scope is required"):
         bridge.dispatch(
             make_request(tenant_id=None), subfunction_id="001.001", action="run"
