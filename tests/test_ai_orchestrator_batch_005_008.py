@@ -16,15 +16,49 @@ def test_four_catalogs_have_two_thousand_stable_subfunctions():
     assert len({x["function_id"] for x in registry.list_subfunctions()}) == 2000
 
 
-def test_all_four_functions_have_25_domain_dispatchers():
+def test_all_four_functions_have_100_distinct_domain_handlers():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
         assert len(runtime._handlers) == 4
         assert all(len(handlers) == 25 for handlers in runtime._handlers.values())
-        for item in runtime.registry.list_subfunctions():
-            result = runtime.execute(item["function_id"], {"data": {"probe": True}})
-            assert result["executed"] is True
-            assert result["external_dispatch"] is False
+        handlers = [
+            handler for domains in runtime._handlers.values()
+            for handler in domains.values()
+        ]
+        assert len({id(handler) for handler in handlers}) == 100
+
+        for parent_id in runtime._handlers:
+            for group in range(1, 26):
+                sequence = (group - 1) * 20 + 1
+                function_id = f"{parent_id}.{sequence:03d}"
+                if parent_id.endswith(".005"):
+                    payload = {"title": "Pre-test schedule"}
+                    if group == 4:
+                        payload = {"start_at": "2026-12-25T10:00:00+01:00",
+                                   "end_at": "2026-12-25T11:00:00+01:00"}
+                    elif group == 5:
+                        payload = {"dependencies": []}
+                    elif group in (6, 7, 13):
+                        payload = {"resource_id": "resource-pretest"}
+                    elif group in (8, 16):
+                        payload = {"schedule": "0 9 * * 1"}
+                    elif group in (9, 19):
+                        payload = {"due_at": "2026-12-26T10:00:00+01:00"}
+                elif parent_id.endswith(".006"):
+                    payload = {"plugin_id": f"plugin-{group}", "version": "1.0.0",
+                               "capabilities": ["pretest"]}
+                elif parent_id.endswith(".007"):
+                    payload = {"content": f"Memory domain {group}"}
+                    if group == 16:
+                        payload["source"] = "pretest"
+                    if group == 17:
+                        payload["confidence"] = 0.9
+                else:
+                    payload = {"tool_id": f"tool-{group}",
+                               "input_schema": {"type": "object", "properties": {}}}
+                result = runtime.execute(function_id, payload, "pretest-tenant")
+                assert result["status"] == "validated"
+                assert result["external_dispatch"] is False
     finally:
         runtime.close()
 
@@ -127,9 +161,27 @@ def test_central_ai_orchestrator_lists_and_routes_all_2000_batch_subfunctions(tm
                 payload={"tenant_id": "central-integration"},
             )
             assert inspected["parent_function_id"] == parent_id
+            create_payload = {"tenant_id": "central-integration"}
+            if parent_id.endswith(".005"):
+                create_payload["data"] = {"title": "Central schedule"}
+            elif parent_id.endswith(".006"):
+                create_payload.update({
+                    "plugin_id": "central-plugin", "version": "1.0.0",
+                    "capabilities": ["pretest"],
+                    "data": {"description": "Central plugin"},
+                })
+            elif parent_id.endswith(".007"):
+                create_payload.update({
+                    "content": "Central memory", "data": {"kind": "pretest"},
+                })
+            else:
+                create_payload.update({
+                    "tool_id": "central-tool",
+                    "input_schema": {"type": "object", "properties": {}},
+                    "data": {"description": "Central tool"},
+                })
             created = central.execute(
-                f"{parent_id}.002", action="run",
-                payload={"tenant_id": "central-integration", "data": {"probe": parent_id}},
+                f"{parent_id}.002", action="run", payload=create_payload,
             )
             assert created["result"]["record_id"]
             assert created["external_dispatch"] is False
