@@ -402,6 +402,28 @@ class CentralCoordinationRuntime:
                 payload=data,
             )
 
+        # Operation-specific inspection must run before the generic catalog inspection.
+        # These handlers return tenant-scoped runtime records, not catalog metadata.
+        if spec.operation in {"tasks", "priority"} and action == "inspect":
+            tenant_id = data.get("tenant_id")
+            task_id = data.get("task_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(
+                task_id, tenant_id=tenant_id
+            )
+            result = {"task": task, "dependencies": dependencies}
+            if spec.operation == "priority":
+                result["ready"] = task["status"] == "queued" and all(
+                    item["status"] == "succeeded" for item in dependencies or []
+                )
+            return result
+
         if action == "inspect":
             return {
                 "id": spec.subfunction_id,
@@ -505,10 +527,12 @@ class CentralCoordinationRuntime:
             )
 
         if spec.operation == "monitoring" and action == "status":
-            if not isinstance(tenant_id, str) or not tenant_id.strip():
-                raise ValueError("tenant_id is required and must be a non-empty string")
+            # An unattached optional service has a meaningful unavailable status even
+            # when no tenant-scoped query can be made yet.
             if self.omega_control_plane is None:
                 return {"available": False, "reason": "omega_control_plane_not_attached"}
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             omega_status = self.omega_control_plane.status(tenant_id=tenant_id)
             fleet_status = omega_status.get("agent_fleet", {})
             coordination_status = omega_status.get("agent_coordination", {})
@@ -615,8 +639,8 @@ class CentralCoordinationRuntime:
             }
 
         if spec.operation == "agents" and action == "status":
-            if not isinstance(tenant_id, str) or not tenant_id.strip():
-                raise ValueError("tenant_id is required and must be a non-empty string")
+            # Report an absent optional fleet before requiring tenant context for a
+            # fleet query. Once attached, all status reads remain tenant-scoped.
             if self.agent_fleet is None:
                 return {
                     "available": False,
@@ -624,6 +648,8 @@ class CentralCoordinationRuntime:
                     "agent_count": len(list_agents()),
                     "configured_handler_count": 0,
                 }
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             fleet_status = self.agent_fleet.status(tenant_id=tenant_id)
             return {
                 "available": True,
