@@ -25,6 +25,10 @@ The repository contains an incremental local-first implementation. Components ar
 6. PICO Intelligence and analytics
 7. Termux installer
 
+## WORLD CORE AUTO BUILDER X
+
+A safe local-first build coordinator inspects the checkout, discovers available Python/frontend toolchains, plans reproducible checks and can run the local compile, test, lint and frontend build steps. Planning is read-only by default; execution and dependency installation require explicit flags. It does not use GitHub Actions, merge branches, delete source data, or execute plugin archives. See [docs/WORLD_CORE_AUTO_BUILDER_X.md](docs/WORLD_CORE_AUTO_BUILDER_X.md).
+
 ## Development
 
 Install the project and development tools with `pip install -e ".[dev]"`. Run `pytest -q` and `ruff check .`.
