@@ -397,3 +397,24 @@ def test_chain_preflights_all_ids_before_persisting_any_step(tmp_path):
         )
     assert runtime.store.get("t", "c") is None
     assert runtime.store.events("t", "c") == []
+
+
+def test_approval_provider_must_attest_exact_case_and_action(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "approval-binding.db")
+
+    class MismatchedApprovalProvider:
+        def verify_approval(self, payload):
+            return {
+                "verified": True,
+                "approver_id": "reviewer-1",
+                "scopes": ["omega:approval:approve"],
+                "approval_case_id": "different-case",
+                "action": "approve",
+            }
+
+    runtime.bind_services({"approval_identity_provider": MismatchedApprovalProvider()})
+    with pytest.raises(PermissionError, match="exact approval case"):
+        runtime.execute(
+            "002.261", tenant_id="t", case_id="c",
+            payload={"action": "approve", "approval_case_id": "requested-case"},
+        )
