@@ -11,6 +11,7 @@ policy changes, or provider connections.
 
 The dashboard exposes allowlisted test profiles:
 
+- **Central Brain:** focused registry, 100-subfunction runtime dispatch, and ordered chain tests.
 - **Functional:** OMEGA acceptance, registry/runtime mapping, and individual function suites.
 - **Integration:** central-brain chain, evidence runtime, coordination, context, and connector tests.
 - **Security:** API authorization, kernel hardening, plugin archive/sandbox, and tenant-isolation tests.
