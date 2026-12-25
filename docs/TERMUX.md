@@ -45,3 +45,23 @@ Ctrl+C. Data is stored locally in the repository's `data/` directory.
 The script is idempotent with respect to an existing Git checkout and does not
 overwrite project files. Package installation still requires network access
 to Termux repositories and Python package indexes.
+
+
+## OMEGA runtime diagnostics
+
+After updating the checkout to the `feature/omega-central-brain` branch and
+reinstalling the editable package in its virtual environment, inspect the
+device-adaptive runtime profile:
+
+```bash
+worldcore-omega-runtime inspect
+worldcore-omega-runtime profile
+```
+
+When the local API is running, the read-only runtime status is available at
+`http://127.0.0.1:8000/omega/runtime`. If API bearer authentication is
+configured, send the configured authorization header.
+
+The runtime detects the host and selects a bounded resource profile. API
+startup initializes it and validates OMEGA authority. This first increment
+does not start autonomous workers or claim that all OMEGA subfunctions execute.
