@@ -27,7 +27,9 @@ commands from the browser.
 
 The stress profile currently measures only the read-only OMEGA function registry:
 bounded concurrent lookups, observed worker concurrency, p50/p95/maximum lookup
-latency, throughput, and peak traced Python memory. Defaults are 8 workers and
+latency, throughput, and peak traced Python memory. The report also states
+whether memory tracing was already active before the run; in that case the
+memory value is the process-wide traced peak. Defaults are 8 workers and
 512 lookups. Hard limits are 16 workers and 2,000 lookups.
 
 It does not load the HTTP API, database writes, AI providers, external connectors,
