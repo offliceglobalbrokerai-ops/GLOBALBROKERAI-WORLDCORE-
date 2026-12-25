@@ -216,11 +216,11 @@ class OmegaEvidenceFunctionRuntime:
         records = self.store.list(limit=1000)
         stale_count = len(set(row["function_id"] for row in records) - seen)
         coverage_valid = (
-            len(registries) == 8
-            and len(registry_counts) == 8
+            len(registries) == 9
+            and len(registry_counts) == 9
             and all(count == 100 for count in registry_counts.values())
-            and len(seen) == 800
-            and len(records) == 800
+            and len(seen) == 900
+            and len(records) == 900
             and stale_count == 0
         )
         return {
@@ -230,7 +230,7 @@ class OmegaEvidenceFunctionRuntime:
             "registry_count": len(seen),
             "main_function_count": len(registries),
             "subfunctions_per_main": registry_counts,
-            "expected_subfunction_count": 800,
+            "expected_subfunction_count": 900,
             "evidence_count": len(records),
             "stale_count": stale_count,
             "coverage_valid": coverage_valid,
@@ -259,8 +259,8 @@ class OmegaEvidenceFunctionRuntime:
             "parent_function_id": self.registry.parent["function_id"],
             "managed_scope": "all_omega_subfunctions",
             "registry_subfunctions": 100,
-            "managed_main_functions": 8,
-            "managed_subfunctions": 800,
+            "managed_main_functions": 9,
+            "managed_subfunctions": 900,
             "subfunctions_per_main": 100,
             "supported_operations": ["register", "list", "get", "status_transition", "history", "record_activity", "list_activity"],
             "persistent_store": "sqlite",
