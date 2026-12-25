@@ -315,10 +315,10 @@ def test_expired_running_attempt_is_saved_as_abandoned(tmp_path):
     assert second["lease_token"] != first["lease_token"]
     runs = store.list_task_runs(task["task_id"])
     assert len(runs) == 2
-    assert runs[1]["status"] == "running"
-    assert runs[1]["attempt_number"] == 2
-    assert runs[0]["status"] == "abandoned"
-    assert runs[0]["error"] == "WorkerLeaseExpired"
+    assert runs[0]["status"] == "running"
+    assert runs[0]["attempt_number"] == 2
+    assert runs[1]["status"] == "abandoned"
+    assert runs[1]["error"] == "WorkerLeaseExpired"
 
 
 def test_task_run_history_is_scoped_to_owner_and_tenant(tmp_path):
