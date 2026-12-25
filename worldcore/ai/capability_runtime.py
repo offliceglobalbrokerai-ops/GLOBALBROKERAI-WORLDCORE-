@@ -1586,6 +1586,240 @@ class CapabilityExecutionRuntime:
                 ),
             )
 
+
+        # Explicit contracts for the remaining catalog actions. These operations
+        # inspect real local services or persist validated tenant-owned decisions;
+        # they never fabricate provider, worker, workflow, or audit activity.
+        if verb == "Inventory" and definition.handler_domain == "models":
+            providers = list(self.orchestrator.available_providers())
+            return self._result(definition, tenant_id, "inventory_collected",
+                                providers=providers, provider_count=len(providers))
+
+        if verb == "Availability Assessment" and definition.handler_domain == "models":
+            provider = payload.get("provider")
+            if not isinstance(provider, str) or not provider.strip():
+                raise ValueError("provider is required")
+            available = provider in self.orchestrator.available_providers()
+            return self._result(definition, tenant_id, "availability_assessed",
+                                provider=provider, available=available)
+
+        if verb == "Performance Snapshot" and definition.handler_domain == "models":
+            providers = list(self.orchestrator.available_providers())
+            return self._result(definition, tenant_id, "snapshot_collected",
+                                provider_count=len(providers), providers=providers,
+                                latency_measurement="not_measured")
+
+        if verb == "Lifecycle Review" and definition.handler_domain == "models":
+            routes = []
+            for item in CATALOG:
+                if item.handler_domain == "models":
+                    state = self.store.get(tenant_id, item.capability_key)
+                    if state is not None:
+                        routes.append({"capability_key": item.capability_key,
+                                       "state": state["state"], "revision": state["revision"]})
+            return self._result(definition, tenant_id, "lifecycle_reviewed",
+                                registered_provider_count=len(self.orchestrator.available_providers()),
+                                tenant_routes=routes)
+
+        if verb == "Authorization" and definition.handler_domain == "requests":
+            required = payload.get("required_permissions")
+            granted = payload.get("granted_permissions")
+            if not isinstance(required, list) or not isinstance(granted, list):
+                raise ValueError("required_permissions and granted_permissions must be lists")
+            if not all(isinstance(item, str) and item for item in required + granted):
+                raise ValueError("permission entries must be non-empty strings")
+            missing = sorted(set(required) - set(granted))
+            return self._result(definition, tenant_id, "authorization_evaluated",
+                                authorized=not missing, missing_permissions=missing)
+
+        if verb == "Outcome Recording" and definition.handler_domain == "requests":
+            outcome = payload.get("outcome")
+            if not isinstance(outcome, str) or not outcome.strip():
+                raise ValueError("outcome is required")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "recorded", "outcome": outcome,
+                 "reference": payload.get("reference")},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "outcome_recorded", state=state)
+
+        if verb == "Parallel Evaluation" and definition.handler_domain == "collaboration":
+            prompt = payload.get("prompt")
+            routes = payload.get("routes")
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("prompt is required")
+            if not isinstance(routes, list) or not 2 <= len(routes) <= 8:
+                raise ValueError("two to eight explicit routes are required")
+            results = []
+            for route in routes:
+                if not isinstance(route, dict):
+                    raise ValueError("each route must be an object")
+                provider, model = route.get("provider"), route.get("model")
+                if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                    raise ValueError("each route must select an available provider")
+                if not isinstance(model, str) or not model.strip():
+                    raise ValueError("each route must select a model")
+                if self.is_provider_isolated(tenant_id, provider):
+                    raise ValueError("a selected provider is isolated for this tenant")
+                response = self.orchestrator.generate(
+                    GenerationRequest(prompt=prompt, provider=provider, model=model)
+                )
+                results.append({"provider": response.provider, "model": response.model,
+                                "text": response.text})
+            return self._result(definition, tenant_id, "parallel_evaluation_completed",
+                                results=results, result_count=len(results))
+
+        if verb == "Evidence Alignment" and definition.handler_domain == "collaboration":
+            evidence_ids = payload.get("evidence_ids")
+            if not isinstance(evidence_ids, list) or not evidence_ids:
+                raise ValueError("evidence_ids must be a non-empty list")
+            if not all(isinstance(item, int) and not isinstance(item, bool) for item in evidence_ids):
+                raise ValueError("evidence_ids must contain integer ledger IDs")
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            indexed = {item.get("id"): item for item in entries}
+            matched = [indexed[item] for item in evidence_ids if item in indexed]
+            missing = [item for item in evidence_ids if item not in indexed]
+            return self._result(definition, tenant_id, "evidence_aligned",
+                                matched_count=len(matched), missing_ids=missing,
+                                aligned=not missing)
+
+        if verb == "Decision Recording" and definition.handler_domain == "collaboration":
+            decision = payload.get("decision")
+            rationale = payload.get("rationale", "")
+            if not isinstance(decision, str) or not decision.strip():
+                raise ValueError("decision must be explicitly supplied")
+            if not isinstance(rationale, str):
+                raise ValueError("rationale must be a string")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "decision_recorded", "decision": decision,
+                 "rationale": rationale},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "decision_recorded", state=state)
+
+        if verb == "Availability Check" and definition.handler_domain == "agents":
+            agent_id = payload.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                raise ValueError("agent_id is required")
+            agent = next((item for item in list_agents() if item["agent_id"] == agent_id), None)
+            if agent is None:
+                raise KeyError("Agent is not registered")
+            configured = bool(self.agent_fleet and self.agent_fleet.has_handler(agent_id))
+            return self._result(definition, tenant_id, "availability_checked",
+                                agent_id=agent_id, registered=True,
+                                handler_configured=configured, available=configured)
+
+        if verb == "Workload Snapshot" and definition.handler_domain == "agents":
+            if self.agent_fleet is None:
+                return self._result(definition, tenant_id, "unavailable",
+                                    reason="agent_fleet_not_attached")
+            snapshot = self.agent_fleet.status(tenant_id=tenant_id)
+            return self._result(definition, tenant_id, "workload_snapshot",
+                                workload=snapshot)
+
+        if verb == "Queue Inspection" and definition.handler_domain == "tasks":
+            tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+            return self._result(definition, tenant_id, "queue_inspected",
+                                tasks=tasks, task_count=len(tasks))
+
+        if verb == "Workload Summary" and definition.handler_domain == "tasks":
+            tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+            counts = {}
+            for task in tasks:
+                status = task.get("status", "unknown")
+                counts[status] = counts.get(status, 0) + 1
+            return self._result(definition, tenant_id, "workload_summarized",
+                                task_count=len(tasks), status_counts=counts)
+
+        if verb == "Evaluation" and definition.handler_domain == "priority":
+            priority = payload.get("priority")
+            if isinstance(priority, bool) or not isinstance(priority, int):
+                raise ValueError("priority must be an integer")
+            minimum, maximum = payload.get("minimum", 0), payload.get("maximum", 100)
+            if (isinstance(minimum, bool) or not isinstance(minimum, int)
+                    or isinstance(maximum, bool) or not isinstance(maximum, int)
+                    or minimum > maximum):
+                raise ValueError("priority bounds must be ordered integers")
+            return self._result(definition, tenant_id, "priority_evaluated",
+                                priority=priority, within_policy=minimum <= priority <= maximum,
+                                minimum=minimum, maximum=maximum)
+
+        if verb == "Update" and definition.handler_domain == "priority":
+            task_id, priority = payload.get("task_id"), payload.get("priority")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            if isinstance(priority, bool) or not isinstance(priority, int):
+                raise ValueError("priority must be an integer")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"task_id": task_id, "priority": priority},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "priority_update_recorded",
+                                task_id=task_id, previous_priority=task.get("priority"),
+                                priority=priority, state=state,
+                                applied_to_task=False)
+
+        if verb == "Inspection" and definition.handler_domain == "priority":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            return self._result(definition, tenant_id, "task_inspected",
+                                task=task, dependencies=dependencies)
+
+        if verb == "Policy Reconciliation" and definition.handler_domain == "priority":
+            policy = payload.get("policy")
+            if not isinstance(policy, dict) or not policy:
+                raise ValueError("policy must be a non-empty object")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "policy_reconciled", "policy": policy},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "policy_reconciled", state=state)
+
+        if verb == "Status Reporting" and definition.handler_domain == "monitoring":
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            integrity = self.evidence_store.verify()
+            return self._result(definition, tenant_id, "status_reported",
+                                evidence_count=len(entries), integrity=integrity)
+
+        if verb == "Anomaly Inspection" and definition.handler_domain == "monitoring":
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            failures = [item for item in entries if item.get("outcome") == "failed"]
+            integrity = self.evidence_store.verify()
+            return self._result(definition, tenant_id, "anomalies_inspected",
+                                failure_count=len(failures), failures=failures,
+                                integrity_valid=integrity.get("valid", False))
+
+        if verb == "Readiness Assessment" and definition.handler_domain == "monitoring":
+            integrity = self.evidence_store.verify()
+            return self._result(definition, tenant_id, "readiness_assessed",
+                                evidence_integrity_valid=integrity.get("valid", False),
+                                provider_count=len(self.orchestrator.available_providers()),
+                                ready=bool(integrity.get("valid", False)
+                                           and self.orchestrator.available_providers()))
+
+        if verb == "Oversight Reporting" and definition.handler_domain == "monitoring":
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            counts = {}
+            for entry in entries:
+                outcome = entry.get("outcome", "unknown")
+                counts[outcome] = counts.get(outcome, 0) + 1
+            integrity = self.evidence_store.verify()
+            return self._result(definition, tenant_id, "oversight_reported",
+                                evidence_count=len(entries), outcome_counts=counts,
+                                integrity=integrity)
+
         raise RuntimeError(
             f"No executable contract is registered for capability action {verb!r} "
             f"({definition.capability_key})"
