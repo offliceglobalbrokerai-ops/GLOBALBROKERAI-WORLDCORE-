@@ -779,6 +779,17 @@ class OmegaControlPlane:
             "capabilities": self.resource_function_runtime.list_capabilities(),
         }
 
+    def list_integration_functions(self) -> dict[str, Any]:
+        """List function 009 and its 100 registered integration contracts."""
+        self._require_authority()
+        return {
+            "parent": dict(self.integration_function_registry.parent),
+            "subfunctions": self.integration_function_registry.list_subfunctions(),
+            "validation": self.integration_function_registry.validate(),
+            "runtime_status": "registry_only",
+            "runtime_connected": False,
+        }
+
     def execute_resource_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
