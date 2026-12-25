@@ -1151,6 +1151,14 @@ class OmegaControlPlane:
             ),
         }
 
+    def bind_service(self, name: str, service: object) -> None:
+        """Bind one already-constructed host service without replacing other adapters."""
+        self._require_authority()
+        if not isinstance(name, str) or not name or not name.replace("_", "").isalnum():
+            raise ValueError("service name must be a non-empty alphanumeric identifier")
+        if service is None:
+            raise ValueError("service must be initialized")
+        self._services[name] = service
     def bind_services(self, services: dict[str, object]) -> None:
         """Register references to already constructed app services for visibility.
 
