@@ -104,20 +104,17 @@ class AIOrchestratorBatchRuntime:
             (tenant_id,parent_id,function_id,record_id,operation,actor,
              self._encode(details),_now()))
 
-    def execute(self, function_id: str, payload: dict[str, Any] | None = None,
-                tenant_id: str = "default") -> dict[str, Any]:
+    def execute(self, function_id: str, payload: dict[str, Any] | None,
+                tenant_id: str) -> dict[str, Any]:
         item = self.registry.get_subfunction(function_id)
         if item is None:
             raise KeyError("Unknown AI Orchestrator subfunction")
         tenant = self._validate_tenant(tenant_id)
         data = {} if payload is None else payload
         encoded = self._encode(data)
-        actor = data.get("actor", "omega")
-        if (
-            not isinstance(actor, str) or not actor.strip()
-            or len(actor) > 128 or not actor.isprintable()
-        ):
-            raise ValueError("actor must be printable text of 1 to 128 characters")
+        if "actor" in data:
+            raise ValueError("actor identity is assigned by the trusted OMEGA runtime")
+        actor = "omega"
         parent_id = item["parent_function_id"]
         result = self._handlers[parent_id][item["group_number"]](item, data, tenant, actor.strip())
         with self._connect() as db:
@@ -125,9 +122,20 @@ class AIOrchestratorBatchRuntime:
                 result.get("record_id"), item["name"], actor.strip(),
                 {"action_index": item["action_index"], "status": result["status"],
                  "external_dispatch": False})
-        return {"function_id": function_id, "parent_function_id": parent_id,
-                "tenant_id": tenant, "status": result["status"], "executed": True,
-                "external_dispatch": False, "result": result}
+        return {
+            "function_id": function_id, "parent_function_id": parent_id,
+            "tenant_id": tenant, "domain": item["group"],
+            "handler_key": item["handler_key"], "status": result["status"],
+            "executed": result["status"] not in {
+                "needs_input", "approval_required", "simulated",
+                "tool_execution_simulated", "route_recommendation",
+                "installation_preflight", "execution_preflight",
+                "resource_assignment_prepared", "access_check",
+                "context_recommendation",
+            },
+            "execution_mode": "local_pretest",
+            "external_dispatch": False, "result": result,
+        }
 
     def _make_domain_handler(self, parent_id: str, group_number: int):
         """Bind one explicit parent/domain pair; closures retain immutable routing keys."""
