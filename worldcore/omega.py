@@ -1231,6 +1231,9 @@ class OmegaControlPlane:
         if authority is None or authority.state is not ModuleState.ENABLED:
             raise RuntimeError("OMEGA control authority is not enabled")
 
+        # Status is an explicit full diagnostic request, so initialize all layers
+        # before collecting service counts and component health.
+        self._initialize_services()
         health = self.kernel.health.report()
         modules = self.kernel.list_modules()
         services = {
