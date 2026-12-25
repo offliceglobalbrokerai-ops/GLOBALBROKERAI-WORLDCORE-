@@ -571,9 +571,11 @@ def create_app(
         return {"agents": list_agents()}
 
     @application.post("/omega/agents/run", tags=["omega"])
-    async def omega_run_agent_batch():
+    async def omega_run_agent_batch(request: Request):
+        user, _ = require_account(request)
+        tenant_id = str(user["user_id"])
         try:
-            completed = await omega.run_agent_tasks()
+            completed = await omega.run_agent_tasks(tenant_id=tenant_id)
             return {
                 "count": len(completed),
                 "tasks": [
@@ -586,55 +588,83 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows", status_code=201, tags=["omega"])
-    def omega_create_workflow(payload: OmegaWorkflowCreate):
+    def omega_create_workflow(request: Request, payload: OmegaWorkflowCreate):
+        user, _ = require_account(request)
         try:
-            return omega.create_agent_workflow(payload.objective, payload.max_attempts)
+            return omega.create_agent_workflow(
+                payload.objective, payload.max_attempts,
+                tenant_id=str(user["user_id"]),
+            )
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/omega/workflows", tags=["omega"])
-    def omega_list_workflows(limit: int = Query(default=100, ge=1, le=500)):
-        return {"workflows": omega.list_agent_workflows(limit)}
+    def omega_list_workflows(
+        request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ):
+        user, _ = require_account(request)
+        return {
+            "workflows": omega.list_agent_workflows(
+                limit, tenant_id=str(user["user_id"])
+            )
+        }
 
     @application.get("/omega/workflows/{workflow_id}", tags=["omega"])
-    def omega_get_workflow(workflow_id: str):
+    def omega_get_workflow(workflow_id: str, request: Request):
+        user, _ = require_account(request)
         try:
-            return omega.get_agent_workflow(workflow_id)
+            return omega.get_agent_workflow(
+                workflow_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/approve", tags=["omega"])
-    def omega_approve_workflow(workflow_id: str, payload: OmegaWorkflowApproval):
+    def omega_approve_workflow(
+        workflow_id: str, payload: OmegaWorkflowApproval, request: Request
+    ):
+        user, _ = require_account(request)
         try:
-            return omega.approve_agent_workflow(workflow_id, payload.approved_by)
+            return omega.approve_agent_workflow(
+                workflow_id, payload.approved_by, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/dispatch", tags=["omega"])
-    async def omega_dispatch_workflow(workflow_id: str):
+    async def omega_dispatch_workflow(workflow_id: str, request: Request):
+        user, _ = require_account(request)
         try:
-            return await omega.dispatch_agent_workflow(workflow_id)
+            return await omega.dispatch_agent_workflow(
+                workflow_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except (ValueError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/reconcile", tags=["omega"])
-    def omega_reconcile_workflow(workflow_id: str):
+    def omega_reconcile_workflow(workflow_id: str, request: Request):
+        user, _ = require_account(request)
         try:
-            return omega.reconcile_agent_workflow(workflow_id)
+            return omega.reconcile_agent_workflow(
+                workflow_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/review", tags=["omega"])
     def omega_review_workflow_step(
-        workflow_id: str, step_id: str, payload: OmegaWorkflowReview
+        workflow_id: str, step_id: str, payload: OmegaWorkflowReview,
+        request: Request,
     ):
+        user, _ = require_account(request)
         try:
             return omega.review_agent_workflow_step(
-                workflow_id, step_id, **payload.model_dump()
+                workflow_id, step_id, **payload.model_dump(),
+                tenant_id=str(user["user_id"]),
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -642,45 +672,63 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/retry", tags=["omega"])
-    def omega_retry_workflow_step(workflow_id: str, step_id: str):
+    def omega_retry_workflow_step(
+        workflow_id: str, step_id: str, request: Request
+    ):
+        user, _ = require_account(request)
         try:
-            return omega.retry_agent_workflow_step(workflow_id, step_id)
+            return omega.retry_agent_workflow_step(
+                workflow_id, step_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/pause", tags=["omega"])
-    def omega_pause_workflow(workflow_id: str, payload: OmegaWorkflowPause):
+    def omega_pause_workflow(
+        workflow_id: str, payload: OmegaWorkflowPause, request: Request
+    ):
+        user, _ = require_account(request)
         try:
-            return omega.pause_agent_workflow(workflow_id, payload.description, payload.severity)
+            return omega.pause_agent_workflow(
+                workflow_id, payload.description, payload.severity,
+                tenant_id=str(user["user_id"]),
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/resume", tags=["omega"])
-    def omega_resume_workflow(workflow_id: str):
+    def omega_resume_workflow(workflow_id: str, request: Request):
+        user, _ = require_account(request)
         try:
-            return omega.resume_agent_workflow(workflow_id)
+            return omega.resume_agent_workflow(
+                workflow_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/workflows/{workflow_id}/cancel", tags=["omega"])
-    def omega_cancel_workflow(workflow_id: str):
+    def omega_cancel_workflow(workflow_id: str, request: Request):
+        user, _ = require_account(request)
         try:
-            return omega.cancel_agent_workflow(workflow_id)
+            return omega.cancel_agent_workflow(
+                workflow_id, tenant_id=str(user["user_id"])
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/omega/status", tags=["omega"])
-    def omega_status() -> dict[str, object]:
-        """Return the central OMEGA control-plane status and truthful readiness."""
-        return omega.status()
+    def omega_status(request: Request) -> dict[str, object]:
+        """Return the central OMEGA status scoped to the authenticated account."""
+        user, _ = require_account(request)
+        return omega.status(tenant_id=str(user["user_id"]))
 
     @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
     def omega_enable_module(module_id: str) -> dict[str, object]:
