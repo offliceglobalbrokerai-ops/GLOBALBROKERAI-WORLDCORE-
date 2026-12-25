@@ -24,6 +24,7 @@ def test_bounded_concurrent_registry_stress_reports_metrics():
     assert metrics["latency_p95_ms"] >= metrics["latency_p50_ms"]
     assert metrics["latency_max_ms"] >= metrics["latency_p95_ms"]
     assert 0 < metrics["peak_traced_memory_bytes"] < 32 * 1024 * 1024
+    assert metrics["tracemalloc_preexisting"] in (0, 1)
 
 
 @pytest.mark.parametrize(
@@ -60,6 +61,7 @@ def test_stress_harness_preserves_tracemalloc_owned_by_caller():
             OmegaFunctionRegistry(), workers=2, iterations=8
         )
         assert metrics["iterations"] == 8
+        assert metrics["tracemalloc_preexisting"] == 1
         assert tracemalloc.is_tracing()
     finally:
         if not was_tracing:
