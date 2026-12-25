@@ -16,7 +16,7 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable
 from uuid import uuid4
 
 
@@ -320,8 +320,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="GLOBALBROKERAI safe module diagnostics")
     parser.add_argument("--root", default=".", help="Repository root")
     parser.add_argument("--module", help="Discovered component ID, e.g. ai/orchestrator")
-    parser.add_argument("--repair", action="store_true", help="Restore passing baselines or use registered repair adapters")
-    parser.add_argument("--save-baseline", action="store_true", help="Save source snapshots only after a passing test run")
+    parser.add_argument(
+        "--repair", action="store_true",
+        help="Restore passing baselines or use registered repair adapters",
+    )
+    parser.add_argument(
+        "--save-baseline", action="store_true",
+        help="Save source snapshots only after a passing test run",
+    )
     parser.add_argument("--timeout", type=int, default=180, help="Per-component pytest timeout")
     args = parser.parse_args()
 
