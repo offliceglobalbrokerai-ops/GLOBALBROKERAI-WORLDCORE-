@@ -643,7 +643,7 @@ class OmegaControlPlane:
 
     def execute_ai_orchestrator_batch_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None,
-        tenant_id: str = "default",
+        *, tenant_id: str,
     ) -> dict[str, Any]:
         """Execute one bounded local operation from AI Orchestrator functions 005–008."""
         self._require_authority()
