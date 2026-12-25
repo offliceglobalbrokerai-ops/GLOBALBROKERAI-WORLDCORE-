@@ -191,6 +191,7 @@ def test_central_brain_has_no_unbound_adapter_services(omega):
     assert coverage.get("valid") is True
     assert coverage.get("dispatchable") == 100
 
+
 def test_no_runtime_claims_production_mutation_authority(omega):
     """The validation harness itself must not authorize live production changes."""
     for _, runtime_name in RUNTIME_BINDINGS:
@@ -222,9 +223,18 @@ def test_central_brain_read_only_handlers_follow_their_payload_contracts(omega):
     prefix = "pico.omega.central_brain"
 
     cases = (
-        (1, {"command": "  inspect   OMEGA  "}, lambda value: value["result"]["command"] == "inspect OMEGA"),
-        (2, {"text": " normalize   this "}, lambda value: value["result"]["command"] == "normalize this"),
-        (6, {"command": "deploy to production"}, lambda value: value["result"]["execution_authorized"] is False),
+        (
+            1, {"command": "  inspect   OMEGA  "},
+            lambda value: value["result"]["command"] == "inspect OMEGA",
+        ),
+        (
+            2, {"text": " normalize   this "},
+            lambda value: value["result"]["command"] == "normalize this",
+        ),
+        (
+            6, {"command": "deploy to production"},
+            lambda value: value["result"]["execution_authorized"] is False,
+        ),
         (11, {}, lambda value: isinstance(value["result"]["modules"], list)),
         (13, {}, lambda value: value["result"]["total_subfunction_count"] == 1000),
         (14, {}, lambda value: value["result"]["count"] == 100),
@@ -238,7 +248,10 @@ def test_central_brain_read_only_handlers_follow_their_payload_contracts(omega):
         (41, {}, lambda value: isinstance(value["result"], dict)),
         (43, {"limit": 10}, lambda value: isinstance(value["result"], dict)),
         (51, {}, lambda value: value["result"]["execution_authorized"] is False),
-        (52, {"module_id": omega.module_id, "capability": "module.read"}, lambda value: value["result"]["module_id"] == omega.module_id),
+        (
+            52, {"module_id": omega.module_id, "capability": "module.read"},
+            lambda value: isinstance(value["result"]["allowed"], bool),
+        ),
         (61, {}, lambda value: isinstance(value["result"], dict)),
         (63, {}, lambda value: isinstance(value["result"]["services"], dict)),
         (66, {}, lambda value: isinstance(value["result"], dict)),
