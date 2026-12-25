@@ -952,3 +952,28 @@ def test_provider_failure_isolation_blocks_and_restores_tenant_routes(runtime):
         },
     )
     assert generated["text"] == "tiny:route restored"
+
+
+def test_agent_capability_snapshot_never_returns_global_task_details(runtime):
+    class FakeFleet:
+        def has_handler(self, agent_id):
+            return True
+
+        def status(self):
+            return {
+                "agent_count": 40,
+                "configured_handler_count": 40,
+                "max_concurrency": 4,
+                "execution_mode": "test",
+                "durable_storage": True,
+                "tasks": [{"task_id": "private-other-tenant", "objective": "secret"}],
+            }
+
+    runtime.agent_fleet = FakeFleet()
+    result = runtime.execute(
+        "001.251", action="run", payload={"tenant_id": "tenant-A"}
+    )
+    fleet = result["service_snapshot"]["agent_fleet"]
+    assert fleet["agent_count"] == 40
+    assert "tasks" not in fleet
+    assert "private-other-tenant" not in str(result)
