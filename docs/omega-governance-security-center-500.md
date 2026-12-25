@@ -566,7 +566,7 @@ The catalog and execution surface are integrated into OmegaControlPlane and the 
 - The current implementation does not grant/revoke permissions, change policies, authenticate an identity, certify legal/regulatory compliance, scan external systems, contain incidents, or perform backups/recovery.
 - Policy changes are proposal-only and require a separate, independently authorized change path.
 - Unknown or malformed IDs/payloads fail closed.
-- The catalog count across the five currently registered OMEGA main functions is 900 (100 + 100 + 500 + 100 + 100).
+- The catalog count across the five currently registered OMEGA main functions is 1300 (100 + 100 + 500 + 500 + 100).
 
 ## Pre-test commands
 
