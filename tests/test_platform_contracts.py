@@ -187,3 +187,30 @@ def test_scoped_request_requires_authenticated_principal_and_capability() -> Non
         valid_request(capability=" ").validate(
             supported_contract_versions=("1.0.0",)
         )
+
+
+def test_module_id_is_length_bounded() -> None:
+    with pytest.raises(ContractValidationError, match="128 characters"):
+        manifest("worldcore." + "a" * 130).validate()
+
+
+def test_scoped_request_rejects_future_creation_time() -> None:
+    now = datetime.now(timezone.utc)
+    request = valid_request(
+        created_at=now + timedelta(minutes=1),
+        expires_at=now + timedelta(minutes=2),
+    )
+    with pytest.raises(ContractValidationError, match="future"):
+        request.validate(
+            supported_contract_versions=("1.0.0",),
+            now=now,
+        )
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.5])
+def test_scoped_request_rejects_invalid_payload_limit(limit) -> None:
+    with pytest.raises(ContractValidationError, match="positive integer"):
+        valid_request().validate(
+            supported_contract_versions=("1.0.0",),
+            max_payload_bytes=limit,
+        )
