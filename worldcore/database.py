@@ -48,7 +48,8 @@ class TaskStore:
                     attempt_count INTEGER NOT NULL DEFAULT 0,
                     max_attempts INTEGER NOT NULL DEFAULT 3,
                     lease_expires_at TEXT,
-                    lease_token TEXT
+                    lease_token TEXT,
+                    subfunction_id TEXT
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
@@ -58,6 +59,7 @@ class TaskStore:
                 ("attempt_count", "INTEGER NOT NULL DEFAULT 0"),
                 ("max_attempts", "INTEGER NOT NULL DEFAULT 3"),
                 ("lease_expires_at", "TEXT"), ("lease_token", "TEXT"),
+                ("subfunction_id", "TEXT"),
             ):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
@@ -65,7 +67,7 @@ class TaskStore:
     def create_task(
         self, *, prompt: str, provider: str, model: str,
         tenant_id: str | None = None, owner_user_id: str | None = None,
-        max_attempts: int = 3,
+        max_attempts: int = 3, subfunction_id: str | None = None,
     ) -> dict[str, Any]:
         if not 1 <= max_attempts <= 10:
             raise ValueError("max_attempts must be between 1 and 10")
@@ -73,9 +75,9 @@ class TaskStore:
         with self._lock, self._connect() as connection:
             connection.execute(
                 """INSERT INTO tasks
-                   (task_id, prompt, provider, model, status, tenant_id, owner_user_id, max_attempts)
-                   VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)""",
-                (task_id, prompt, provider, model, tenant_id, owner_user_id, max_attempts),
+                   (task_id, prompt, provider, model, status, tenant_id, owner_user_id, max_attempts, subfunction_id)
+                   VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)""",
+                (task_id, prompt, provider, model, tenant_id, owner_user_id, max_attempts, subfunction_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return self._public_task(row)
