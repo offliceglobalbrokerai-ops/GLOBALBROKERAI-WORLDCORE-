@@ -266,6 +266,7 @@ class OmegaDecisionCenter:
     """One runtime coordinates all 500 subfunctions through shared case state."""
     def __init__(self, database_path: str):
         self.store = DecisionStore(database_path)
+        self._services: dict[str, Any] = {}
         self.handlers: dict[str, Callable[..., dict[str, Any]]] = {
             item.subfunction_id: self._bind(item) for item in CATALOG
         }
@@ -349,27 +350,68 @@ class OmegaDecisionCenter:
                 "revision": saved["revision"], "execution_authorized": False,
                 "result": result}
 
+    def bind_services(self, services: dict[str, Any]) -> None:
+        """Bind trusted platform adapters; callers cannot self-assert their identity."""
+        if not isinstance(services, dict):
+            raise ValueError("services must be a mapping")
+        self._services.update(services)
+
     def _execute(self, item: DecisionCapability, tenant_id: str, case_id: str,
                  payload: dict[str, Any], expected_revision: int | None) -> dict[str, Any]:
+        from worldcore.omega_decision import OmegaDecisionEngine
+        from worldcore.omega_decision_capabilities import execute_group
+
         current = self.store.get(tenant_id, case_id)
         state = current["state"] if current else {}
-        action = payload.get("action", "record")
-        if not isinstance(action, str) or not action.strip():
-            raise ValueError("action must be a non-empty string")
-        if item.group_number == 14 and action in {"approve", "reject"}:
-            if payload.get("authorized") is not True:
-                raise PermissionError("explicit authorized approval is required")
-        if item.group_number == 7 and item.sequence == 133 and payload.get("risk_level") == "critical":
-            patch = {"status": "blocked", "blocking_subfunction": item.subfunction_id}
-        else:
-            patch = {
-                "last_action": action, "last_subfunction_id": item.subfunction_id,
-                "last_subfunction_name": item.name, "last_group": item.group,
-                "last_payload": payload, "status": "processed",
-            }
+        working_payload = dict(payload)
+        action = working_payload.get("action", "prepare")
+        if item.group_number == 14 and action in {"approve", "reject", "conditional_approve"}:
+            provider = self._services.get("approval_identity_provider")
+            verify = getattr(provider, "verify_approval", None) if provider is not None else None
+            if not callable(verify):
+                raise PermissionError("a trusted approval_identity_provider is required")
+            assertion = verify({key: value for key, value in working_payload.items()
+                                if not key.startswith("_")})
+            if not isinstance(assertion, dict) or assertion.get("verified") is not True:
+                raise PermissionError("approval identity was not verified")
+            approver = assertion.get("approver_id")
+            scopes = assertion.get("scopes", [])
+            required_scope = f"omega:approval:{action}"
+            if (not isinstance(approver, str) or not approver.strip()
+                    or not isinstance(scopes, list) or required_scope not in scopes):
+                raise PermissionError("verified approver identity or required scope is missing")
+            working_payload["_identity_verified"] = True
+            working_payload["_approver_id"] = approver.strip()
+
+        result = execute_group(item.group_number, item.sequence, item.name,
+                               working_payload, state, OmegaDecisionEngine())
+        patch = {
+            "last_subfunction_id": item.subfunction_id,
+            "last_subfunction_name": item.name,
+            "last_group": item.group,
+            "last_capability_result": result,
+            "status": "blocked" if result.get("blocked") else "processed",
+            "execution_authorized": False,
+        }
+        if "approval_state" in result:
+            patch["approval_state"] = result["approval_state"]
+            patch["approval_case_id"] = result["approval_case_id"]
+        if item.group_number == 17:
+            patch["decision_version"] = result["proposed_version"]
+        safe_payload = {key: value for key, value in payload.items()
+                        if key not in {"authorization_token", "access_token", "secret", "password"}}
+        patch["last_input_summary"] = {
+            "input_keys": sorted(safe_payload.keys()),
+            "input": safe_payload,
+        }
         saved = self.store.apply(tenant_id, case_id, item.subfunction_id, patch, expected_revision)
         return {
-            **self._definition(item), "tenant_id": tenant_id, "case_id": case_id,
+            **self._definition(item),
+            "tenant_id": tenant_id,
+            "case_id": case_id,
             "status": saved["state"].get("status", "processed"),
-            "revision": saved["revision"], "result": saved["state"],
+            "revision": saved["revision"],
+            "execution_authorized": False,
+            "result": result,
+            "state": saved["state"],
         }
