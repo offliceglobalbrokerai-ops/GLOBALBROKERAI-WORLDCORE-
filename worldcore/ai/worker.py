@@ -37,12 +37,21 @@ class TaskWorker:
         task_id = str(task["task_id"])
         lease_token = str(task["lease_token"])
         try:
-            result = self.orchestrator.generate(
-                GenerationRequest(
-                    prompt=str(task["prompt"]),
-                    provider=str(task["provider"]),
-                    model=str(task["model"]),
+            prompt = str(task["prompt"])
+            provider = str(task["provider"])
+            model = str(task["model"])
+            subfunction_id = task.get("subfunction_id")
+            if subfunction_id:
+                # The handler registry checks live evidence before every dispatch.
+                validated = self.orchestrator.execute_subfunction(
+                    str(subfunction_id),
+                    {"prompt": prompt, "provider": provider, "model": model},
                 )
+                prompt = str(validated["prompt"])
+                provider = str(validated["provider"])
+                model = str(validated["model"])
+            result = self.orchestrator.generate(
+                GenerationRequest(prompt=prompt, provider=provider, model=model)
             )
         except ProviderUnavailable as exc:
             retried = self.store.retry_task(
