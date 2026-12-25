@@ -947,6 +947,7 @@ class OmegaControlPlane:
             "capabilities": self.integration_function_runtime.list_capabilities(),
             "external_connectors": connectors,
         }
+
     def list_external_connectors(self) -> dict[str, Any]:
         """List externally configured connectors without exposing credentials."""
         self._require_authority()
@@ -964,6 +965,7 @@ class OmegaControlPlane:
         safe_actor = str(actor)[:120]
         safe_path = str(path)[:300]
         normalized_method = str(method).upper()
+
         def deny_external_write(reason: str) -> None:
             self.evidence_function_runtime.record_activity(
                 self.integration_function_registry.parent["function_id"] + ".080",
@@ -1159,6 +1161,7 @@ class OmegaControlPlane:
         if service is None:
             raise ValueError("service must be initialized")
         self._services[name] = service
+
     def bind_services(self, services: dict[str, object]) -> None:
         """Register references to already constructed app services for visibility.
 
