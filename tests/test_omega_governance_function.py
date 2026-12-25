@@ -60,7 +60,10 @@ def test_all_500_subfunction_ids_dispatch_without_mutating_state(tmp_path):
         omega = OmegaControlPlane(kernel)
         runtime = omega.governance_function_runtime
         for sequence in range(1, 501):
-            result = runtime.execute(f"{OMEGA_GOVERNANCE_CENTER_ID}.{sequence:03d}")
+            result = runtime.execute(
+                f"{OMEGA_GOVERNANCE_CENTER_ID}.{sequence:03d}",
+                {"subject": "pretest smoke"} if sequence <= 20 else {},
+            )
             assert result["status"] == "completed"
             assert result["executed"] is True
             assert result["mutation_applied"] is False
@@ -115,11 +118,11 @@ def test_governance_rejects_unknown_function_and_invalid_payload(tmp_path):
             )
         with pytest.raises(ValueError):
             omega.execute_governance_subfunction(
-                f"{OMEGA_GOVERNANCE_CENTER_ID}.181", {"classification": "secret-ish"}
+                f"{OMEGA_GOVERNANCE_CENTER_ID}.161", {"classification": "secret-ish"}
             )
         with pytest.raises(ValueError):
             omega.execute_governance_subfunction(
-                f"{OMEGA_GOVERNANCE_CENTER_ID}.461", {"artifact_sha256": "bad"}
+                f"{OMEGA_GOVERNANCE_CENTER_ID}.441", {"artifact_sha256": "bad"}
             )
     finally:
         kernel.close()
