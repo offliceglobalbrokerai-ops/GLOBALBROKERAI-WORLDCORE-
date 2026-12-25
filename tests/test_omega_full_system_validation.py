@@ -283,3 +283,88 @@ def test_central_brain_rejects_invalid_native_handler_inputs(omega):
         runtime.execute(f"{prefix}.001", ["not", "an", "object"])
     with pytest.raises(KeyError, match="Unknown OMEGA subfunction"):
         runtime.execute(f"{prefix}.999", {})
+
+
+def test_decision_center_analysis_handlers_follow_payload_contracts(omega):
+    """Exercise deterministic analysis paths without authorizing a decision."""
+    runtime = omega.decision_function_runtime
+    prefix = omega.decision_function_registry.parent["function_id"]
+    cases = (
+        (2, {"subject": "  choose   a provider "},
+         lambda result: result["subject"] == "choose a provider" and result["normalized"]),
+        (3, {"subject": "Select a provider", "options": [
+            {"option_id": "a"}, {"option_id": "b"}]},
+         lambda result: result["complete"] is True),
+        (7, {"subject": "Grant access"},
+         lambda result: result["execution_authorized"] is False
+         and result["human_review_required"] is False),
+        (11, {"options": [
+            {"option_id": "a", "title": "Option A"},
+            {"option_id": "b", "title": "Option B"}]},
+         lambda result: result["unique_ids"] is True),
+        (16, {"evidence": [{"reference": "local-test"}]},
+         lambda result: result["evidence_count"] == 1),
+        (26, {"criteria": [{"name": "cost", "weight": 0.6},
+                           {"name": "quality", "weight": 0.4}]},
+         lambda result: result["weights_valid"] is True
+         and result["weight_total"] == 1.0),
+        (30, {"options": [{"option_id": "a", "cost": 10, "risk": 1}]},
+         lambda result: result["cost_values"] == [10]),
+        (41, {"budget": 100, "options": [{"option_id": "a", "cost": 50}]},
+         lambda result: result["within_budget"] == [True]),
+        (63, {"reservations": [], "approval_conditions": ["human_review"]},
+         lambda result: result["human_approval_required"] is True
+         and result["execution_authorized"] is False),
+        (85, {}, lambda result: isinstance(result["decisions"], list)),
+        (99, {}, lambda result: result["execution_authorized"] is False
+         and result["registry"]["valid"] is True),
+    )
+
+    for sequence, payload, assertion in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert assertion(result["result"]), sequence
+
+
+def test_decision_center_approval_workflow_fails_closed_without_identity_provider(omega):
+    """Approval cases may be prepared locally, but state changes need verified identity."""
+    runtime = omega.decision_function_runtime
+    prefix = omega.decision_function_registry.parent["function_id"]
+
+    created = runtime.execute(
+        f"{prefix}.066",
+        {"subject": "Test-only approval", "purpose": "isolated contract test"},
+    )
+    assert created["status"] == "completed"
+    assert created["result"]["status"] == "created"
+    case_id = created["result"]["case"]["case_id"]
+
+    history = runtime.execute(f"{prefix}.078", {"case_id": case_id})
+    assert history["status"] == "completed"
+    assert history["result"]["case"]["state"] == "pending"
+    assert history["result"]["history"]
+
+    blocked = runtime.execute(
+        f"{prefix}.070",
+        {"case_id": case_id, "approval_scope": "omega:approval:approve"},
+    )
+    assert blocked["status"] == "identity_provider_required"
+    assert blocked["executed"] is False
+    assert blocked["execution_authorized"] is False
+    assert runtime.approvals.get(case_id)["state"] == "pending"
+
+
+def test_decision_center_rejects_malformed_analysis_and_approval_inputs(omega):
+    runtime = omega.decision_function_runtime
+    prefix = omega.decision_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="subject must be text"):
+        runtime.execute(f"{prefix}.002", {"subject": 123})
+    with pytest.raises(ValueError, match="each option must be an object"):
+        runtime.execute(f"{prefix}.011", {"options": ["invalid"]})
+    with pytest.raises(ValueError, match="criteria must be a list"):
+        runtime.execute(f"{prefix}.026", {"criteria": "invalid"})
+    with pytest.raises(ValueError, match="approval subject"):
+        runtime.execute(f"{prefix}.066", {"subject": " "})
