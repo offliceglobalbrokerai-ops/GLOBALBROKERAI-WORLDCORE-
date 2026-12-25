@@ -180,8 +180,8 @@ class CentralCoordinationRuntime:
                 raise ValueError("provider must be explicitly selected")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
-            if tenant_id is not None and not isinstance(tenant_id, str):
-                raise ValueError("tenant_id must be a string when supplied")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             return self.task_store.create_task(
                 prompt=prompt, provider=provider, model=model, tenant_id=tenant_id
             )
