@@ -166,7 +166,28 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
     application = create_app(tmp_path / "omega-api.sqlite3")
     client = TestClient(application)
 
-    status = client.get("/omega/status")
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": "omega-status@example.test",
+            "display_name": "OMEGA Status",
+            "password": "test-password-12345",
+        },
+    )
+    assert registered.status_code == 201
+    login = client.post(
+        "/auth/login",
+        json={
+            "email": "omega-status@example.test",
+            "password": "test-password-12345",
+        },
+    )
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    status = client.get(
+        "/omega/status",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert status.status_code == 200
     report = status.json()
     assert report["authority"]["module_id"] == "worldcore.omega"
