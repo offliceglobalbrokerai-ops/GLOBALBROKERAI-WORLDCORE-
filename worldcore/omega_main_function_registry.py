@@ -1,4 +1,4 @@
-"""Unified OMEGA root registry with ten internal capability domains."""
+"""OMEGA root and ten independently addressable main-function registry."""
 from __future__ import annotations
 
 from typing import Any
@@ -21,7 +21,7 @@ OMEGA_CENTRAL_FUNCTION_NAME = "OMEGA Central Brain"
 
 
 class OmegaMainFunctionRegistry:
-    """One public OMEGA function backed by ten internal capability domains."""
+    """One OMEGA root coordinating ten main functions and 1,000 subfunctions."""
 
     def __init__(self, registries: list[Any] | None = None) -> None:
         self.registries = registries or [
@@ -34,26 +34,34 @@ class OmegaMainFunctionRegistry:
         self.parent = {
             "function_id": OMEGA_CENTRAL_FUNCTION_ID,
             "name": OMEGA_CENTRAL_FUNCTION_NAME,
-            "kind": "main_function",
+            "kind": "control_root",
             "status": "registered",
         }
         self.validate()
 
-    def list_main_functions(self) -> list[dict[str, Any]]:
-        parent = dict(self.parent)
-        parent["subfunction_count"] = 1000
-        parent["domain_count"] = len(self.registries)
-        return [parent]
+    def list_root_functions(self) -> list[dict[str, Any]]:
+        """Return the single supervisory OMEGA root."""
+        root = dict(self.parent)
+        root["main_function_count"] = len(self.registries)
+        root["subfunction_count"] = sum(
+            len(registry.list_subfunctions()) for registry in self.registries
+        )
+        return [root]
 
-    def list_domains(self) -> list[dict[str, Any]]:
+    def list_main_functions(self) -> list[dict[str, Any]]:
+        """Return the ten named OMEGA functions as first-class functions."""
         result = []
         for registry in self.registries:
-            domain = dict(registry.parent)
-            domain["kind"] = "internal_domain"
-            domain["subfunction_count"] = len(registry.list_subfunctions())
-            domain["dependencies"] = list(domain.get("depends_on", []))
-            result.append(domain)
+            function = dict(registry.parent)
+            function["kind"] = "main_function"
+            function["subfunction_count"] = len(registry.list_subfunctions())
+            function["dependencies"] = list(function.get("depends_on", []))
+            result.append(function)
         return result
+
+    def list_domains(self) -> list[dict[str, Any]]:
+        """Compatibility alias; these entries are main functions, not mere labels."""
+        return self.list_main_functions()
 
     def list_subfunctions(self, parent_function_id: str | None = None) -> list[dict[str, Any]]:
         if parent_function_id not in (None, OMEGA_CENTRAL_FUNCTION_ID) and not any(
@@ -73,9 +81,9 @@ class OmegaMainFunctionRegistry:
                      if registry.parent["function_id"] == parent_function_id), None)
 
     def validate(self) -> dict[str, Any]:
-        domains = [registry.parent["function_id"] for registry in self.registries]
-        if len(domains) != 10 or len(set(domains)) != 10:
-            raise ValueError("OMEGA must contain ten uniquely identified internal domains")
+        functions = [registry.parent["function_id"] for registry in self.registries]
+        if len(functions) != 10 or len(set(functions)) != 10:
+            raise ValueError("OMEGA must contain ten uniquely identified main functions")
         all_items = [item for registry in self.registries for item in registry.list_subfunctions()]
         ids = [item["function_id"] for item in all_items]
         if len(all_items) != 1000 or len(ids) != len(set(ids)):
@@ -88,23 +96,25 @@ class OmegaMainFunctionRegistry:
         ]
         if len(normalized_names) != len(set(normalized_names)):
             raise ValueError("OMEGA subfunction names must be globally unique after normalization")
-        known = set(domains)
+        known = set(functions)
         missing = {dependency for registry in self.registries
                    for dependency in registry.parent.get("depends_on", [])
                    if dependency not in known}
         if missing:
-            raise ValueError(f"OMEGA internal-domain dependency is not registered: {sorted(missing)}")
+            raise ValueError(f"OMEGA main-function dependency is not registered: {sorted(missing)}")
         for registry in self.registries:
             if registry.validate().get("valid") is not True:
-                raise ValueError(f"OMEGA domain registry validation failed: {registry.parent['function_id']}")
+                raise ValueError(f"OMEGA function registry validation failed: {registry.parent['function_id']}")
         return {
             "valid": True,
-            "main_function_count": 1,
-            "domain_count": len(domains),
+            "root_function_count": 1,
+            "main_function_count": len(functions),
+            "domain_count": len(functions),
             "subfunction_count": len(all_items),
             "total_subfunction_count": len(all_items),
             "linked_subfunction_count": len(all_items),
             "dependency_count": sum(len(registry.parent.get("depends_on", []))
                                     for registry in self.registries),
             "parent_function_id": OMEGA_CENTRAL_FUNCTION_ID,
+            "main_function_ids": functions,
         }
