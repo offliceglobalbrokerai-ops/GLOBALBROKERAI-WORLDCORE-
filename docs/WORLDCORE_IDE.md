@@ -57,6 +57,7 @@ access to install the declared Python and npm packages.
 - Task creation and explicit execution through the task API.
 - Persistent task queue status and manual run for queued tasks, scoped to the signed-in account.
 - Persistent PICO metric history, summaries and deletion scoped to the signed-in account.
+- Personal Intelligence records, knowledge graph, discovery, matching, metadata-only agent registry, approvals, audit events and consent-gated CSV import/export.
 - Kernel module and plugin manifest overview.
 - Typed API client and responsive dashboard layout.
 - Czech GLOBALBROKERAI public landing page with customer profiles, module
@@ -75,7 +76,7 @@ routes require an authenticated account; each personal task is stored with its
 owner ID, and list/read/run operations are restricted to that owner. Existing
 legacy tasks without an owner remain in the local database but are not exposed
 through a personal account's task list. PICO observations created before account scoping remain
-unassigned and are not exposed through personal account metrics.
+unassigned and are not exposed through personal account metrics. Personal Intelligence records, agents, approvals, events and imports use an account-specific scope; legacy unassigned records remain outside personal account views.
 
 ## GLOBALBROKERAI public landing page
 
