@@ -1,4 +1,4 @@
-"""OMEGA quiet bridge: read-only diagnostics only; no arbitrary commands."""
+"""OMEGA quiet bridge: fixed diagnostics only, no arbitrary shell commands."""
 import json
 import re
 import subprocess
@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "omega-termux-bridge-v1"
 ACTIONS = {"CHECK_NODE": ["node", "--version"], "CHECK_GIT": ["git", "--version"], "CHECK_PYTHON": ["python", "--version"]}
-REQUESTS = ROOT / "bridge" / "requests"
 RESULTS = ROOT / "bridge" / "results"
 
 
@@ -31,8 +30,11 @@ def cycle():
     if fetch.returncode:
         print("GitHub fetch failed:", fetch.stderr[-300:], flush=True)
         return
-    # Read requests from remote Git tree, without pulling/executing remote source code.
-    tree = run(["git", "ls-tree", "-r", "--name-only", "origin/" + BRANCH, "bridge/requests"])
+    pull = run(["git", "merge", "--ff-only", "origin/" + BRANCH])
+    if pull.returncode:
+        print("Cannot fast-forward: local commits or changes need review", flush=True)
+        return
+    tree = run(["git", "ls-tree", "-r", "--name-only", "HEAD", "bridge/requests"])
     if tree.returncode:
         return
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -45,7 +47,7 @@ def cycle():
         output_path = RESULTS / (ident + ".json")
         if output_path.exists():
             continue
-        blob = run(["git", "show", "origin/" + BRANCH + ":" + name])
+        blob = run(["git", "show", "HEAD:" + name])
         if blob.returncode:
             continue
         try:
@@ -67,7 +69,6 @@ def cycle():
         report = {"id": ident, "action": action, "exit_code": code, "duration_seconds": round(time.monotonic()-started, 3), "timestamp": datetime.now(timezone.utc).isoformat(), "output": output}
         output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("Executed:", ident, action, "exit", code, flush=True)
-        # Only stage this result. Never stage unrelated user files.
         add = run(["git", "add", "--", str(output_path.relative_to(ROOT))])
         if add.returncode:
             print("Could not stage result", flush=True)
@@ -79,8 +80,8 @@ def cycle():
         push = run(["git", "push", "origin", "HEAD:" + BRANCH], timeout=90)
         if push.returncode:
             print("Push failed; result saved locally:", push.stderr[-200:], flush=True)
-        else:
-            print("Result uploaded:", ident, flush=True)
+            return
+        print("Result uploaded:", ident, flush=True)
 
 
 def main():
@@ -88,7 +89,7 @@ def main():
     if branch.stdout.strip() != BRANCH:
         raise SystemExit("Wrong branch")
     first_repo()
-    print("OMEGA quiet agent started. Polling every 60 seconds; prints only changes/errors. Ctrl+C to stop.", flush=True)
+    print("OMEGA quiet agent started. Checks every 60 seconds, prints only changes/errors. Ctrl+C to stop.", flush=True)
     while True:
         try:
             cycle()
