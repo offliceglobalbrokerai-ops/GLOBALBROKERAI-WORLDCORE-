@@ -237,6 +237,16 @@ class CapabilityExecutionRuntime:
             raise RuntimeError("Capability handler is not registered")
         return handler(dict(payload or {}))
 
+    def is_provider_isolated(self, tenant_id: str, provider: str) -> bool:
+        isolation_key = CATALOG[58].capability_key
+        state = self.store.get(tenant_id, isolation_key)
+        if state is None:
+            return False
+        return (
+            state["state"].get("provider") == provider
+            and state["state"].get("isolated") is True
+        )
+
     def _snapshot(self, definition: CatalogDefinition, tenant_id: str) -> dict[str, Any]:
         providers = list(self.orchestrator.available_providers())
         result: dict[str, Any] = {
@@ -633,6 +643,28 @@ class CapabilityExecutionRuntime:
                 ready=not unresolved,
             )
 
+        if verb == "Failure Isolation" and definition.handler_domain == "models":
+            provider = payload.get("provider")
+            mode = payload.get("mode")
+            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                raise ValueError("provider must reference an available provider")
+            if mode not in {"isolate", "restore"}:
+                raise ValueError("mode must be isolate or restore")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {
+                    "provider": provider,
+                    "isolated": mode == "isolate",
+                    "status": "isolated" if mode == "isolate" else "available",
+                },
+                current["revision"] if current else 0,
+            )
+            return self._result(
+                definition, tenant_id,
+                "provider_isolated" if mode == "isolate" else "provider_restored",
+                provider=provider, isolated=mode == "isolate", state=state,
+            )
+
         if verb == "Selection" and definition.handler_domain == "models":
             provider = payload.get("provider")
             model = payload.get("model")
@@ -643,6 +675,8 @@ class CapabilityExecutionRuntime:
                 raise ValueError("provider must be explicitly selected from available providers")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
+            if self.is_provider_isolated(tenant_id, provider):
+                raise ValueError("provider is isolated for this tenant")
             state = self.store.reconcile(
                 tenant_id, definition.capability_key,
                 {"status": "selected", "provider": provider, "model": model},
@@ -754,7 +788,7 @@ class CapabilityExecutionRuntime:
 
         if verb in {
             "Health Assessment", "Availability Check", "Readiness Assessment",
-            "Service Health", "Anomaly Inspection", "Failure Isolation",
+            "Service Health", "Anomaly Inspection",
         }:
             snapshot = self._snapshot(definition, tenant_id)
             healthy = bool(snapshot.get("provider_count", 0))
@@ -952,6 +986,14 @@ class CapabilityExecutionRuntime:
                         or not route.get("model")
                     ):
                         raise ValueError("each route requires provider and model")
+                    if self.is_provider_isolated(tenant_id, route["provider"]):
+                        results.append({
+                            "provider": route["provider"],
+                            "model": route["model"],
+                            "status": "failed",
+                            "error": "provider_isolated",
+                        })
+                        continue
                     try:
                         generated = self.orchestrator.generate(
                             GenerationRequest(
