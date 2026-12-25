@@ -4,6 +4,8 @@ import hmac
 import os
 import sqlite3
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -23,6 +25,11 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omega import OmegaControlPlane
+from worldcore.platform_bridge import (
+    GovernedOrchestratorBridge,
+    SQLiteIdempotencyClaimStore,
+)
+from worldcore.platform_contracts import ScopedModuleRequest
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -353,6 +360,12 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    application.state.platform_idempotency_store = SQLiteIdempotencyClaimStore(
+        str(database_path)
+    )
+    application.add_event_handler(
+        "shutdown", application.state.platform_idempotency_store.close
+    )
     application.state.task_worker = TaskWorker(application.state.task_store, orchestrator)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
@@ -390,6 +403,23 @@ def create_app(
         omega.grant_capability(runtime_module_id, runtime_capability)
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
+
+    def authorize_personal_tenant(
+        principal_id: str,
+        tenant_id: str,
+        workspace_id: str | None,
+        operation: str,
+    ) -> bool:
+        # The current API profile scopes personal accounts to their own tenant.
+        # Organization/workspace grants require the dedicated access service.
+        return principal_id == tenant_id and workspace_id is None
+
+    application.state.omega_orchestrator_bridge = GovernedOrchestratorBridge(
+        omega,
+        application.state.ai_central_coordination,
+        authorize_personal_tenant,
+        application.state.platform_idempotency_store.claim,
+    )
     application.state.kernel = kernel
     application.state.omega = omega
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
@@ -1636,6 +1666,32 @@ def create_app(
         return Response(
             content=content, media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"},
+        )
+
+    def build_orchestrator_contract(
+        user: dict[str, object], action: str, data: dict[str, object], request: Request
+    ) -> ScopedModuleRequest:
+        now = datetime.now(timezone.utc)
+        account_id = str(user["user_id"])
+        supplied_key = request.headers.get("idempotency-key", "").strip()
+        idempotency_key = supplied_key or f"request:{uuid4().hex}"
+        correlation_id = request.headers.get("x-correlation-id", "").strip()
+        return ScopedModuleRequest(
+            request_id=uuid4().hex,
+            correlation_id=correlation_id or uuid4().hex,
+            principal_id=account_id,
+            tenant_id=account_id,
+            workspace_id=None,
+            caller_module_id=application.state.ai_runtime_module_id,
+            caller_module_version="1.0.0",
+            target_module_id="worldcore.ai.orchestrator",
+            contract_version="1.0.0",
+            operation=action,
+            capability=application.state.ai_runtime_capability,
+            created_at=now,
+            expires_at=now + timedelta(minutes=5),
+            payload=data,
+            idempotency_key=idempotency_key,
         )
 
     def require_account(request: Request) -> tuple[dict[str, object], str]:
