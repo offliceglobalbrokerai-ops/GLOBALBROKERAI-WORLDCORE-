@@ -10,6 +10,8 @@ def test_all_100_intelligence_capabilities_have_working_native_handlers(tmp_path
     assert capabilities["total"] == 100
     assert capabilities["implemented"] == 100
     assert capabilities["adapter_required"] == 0
+    assert all(item["execution_status"] == "native_local_handler"
+               for item in omega.intelligence_function_registry.list_subfunctions())
 
     results = []
     for item in omega.intelligence_function_registry.list_subfunctions():
