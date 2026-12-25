@@ -1,8 +1,11 @@
-"""Explicit local service components for the remaining OMEGA adapters.
+"""Explicit service adapters for OMEGA.
 
-Remote integrations and identity assertions fail closed until a provider is
-cryptographically configured. This module does not perform arbitrary execution.
+Outbound provider calls are delegated to the host-configured, allowlisted HTTPS
+transport owned by OmegaControlPlane. Identity assertions remain unverified
+until a cryptographic identity provider is separately configured. This module
+does not perform arbitrary execution.
 """
+
 from __future__ import annotations
 
 from typing import Any
