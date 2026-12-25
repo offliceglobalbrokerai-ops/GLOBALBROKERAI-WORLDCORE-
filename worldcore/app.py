@@ -2120,12 +2120,9 @@ def create_app(
             if action == "review_step":
                 data["reviewer"] = str(user["user_id"])
         try:
-            kernel.require_capability(
-                application.state.ai_runtime_module_id,
-                application.state.ai_runtime_capability,
-            )
-            return application.state.ai_central_coordination.execute(
-                subfunction_id, action=action, payload=data
+            contract = build_orchestrator_contract(user, action, data, request)
+            return application.state.omega_orchestrator_bridge.dispatch(
+                contract, subfunction_id=subfunction_id, action=action
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
@@ -2159,12 +2156,9 @@ def create_app(
         data = dict(data)
         data["tenant_id"] = str(user["user_id"])
         try:
-            kernel.require_capability(
-                application.state.ai_runtime_module_id,
-                application.state.ai_runtime_capability,
-            )
-            return await application.state.ai_central_coordination.execute_async(
-                subfunction_id, action=action, payload=data
+            contract = build_orchestrator_contract(user, action, data, request)
+            return await application.state.omega_orchestrator_bridge.dispatch_async(
+                contract, subfunction_id=subfunction_id, action=action
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
