@@ -715,3 +715,79 @@ def test_resource_center_rejects_invalid_limits_and_payloads(omega):
             runtime.execute(f"{prefix}.001", {"limit": limit})
     with pytest.raises(ValueError, match="payload must be an object"):
         runtime.execute(f"{prefix}.001", [])
+
+
+def test_integration_center_contract_validation_families(omega):
+    """Exercise all ten integration contract families without connecting providers."""
+    runtime = omega.integration_function_runtime
+    prefix = omega.integration_function_registry.parent["function_id"]
+    cases = (
+        (1, {"contract": {"contract_id": "local-test", "provider": "internal"}},
+         "contract_identity"),
+        (11, {"contract": {"endpoint": "/health", "method": "GET",
+                           "authentication": {"required": True}}},
+         "api_contract"),
+        (21, {"contract": {"fields": [{"name": "id"}, {"name": "label"}],
+                           "locale": "cs-CZ"}},
+         "data_contract"),
+        (31, {"contract": {"event_name": "module.updated", "producer": "kernel",
+                           "consumers": ["omega"], "idempotency_key": "event-id"}},
+         "event_contract"),
+        (41, {"contract": {"adapter_type": "local",
+                           "input_mapping": {}, "output_mapping": {}}},
+         "adapter_contract"),
+        (51, {"contract": {"version": "1"}, "schema": {"type": "object"}},
+         "contract_validation"),
+        (61, {"contract": {"dependencies": ["kernel"], "timeout": 5}},
+         "dependency_policy"),
+        (71, {"contract": {"connector_type": "test",
+                           "capabilities": ["read"]}},
+         "connector_inventory"),
+        (81, {"contract": {"tenant_scope": "local",
+                           "transport_encryption": "required"}},
+         "security_review"),
+        (91, {"contract": {"test_scenarios": [{"name": "smoke"}],
+                           "test_result": {"status": "passed"}},
+         "quality_and_lifecycle"),
+    )
+
+    for sequence, payload, expected_group in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        details = result["result"]
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert details["group"] == expected_group, sequence
+        assert details["connector_invoked"] is False, sequence
+        assert details["external_data_transmitted"] is False, sequence
+        assert details["secret_values_persisted"] is False, sequence
+        assert details["production_configuration_changed"] is False, sequence
+        assert details["human_approval_required_for_external_operations"] is True, sequence
+
+
+def test_integration_center_reports_missing_contract_fields_without_connecting(omega):
+    runtime = omega.integration_function_runtime
+    prefix = omega.integration_function_registry.parent["function_id"]
+
+    result = runtime.execute(
+        f"{prefix}.001",
+        {"contract": {"contract_id": "local-test"},
+         "required_fields": ["contract_id", "provider", "consumer"]},
+    )
+    details = result["result"]
+    assert details["contract_valid"] is False
+    assert details["missing_required_fields"] == ["provider", "consumer"]
+    assert details["connector_invoked"] is False
+
+
+def test_integration_center_rejects_malformed_contracts(omega):
+    runtime = omega.integration_function_runtime
+    prefix = omega.integration_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="contract must be an object"):
+        runtime.execute(f"{prefix}.001", {"contract": []})
+    with pytest.raises(ValueError, match="contract.fields must be a list"):
+        runtime.execute(f"{prefix}.021", {"contract": {"fields": "invalid"}})
+    with pytest.raises(ValueError, match="contract.dependencies must be a list"):
+        runtime.execute(f"{prefix}.061", {"contract": {"dependencies": "invalid"}})
