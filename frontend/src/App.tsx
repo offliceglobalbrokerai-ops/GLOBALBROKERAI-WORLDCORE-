@@ -4,6 +4,7 @@ import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import OrchestratorPanel from "./OrchestratorPanel";
 import LandingPage from "./LandingPage";
+import AdaptiveWorkspace from "./AdaptiveWorkspace";
 
 type Snapshot = {
   healthy: boolean;
@@ -172,7 +173,7 @@ function StatusRow({ label, value, good }: { label: string; value: string; good:
 
 function App() {
   const [showDashboard, setShowDashboard] = useState(false);
-  return showDashboard ? <Dashboard onHome={() => setShowDashboard(false)} /> : <LandingPage onOpenDashboard={() => setShowDashboard(true)} />;
+  return showDashboard ? <Dashboard onHome={() => setShowDashboard(false)} /> : <AdaptiveWorkspace><LandingPage onOpenDashboard={() => setShowDashboard(true)} /></AdaptiveWorkspace>;
 }
 
 export default App;
