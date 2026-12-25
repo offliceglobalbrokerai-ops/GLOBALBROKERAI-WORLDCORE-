@@ -325,8 +325,11 @@ class AIOrchestratorBatchRuntime:
         if action == 10:
             required = payload.get("required_capabilities", [])
             available = payload.get("available_capabilities", [])
-            if not isinstance(required, list) or not isinstance(available, list):
-                raise ValueError("capability declarations must be lists")
+            if (
+                not isinstance(required, list) or not isinstance(available, list)
+                or any(not isinstance(value, str) for value in required + available)
+            ):
+                raise ValueError("capability declarations must be lists of strings")
             missing = sorted(set(required) - set(available))
             return {"status": "compatible" if not missing else "incompatible",
                     "missing_capabilities": missing}
@@ -339,17 +342,30 @@ class AIOrchestratorBatchRuntime:
             required = payload.get("required_capabilities", [])
             if not isinstance(required, list):
                 raise ValueError("required_capabilities must be a list")
-            valid = [
-                candidate for candidate in candidates
-                if isinstance(candidate, dict)
-                and isinstance(candidate.get("provider_id"), str)
-                and candidate.get("health", "unknown") == "healthy"
-                and set(required).issubset(set(candidate.get("capabilities", [])))
-            ]
+            if any(not isinstance(value, str) for value in required):
+                raise ValueError("required_capabilities must contain strings")
+            valid = []
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    raise ValueError("each provider candidate must be an object")
+                provider_id = candidate.get("provider_id")
+                capabilities = candidate.get("capabilities", [])
+                priority = candidate.get("priority", 0)
+                if (
+                    not isinstance(provider_id, str) or not provider_id.strip()
+                    or not isinstance(capabilities, list)
+                    or any(not isinstance(value, str) for value in capabilities)
+                    or not isinstance(priority, int) or isinstance(priority, bool)
+                ):
+                    raise ValueError("provider candidate has invalid identity, capabilities or priority")
+                if (
+                    candidate.get("health", "unknown") == "healthy"
+                    and set(required).issubset(set(capabilities))
+                ):
+                    valid.append(candidate)
             valid.sort(
                 key=lambda candidate: (
-                    -int(candidate.get("priority", 0)),
-                    candidate["provider_id"],
+                    -candidate.get("priority", 0), candidate["provider_id"],
                 )
             )
             selected = valid[0]["provider_id"] if valid else None
@@ -559,7 +575,12 @@ class AIOrchestratorBatchRuntime:
                 raise ValueError("input_schema and arguments must be objects")
             required = schema.get("required", [])
             properties = schema.get("properties", {})
-            if not isinstance(required, list) or not isinstance(properties, dict):
+            if (
+                not isinstance(required, list)
+                or any(not isinstance(key, str) for key in required)
+                or not isinstance(properties, dict)
+                or any(not isinstance(key, str) for key in properties)
+            ):
                 raise ValueError("invalid object schema")
             missing = [key for key in required if key not in arguments]
             unknown = [key for key in arguments if key not in properties]
@@ -570,6 +591,14 @@ class AIOrchestratorBatchRuntime:
                     type_errors.append(key)
                     continue
                 expected = definition.get("type")
+                allowed_types = {"string", "integer", "number", "boolean", "object", "array"}
+                if expected not in allowed_types:
+                    type_errors.append(key)
+                    continue
+                enum_values = definition.get("enum")
+                if enum_values is not None and not isinstance(enum_values, list):
+                    type_errors.append(key)
+                    continue
                 valid = {
                     "string": lambda item: isinstance(item, str),
                     "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
