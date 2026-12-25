@@ -964,10 +964,31 @@ class OmegaControlPlane:
         safe_actor = str(actor)[:120]
         safe_path = str(path)[:300]
         normalized_method = str(method).upper()
+        def deny_external_write(reason: str) -> None:
+            self.evidence_function_runtime.record_activity(
+                self.integration_function_registry.parent["function_id"] + ".080",
+                "external_connector.request", actor=safe_actor, outcome="blocked",
+                details={
+                    "connector_id": str(connector_id)[:80],
+                    "method": normalized_method[:10], "path": safe_path,
+                    "reason": reason[:200], "secret_values_exposed": False,
+                },
+            )
+            self.kernel.record_event(
+                "omega.integration.external_connector.blocked",
+                {
+                    "connector_id": str(connector_id)[:80],
+                    "method": normalized_method[:10], "path": safe_path,
+                    "reason": reason[:200], "sensitive_material_exposed": False,
+                },
+                actor_id=safe_actor,
+            )
+            raise PermissionError(reason)
+
         approval_case = None
         if normalized_method != "GET":
             if approved is not True or not isinstance(approval_reference, str):
-                raise PermissionError("External write requires an OMEGA approval case")
+                deny_external_write("External write requires an OMEGA approval case")
             approval_case = self.decision_function_runtime.approvals.get(approval_reference)
             required_scope = (
                 f"external_connector:{connector_id}:{normalized_method}:{path}"
@@ -978,14 +999,14 @@ class OmegaControlPlane:
                 or approval_case.get("approval_scope") != required_scope
                 or not approval_case.get("approver_id")
             ):
-                raise PermissionError(
+                deny_external_write(
                     "External write requires an approved OMEGA case with an exact connector scope"
                 )
             expires_at = approval_case.get("expires_at")
             if expires_at and datetime.fromisoformat(
                 expires_at.replace("Z", "+00:00")
             ) <= datetime.now(timezone.utc):
-                raise PermissionError("External connector approval has expired")
+                deny_external_write("External connector approval has expired")
         try:
             result = self.external_connector_transport.call(
                 connector_id=connector_id, method=normalized_method, path=path,
@@ -1037,6 +1058,7 @@ class OmegaControlPlane:
             actor_id=safe_actor,
         )
         return result
+
     def execute_integration_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
