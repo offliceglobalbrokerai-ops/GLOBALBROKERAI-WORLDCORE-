@@ -90,7 +90,7 @@ def test_chain_rejects_duplicates_and_unknown_ids(tmp_path):
 def test_evidence_is_append_only(tmp_path):
     import sqlite3
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
-    runtime.execute('002.001', tenant_id='t', case_id='c', payload={'v': 1})
+    runtime.execute('002.001', tenant_id='t', case_id='c', payload={'v': 1, 'subject': 'Evidence test', 'owner': 'operator', 'source': 'test'})
     with sqlite3.connect(tmp_path / 'decisions.db') as db:
         with pytest.raises(sqlite3.IntegrityError, match='append-only'): db.execute('DELETE FROM omega_decision_events')
 def test_option_evaluation_uses_omega_engine_and_never_authorizes_execution(tmp_path):
