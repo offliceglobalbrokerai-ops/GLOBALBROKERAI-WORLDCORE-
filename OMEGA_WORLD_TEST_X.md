@@ -16,12 +16,24 @@ The dashboard exposes allowlisted test profiles:
 - **Security:** API authorization, kernel hardening, plugin archive/sandbox, and tenant-isolation tests.
 - **Recovery:** database, kernel atomicity, and self-repair tests.
 - **Regression:** the selected OMEGA test suites are rerun together.
-- **Stress:** visibly listed but disabled; no stress/load suite is claimed to exist yet.
+- **Stress:** bounded, local-only concurrent read access to the OMEGA function registry.
 
 A profile is enabled only when every suite declared for it exists in the repository.
 The backend accepts profile identifiers only from the fixed allowlist in
 `omega_world_test_x/profiles.py`; it never accepts arbitrary paths or shell
 commands from the browser.
+
+## Stress profile scope and limits
+
+The stress profile currently measures only the read-only OMEGA function registry:
+bounded concurrent lookups, observed worker concurrency, p50/p95/maximum lookup
+latency, throughput, and peak traced Python memory. Defaults are 8 workers and
+512 lookups. Hard limits are 16 workers and 2,000 lookups.
+
+It does not load the HTTP API, database writes, AI providers, external connectors,
+or production services. It is a safe baseline harness, not a full-system load,
+endurance, capacity, or resource-saturation certification. The profile must not
+be represented as evidence of production capacity.
 
 ## Implemented application features
 
@@ -77,16 +89,17 @@ Run the functional profile:
 omega-world-test-x run --repo-root . --profile functional --report reports/omega-functional.json
 ```
 
-Other implemented profiles: `integration`, `security`, `recovery`, and `regression`.
+Other implemented profiles: `integration`, `security`, `recovery`, `regression`,
+and `stress`.
 
 A passing profile means only that the listed tests passed in that run. It is not
 a penetration-test result, independent audit, or formal certification.
 
 ## Explicit limitations
 
-The stress/load profile is not implemented and remains disabled. No throughput,
-concurrency, endurance, or resource-saturation claim is made. Recovery profile
-runs existing non-destructive tests; it is not a destructive disaster-recovery
-campaign. External provider integrations are tested only to the extent covered
-by the repository's existing tests. The tool does not prove that all 1,000
-OMEGA subfunctions are fully implemented.
+The stress profile is a bounded registry microbenchmark only. It does not
+measure API, database, AI-provider, connector, multi-tenant, or production
+throughput. Recovery profile runs existing non-destructive tests; it is not a
+destructive disaster-recovery campaign. External provider integrations are
+tested only to the extent covered by the repository's existing tests. The tool
+does not prove that all 1,000 OMEGA subfunctions are fully implemented.
