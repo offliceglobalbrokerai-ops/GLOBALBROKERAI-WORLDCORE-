@@ -5,6 +5,7 @@ environment. Callers cannot choose a host, inject headers, or read secrets.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -36,6 +37,15 @@ class OmegaExternalConnectorTransport:
         self._environ = os.environ if environ is None else environ
         self._opener = build_opener(_NoRedirect)
 
+    @staticmethod
+    def request_fingerprint(payload: dict[str, Any] | list[Any] | None,
+                            query: dict[str, Any] | None = None) -> str:
+        canonical = json.dumps(
+            {"payload": payload, "query": query or {}},
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
     @staticmethod
     def _prefix(connector_id: str) -> str:
         if (
