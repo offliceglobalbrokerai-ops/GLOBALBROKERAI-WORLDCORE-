@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import LandingPage from "./LandingPage";
 
 type Snapshot = {
   healthy: boolean;
@@ -14,7 +15,7 @@ type Snapshot = {
 
 const empty: Snapshot = { healthy: false, providers: [], tasks: [], modules: [], plugins: [], entitlements: null };
 
-function App() {
+function Dashboard({ onHome }: { onHome: () => void }) {
   const [data, setData] = useState<Snapshot>(empty);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,7 @@ function App() {
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark">W</span><div><strong>WORLDCORE</strong><small>LOCAL INTELLIGENCE PLATFORM</small></div></div>
-        <div className="top-actions"><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
+        <div className="top-actions"><button className="secondary" onClick={onHome}>← Hlavní stránka</button><span className={data.healthy ? "connection online" : "connection"}><i />{data.healthy ? "API CONNECTED" : "API OFFLINE"}</span><button className="secondary" onClick={() => void refresh()} disabled={loading || busy}>Refresh</button></div>
       </header>
 
       <section className="intro">
@@ -167,4 +168,4 @@ function StatusRow({ label, value, good }: { label: string; value: string; good:
   return <div className="status-row"><span>{label}</span><strong className={good ? "status-good" : "status-bad"}>{value}</strong></div>;
 }
 
-export default App;
+function App() {\n  const [showDashboard, setShowDashboard] = useState(false);\n  return showDashboard ? <Dashboard onHome={() => setShowDashboard(false)} /> : <LandingPage onOpenDashboard={() => setShowDashboard(true)} />;\n}\n\nexport default App;
