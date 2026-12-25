@@ -99,8 +99,9 @@ def test_integration_catalog_is_exposed_as_registry_only(tmp_path):
 
     assert catalog["validation"]["valid"] is True
     assert len(catalog["subfunctions"]) == 100
-    assert catalog["runtime_status"] == "registry_only"
-    assert catalog["runtime_connected"] is False
+    assert catalog["runtime_status"] == "native_local_contract_runtime"
+    assert catalog["runtime_connected"] is True
+    assert catalog["external_transport_enabled"] is False
 
 
 def test_integration_center_has_100_unique_registered_subfunctions():
@@ -139,3 +140,23 @@ def test_omega_exposes_one_control_root_and_ten_real_main_functions():
     assert all(item["kind"] == "main_function" for item in functions)
     assert all(item["subfunction_count"] == 100 for item in functions)
     assert len({item["function_id"] for item in functions}) == 10
+
+
+def test_integration_subfunction_runs_local_contract_validation_and_records_evidence(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-integration-runtime.sqlite3"))
+    item = omega.integration_function_registry.list_subfunctions()[0]
+
+    result = omega.execute_integration_subfunction(
+        item["function_id"],
+        {"contract": {"contract_id": "internal-api", "owner": "worldcore"}},
+    )
+
+    assert result["status"] == "completed"
+    assert result["executed"] is True
+    assert result["execution_authorized"] is False
+    assert result["mutation_applied"] is False
+    assert result["result"]["connector_invoked"] is False
+    assert result["result"]["external_data_transmitted"] is False
+    activity = omega.evidence_function_runtime.list_activity(item["function_id"])
+    assert activity[0]["operation"] == "integration_subfunction.request"
+    assert activity[0]["outcome"] == "completed"
