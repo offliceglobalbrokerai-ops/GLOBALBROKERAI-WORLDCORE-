@@ -124,3 +124,18 @@ def test_predictive_center_has_100_distinct_registered_subfunctions():
     assert items[-1]["function_id"] == f"{OMEGA_PREDICTIVE_CENTER_ID}.100"
     assert len({item["name"] for item in items}) == 100
     assert all(item["parent_function_id"] == OMEGA_PREDICTIVE_CENTER_ID for item in items)
+
+
+def test_omega_exposes_one_control_root_and_ten_real_main_functions():
+    catalog = OmegaMainFunctionRegistry()
+
+    roots = catalog.list_root_functions()
+    functions = catalog.list_main_functions()
+
+    assert len(roots) == 1
+    assert roots[0]["kind"] == "control_root"
+    assert roots[0]["main_function_count"] == 10
+    assert len(functions) == 10
+    assert all(item["kind"] == "main_function" for item in functions)
+    assert all(item["subfunction_count"] == 100 for item in functions)
+    assert len({item["function_id"] for item in functions}) == 10
