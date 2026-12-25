@@ -228,8 +228,6 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
 
 def test_omega_plugin_registration_rolls_back_if_audit_commit_fails(tmp_path):
     import sqlite3
-
-import pytest
     from worldcore.plugins import PluginEngine, PluginManifest
 
     kernel = Kernel(tmp_path / "omega-plugin-atomic-register.sqlite3")
