@@ -47,6 +47,7 @@ class SelfRepairPatchBuilder:
         "secrets",
         "secret",
         "credentials",
+        "token",
         "tokens",
     }
 
