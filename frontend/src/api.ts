@@ -152,12 +152,18 @@ export type IntelligenceSource = { source_id: string; name: string; source_type:
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 
 
+export type OmegaWorldTestXProfile = {
+  profile_id: string; title: string; description: string; declared_suite_count: number;
+  available_suite_count: number; ready: boolean; implemented: boolean; missing_suites: string[];
+};
 export type OmegaWorldTestXStatus = {
   software: string; suite: string; suite_available: boolean; runner_available: boolean;
   declared_test_count: number; ready: boolean; execution: string; latest_report_available: boolean;
+  profiles: OmegaWorldTestXProfile[];
 };
 export type OmegaWorldTestXReport = {
-  status: string; started_at: string; finished_at: string; duration_seconds: number;
+  status: string; profile?: string; profile_title?: string; suites?: string[];
+  started_at: string; finished_at: string; duration_seconds: number;
   counts: Record<string, number>; collected_result_count: number;
   tests: Array<{ nodeid: string; phase: string; outcome: string; duration_seconds: number; message: string }>;
   limitations: string[];
@@ -184,6 +190,7 @@ export const api = {
   omegaWorldTestXStatus: () => request<OmegaWorldTestXStatus>("/omega-world-test-x/status"),
   omegaWorldTestXLatest: () => request<{ report: OmegaWorldTestXReport }>("/omega-world-test-x/latest"),
   omegaWorldTestXRun: () => request<OmegaWorldTestXRun>("/omega-world-test-x/run", { method: "POST" }),
+  omegaWorldTestXRunProfile: (profileId: string) => request<OmegaWorldTestXRun>(`/omega-world-test-x/run/${encodeURIComponent(profileId)}`, { method: "POST" }),
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaEvaluateDecision: (payload: { subject: string; options: Array<Record<string, unknown>>; budget?: number }) => request<OmegaDecisionEvaluation>("/omega/decisions/evaluate", { method: "POST", body: JSON.stringify(payload) }),
