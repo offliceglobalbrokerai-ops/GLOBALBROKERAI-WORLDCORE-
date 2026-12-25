@@ -509,3 +509,79 @@ def test_execution_center_placeholders_never_dispatch_work(omega):
     after = runtime.list_capabilities()
     assert after["implemented_stateful_routes"] == before["implemented_stateful_routes"]
     assert after["record_only_placeholder_routes"] == before["record_only_placeholder_routes"]
+
+
+def test_evidence_center_registration_lifecycle_history_and_activity_contracts(omega):
+    """Exercise persistent evidence operations using the fixture's isolated SQLite DB."""
+    runtime = omega.evidence_function_runtime
+    prefix = omega.evidence_function_registry.parent["function_id"]
+    target = "pico.omega.central_brain.001"
+
+    synchronized = runtime.execute(f"{prefix}.001", {})
+    assert synchronized["result"]["coverage_valid"] is True
+    assert synchronized["result"]["registered_count"] == 1000
+
+    listed = runtime.execute(
+        f"{prefix}.011",
+        {"parent_function_id": "pico.omega.central_brain", "limit": 5},
+    )
+    assert len(listed["result"]["evidence"]) == 5
+
+    fetched = runtime.execute(f"{prefix}.021", {"function_id": target})
+    assert fetched["result"]["evidence"]["function_id"] == target
+    assert fetched["result"]["evidence"]["status"] == "registered"
+
+    inspected = runtime.execute(f"{prefix}.031", {"function_id": target})
+    assert inspected["result"]["transition_performed"] is False
+    assert inspected["result"]["required_input"] == "status"
+    assert inspected["result"]["current_evidence"]["status"] == "registered"
+    assert runtime.get_evidence(target)["status"] == "registered"
+
+    activated = runtime.execute(
+        f"{prefix}.031",
+        {"function_id": target, "status": "active", "actor": "pytest"},
+    )
+    assert activated["result"]["transition_performed"] is True
+    assert activated["result"]["evidence"]["status"] == "active"
+
+    history = runtime.execute(f"{prefix}.041", {"function_id": target})
+    assert [row["to_status"] for row in history["result"]["history"]] == ["active"]
+
+    recorded = runtime.execute(
+        f"{prefix}.051",
+        {"function_id": target, "operation": "contract_check",
+         "actor": "pytest", "details": {"safe": True}},
+    )
+    assert recorded["result"]["activity"]["operation"] == "contract_check"
+
+    activities = runtime.execute(
+        f"{prefix}.061", {"function_id": target, "limit": 10}
+    )
+    assert any(
+        row["operation"] == "contract_check"
+        for row in activities["result"]["activity"]
+    )
+
+    summary = runtime.execute(f"{prefix}.081", {})
+    assert summary["result"]["evidence_count"] == 1000
+    assert summary["result"]["synchronization"]["coverage_valid"] is True
+
+
+def test_evidence_center_rejects_invalid_lifecycle_and_activity_inputs(omega):
+    runtime = omega.evidence_function_runtime
+    prefix = omega.evidence_function_registry.parent["function_id"]
+    target = "pico.omega.central_brain.001"
+
+    with pytest.raises(ValueError, match="status must be non-empty text"):
+        runtime.execute(
+            f"{prefix}.031", {"function_id": target, "status": ""}
+        )
+    with pytest.raises(ValueError, match="unknown subfunction status"):
+        runtime.execute(
+            f"{prefix}.031", {"function_id": target, "status": "unknown"}
+        )
+    with pytest.raises(KeyError, match="Subfunction evidence not found"):
+        runtime.execute(
+            f"{prefix}.051",
+            {"function_id": "missing.subfunction", "operation": "test"},
+        )
