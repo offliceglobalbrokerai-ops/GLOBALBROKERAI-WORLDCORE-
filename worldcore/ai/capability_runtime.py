@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import hashlib
 from datetime import datetime, timezone
 from threading import RLock
 from typing import Any, Callable
 
 from worldcore.ai.central_coordination_catalog import CATALOG, CatalogDefinition
 from worldcore.agents import list_agents
+from worldcore.ai.orchestrator import GenerationRequest
 
 
 class CapabilityStateStore:
@@ -502,6 +504,370 @@ class CapabilityExecutionRuntime:
                         results.append({"provider": route["provider"], "model": route["model"], "status": "failed", "error": type(exc).__name__})
                 return self._result(definition, tenant_id, "evaluated", results=results, fallback_used=False)
             raise ValueError("Dispatch is only available to process capabilities; collaboration uses explicit routes")
+
+        # Request intake: deterministic normalization, classification and deduplication.
+        if verb == "Normalization":
+            text = payload.get("prompt", payload.get("text"))
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("prompt or text must be a non-empty string")
+            normalized_text = " ".join(text.split())
+            return self._result(
+                definition, tenant_id, "normalized",
+                text=normalized_text, original_length=len(text),
+                normalized_length=len(normalized_text),
+            )
+
+        if verb == "Classification":
+            request_type = payload.get("request_type")
+            allowed = {"generation", "analysis", "planning", "coding", "retrieval", "other"}
+            if request_type not in allowed:
+                raise ValueError("request_type must be one of the documented request classes")
+            return self._result(
+                definition, tenant_id, "classified",
+                request_type=request_type, classification_source="explicit_caller_label",
+            )
+
+        if verb == "Deduplication":
+            request_data = payload.get("request")
+            if not isinstance(request_data, dict):
+                raise ValueError("request must be an object")
+            digest = hashlib.sha256(
+                CapabilityStateStore._json(request_data).encode("utf-8")
+            ).hexdigest()
+            duplicate = bool(current and current["state"].get("request_digest") == digest)
+            if not duplicate:
+                state = self.store.reconcile(
+                    tenant_id, definition.capability_key,
+                    {"request_digest": digest, "status": "seen"},
+                    current["revision"] if current else 0,
+                )
+            else:
+                state = current
+            return self._result(
+                definition, tenant_id, "duplicate" if duplicate else "unique",
+                duplicate=duplicate, request_digest=digest, state=state,
+            )
+
+        if verb == "Retention Review":
+            retention_days = payload.get("retention_days", 30)
+            if isinstance(retention_days, bool) or not isinstance(retention_days, int) or not 1 <= retention_days <= 3650:
+                raise ValueError("retention_days must be between 1 and 3650")
+            return self._result(
+                definition, tenant_id, "retention_reviewed",
+                retention_days=retention_days,
+                automatic_deletion=False,
+                policy="retention is reviewed only; no data is deleted",
+            )
+
+        # Process execution and recovery always remain explicitly tenant-bound.
+        if verb in {"Claim Coordination", "Dispatch"} and definition.handler_domain == "processes":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            if self.task_worker is None:
+                return self._result(definition, tenant_id, "unavailable", reason="task_worker_not_attached")
+            task = self.task_worker.run_task(task_id, tenant_id=tenant_id)
+            return self._result(definition, tenant_id, "completed" if task else "not_claimed", task=task)
+
+        if verb == "Heartbeat Renewal":
+            task_id = payload.get("task_id")
+            claim_token = payload.get("claim_token")
+            if not isinstance(task_id, str) or not isinstance(claim_token, str):
+                raise ValueError("task_id and claim_token are required")
+            if self.task_store.get_task(task_id, tenant_id=tenant_id) is None:
+                raise KeyError("Task not found in tenant")
+            renewed = self.task_store.renew_task_lease(
+                task_id, claim_token, tenant_id=tenant_id
+            )
+            return self._result(definition, tenant_id, "renewed" if renewed else "lease_not_owned", renewed=renewed)
+
+        if verb == "Timeout Detection":
+            task_id = payload.get("task_id")
+            threshold = payload.get("stale_after_seconds", 900)
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 604800:
+                raise ValueError("stale_after_seconds must be between 1 and 604800")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            claimed_at = task.get("claimed_at")
+            age_seconds = None
+            if claimed_at:
+                try:
+                    started = datetime.fromisoformat(str(claimed_at).replace("Z", "+00:00"))
+                    age_seconds = max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+                except ValueError:
+                    raise ValueError("stored claimed_at timestamp is invalid")
+            return self._result(
+                definition, tenant_id, "timeout_assessed",
+                task_id=task_id, age_seconds=age_seconds,
+                stale=bool(age_seconds is not None and age_seconds >= threshold),
+            )
+
+        if verb == "Failure Capture":
+            task_id = payload.get("task_id")
+            claim_token = payload.get("claim_token")
+            error = payload.get("error")
+            if not all(isinstance(value, str) and value.strip() for value in (task_id, claim_token, error)):
+                raise ValueError("task_id, claim_token and error are required")
+            if self.task_store.get_task(task_id, tenant_id=tenant_id) is None:
+                raise KeyError("Task not found in tenant")
+            failed = self.task_store.set_task_state(
+                task_id, "failed", error=error[:2000], claim_token=claim_token
+            )
+            if failed is None:
+                raise ValueError("task failure could not be recorded with this claim token")
+            failed.pop("claim_token", None)
+            return self._result(definition, tenant_id, "failure_recorded", task=failed)
+
+        if verb == "Retry Preparation":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.retry_failed_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            return self._result(definition, tenant_id, "retry_queued", task=task)
+
+        if verb == "Stale Recovery":
+            threshold = payload.get("stale_after_seconds", 900)
+            if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 604800:
+                raise ValueError("stale_after_seconds must be between 1 and 604800")
+            recovered = self.task_store.recover_stale_tasks(
+                threshold, tenant_id=tenant_id
+            )
+            return self._result(definition, tenant_id, "stale_tasks_recovered", recovered_count=recovered)
+
+        if verb == "Completion Reconciliation":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            return self._result(
+                definition, tenant_id, "completion_reconciled",
+                task_status=task["status"],
+                dependencies_succeeded=all(item["status"] == "succeeded" for item in dependencies),
+                terminal=task["status"] in {"succeeded", "failed"},
+            )
+
+        # Model collaboration: scores and quality checks are deterministic and auditable.
+        if verb == "Consensus Scoring":
+            results = payload.get("results")
+            if not isinstance(results, list) or not results:
+                raise ValueError("results must be a non-empty list")
+            succeeded = sum(
+                isinstance(item, dict) and item.get("status") == "succeeded"
+                for item in results
+            )
+            score = round(succeeded / len(results), 4)
+            return self._result(
+                definition, tenant_id, "scored",
+                consensus_score=score, successful_results=succeeded,
+                total_results=len(results), automatic_decision=False,
+            )
+
+        if verb == "Conflict Resolution":
+            candidates = payload.get("candidates")
+            selected_id = payload.get("selected_id")
+            if not isinstance(candidates, list) or not candidates:
+                raise ValueError("candidates must be a non-empty list")
+            if not isinstance(selected_id, str) or not selected_id:
+                raise ValueError("selected_id must identify an explicitly selected candidate")
+            selected = next(
+                (item for item in candidates if isinstance(item, dict) and item.get("id") == selected_id),
+                None,
+            )
+            if selected is None:
+                raise ValueError("selected_id does not match a candidate")
+            return self._result(
+                definition, tenant_id, "resolved_by_explicit_selection",
+                selected=selected, decision_source="explicit_user_selection",
+            )
+
+        if verb == "Quality Assessment":
+            output = payload.get("output")
+            if not isinstance(output, str):
+                raise ValueError("output must be a string")
+            checks = {
+                "non_empty": bool(output.strip()),
+                "within_size_limit": len(output) <= 200000,
+                "no_nul_bytes": "\\x00" not in output,
+            }
+            return self._result(
+                definition, tenant_id, "assessed",
+                checks=checks, passed=all(checks.values()),
+                character_count=len(output),
+            )
+
+        # Agent capability and handoff controls use the real registered fleet.
+        if verb == "Capability Inspection":
+            agent_id = payload.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                raise ValueError("agent_id is required")
+            agent = next((item for item in list_agents() if item["agent_id"] == agent_id), None)
+            if agent is None:
+                raise KeyError("Agent is not registered")
+            configured = bool(self.agent_fleet and self.agent_fleet.has_handler(agent_id))
+            return self._result(
+                definition, tenant_id, "inspected",
+                agent=agent, handler_configured=configured,
+            )
+
+        if verb == "Handoff Validation":
+            source_id = payload.get("source_agent_id")
+            target_id = payload.get("target_agent_id")
+            known = {item["agent_id"] for item in list_agents()}
+            if source_id not in known or target_id not in known or source_id == target_id:
+                raise ValueError("handoff requires two distinct registered agents")
+            configured = bool(self.agent_fleet and self.agent_fleet.has_handler(target_id))
+            return self._result(
+                definition, tenant_id, "valid" if configured else "target_handler_unavailable",
+                source_agent_id=source_id, target_agent_id=target_id,
+                target_handler_configured=configured,
+            )
+
+        if verb == "Result Intake":
+            result_data = payload.get("result")
+            if not isinstance(result_data, dict):
+                raise ValueError("result must be an object")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "received", "result": result_data},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "received", state=state)
+
+        if verb == "Fleet Reconciliation":
+            registered = list_agents()
+            configured = [
+                item["agent_id"] for item in registered
+                if self.agent_fleet is not None and self.agent_fleet.has_handler(item["agent_id"])
+            ]
+            return self._result(
+                definition, tenant_id, "reconciled",
+                registered_count=len(registered), configured_handler_count=len(configured),
+                missing_handler_ids=[item["agent_id"] for item in registered if item["agent_id"] not in configured],
+            )
+
+        # Task distribution and priority controls.
+        if verb == "Tenant Isolation":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            return self._result(definition, tenant_id, "isolated", task_id=task_id, owner_verified=True)
+
+        if verb == "Dispatch Preparation":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            provider_available = task["provider"] in self.orchestrator.available_providers()
+            return self._result(
+                definition, tenant_id, "ready" if ready and provider_available else "blocked",
+                task_id=task_id, dependencies_ready=ready, provider_available=provider_available,
+            )
+
+        if verb in {"Readiness Calculation", "Deadline Assessment"}:
+            if verb == "Deadline Assessment":
+                deadline = payload.get("deadline")
+                if not isinstance(deadline, str):
+                    raise ValueError("deadline must be an ISO-8601 timestamp")
+                try:
+                    parsed = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise ValueError("deadline must be a valid ISO-8601 timestamp") from exc
+                if parsed.tzinfo is None:
+                    raise ValueError("deadline must include a timezone")
+                seconds = int((parsed - datetime.now(timezone.utc)).total_seconds())
+                return self._result(
+                    definition, tenant_id, "deadline_assessed",
+                    overdue=seconds < 0, seconds_remaining=seconds,
+                )
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            return self._result(
+                definition, tenant_id, "ready" if ready else "blocked",
+                task_id=task_id, dependencies=dependencies, ready=ready,
+            )
+
+        # Workflow lifecycle controls are tenant checked before any mutation.
+        if verb in {"Pause Control", "Resume Control", "Cancellation"}:
+            if self.omega_control_plane is None:
+                raise RuntimeError("OMEGA workflow runtime is not attached")
+            workflow_id = payload.get("workflow_id")
+            if not isinstance(workflow_id, str) or not workflow_id.strip():
+                raise ValueError("workflow_id is required")
+            self.omega_control_plane.get_agent_workflow(workflow_id, tenant_id=tenant_id)
+            if verb == "Pause Control":
+                description = payload.get("description")
+                if not isinstance(description, str) or not description.strip():
+                    raise ValueError("description is required")
+                result = self.omega_control_plane.pause_agent_workflow(
+                    workflow_id, description, str(payload.get("severity", "high")),
+                    tenant_id=tenant_id,
+                )
+            elif verb == "Resume Control":
+                result = self.omega_control_plane.resume_agent_workflow(
+                    workflow_id, tenant_id=tenant_id
+                )
+            else:
+                result = self.omega_control_plane.cancel_agent_workflow(
+                    workflow_id, tenant_id=tenant_id
+                )
+            return self._result(definition, tenant_id, "workflow_updated", workflow=result)
+
+        if verb == "Approval Gate":
+            if self.omega_control_plane is None:
+                raise RuntimeError("OMEGA workflow runtime is not attached")
+            workflow_id = payload.get("workflow_id")
+            if not isinstance(workflow_id, str) or not workflow_id.strip():
+                raise ValueError("workflow_id is required")
+            workflow = self.omega_control_plane.get_agent_workflow(
+                workflow_id, tenant_id=tenant_id
+            )
+            return self._result(
+                definition, tenant_id, "approval_inspected",
+                workflow_id=workflow_id, workflow_status=workflow.get("status"),
+                approval_required=workflow.get("status") not in {"approved", "completed"},
+            )
+
+        if verb == "Integrity Verification":
+            return self._result(
+                definition, tenant_id, "verified",
+                integrity=self.evidence_store.verify(),
+            )
+
+        if verb == "Tenant Evidence Retrieval":
+            limit = payload.get("limit", 100)
+            return self._result(
+                definition, tenant_id, "retrieved",
+                evidence=self.evidence_store.list(tenant_id=tenant_id, limit=limit),
+            )
+
+        if verb == "Change Traceability":
+            return self._result(
+                definition, tenant_id, "retrieved",
+                changes=self.store.list_changes(
+                    tenant_id, definition.capability_key, payload.get("limit", 50)
+                ),
+            )
 
         return self._result(
             definition, tenant_id, "executed",
