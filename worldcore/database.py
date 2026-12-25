@@ -37,33 +37,62 @@ class TaskStore:
                     error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-                    owner_user_id TEXT
+                    owner_user_id TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    lease_expires_at TEXT
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("owner_user_id", "TEXT")):
+            for name, declaration in (
+                ("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"),
+                ("tenant_id", "TEXT"), ("owner_user_id", "TEXT"),
+                ("attempt_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("max_attempts", "INTEGER NOT NULL DEFAULT 3"),
+                ("lease_expires_at", "TEXT"),
+            ):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
     def create_task(
         self, *, prompt: str, provider: str, model: str,
         tenant_id: str | None = None, owner_user_id: str | None = None,
+        max_attempts: int = 3,
     ) -> dict[str, Any]:
+        if not 1 <= max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10")
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
                 """INSERT INTO tasks
-                   (task_id, prompt, provider, model, status, tenant_id, owner_user_id)
-                   VALUES (?, ?, ?, ?, 'queued', ?, ?)""",
-                (task_id, prompt, provider, model, tenant_id, owner_user_id),
+                   (task_id, prompt, provider, model, status, tenant_id, owner_user_id, max_attempts)
+                   VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)""",
+                (task_id, prompt, provider, model, tenant_id, owner_user_id, max_attempts),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
-    def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
-        """Atomically claim one queued task, optionally by ID."""
+    def claim_task(
+        self, task_id: str | None = None, *, lease_seconds: int = 300
+    ) -> dict[str, Any] | None:
+        """Recover expired claims and atomically claim one queued task."""
+        if not 1 <= lease_seconds <= 86_400:
+            raise ValueError("lease_seconds must be between 1 and 86400")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+            connection.execute(
+                f"""UPDATE tasks SET
+                    status = CASE WHEN attempt_count >= max_attempts THEN 'failed' ELSE 'queued' END,
+                    error = CASE WHEN attempt_count >= max_attempts THEN 'WorkerLeaseExpired' ELSE NULL END,
+                    lease_expires_at = NULL,
+                    updated_at = {now}
+                    WHERE status = 'running' AND (
+                        (lease_expires_at IS NOT NULL AND lease_expires_at <= {now})
+                        OR (lease_expires_at IS NULL
+                            AND datetime(updated_at, '+300 seconds') <= datetime('now'))
+                    )"""
+            )
             if task_id is None:
                 row = connection.execute(
                     "SELECT task_id FROM tasks WHERE status = 'queued' "
@@ -77,10 +106,13 @@ class TaskStore:
             if row is None:
                 return None
             claimed = connection.execute(
-                """UPDATE tasks SET status = 'running',
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = 'queued'""",
-                (row["task_id"],),
+                f"""UPDATE tasks SET status = 'running',
+                    attempt_count = attempt_count + 1,
+                    lease_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?),
+                    error = NULL,
+                    updated_at = {now}
+                    WHERE task_id = ? AND status = 'queued'""",
+                (f"+{lease_seconds} seconds", row["task_id"]),
             )
             if claimed.rowcount != 1:
                 return None
@@ -88,6 +120,24 @@ class TaskStore:
                 "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
             ).fetchone()
         return dict(task)
+
+    def retry_task(self, task_id: str, *, error: str) -> dict[str, Any] | None:
+        """Requeue a failed transient attempt while the durable attempt budget remains."""
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """UPDATE tasks SET
+                    status = CASE WHEN attempt_count < max_attempts THEN 'queued' ELSE 'failed' END,
+                    error = ?,
+                    lease_expires_at = NULL,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE task_id = ? AND status = 'running'""",
+                (error, task_id),
+            )
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+        return dict(row) if row else None
 
     def set_task_state(
         self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
@@ -109,6 +159,7 @@ class TaskStore:
                 return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
+                   lease_expires_at = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND status = ?""",
                 (status, result, error, task_id, expected),
