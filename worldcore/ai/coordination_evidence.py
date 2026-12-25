@@ -189,7 +189,11 @@ class CoordinationEvidenceStore:
                 }
             expected_hash = hashlib.sha256(self._canonical(event).encode("utf-8")).hexdigest()
             if recorded_hash != expected_hash:
-                return {"valid": False, "checked_entries": checked, "broken_at": event["evidence_id"]}
+                return {
+                    "valid": False,
+                    "checked_entries": checked,
+                    "broken_at": event["evidence_id"],
+                }
             previous_hash = recorded_hash
             checked += 1
         return {"valid": True, "checked_entries": checked, "head_hash": previous_hash}
