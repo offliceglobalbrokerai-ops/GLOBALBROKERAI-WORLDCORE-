@@ -36,6 +36,16 @@ def test_catalog_contains_500_unique_subfunctions():
     assert ids[-1] == "001.500"
 
 
+def test_all_subfunctions_belong_directly_to_one_main_function(runtime):
+    items = runtime.list_subfunctions()
+    assert len(items) == 500
+    assert {item["main_function"] for item in items} == {
+        "001. AI Orchestrator – Central AI Coordination"
+    }
+    assert runtime.list_subfunctions(domain="central_ai_coordination") == items
+    assert runtime.list_subfunctions(domain="separate_area") == []
+
+
 def test_list_and_status_expose_registry(runtime):
     items = runtime.list_subfunctions()
     assert len(items) == 500
@@ -85,3 +95,17 @@ def test_unknown_ids_and_unsupported_actions_are_rejected(runtime):
         runtime.execute("001.501", action="inspect")
     with pytest.raises(UnsupportedSubfunctionOperation):
         runtime.execute("001.251", action="generate")
+
+
+def test_generation_rejects_invalid_timeout(runtime):
+    with pytest.raises(ValueError):
+        runtime.execute(
+            "001.051",
+            action="generate",
+            payload={
+                "prompt": "hello",
+                "provider": "local-test",
+                "model": "tiny",
+                "timeout": True,
+            },
+        )
