@@ -529,8 +529,19 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.get("/omega/context/agent-reviews", tags=["omega"])
-    def omega_list_agent_reviews(task_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
-        return {"reviews": omega.list_agent_reviews(task_id, limit)}
+    def omega_list_agent_reviews(
+        request: Request, task_id: str | None = None,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            return {
+                "reviews": omega.list_agent_reviews(
+                    task_id, limit, tenant_id=str(user["user_id"])
+                )
+            }
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/omega/context/conflicts", status_code=201, tags=["omega"])
     def omega_create_context_conflict(payload: OmegaConflictRequest):
