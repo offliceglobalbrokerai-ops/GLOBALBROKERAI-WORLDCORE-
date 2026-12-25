@@ -62,7 +62,9 @@ def test_approval_requires_verified_identity_and_scoped_provider(tmp_path):
     class ApprovalProvider:
         def verify_approval(self, payload):
             return {'verified': True, 'approver_id': 'reviewer-1',
-                    'scopes': ['omega:approval:approve']}
+                    'scopes': ['omega:approval:approve'],
+                    'approval_case_id': payload['approval_case_id'],
+                    'action': payload['action']}
 
     runtime.bind_services({'approval_identity_provider': ApprovalProvider()})
     result = runtime.execute('002.261', tenant_id='t', case_id='c',
@@ -252,7 +254,9 @@ def test_material_change_invalidates_prior_approval(tmp_path):
     class ApprovalProvider:
         def verify_approval(self, payload):
             return {"verified": True, "approver_id": "reviewer-1",
-                    "scopes": ["omega:approval:approve"]}
+                    "scopes": ["omega:approval:approve"],
+                    "approval_case_id": payload["approval_case_id"],
+                    "action": payload["action"]}
 
     runtime.bind_services({"approval_identity_provider": ApprovalProvider()})
     approval = runtime.execute(
