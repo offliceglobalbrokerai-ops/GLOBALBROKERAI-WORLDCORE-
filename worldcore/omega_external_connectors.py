@@ -38,8 +38,9 @@ class OmegaExternalConnectorTransport:
 
     @staticmethod
     def _prefix(connector_id: str) -> str:
-        if not isinstance(connector_id, str) or not OmegaExternalConnectorTransport._IDENTIFIER.fullmatch(
-            connector_id
+        if (
+            not isinstance(connector_id, str)
+            or not OmegaExternalConnectorTransport._IDENTIFIER.fullmatch(connector_id)
         ):
             raise ValueError("connector_id must be a lowercase identifier")
         return "WORLDCORE_CONNECTOR_" + connector_id.upper().replace("-", "_") + "_"
