@@ -1,10 +1,12 @@
-"""Full OMEGA 1000 acceptance gate.
+"""Structural OMEGA 1000 validation gate.
 
-This suite deliberately distinguishes catalog coverage from executable behavior.
-It never treats registry presence or a generic dispatch acknowledgement as proof
-that a capability's business semantics are correct. Every executable route gets
-an isolated smoke invocation; missing runtimes and rejected default contracts
-are reported as failures that must be resolved before claiming full validation.
+This suite verifies the ten registries, their 1,000 stable identifiers, runtime
+availability, and each runtime's declared route coverage. It deliberately does
+not invoke every handler with an empty payload: real operations have different
+input contracts, and a fabricated request would test validation errors rather
+than business behavior. Handler semantics require separate contract-specific
+tests; registry presence and declared dispatch coverage are not proof of
+production readiness.
 
 Run:
     python -m pytest -q tests/test_omega_full_system_validation.py
