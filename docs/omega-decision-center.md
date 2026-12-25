@@ -15,7 +15,7 @@
 
 ## Approval and execution safety
 - Caller-supplied flags such as authorized=true or _identity_verified=true do not authorize an approval.
-- Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity and the exact omega:approval:<action> scope.
+- Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity, the exact omega:approval:<action> scope, the same approval_case_id, and the same action. Approvals cannot be replayed across cases or actions.
 - Execution planning remains blocked until the exact approval_case_id from a verified approval is supplied for the same tenant/case.
 - A material change invalidates the previous approval and blocks further planning until reapproval.
 - Chain execution validates every requested capability ID and tenant/case scope before the first write. Each successful step is committed separately; a later runtime failure does not roll back earlier completed steps.
