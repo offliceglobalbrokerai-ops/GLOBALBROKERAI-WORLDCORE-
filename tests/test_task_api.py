@@ -100,3 +100,13 @@ def test_pico_analytics_rejects_non_finite_values(tmp_path) -> None:
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1, "NaN"]},
     )
     assert response.status_code == 422
+
+def test_task_account_session_works_when_operator_api_token_is_configured(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "operator-secret-that-is-long-enough-123456")
+    client = account_client(create_app(tmp_path / "api-token.sqlite3"))
+    response = client.post(
+        "/tasks", json={"prompt": "private", "provider": "ollama", "model": "qwen"}
+    )
+    assert response.status_code == 201
+    assert client.get("/tasks").status_code == 200
+
