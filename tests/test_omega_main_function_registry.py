@@ -41,14 +41,16 @@ def test_omega_evidence_registry_synchronizes_all_600_subfunctions(tmp_path):
     assert omega.validate_all_function_links()["total_subfunction_count"] == 600
 
 
-def test_intelligence_requests_are_registered_but_fail_closed_until_adapter_is_bound(tmp_path):
+def test_intelligence_request_uses_native_handler_and_records_evidence(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "omega-intelligence.sqlite3"))
     item = omega.intelligence_function_registry.list_subfunctions()[0]
 
     result = omega.execute_intelligence_subfunction(item["function_id"], {"question": "test"})
 
-    assert result["status"] == "adapter_required"
-    assert result["executed"] is False
+    assert result["status"] == "completed"
+    assert result["executed"] is True
     assert result["execution_authorized"] is False
     assert result["mutation_applied"] is False
-    assert omega.evidence_function_runtime.list_activity(item["function_id"])[0]["operation"] == "intelligence_subfunction.request"
+    activity = omega.evidence_function_runtime.list_activity(item["function_id"])
+    assert activity[0]["operation"] == "intelligence_subfunction.request"
+    assert activity[0]["outcome"] == "completed"
