@@ -9,7 +9,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 99% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, hash-linked audit journal, plugin manifests, safe removal, bearer-token middleware and guarded launcher; external OS sandbox enforcement and independent security review remain. |
-| AI Orchestrator | 76% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution, local worker CLI, durable claim leases, crash recovery, stale-worker fencing and bounded retries for transient provider failures are implemented; lease renewal, cancellation, streaming, distributed workers and live Ollama tests remain. |
+| AI Orchestrator | 76% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution, local worker CLI, durable claim leases, crash recovery, stale-worker fencing, bounded retries, allowlisted verified subfunction handlers and task-to-subfunction dispatch are implemented; lease renewal, cancellation, streaming, distributed workers and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 35% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
@@ -48,6 +48,9 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Add synchronous task execution and lifecycle transitions
 - [x] Add atomic task claims and explicit local worker
 - [x] Add crash-recovery leases, durable attempt budgets and retries for transient provider-unavailable failures
+- [x] Persist optional subfunction selection on personal and organization tasks
+- [x] Route selected subfunctions through live verified-status checks and explicit handler allowlists
+- [x] Implement deterministic ORC-0003 intake validation before provider generation
 
 ## Milestone 3 — AI orchestration
 - [x] Define provider-neutral model interface
@@ -276,6 +279,9 @@ This milestone implements an authorization gate, not an OS sandbox. The existing
 - [x] Expose read-only registry summary, list, detail and audit API
 - [x] Seed exactly 1,000 planned AI Orchestrator 001 entries across 10 domains, 100 object types and 10 lifecycle operations; startup seeding is idempotent
 - [x] Attach the registry to AIOrchestrator and block resolution of entries that are not verified
+- [x] Add trusted in-process handler allowlist; no dynamic code evaluation or shell dispatch
+- [x] Add first deterministic capability ORC-0003 for request intake validation
+- [x] Connect optional task subfunction IDs to worker dispatch with runtime verification checks and SQLite migration
 - [x] Add administrator-token-gated lifecycle status endpoint requiring implementation/test evidence
 - [ ] Connect registry lifecycle events to OMEGA Evidence & Subfunction Control Center's authoritative journal (submodule currently has no compatible evidence API)
 - [ ] Replace the configured administrator token with granular reviewer/admin roles and approval workflow
