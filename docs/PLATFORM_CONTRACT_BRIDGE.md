@@ -28,12 +28,16 @@ The host must construct the bridge with:
 1. the live `OmegaControlPlane`;
 2. the live `CentralCoordinationRuntime`;
 3. an authorization callback backed by the application's authenticated identity
-   and tenant/workspace membership service.
+   and tenant/workspace membership service;
+4. an idempotency-claim callback backed by a durable atomic store. It must reserve
+   the (tenant, key) pair and return true only for the first successful claim.
 
-The callback receives `principal_id`, `tenant_id`, `workspace_id` and
+The principal callback receives `principal_id`, `tenant_id`, `workspace_id` and
 `operation`. It must return the boolean `True` only after independently
 verifying the authenticated principal's membership and permission. A request
-body's principal or tenant fields are not proof of identity.
+body's principal or tenant fields are not proof of identity. The idempotency
+callback receives `(tenant_id, idempotency_key)` and must atomically reject
+replays; a process-local set is not sufficient for multi-process deployments.
 
 Before dispatch, OMEGA's kernel capability policy must grant the requested
 capability to the caller module. Missing grants are denied. The bridge enforces
@@ -47,6 +51,7 @@ conflicting payload tenant.
 - The bridge does not authorize a legal, financial or other business decision.
 - The bridge does not enable shell execution or external provider access.
 - The audit event excludes prompt and payload contents.
+- The bridge requires an idempotency key and a durable atomic claim callback.
 - The bridge currently supports contract version `1.0.0`.
 - Public API mounting, identity-provider binding, and end-to-end integration
   tests remain outstanding.
