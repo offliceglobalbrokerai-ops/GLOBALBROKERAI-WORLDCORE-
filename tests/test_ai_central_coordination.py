@@ -372,7 +372,7 @@ def test_async_workflow_dispatch_checks_tenant_before_execution(runtime):
                 payload={"workflow_id": "wf-owned", "tenant_id": "tenant-B"},
             )
         )
-    assert omega.dispatched == ["wf-owned"]
+    assert omega.dispatched == [("wf-owned", "tenant-A")]
 
 
 def test_catalog_preserves_ten_subgroups_under_one_main_function(runtime):
