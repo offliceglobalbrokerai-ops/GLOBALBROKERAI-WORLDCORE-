@@ -36,6 +36,11 @@ class AIOrchestrator:
 
     def __init__(self) -> None:
         self._providers: dict[str, AIProvider] = {}
+        # A built-in deterministic validator is registered as trusted application code.
+        # It remains non-executable until ORC-0003 is verified in the evidence registry.
+        from worldcore.ai.capabilities import validate_intake_request
+
+        self.register_subfunction_handler("ORC-0003", validate_intake_request)
 
     def attach_subfunction_registry(self, registry: SubfunctionRegistry) -> None:
         """Attach OMEGA-governed evidence registry; no function is executed here."""
