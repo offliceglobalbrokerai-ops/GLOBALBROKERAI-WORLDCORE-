@@ -3,6 +3,7 @@ import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
 import OmegaPanel from "./OmegaPanel";
+import OmegaWorldTestXPanel from "./OmegaWorldTestXPanel";
 import BusinessOSPanel from "./BusinessOSPanel";
 import "./business-os.css";
 
@@ -115,6 +116,7 @@ function App() {
       </section>}
 
       <OmegaPanel />
+      <OmegaWorldTestXPanel />
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />
