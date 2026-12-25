@@ -117,3 +117,23 @@ def test_intelligence_account_session_works_when_operator_token_is_configured(tm
     assert created.status_code == 201
     assert client.get("/intelligence/records", headers=headers).status_code == 200
 
+def test_intelligence_api_accepts_httponly_browser_session_cookie(tmp_path):
+    client = TestClient(create_app(tmp_path / "intelligence-cookie.sqlite"))
+    registered = client.post("/auth/register", json={
+        "email": "browser-intelligence@example.com",
+        "display_name": "Browser Intelligence",
+        "password": "secure-password-long-123",
+    })
+    assert registered.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": "browser-intelligence@example.com",
+        "password": "secure-password-long-123",
+    })
+    assert login.status_code == 200
+    assert login.cookies.get("worldcore_session")
+    response = client.post("/intelligence/records", json={
+        "kind": "company", "name": "Cookie Session Record",
+    })
+    assert response.status_code == 201
+    assert client.get("/intelligence/records").status_code == 200
+
