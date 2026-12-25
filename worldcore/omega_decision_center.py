@@ -223,6 +223,18 @@ class DecisionStore:
             return None
         return {"state": json.loads(row["state_json"]), "revision": row["revision"], "updated_at": row["updated_at"]}
 
+    @staticmethod
+    def _event_digest(
+        previous_hash: str, tenant_id: str, case_id: str, subfunction_id: str,
+        event_type: str, payload_json: str, created_at: str,
+    ) -> str:
+        material = json.dumps(
+            [previous_hash, tenant_id, case_id, subfunction_id, event_type,
+             payload_json, created_at],
+            ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+        )
+        return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
     def apply(self, tenant_id: str, case_id: str, subfunction_id: str, patch: dict[str, Any], expected_revision: int | None = None) -> dict[str, Any]:
         self._validate_scope(tenant_id, case_id)
         tenant_id, case_id = tenant_id.strip(), case_id.strip()
@@ -265,13 +277,17 @@ class DecisionStore:
                 "SELECT event_hash FROM omega_decision_events ORDER BY event_id DESC LIMIT 1"
             ).fetchone()
             previous_hash = previous["event_hash"] if previous else "0" * 64
-            event_material = "|".join((previous_hash, tenant_id, case_id, subfunction_id, patch_json, now))
-            event_hash = hashlib.sha256(event_material.encode("utf-8")).hexdigest()
+            event_type = "capability_executed"
+            event_hash = self._event_digest(
+                previous_hash, tenant_id, case_id, subfunction_id,
+                event_type, patch_json, now,
+            )
             db.execute(
                 """INSERT INTO omega_decision_events
                    (tenant_id, case_id, subfunction_id, event_type, payload_json, previous_hash, event_hash, created_at)
-                   VALUES (?, ?, ?, 'capability_executed', ?, ?, ?, ?)""",
-                (tenant_id, case_id, subfunction_id, patch_json, previous_hash, event_hash, now),
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (tenant_id, case_id, subfunction_id, event_type, patch_json,
+                 previous_hash, event_hash, now),
             )
         return {"state": updated, "revision": next_revision, "updated_at": now}
 
@@ -279,7 +295,7 @@ class DecisionStore:
         """Verify the complete append-only event hash chain across all tenants."""
         with self._lock, self._connect() as db:
             rows = db.execute(
-                """SELECT tenant_id, case_id, subfunction_id, payload_json,
+                """SELECT tenant_id, case_id, subfunction_id, event_type, payload_json,
                           previous_hash, event_hash, created_at
                    FROM omega_decision_events ORDER BY event_id ASC"""
             ).fetchall()
@@ -288,9 +304,11 @@ class DecisionStore:
             if row["previous_hash"] != previous_hash:
                 return {"valid": False, "checked_events": index - 1,
                         "failed_event": index, "reason": "previous_hash_mismatch"}
-            material = "|".join((previous_hash, row["tenant_id"], row["case_id"],
-                                 row["subfunction_id"], row["payload_json"], row["created_at"]))
-            expected = hashlib.sha256(material.encode("utf-8")).hexdigest()
+            expected = self._event_digest(
+                previous_hash, row["tenant_id"], row["case_id"],
+                row["subfunction_id"], row["event_type"],
+                row["payload_json"], row["created_at"],
+            )
             if row["event_hash"] != expected:
                 return {"valid": False, "checked_events": index - 1,
                         "failed_event": index, "reason": "event_hash_mismatch"}
@@ -388,6 +406,8 @@ class OmegaDecisionCenter:
             payload = {}
         elif not isinstance(payload, dict):
             raise ValueError("payload must be an object")
+        if len(self.store._json(payload).encode("utf-8")) > 1_000_000:
+            raise ValueError("decision payload exceeds the 1 MB pre-test limit")
         if not isinstance(subfunction_id, str):
             raise ValueError("subfunction_id must be text")
         handler = self.handlers.get(subfunction_id)
