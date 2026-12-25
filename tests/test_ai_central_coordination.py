@@ -820,3 +820,63 @@ def test_capability_state_history_is_append_only(runtime, tmp_path):
             connection.execute(
                 "DELETE FROM ai_orchestrator_capability_changes WHERE tenant_id='tenant-A'"
             )
+
+
+def test_workflow_dependency_plan_is_topologically_sorted_and_rejects_cycles(runtime):
+    planned = runtime.execute(
+        "001.404",
+        action="run",
+        payload={
+            "tenant_id": "tenant-A",
+            "step_dependencies": [
+                {"step_id": "step-b", "depends_on": "step-a"},
+                {"step_id": "step-c", "depends_on": "step-b"},
+            ],
+        },
+    )
+    assert planned["execution_order"] == ["step-a", "step-b", "step-c"]
+    with pytest.raises(ValueError, match="cycle"):
+        runtime.execute(
+            "001.404",
+            action="run",
+            payload={
+                "tenant_id": "tenant-A",
+                "step_dependencies": [
+                    {"step_id": "step-a", "depends_on": "step-b"},
+                    {"step_id": "step-b", "depends_on": "step-a"},
+                ],
+            },
+        )
+
+
+def test_task_tenant_isolation_capability_rejects_other_tenant(runtime):
+    task = runtime.task_store.create_task(
+        prompt="private", provider="local-test", model="tiny", tenant_id="tenant-A"
+    )
+    with pytest.raises(KeyError):
+        runtime.execute(
+            "001.303",
+            action="run",
+            payload={"tenant_id": "tenant-B", "task_id": task["task_id"]},
+        )
+    verified = runtime.execute(
+        "001.303",
+        action="run",
+        payload={"tenant_id": "tenant-A", "task_id": task["task_id"]},
+    )
+    assert verified["owner_verified"] is True
+
+
+def test_request_routing_and_prioritization_are_explicit(runtime):
+    route = runtime.execute(
+        "001.118",
+        action="run",
+        payload={"tenant_id": "tenant-A", "provider": "local-test", "model": "tiny"},
+    )
+    assert route["route"] == {"provider": "local-test", "model": "tiny"}
+    prioritized = runtime.execute(
+        "001.117",
+        action="run",
+        payload={"tenant_id": "tenant-A", "priority": 12},
+    )
+    assert prioritized["state"]["state"]["priority"] == 12
