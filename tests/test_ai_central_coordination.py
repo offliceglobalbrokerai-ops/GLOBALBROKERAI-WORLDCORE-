@@ -206,7 +206,7 @@ def test_agent_runtime_reports_unavailable_without_attached_fleet(runtime):
 
 def test_monitoring_reads_sanitized_omega_operational_status(runtime):
     class FakeOmega:
-        def status(self):
+        def status(self, tenant_id=None):
             return {
                 "readiness": "development",
                 "production_ready": False,
