@@ -1,31 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-
-type RunnerStatus = {
-  software: string;
-  suite: string;
-  suite_available: boolean;
-  runner_available: boolean;
-  declared_test_count: number;
-  ready: boolean;
-  execution: string;
-  latest_report_available: boolean;
-};
-type TestResult = { nodeid: string; phase: string; outcome: string; duration_seconds: number; message: string };
-type AcceptanceReport = {
-  status: string;
-  started_at: string;
-  finished_at: string;
-  duration_seconds: number;
-  counts: Record<string, number>;
-  collected_result_count: number;
-  tests: TestResult[];
-  limitations: string[];
-};
-type RunResponse = { report: AcceptanceReport; process_exit_code: number; stdout: string; stderr: string };
+import { api, type OmegaWorldTestXReport, type OmegaWorldTestXStatus } from "./api";
 
 export default function OmegaWorldTestXPanel() {
-  const [status, setStatus] = useState<RunnerStatus | null>(null);
-  const [report, setReport] = useState<AcceptanceReport | null>(null);
+  const [status, setStatus] = useState<OmegaWorldTestXStatus | null>(null);
+  const [report, setReport] = useState<OmegaWorldTestXReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -33,16 +11,11 @@ export default function OmegaWorldTestXPanel() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const response = await fetch("/omega-world-test-x/status");
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.detail || "Test runner status unavailable");
-      setStatus(payload as RunnerStatus);
+      const payload = await api.omegaWorldTestXStatus();
+      setStatus(payload);
       if (!report && payload.latest_report_available) {
-        const latest = await fetch("/omega-world-test-x/latest");
-        if (latest.ok) {
-          const latestPayload = await latest.json();
-          setReport(latestPayload.report as AcceptanceReport);
-        }
+        const latestPayload = await api.omegaWorldTestXLatest();
+        setReport(latestPayload.report);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Test runner connection failed");
@@ -56,10 +29,7 @@ export default function OmegaWorldTestXPanel() {
     setError("");
     setMessage("Acceptance suite is running locally. This may take several minutes.");
     try {
-      const response = await fetch("/omega-world-test-x/run", { method: "POST" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.detail || "Acceptance run failed");
-      const result = payload as RunResponse;
+      const result = await api.omegaWorldTestXRun();
       setReport(result.report);
       setMessage(result.report.status === "passed"
         ? "Acceptance suite completed successfully."
