@@ -1015,10 +1015,10 @@ def test_agent_assignment_and_async_dispatch_are_tenant_scoped(runtime, tmp_path
             "tenant_id": "tenant-A",
             "agent_id": "agent-15",
             "objective": "Inspect tenant A request",
-            "task_id": "agent-task-a",
         },
     )
     assert assigned["status"] == "assignment_queued"
+    agent_task_id = assigned["task"]["task_id"]
     fleet.submit_task(
         "agent-task-b", "agent-15", "Tenant B request", tenant_id="tenant-B"
     )
@@ -1031,6 +1031,7 @@ def test_agent_assignment_and_async_dispatch_are_tenant_scoped(runtime, tmp_path
     )
     assert dispatched["dispatched"] is True
     assert dispatched["task"]["tenant_id"] == "tenant-A"
+    assert dispatched["task"]["task_id"] == agent_task_id
     assert fleet.store.get_task(
         "agent-task-b", tenant_id="tenant-B"
     )["state"] == "queued"
