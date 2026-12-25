@@ -972,7 +972,7 @@ def test_agent_capability_snapshot_never_returns_global_task_details(runtime):
         def has_handler(self, agent_id):
             return True
 
-        def status(self):
+        def status(self, tenant_id=None):
             return {
                 "agent_count": 40,
                 "configured_handler_count": 40,
