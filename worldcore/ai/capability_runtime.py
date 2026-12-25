@@ -382,7 +382,7 @@ class CapabilityExecutionRuntime:
             "Readiness Check", "Performance Snapshot", "Workload Snapshot",
             "Queue Inspection", "Workload Summary", "Inspection",
             "Status Reporting", "Oversight Reporting", "Lifecycle Review",
-        }:
+        } and not (verb == "Readiness Check" and definition.handler_domain == "processes"):
             return self._result(
                 definition, tenant_id, "inspected",
                 state=current, service_snapshot=self._snapshot(definition, tenant_id),
