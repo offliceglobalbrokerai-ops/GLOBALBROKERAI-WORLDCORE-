@@ -100,24 +100,27 @@ class OmegaRuntime:
             }
 
     def start(self, control_plane: Any) -> dict[str, Any]:
-        """Validate an existing OMEGA control plane and mark this host runtime ready."""
+        """Perform a constant-time authority check; defer full diagnostics until requested."""
         with self._lock:
-            if control_plane is None or not callable(getattr(control_plane, "status", None)):
-                raise TypeError("an initialized OMEGA control plane with status() is required")
+            kernel = getattr(control_plane, "kernel", None)
+            registry = getattr(kernel, "registry", None)
+            module_id = getattr(control_plane, "module_id", None)
+            getter = getattr(registry, "get", None)
+            if not isinstance(module_id, str) or not callable(getter):
+                raise TypeError("an initialized OMEGA control plane with a module registry is required")
             try:
-                status = control_plane.status()
-                if not isinstance(status, dict):
-                    raise RuntimeError("OMEGA status response must be a mapping")
-                authority = status.get("authority", {})
-                if authority.get("state") != "enabled":
+                authority = getter(module_id)
+                state = getattr(getattr(authority, "state", None), "value", None)
+                if state != "enabled":
                     raise RuntimeError("OMEGA control authority is not enabled")
-                catalog = status.get("function_catalog", {})
-                if catalog and catalog.get("all_links_valid") is False:
-                    raise RuntimeError("OMEGA function catalog contains invalid links")
                 self._state = RuntimeState.READY
                 self._last_error = None
-                return {"state": self._state.value, "omega_status": status,
-                        "profile": self.profile.to_dict()}
+                return {
+                    "state": self._state.value,
+                    "authority": "enabled",
+                    "diagnostics": "deferred_until_requested",
+                    "profile": self.profile.to_dict(),
+                }
             except Exception as exc:
                 self._state = RuntimeState.FAILED
                 self._last_error = type(exc).__name__
