@@ -1677,7 +1677,7 @@ class CapabilityExecutionRuntime:
             if not all(isinstance(item, int) and not isinstance(item, bool) for item in evidence_ids):
                 raise ValueError("evidence_ids must contain integer ledger IDs")
             entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
-            indexed = {item.get("id"): item for item in entries}
+            indexed = {item.get("evidence_id"): item for item in entries}
             matched = [indexed[item] for item in evidence_ids if item in indexed]
             missing = [item for item in evidence_ids if item not in indexed]
             return self._result(definition, tenant_id, "evidence_aligned",
