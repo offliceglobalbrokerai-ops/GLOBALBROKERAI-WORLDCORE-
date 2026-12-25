@@ -241,7 +241,10 @@ class OmegaEvidenceFunctionRuntime:
         return self.store.list(parent_function_id, status, limit)
 
     def get_evidence(self, function_id: str):
-        return self.store.get(function_id)
+        evidence = self.store.get(function_id)
+        if evidence is None:
+            raise KeyError("Subfunction evidence not found")
+        return evidence
 
     def transition(self, function_id: str, status: str, actor: str = "omega", note: str = ""):
         return self.store.transition(function_id, status, actor, note)
