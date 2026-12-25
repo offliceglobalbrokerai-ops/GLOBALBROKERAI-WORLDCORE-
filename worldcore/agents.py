@@ -127,10 +127,11 @@ class AgentFleet:
             raise TypeError("handler must be an async callable")
         self._handlers[agent_id] = handler
 
-    async def submit(
+    def submit_task(
         self, task_id: str, agent_id: str, objective: str, *,
         tenant_id: str = "system",
     ) -> AgentTask:
+        """Synchronously persist a tenant-owned agent task without executing it."""
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
         try:
@@ -140,6 +141,14 @@ class AgentFleet:
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
         return self._from_record(row)
+
+    async def submit(
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str = "system",
+    ) -> AgentTask:
+        return self.submit_task(
+            task_id, agent_id, objective, tenant_id=tenant_id
+        )
 
     async def run_one(self, *, tenant_id: str | None = None) -> AgentTask | None:
         claimed = self.store.claim_next(tenant_id=tenant_id)
