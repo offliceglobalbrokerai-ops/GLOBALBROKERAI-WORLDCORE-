@@ -44,6 +44,13 @@ class TaskCreate(BaseModel):
     model: str = Field(min_length=1, max_length=200)
 
 
+class SubfunctionStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(planned|in_progress|implemented|verified|blocked)$")
+    implementation_ref: str | None = Field(default=None, max_length=500)
+    test_ref: str | None = Field(default=None, max_length=500)
+    details: dict[str, object] = Field(default_factory=dict)
+
+
 class AuthRegister(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
@@ -320,6 +327,30 @@ def create_app(
     @application.get("/ai/orchestrator/subfunctions/{subfunction_id}", tags=["ai-orchestrator"])
     def get_ai_subfunction(subfunction_id: str) -> dict[str, object]:
         item = application.state.ai_subfunction_registry.get(subfunction_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Subfunction not found")
+        return item
+
+    @application.post("/ai/orchestrator/subfunctions/{subfunction_id}/status", tags=["ai-orchestrator"])
+    def update_ai_subfunction_status(
+        subfunction_id: str, payload: SubfunctionStatusUpdate, request: Request
+    ) -> dict[str, object]:
+        if not admin_token:
+            raise HTTPException(
+                status_code=503,
+                detail="Configure WORLDCORE_API_TOKEN before changing subfunction evidence",
+            )
+        supplied = request.headers.get("authorization", "")
+        if not hmac.compare_digest(supplied, f"Bearer {admin_token}"):
+            raise HTTPException(status_code=403, detail="Administrator token required")
+        try:
+            item = application.state.ai_orchestrator._subfunction_registry.set_status(
+                subfunction_id, payload.status, actor_id="configured-api-admin",
+                implementation_ref=payload.implementation_ref,
+                test_ref=payload.test_ref, details=payload.details,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if item is None:
             raise HTTPException(status_code=404, detail="Subfunction not found")
         return item
