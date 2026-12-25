@@ -53,10 +53,10 @@ def choose_resource_profile(environment: RuntimeEnvironment) -> ResourceProfile:
     elif total is not None and total < 8 * 1024**3:
         name, workers, tasks = ResourceProfileName.STANDARD, min(cpu, 2), 2
         rationale = "Constrained host; use bounded local concurrency."
-    elif cpu >= 8 and (total is None or total >= 16 * 1024**3):
+    elif cpu >= 8 and total is not None and total >= 16 * 1024**3:
         name, workers, tasks = ResourceProfileName.SERVER, min(cpu, 8), min(cpu * 2, 16)
         rationale = "Server-class capacity detected; concurrency remains capped."
-    elif cpu >= 4 and (total is None or total >= 8 * 1024**3):
+    elif cpu >= 4 and total is not None and total >= 8 * 1024**3:
         name, workers, tasks = ResourceProfileName.PERFORMANCE, min(cpu, 4), min(cpu * 2, 8)
         rationale = "Higher-capacity host; use bounded parallel work."
     else:
@@ -114,7 +114,7 @@ class OmegaRuntime:
                 catalog = status.get("function_catalog", {})
                 if catalog and catalog.get("all_links_valid") is False:
                     raise RuntimeError("OMEGA function catalog contains invalid links")
-                self._state = RuntimeState.RUNNING
+                self._state = RuntimeState.READY
                 self._last_error = None
                 return {"state": self._state.value, "omega_status": status,
                         "profile": self.profile.to_dict()}
