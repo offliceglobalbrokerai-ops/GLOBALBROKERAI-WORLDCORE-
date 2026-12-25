@@ -54,3 +54,21 @@ The personal task API and organization task creation API accept the optional
 canonical `ORC-####` identifier. This is only a selection reference; it does
 not grant permissions or mark a catalogue entry verified. The API's existing
 account and organization access checks remain in force.
+
+
+## Durable execution history
+
+Every successful queue claim creates a separate `task_runs` row in the same SQLite
+transaction that increments the task attempt counter and assigns its fencing lease.
+The row records the run ID, task ID, attempt number, provider, model, selected
+subfunction, start time and current status. Completion stores the run's result or
+sanitized exception class and end time. A transient provider failure is retained
+as `retried` even when the parent task is queued again. If a worker lease expires,
+the unfinished run is marked `abandoned` before the task is recovered or failed.
+
+Run history is append-per-attempt and remains available after later retries or
+completion. The account API exposes `GET /tasks/{task_id}/runs`; the organization
+API exposes `GET /organizations/{organization_id}/tasks/{task_id}/runs`.
+Both endpoints verify task visibility before returning history, and the query
+reapplies the owner or tenant scope. Lease fencing tokens are never returned.
+The result text is retained in the run history as well as the current task record.
