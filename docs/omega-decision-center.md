@@ -7,7 +7,7 @@
 - OmegaDecisionCenter binds one handler to every catalog entry.
 - OmegaControlPlane exposes the runtime through list_orchestrator_decision_capabilities, execute_orchestrator_decision_capability, and execute_orchestrator_decision_chain.
 - SQLite persists tenant-scoped case state, revision numbers, and append-only execution evidence.
-- Every execution routes to one of 25 domain-specific group engines: intake, data quality, problem analysis, goals, options, evaluation, risk, scenarios, finance, operations, governance, collaboration, explanations, approvals, planning, monitoring, change control, audit, learning, integrations, automation, exceptions, user views, reliability, and quality.
+- Every execution routes to one of 25 group-specific execution paths: intake, data quality, problem analysis, goals, options, evaluation, risk, scenarios, finance, operations, governance, collaboration, explanations, approvals, planning, monitoring, change control, audit, learning, integrations, automation, exceptions, user views, reliability, and quality.
 - The evaluation group uses the existing deterministic OmegaDecisionEngine.
 - Audit capabilities read the persisted event stream and verify its SHA-256 hash chain.
 - Stale writes are rejected by expected-revision checks. Tenant and case IDs scope state reads and writes.
