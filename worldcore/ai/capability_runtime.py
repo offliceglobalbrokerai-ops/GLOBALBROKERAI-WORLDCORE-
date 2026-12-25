@@ -89,7 +89,9 @@ class CapabilityStateStore:
             "updated_at": row["updated_at"],
         }
 
-    def initialize(self, tenant_id: str, capability_key: str, initial_state: dict[str, Any]) -> dict[str, Any]:
+    def initialize(
+        self, tenant_id: str, capability_key: str, initial_state: dict[str, Any]
+    ) -> dict[str, Any]:
         state_json = self._json(initial_state)
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as connection:
@@ -162,7 +164,9 @@ class CapabilityStateStore:
             "previous_revision": current_revision,
         }
 
-    def list_changes(self, tenant_id: str, capability_key: str, limit: int = 50) -> list[dict[str, Any]]:
+    def list_changes(
+        self, tenant_id: str, capability_key: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._lock, self._connect() as connection:
@@ -287,7 +291,10 @@ class CapabilityExecutionRuntime:
             model = payload.get("model")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("prompt must be a non-empty string")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("an available provider must be explicitly selected")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
@@ -309,7 +316,10 @@ class CapabilityExecutionRuntime:
             model = payload.get("model")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("prompt must be a non-empty string")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("an available provider must be explicitly selected")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
@@ -326,7 +336,11 @@ class CapabilityExecutionRuntime:
             if not isinstance(objective, str) or not objective.strip():
                 raise ValueError("objective must be a non-empty string")
             attempts = payload.get("max_attempts", 3)
-            if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 10:
+            if (
+                isinstance(attempts, bool)
+                or not isinstance(attempts, int)
+                or not 1 <= attempts <= 10
+            ):
                 raise ValueError("max_attempts must be between 1 and 10")
             workflow = self.omega_control_plane.create_agent_workflow(
                 objective, attempts, tenant_id=tenant_id
@@ -335,7 +349,10 @@ class CapabilityExecutionRuntime:
 
         if verb == "Registration" and definition.handler_domain == "models":
             provider = payload.get("provider")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("provider must reference an explicitly registered provider")
             model = payload.get("model")
             if model is not None and (not isinstance(model, str) or not model.strip()):
@@ -355,11 +372,18 @@ class CapabilityExecutionRuntime:
             if not isinstance(routes, list) or not 2 <= len(routes) <= 8:
                 raise ValueError("two to eight explicit routes are required")
             for route in routes:
-                if not isinstance(route, dict) or not route.get("provider") or not route.get("model"):
+                if (
+                    not isinstance(route, dict)
+                    or not route.get("provider")
+                    or not route.get("model")
+                ):
                     raise ValueError("each route requires provider and model")
                 if route["provider"] not in self.orchestrator.available_providers():
                     raise ValueError("every route must use an available provider")
-            plan = {"prompt_digest": hashlib.sha256(prompt.encode("utf-8")).hexdigest(), "routes": routes}
+            plan = {
+                "prompt_digest": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                "routes": routes,
+            }
             state = self.store.reconcile(
                 tenant_id, definition.capability_key, {"status": "planned", **plan},
                 current["revision"] if current else 0,
@@ -368,11 +392,16 @@ class CapabilityExecutionRuntime:
 
         if verb == "Assignment Planning" and definition.handler_domain == "agents":
             agent_id = payload.get("agent_id")
-            if not isinstance(agent_id, str) or not any(item["agent_id"] == agent_id for item in list_agents()):
+            if not isinstance(agent_id, str) or not any(
+                item["agent_id"] == agent_id for item in list_agents()
+            ):
                 raise ValueError("agent_id must identify a registered agent")
             configured = bool(self.agent_fleet and self.agent_fleet.has_handler(agent_id))
             if not configured:
-                return self._result(definition, tenant_id, "blocked", reason="agent_handler_not_configured")
+                return self._result(
+                    definition, tenant_id, "blocked",
+                    reason="agent_handler_not_configured",
+                )
             assignment = {"agent_id": agent_id, "status": "planned"}
             state = self.store.reconcile(
                 tenant_id, definition.capability_key, assignment,
@@ -380,7 +409,10 @@ class CapabilityExecutionRuntime:
             )
             return self._result(definition, tenant_id, "assignment_planned", state=state)
 
-        if verb in {"Initialization", "Registration", "Creation", "Plan Creation", "Assignment Planning"}:
+        if verb in {
+            "Initialization", "Registration", "Creation", "Plan Creation",
+            "Assignment Planning",
+        }:
             initial = payload.get("initial_state", {"status": "initialized"})
             if not isinstance(initial, dict):
                 raise ValueError("initial_state must be an object")
@@ -408,7 +440,10 @@ class CapabilityExecutionRuntime:
                     raise ValueError("each route must be an object")
                 provider = route.get("provider")
                 model = route.get("model")
-                if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                if (
+                    not isinstance(provider, str)
+                    or provider not in self.orchestrator.available_providers()
+                ):
                     raise ValueError("each route requires an available explicit provider")
                 if not isinstance(model, str) or not model.strip():
                     raise ValueError("each route requires an explicit model")
@@ -424,7 +459,10 @@ class CapabilityExecutionRuntime:
             model = payload.get("model")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("prompt must be a non-empty string")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("provider must be explicitly selected from available providers")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
@@ -438,7 +476,11 @@ class CapabilityExecutionRuntime:
             attempts = payload.get("max_attempts", 3)
             if not isinstance(objective, str) or not objective.strip():
                 raise ValueError("objective must be a non-empty string")
-            if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 10:
+            if (
+                isinstance(attempts, bool)
+                or not isinstance(attempts, int)
+                or not 1 <= attempts <= 10
+            ):
                 raise ValueError("max_attempts must be between 1 and 10")
             return self._result(
                 definition, tenant_id, "valid",
@@ -448,7 +490,10 @@ class CapabilityExecutionRuntime:
         if verb == "Compatibility Check" and definition.handler_domain == "models":
             provider = payload.get("provider")
             model = payload.get("model")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("provider is unavailable")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
@@ -487,7 +532,10 @@ class CapabilityExecutionRuntime:
                     raise ValueError("each step dependency must be an object")
                 source = edge.get("step_id")
                 target = edge.get("depends_on")
-                if not isinstance(source, str) or not source.strip() or not isinstance(target, str) or not target.strip():
+                if (
+                not isinstance(source, str) or not source.strip()
+                or not isinstance(target, str) or not target.strip()
+            ):
                     raise ValueError("each edge requires step_id and depends_on")
                 if source == target:
                     raise ValueError("workflow step cannot depend on itself")
@@ -566,7 +614,11 @@ class CapabilityExecutionRuntime:
             dependencies = payload.get("dependencies", [])
             if not isinstance(dependencies, list) or len(dependencies) > 100:
                 raise ValueError("dependencies must be a list of at most 100 capability keys")
-            if any(not isinstance(item, str) or item not in {entry.capability_key for entry in CATALOG} for item in dependencies):
+            known_keys = {entry.capability_key for entry in CATALOG}
+            if any(
+                not isinstance(item, str) or item not in known_keys
+                for item in dependencies
+            ):
                 raise ValueError("dependencies must contain known capability keys")
             if len(dependencies) != len(set(dependencies)):
                 raise ValueError("dependencies must be unique")
@@ -575,7 +627,8 @@ class CapabilityExecutionRuntime:
             states = {key: self.store.get(tenant_id, key) for key in dependencies}
             unresolved = [key for key, state in states.items() if state is None]
             return self._result(
-                definition, tenant_id, "dependencies_resolved" if not unresolved else "dependencies_pending",
+                definition, tenant_id,
+                "dependencies_resolved" if not unresolved else "dependencies_pending",
                 dependencies=dependencies, unresolved=unresolved,
                 ready=not unresolved,
             )
@@ -583,7 +636,10 @@ class CapabilityExecutionRuntime:
         if verb == "Selection" and definition.handler_domain == "models":
             provider = payload.get("provider")
             model = payload.get("model")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("provider must be explicitly selected from available providers")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
@@ -608,7 +664,10 @@ class CapabilityExecutionRuntime:
         if verb == "Routing Preparation" and definition.handler_domain == "requests":
             provider = payload.get("provider")
             model = payload.get("model")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("routing preparation requires an available explicit provider")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("routing preparation requires an explicit model")
@@ -656,7 +715,10 @@ class CapabilityExecutionRuntime:
             if not isinstance(agent_id, str) or not agent_id.strip():
                 raise ValueError("agent_id is required")
             registered = any(item["agent_id"] == agent_id for item in list_agents())
-            configured = bool(registered and self.agent_fleet and self.agent_fleet.has_handler(agent_id))
+            configured = bool(
+                registered and self.agent_fleet
+                and self.agent_fleet.has_handler(agent_id)
+            )
             return self._result(
                 definition, tenant_id, "permitted" if configured else "not_permitted",
                 registered=registered, handler_configured=configured,
@@ -677,7 +739,9 @@ class CapabilityExecutionRuntime:
                     owned = False
                 else:
                     try:
-                        self.omega_control_plane.get_agent_workflow(str(resource_id), tenant_id=tenant_id)
+                        self.omega_control_plane.get_agent_workflow(
+                            str(resource_id), tenant_id=tenant_id
+                        )
                     except KeyError:
                         owned = False
             if not owned:
@@ -699,13 +763,18 @@ class CapabilityExecutionRuntime:
             if definition.handler_domain == "agents":
                 healthy = healthy and bool(snapshot.get("agent_fleet", {}).get("available", False))
             if definition.handler_domain == "workflows":
-                healthy = healthy and bool(snapshot.get("workflow_runtime", {}).get("workflow_count", 0) >= 0)
+                healthy = healthy and bool(
+                    snapshot.get("workflow_runtime", {}).get("workflow_count", 0) >= 0
+                )
             return self._result(
                 definition, tenant_id, "healthy" if healthy else "degraded",
                 healthy=healthy, service_snapshot=snapshot,
             )
 
-        if verb in {"Step Reconciliation", "State Reconciliation"} and definition.handler_domain == "workflows":
+        if (
+            verb in {"Step Reconciliation", "State Reconciliation"}
+            and definition.handler_domain == "workflows"
+        ):
             if self.omega_control_plane is None:
                 raise RuntimeError("OMEGA workflow runtime is not attached")
             workflow_id = payload.get("workflow_id")
@@ -763,25 +832,42 @@ class CapabilityExecutionRuntime:
                 return self._result(
                     definition, tenant_id, "recovery_plan_created",
                     resource_status=workflow.get("status"),
-                    steps=["verify ownership", "inspect failed steps", "review retry eligibility", "require explicit dispatch"],
+                    steps=[
+                        "verify ownership", "inspect failed steps",
+                        "review retry eligibility", "require explicit dispatch",
+                    ],
                 )
-            if definition.handler_domain in {"tasks", "priority", "processes"} and payload.get("task_id"):
+            if (
+                definition.handler_domain in {"tasks", "priority", "processes"}
+                and payload.get("task_id")
+            ):
                 task = self.task_store.get_task(str(payload["task_id"]), tenant_id=tenant_id)
                 if task is None:
                     raise KeyError("Task not found in tenant")
                 return self._result(
                     definition, tenant_id, "recovery_plan_created",
                     resource_status=task["status"],
-                    steps=["inspect claim lease", "verify dependencies", "requeue only after stale-lease validation", "record completion evidence"],
+                    steps=[
+                        "inspect claim lease", "verify dependencies",
+                        "requeue only after stale-lease validation",
+                        "record completion evidence",
+                    ],
                 )
             return self._result(
                 definition, tenant_id, "recovery_plan_created",
-                steps=["inspect current state", "validate tenant ownership", "check dependencies", "require explicit approval before state-changing recovery"],
+                steps=[
+                    "inspect current state", "validate tenant ownership",
+                    "check dependencies",
+                    "require explicit approval before state-changing recovery",
+                ],
             )
 
         if verb == "Prioritization" and definition.handler_domain == "requests":
             priority = payload.get("priority", 0)
-            if isinstance(priority, bool) or not isinstance(priority, int) or not -100 <= priority <= 100:
+            if (
+                isinstance(priority, bool) or not isinstance(priority, int)
+                or not -100 <= priority <= 100
+            ):
                 raise ValueError("priority must be an integer between -100 and 100")
             state = self.store.reconcile(
                 tenant_id, definition.capability_key,
@@ -794,7 +880,10 @@ class CapabilityExecutionRuntime:
             tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
             ordered = sorted(
                 tasks,
-                key=lambda item: (-int(item.get("priority", 0)), item.get("created_at", ""), item["task_id"]),
+                key=lambda item: (
+                    -int(item.get("priority", 0)),
+                    item.get("created_at", ""), item["task_id"],
+                ),
             )
             return self._result(
                 definition, tenant_id, "queue_ordered",
@@ -850,23 +939,46 @@ class CapabilityExecutionRuntime:
             if definition.handler_domain == "collaboration":
                 routes = payload.get("routes")
                 prompt = payload.get("prompt")
-                if not isinstance(prompt, str) or not prompt.strip() or not isinstance(routes, list) or not 2 <= len(routes) <= 8:
+                if (
+                    not isinstance(prompt, str) or not prompt.strip()
+                    or not isinstance(routes, list) or not 2 <= len(routes) <= 8
+                ):
                     raise ValueError("prompt and 2 to 8 explicit routes are required")
                 results = []
                 for route in routes:
-                    if not isinstance(route, dict) or not route.get("provider") or not route.get("model"):
+                    if (
+                        not isinstance(route, dict)
+                        or not route.get("provider")
+                        or not route.get("model")
+                    ):
                         raise ValueError("each route requires provider and model")
                     try:
                         generated = self.orchestrator.generate(
-                            __import__("worldcore.ai.orchestrator", fromlist=["GenerationRequest"]).GenerationRequest(
+                            GenerationRequest(
                                 prompt=prompt, provider=route["provider"], model=route["model"]
                             )
                         )
-                        results.append({"provider": generated.provider, "model": generated.model, "status": "succeeded", "text": generated.text})
+                        results.append({
+                            "provider": generated.provider,
+                            "model": generated.model,
+                            "status": "succeeded",
+                            "text": generated.text,
+                        })
                     except Exception as exc:
-                        results.append({"provider": route["provider"], "model": route["model"], "status": "failed", "error": type(exc).__name__})
-                return self._result(definition, tenant_id, "evaluated", results=results, fallback_used=False)
-            raise ValueError("Dispatch is only available to process capabilities; collaboration uses explicit routes")
+                        results.append({
+                            "provider": route["provider"],
+                            "model": route["model"],
+                            "status": "failed",
+                            "error": type(exc).__name__,
+                        })
+                return self._result(
+                    definition, tenant_id, "evaluated",
+                    results=results, fallback_used=False,
+                )
+            raise ValueError(
+                "Dispatch is only available to process capabilities; "
+                "collaboration uses explicit routes"
+            )
 
         # Request intake: deterministic normalization, classification and deduplication.
         if verb == "Normalization":
@@ -913,7 +1025,11 @@ class CapabilityExecutionRuntime:
 
         if verb == "Retention Review":
             retention_days = payload.get("retention_days", 30)
-            if isinstance(retention_days, bool) or not isinstance(retention_days, int) or not 1 <= retention_days <= 3650:
+            if (
+                isinstance(retention_days, bool)
+                or not isinstance(retention_days, int)
+                or not 1 <= retention_days <= 3650
+            ):
                 raise ValueError("retention_days must be between 1 and 3650")
             return self._result(
                 definition, tenant_id, "retention_reviewed",
@@ -928,9 +1044,15 @@ class CapabilityExecutionRuntime:
             if not isinstance(task_id, str) or not task_id.strip():
                 raise ValueError("task_id is required")
             if self.task_worker is None:
-                return self._result(definition, tenant_id, "unavailable", reason="task_worker_not_attached")
+                return self._result(
+                    definition, tenant_id, "unavailable",
+                    reason="task_worker_not_attached",
+                )
             task = self.task_worker.run_task(task_id, tenant_id=tenant_id)
-            return self._result(definition, tenant_id, "completed" if task else "not_claimed", task=task)
+            return self._result(
+                definition, tenant_id,
+                "completed" if task else "not_claimed", task=task,
+            )
 
         if verb == "Heartbeat Renewal":
             task_id = payload.get("task_id")
@@ -942,14 +1064,20 @@ class CapabilityExecutionRuntime:
             renewed = self.task_store.renew_task_lease(
                 task_id, claim_token, tenant_id=tenant_id
             )
-            return self._result(definition, tenant_id, "renewed" if renewed else "lease_not_owned", renewed=renewed)
+            return self._result(
+                definition, tenant_id,
+                "renewed" if renewed else "lease_not_owned", renewed=renewed,
+            )
 
         if verb == "Timeout Detection":
             task_id = payload.get("task_id")
             threshold = payload.get("stale_after_seconds", 900)
             if not isinstance(task_id, str) or not task_id.strip():
                 raise ValueError("task_id is required")
-            if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 604800:
+            if (
+                isinstance(threshold, bool) or not isinstance(threshold, int)
+                or not 1 <= threshold <= 604800
+            ):
                 raise ValueError("stale_after_seconds must be between 1 and 604800")
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
@@ -959,7 +1087,10 @@ class CapabilityExecutionRuntime:
             if claimed_at:
                 try:
                     started = datetime.fromisoformat(str(claimed_at).replace("Z", "+00:00"))
-                    age_seconds = max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+                    age_seconds = max(
+                        0,
+                        int((datetime.now(timezone.utc) - started).total_seconds()),
+                    )
                 except ValueError:
                     raise ValueError("stored claimed_at timestamp is invalid")
             return self._result(
@@ -972,7 +1103,10 @@ class CapabilityExecutionRuntime:
             task_id = payload.get("task_id")
             claim_token = payload.get("claim_token")
             error = payload.get("error")
-            if not all(isinstance(value, str) and value.strip() for value in (task_id, claim_token, error)):
+            if not all(
+                isinstance(value, str) and value.strip()
+                for value in (task_id, claim_token, error)
+            ):
                 raise ValueError("task_id, claim_token and error are required")
             if self.task_store.get_task(task_id, tenant_id=tenant_id) is None:
                 raise KeyError("Task not found in tenant")
@@ -995,12 +1129,18 @@ class CapabilityExecutionRuntime:
 
         if verb == "Stale Recovery":
             threshold = payload.get("stale_after_seconds", 900)
-            if isinstance(threshold, bool) or not isinstance(threshold, int) or not 1 <= threshold <= 604800:
+            if (
+                isinstance(threshold, bool) or not isinstance(threshold, int)
+                or not 1 <= threshold <= 604800
+            ):
                 raise ValueError("stale_after_seconds must be between 1 and 604800")
             recovered = self.task_store.recover_stale_tasks(
                 threshold, tenant_id=tenant_id
             )
-            return self._result(definition, tenant_id, "stale_tasks_recovered", recovered_count=recovered)
+            return self._result(
+                definition, tenant_id, "stale_tasks_recovered",
+                recovered_count=recovered,
+            )
 
         if verb == "Completion Reconciliation":
             task_id = payload.get("task_id")
@@ -1009,7 +1149,9 @@ class CapabilityExecutionRuntime:
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
                 raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            dependencies = self.task_store.list_task_dependencies(
+                task_id, tenant_id=tenant_id
+            ) or []
             return self._result(
                 definition, tenant_id, "completion_reconciled",
                 task_status=task["status"],
@@ -1041,7 +1183,10 @@ class CapabilityExecutionRuntime:
             if not isinstance(selected_id, str) or not selected_id:
                 raise ValueError("selected_id must identify an explicitly selected candidate")
             selected = next(
-                (item for item in candidates if isinstance(item, dict) and item.get("id") == selected_id),
+                (
+                    item for item in candidates
+                    if isinstance(item, dict) and item.get("id") == selected_id
+                ),
                 None,
             )
             if selected is None:
@@ -1113,17 +1258,28 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "reconciled",
                 registered_count=len(registered), configured_handler_count=len(configured),
-                missing_handler_ids=[item["agent_id"] for item in registered if item["agent_id"] not in configured],
+                missing_handler_ids=[
+                    item["agent_id"] for item in registered
+                    if item["agent_id"] not in configured
+                ],
             )
 
         # Task distribution and priority controls.
-        if verb == "Readiness Check" and definition.handler_domain == "processes" and payload.get("task_id"):
+        if (
+            verb == "Readiness Check"
+            and definition.handler_domain == "processes"
+            and payload.get("task_id")
+        ):
             task_id = str(payload["task_id"])
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
                 raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
-            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            dependencies = self.task_store.list_task_dependencies(
+                task_id, tenant_id=tenant_id
+            ) or []
+            ready = task["status"] == "queued" and all(
+                item["status"] == "succeeded" for item in dependencies
+            )
             return self._result(
                 definition, tenant_id, "ready" if ready else "blocked",
                 task_id=task_id, ready=ready, dependencies=dependencies,
@@ -1182,7 +1338,10 @@ class CapabilityExecutionRuntime:
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
                 raise KeyError("Task not found in tenant")
-            return self._result(definition, tenant_id, "isolated", task_id=task_id, owner_verified=True)
+            return self._result(
+                definition, tenant_id, "isolated",
+                task_id=task_id, owner_verified=True,
+            )
 
         if verb == "Dispatch Preparation":
             task_id = payload.get("task_id")
@@ -1191,8 +1350,12 @@ class CapabilityExecutionRuntime:
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
                 raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
-            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            dependencies = self.task_store.list_task_dependencies(
+                task_id, tenant_id=tenant_id
+            ) or []
+            ready = task["status"] == "queued" and all(
+                item["status"] == "succeeded" for item in dependencies
+            )
             provider_available = task["provider"] in self.orchestrator.available_providers()
             return self._result(
                 definition, tenant_id, "ready" if ready and provider_available else "blocked",
@@ -1221,14 +1384,21 @@ class CapabilityExecutionRuntime:
             task = self.task_store.get_task(task_id, tenant_id=tenant_id)
             if task is None:
                 raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
-            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            dependencies = self.task_store.list_task_dependencies(
+                task_id, tenant_id=tenant_id
+            ) or []
+            ready = task["status"] == "queued" and all(
+                item["status"] == "succeeded" for item in dependencies
+            )
             return self._result(
                 definition, tenant_id, "ready" if ready else "blocked",
                 task_id=task_id, dependencies=dependencies, ready=ready,
             )
 
-        if verb in {"Collection", "Tenant Evidence Retrieval"} and definition.handler_domain == "monitoring":
+        if (
+            verb in {"Collection", "Tenant Evidence Retrieval"}
+            and definition.handler_domain == "monitoring"
+        ):
             limit = payload.get("limit", 100)
             return self._result(
                 definition, tenant_id, "collected",
@@ -1241,7 +1411,8 @@ class CapabilityExecutionRuntime:
             by_function: dict[str, int] = {}
             for entry in entries:
                 counts[entry["outcome"]] = counts.get(entry["outcome"], 0) + 1
-                by_function[entry["subfunction_id"]] = by_function.get(entry["subfunction_id"], 0) + 1
+                key = entry["subfunction_id"]
+                by_function[key] = by_function.get(key, 0) + 1
             return self._result(
                 definition, tenant_id, "aggregated",
                 entry_count=len(entries), outcome_counts=counts,
@@ -1283,7 +1454,9 @@ class CapabilityExecutionRuntime:
             return self._result(definition, tenant_id, "workflow_updated", workflow=result)
 
         if verb == "Dispatch" and definition.handler_domain == "workflows":
-            raise ValueError("workflow dispatch must use the authenticated async execution endpoint")
+            raise ValueError(
+                "workflow dispatch must use the authenticated async execution endpoint"
+            )
 
         if verb == "Approval Gate":
             if self.omega_control_plane is None:
