@@ -122,3 +122,23 @@ def test_governance_rejects_malformed_request_fields_and_action(tmp_path):
             )
     finally:
         kernel.close()
+
+
+
+def test_governance_final_self_checks_return_coverage_without_mutation(tmp_path):
+    kernel = Kernel(tmp_path / "governance-self-checks.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        for sequence in (99, 100):
+            result = omega.execute_governance_subfunction(
+                f"{OMEGA_GOVERNANCE_CENTER_ID}.{sequence:03d}"
+            )
+            assert result["status"] == "completed"
+            assert result["mutation_applied"] is False
+            if sequence == 99:
+                assert result["result"]["capability_coverage"] == 100
+                assert result["result"]["distinct_shared_handler_families"] == 12
+            else:
+                assert result["result"]["capabilities"]["dispatch_ready"] == 100
+    finally:
+        kernel.close()
