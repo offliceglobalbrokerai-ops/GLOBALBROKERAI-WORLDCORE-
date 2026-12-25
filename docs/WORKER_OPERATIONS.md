@@ -20,7 +20,9 @@ separately and explicitly choose `provider="ollama"` when creating a task.
 There is no hosted or paid-provider fallback. Stop the worker with Ctrl+C.
 
 The worker uses a five-minute claim lease by default. Expired claims are recovered
-when a worker next attempts to claim work. Each task allows three attempts by
+when a worker next attempts to claim work. Unique fencing tokens prevent a stale
+worker from committing after its lease has been replaced. Each task allows three
+attempts by
 default (one to ten may be selected by the internal TaskStore API). Temporary
 provider-unavailable errors are requeued until the attempt budget is exhausted;
 other execution errors fail immediately. Keep the lease longer than the configured
