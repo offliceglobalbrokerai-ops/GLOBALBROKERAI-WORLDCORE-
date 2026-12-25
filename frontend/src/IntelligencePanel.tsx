@@ -8,6 +8,7 @@ import {
   type IntelligenceSource,
   type IntelligenceLink,
   type IntelligenceMatch,
+  type IntelligenceImport,
 } from "./api";
 
 export default function IntelligencePanel() {
@@ -16,6 +17,8 @@ export default function IntelligencePanel() {
   const [approvals, setApprovals] = useState<IntelligenceApproval[]>([]);
   const [events, setEvents] = useState<IntelligenceEvent[]>([]);
   const [sources, setSources] = useState<IntelligenceSource[]>([]);
+  const [imports, setImports] = useState<IntelligenceImport[]>([]);
+  const [selectedDetail, setSelectedDetail] = useState<IntelligenceRecord | null>(null);
   const [links, setLinks] = useState<IntelligenceLink[]>([]);
   const [matches, setMatches] = useState<IntelligenceMatch[]>([]);
   const [selectedRecord, setSelectedRecord] = useState("");
@@ -42,13 +45,14 @@ export default function IntelligencePanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const [r, a, p, e, sourceData, linkData] = await Promise.all([
+      const [r, a, p, e, sourceData, linkData, argumentsData] = await Promise.all([
         api.intelligenceRecords(),
         api.intelligenceAgents(),
         api.intelligenceApprovals(),
         api.intelligenceEvents(),
         api.intelligenceSources(),
         api.intelligenceLinks(),
+        api.intelligenceImports(),
       ]);
       setRecords(r.records);
       setAgents(a.agents);
@@ -56,6 +60,7 @@ export default function IntelligencePanel() {
       setEvents(e.events);
       setSources(sourceData.sources);
       setLinks(linkData.links);
+      setImports(argumentsData.imports);
       setError("");
       setSelectedRecord((current) => current || r.records[0]?.record_id || "");
       setSourceRecord((current) => current || r.records[0]?.record_id || "");
@@ -81,6 +86,8 @@ export default function IntelligencePanel() {
       setName("");
       setTags("");
       setSelectedRecord(created.record_id);
+      setSelectedDetail(created);
+      setMatches([]);
       setSourceRecord(created.record_id);
       setSearchResults(null);
       await refresh();
@@ -106,12 +113,18 @@ export default function IntelligencePanel() {
 
   async function showMatches(recordId: string) {
     setSelectedRecord(recordId);
+    setMatches([]);
+    setSelectedDetail(null);
     setBusy(true);
     try {
-      const result = await api.matchIntelligenceRecord(recordId);
+      const [result, detail] = await Promise.all([
+        api.matchIntelligenceRecord(recordId),
+        api.intelligenceRecord(recordId),
+      ]);
       setMatches(result.matches);
+      setSelectedDetail(detail);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Matching failed");
+      setError(reason instanceof Error ? reason.message : "Record detail or matching failed");
     } finally { setBusy(false); }
   }
 
@@ -294,6 +307,16 @@ export default function IntelligencePanel() {
             })}
             {links.length === 0 && <p className="empty">No graph relationships created.</p>}
           </div>
+          <h3>SELECTED RECORD · DETAILS</h3>
+          {selectedDetail ? (
+            <div className="intel-detail">
+              <strong>{selectedDetail.name}</strong>
+              <span>{selectedDetail.kind} · {selectedDetail.source}</span>
+              <p>{selectedDetail.description || "No description provided."}</p>
+              <small>Reference: {selectedDetail.record_id}</small>
+              <pre>{JSON.stringify(selectedDetail.attributes, null, 2)}</pre>
+            </div>
+          ) : <p className="empty">Select a record to inspect its details.</p>}
           <h3>RELATED RECORDS · MATCHING</h3>
           {selectedRecord && <p className="hint">Selected record: {records.find((item) => item.record_id === selectedRecord)?.name ?? selectedRecord}</p>}
           {matches.map((match) => <div className="list-row" key={match.record.record_id}><strong>{match.record.name}</strong><span>{Math.round(match.score * 100)}% · {match.matched_terms.join(", ")}</span></div>)}
@@ -313,6 +336,16 @@ export default function IntelligencePanel() {
             </form>
             <div className="source-summary"><span>{sources.length} personal sources registered</span><button className="secondary" type="button" onClick={() => void exportCsv()} disabled={busy}>Export CSV</button></div>
             {importMessage && <p className="hint" role="status">{importMessage}</p>}
+            <div className="intel-import-history">
+              <strong>Recent import history</strong>
+              {imports.slice(0, 8).map((item) => (
+                <div className="list-row" key={item.import_id}>
+                  <span>{item.source_id} · {item.row_count} records · {item.status}</span>
+                  <small>{new Date(item.imported_at).toLocaleString()}</small>
+                </div>
+              ))}
+              {imports.length === 0 && <p className="empty">No imports recorded.</p>}
+            </div>
           </div>
 
           <h3>AI AGENT NETWORK · CONTROL</h3>
@@ -342,16 +375,21 @@ export default function IntelligencePanel() {
             <textarea id="intel-approval-payload" value={approvalPayload} onChange={(event) => setApprovalPayload(event.target.value)} rows={3} maxLength={20000} required/>
             <button className="primary" disabled={busy || !approvalAction.trim()}>Submit for approval</button>
           </form>
-          {approvals.filter((item) => item.status === "pending").slice(0, 10).map((item) => (
+          {approvals.length === 0 && <p className="empty">No approval requests yet.</p>}
+          {approvals.slice(0, 20).map((item) => (
             <div className="approval-row" key={item.approval_id}>
-              <div><strong>{item.action}</strong><small>Requested by {item.requested_by}</small></div>
-              <div className="approval-actions">
-                <button className="text-button" disabled={busy} onClick={() => void decide(item.approval_id, "approved")}>Approve</button>
-                <button className="text-button" disabled={busy} onClick={() => void decide(item.approval_id, "rejected")}>Reject</button>
+              <div>
+                <strong>{item.action}</strong>
+                <small>Requested by {item.requested_by} · {item.status}</small>
               </div>
+              {item.status === "pending" ? (
+                <div className="approval-actions">
+                  <button className="text-button" disabled={busy} onClick={() => void decide(item.approval_id, "approved")}>Approve</button>
+                  <button className="text-button" disabled={busy} onClick={() => void decide(item.approval_id, "rejected")}>Reject</button>
+                </div>
+              ) : <span className="tag">{item.status.toUpperCase()}</span>}
             </div>
           ))}
-          {approvals.every((item) => item.status !== "pending") && <p className="empty">No pending approvals.</p>}
 
           <h3>PERSONAL AUDIT HISTORY</h3>
           {events.slice(0, 8).map((event) => <div className="list-row" key={event.event_id}><strong>{event.event_type}</strong><span>{event.subject}</span></div>)}
