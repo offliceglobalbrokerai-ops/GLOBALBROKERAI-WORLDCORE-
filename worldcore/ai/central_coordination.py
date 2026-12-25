@@ -239,7 +239,7 @@ class CentralCoordinationRuntime:
             or item["group_number"] not in runtime._handlers.get(item["parent_function_id"], {})
         ):
             raise RuntimeError(f"No executable domain handler is bound for {subfunction_id}")
-        tenant_id = payload.get("tenant_id", "local-system")
+        tenant_id = payload.get("tenant_id")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required and must be a non-empty string")
         return self.omega_control_plane.execute_ai_orchestrator_batch_subfunction(
