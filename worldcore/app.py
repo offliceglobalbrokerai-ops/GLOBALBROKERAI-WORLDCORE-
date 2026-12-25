@@ -58,6 +58,9 @@ class OmegaExternalApprovalCreate(BaseModel):
     connector_id: str = Field(min_length=2, max_length=63, pattern="^[a-z][a-z0-9_-]+$")
     method: str = Field(pattern="^(POST|PUT|PATCH|DELETE)$")
     path: str = Field(min_length=1, max_length=1000, pattern="^/[A-Za-z0-9._~/-]*$")
+    payload: dict[str, object] | list[object] | None = None
+    query: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    requested_by: str = Field(default="operator", min_length=1, max_length=120)
     expires_at: str = Field(min_length=20, max_length=40)
 
 class OmegaExternalApprovalDecision(BaseModel):
@@ -715,21 +718,14 @@ def create_app(
             part in {".", ".."} for part in payload.path.split("/")
         ):
             raise HTTPException(status_code=422, detail="Approval path contains an invalid segment")
-        scope = f"external_connector:{payload.connector_id}:{payload.method}:{payload.path}"
-        function_id = omega.decision_function_registry.parent["function_id"] + ".066"
         try:
-            return omega.execute_decision_subfunction(
-                function_id,
-                {
-                    "subject": f"External connector {payload.connector_id} {payload.method} {payload.path}",
-                    "connector_id": payload.connector_id, "method": payload.method,
-                    "path": payload.path, "approval_scope": scope,
-                    "expires_at": payload.expires_at,
-                },
+            return omega.create_external_connector_approval(
+                connector_id=payload.connector_id, method=payload.method,
+                path=payload.path, payload=payload.payload, query=payload.query,
+                expires_at=payload.expires_at, requested_by=payload.requested_by,
             )
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-
     @application.get("/omega/integrations/approvals/{case_id}", tags=["omega"])
     def omega_get_external_approval(case_id: str) -> dict[str, object]:
         omega._require_authority()
