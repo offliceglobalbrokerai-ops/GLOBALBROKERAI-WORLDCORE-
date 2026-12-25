@@ -52,6 +52,26 @@ class TaskStore:
                     subfunction_id TEXT
                 )
             """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS task_runs (
+                    run_id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id),
+                    attempt_number INTEGER NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('running', 'succeeded', 'failed', 'retried', 'abandoned')),
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    subfunction_id TEXT,
+                    result TEXT,
+                    error TEXT,
+                    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    ended_at TEXT,
+                    lease_token TEXT NOT NULL UNIQUE
+                )
+            """)
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_runs_task_started "
+                "ON task_runs(task_id, started_at DESC, run_id DESC)"
+            )
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
             for name, declaration in (
                 ("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"),
@@ -91,6 +111,18 @@ class TaskStore:
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+            connection.execute(
+                f"""UPDATE task_runs SET status = 'abandoned',
+                    error = 'WorkerLeaseExpired',
+                    ended_at = {now}
+                    WHERE status = 'running' AND task_id IN (
+                        SELECT task_id FROM tasks WHERE status = 'running' AND (
+                            (lease_expires_at IS NOT NULL AND lease_expires_at <= {now})
+                            OR (lease_expires_at IS NULL
+                                AND datetime(updated_at, '+300 seconds') <= datetime('now'))
+                        )
+                    )"""
+            )
             connection.execute(
                 f"""UPDATE tasks SET
                     status = CASE WHEN attempt_count >= max_attempts THEN 'failed' ELSE 'queued' END,
@@ -132,6 +164,14 @@ class TaskStore:
             task = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (row["task_id"],)
             ).fetchone()
+            connection.execute(
+                """INSERT INTO task_runs
+                   (run_id, task_id, attempt_number, status, provider, model,
+                    subfunction_id, lease_token)
+                   VALUES (?, ?, ?, 'running', ?, ?, ?, ?)""",
+                (str(uuid4()), task["task_id"], task["attempt_count"],
+                 task["provider"], task["model"], task["subfunction_id"], lease_token),
+            )
         return dict(task)
 
     def retry_task(
@@ -155,6 +195,13 @@ class TaskStore:
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
+            run_status = "retried" if row and row["status"] == "queued" else "failed"
+            connection.execute(
+                """UPDATE task_runs SET status = ?, error = ?,
+                   ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND lease_token = ? AND status = 'running'""",
+                (run_status, error, task_id, lease_token),
+            )
         return self._public_task(row) if row else None
 
     def set_task_state(
@@ -185,8 +232,41 @@ class TaskStore:
             )
             if cursor.rowcount != 1:
                 return None
+            connection.execute(
+                """UPDATE task_runs SET status = ?, result = ?, error = ?,
+                   ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND lease_token = ? AND status = 'running'""",
+                (status, result, error, task_id, lease_token),
+            )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return self._public_task(row)
+
+    def list_task_runs(
+        self, task_id: str, *, tenant_id: str | None = None,
+        owner_user_id: str | None = None, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        clauses = ["r.task_id = ?"]
+        parameters: list[Any] = [task_id]
+        if tenant_id is not None:
+            clauses.append("t.tenant_id = ?")
+            parameters.append(tenant_id)
+        if owner_user_id is not None:
+            clauses.append("t.owner_user_id = ?")
+            parameters.append(owner_user_id)
+        parameters.append(limit)
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.run_id, r.task_id, r.attempt_number, r.status,
+                           r.provider, r.model, r.subfunction_id, r.result, r.error,
+                           r.started_at, r.ended_at
+                    FROM task_runs r JOIN tasks t ON t.task_id = r.task_id
+                    WHERE {' AND '.join(clauses)}
+                    ORDER BY r.attempt_number DESC, r.started_at DESC LIMIT ?""",
+                parameters,
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def list_tasks(
         self, limit: int = 50, *, tenant_id: str | None = None,
