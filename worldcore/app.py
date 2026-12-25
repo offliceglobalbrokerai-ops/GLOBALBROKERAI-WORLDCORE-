@@ -669,40 +669,45 @@ def create_app(
         return application.state.plugin_engine.get(plugin_id)
 
     @application.post("/pico/analyze", tags=["pico"])
-    def analyze_metric(payload: PicoAnalyzeRequest) -> dict[str, object]:
+    def analyze_metric(payload: PicoAnalyzeRequest, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        series = MetricSeries(
+            metric_id=payload.metric_id,
+            source=payload.source,
+            values=tuple(payload.values),
+        )
         try:
-            result = analyze_series(
-                MetricSeries(
-                    metric_id=payload.metric_id,
-                    source=payload.source,
-                    values=tuple(payload.values),
-                )
+            result = analyze_series(series)
+            stored = application.state.pico_store.record_series(
+                series, owner_user_id=str(user["user_id"])
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        stored = application.state.pico_store.record_series(
-            MetricSeries(
-                metric_id=payload.metric_id,
-                source=payload.source,
-                values=tuple(payload.values),
-            )
-        )
         return {**result.to_dict(), "persisted_observations": stored}
 
     @application.get("/pico/metrics", tags=["pico"])
-    def list_pico_metrics() -> dict[str, object]:
-        return {"metrics": application.state.pico_store.list_metrics()}
+    def list_pico_metrics(request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        return {"metrics": application.state.pico_store.list_metrics(
+            owner_user_id=str(user["user_id"])
+        )}
 
     @application.get("/pico/metrics/{metric_id}", tags=["pico"])
     def list_metric_observations(
-        metric_id: str, limit: int = Query(default=100, ge=1, le=10_000)
+        metric_id: str, request: Request, limit: int = Query(default=100, ge=1, le=10_000)
     ) -> dict[str, object]:
-        observations = application.state.pico_store.list_observations(metric_id, limit)
+        user, _ = require_account(request)
+        observations = application.state.pico_store.list_observations(
+            metric_id, limit, owner_user_id=str(user["user_id"])
+        )
         return {"metric_id": metric_id, "observations": observations}
 
     @application.get("/pico/metrics/{metric_id}/summary", tags=["pico"])
-    def summarize_stored_metric(metric_id: str) -> dict[str, object]:
-        observations = application.state.pico_store.list_observations(metric_id, 10_000)
+    def summarize_stored_metric(metric_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        observations = application.state.pico_store.list_observations(
+            metric_id, 10_000, owner_user_id=str(user["user_id"])
+        )
         if not observations:
             raise HTTPException(status_code=404, detail="Metric has no stored observations")
         try:
@@ -718,9 +723,12 @@ def create_app(
         return {**result.to_dict(), "observation_count": len(observations)}
 
     @application.delete("/pico/metrics/{metric_id}", tags=["pico"])
-    def delete_metric_observations(metric_id: str) -> dict[str, object]:
+    def delete_metric_observations(metric_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
         try:
-            deleted = application.state.pico_store.delete_metric(metric_id)
+            deleted = application.state.pico_store.delete_metric(
+                metric_id, owner_user_id=str(user["user_id"])
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"metric_id": metric_id, "deleted_observations": deleted}
