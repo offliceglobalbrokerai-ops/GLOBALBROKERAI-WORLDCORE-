@@ -71,11 +71,12 @@ class CentralCoordinationRuntime:
     logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
-    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None) -> None:
+    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None, task_worker: Any | None = None) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
         self.agent_fleet = agent_fleet
         self.omega_control_plane = omega_control_plane
+        self.task_worker = task_worker
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -131,6 +132,18 @@ class CentralCoordinationRuntime:
 
         if spec.operation == "models" and action == "list":
             return {"providers": list(self.orchestrator.available_providers())}
+
+        if spec.operation == "processes" and action == "run_task":
+            if self.task_worker is None:
+                return {"available": False, "reason": "task_worker_not_attached"}
+            tenant_id = data.get("tenant_id")
+            task_id = data.get("task_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            result = self.task_worker.run_task(task_id, tenant_id=tenant_id)
+            return {"claimed": result is not None, "task": result}
 
         if spec.operation == "workflows":
             omega = self.omega_control_plane
@@ -327,6 +340,8 @@ class CentralCoordinationRuntime:
 
     def _runtime_status(self, operation: str) -> str:
         if operation in {"control", "models", "requests", "tasks"}:
+            return "shared_runtime_connected"
+        if operation == "processes" and self.task_worker is not None:
             return "shared_runtime_connected"
         if operation == "agents" and self.agent_fleet is not None:
             return "shared_runtime_connected"
