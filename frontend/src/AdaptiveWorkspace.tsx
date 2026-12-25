@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import "./AdaptiveWorkspace.css";
 
 type Device = "phone" | "tablet" | "desktop";
@@ -85,8 +85,8 @@ export default function AdaptiveWorkspace({ children }: { children: ReactNode })
   const mainSize = current.panelOpen ? current.split : 100;
   const sideSize = 100 - mainSize;
   return (
-    <div className={`omega-adaptive omega-${device} ${current.compact ? "omega-compact" : ""} ${vertical ? "omega-stacked" : ""} ${dragging ? "omega-dragging" : ""}`} ref={layoutRef} style={{ "--omega-accent": current.accent } as React.CSSProperties}>
-      <section className="omega-main-pane" style={vertical ? { height: `${mainSize}%` } : { width: `${mainSize}%` }}>
+    <div className={`omega-adaptive omega-${device} ${current.compact ? "omega-compact" : ""} ${vertical ? "omega-stacked" : ""} ${dragging ? "omega-dragging" : ""}`} ref={layoutRef} style={{ "--omega-accent": current.accent } as CSSProperties}>
+      <section className="omega-main-pane" style={vertical ? { height: `calc(${mainSize}% - 7px)` } : { width: `calc(${mainSize}% - 7px)` }}>
         {children}
       </section>
       {current.panelOpen && (
@@ -97,7 +97,7 @@ export default function AdaptiveWorkspace({ children }: { children: ReactNode })
             title="Přetáhněte pro změnu velikosti panelů"
             onPointerDown={startDrag}
           ><span /></button>
-          <aside className="omega-settings-pane" style={vertical ? { height: `${sideSize}%` } : { width: `${sideSize}%` }}>
+          <aside className="omega-settings-pane" style={vertical ? { height: `calc(${sideSize}% - 7px)` } : { width: `calc(${sideSize}% - 7px)` }}>
             <div className="omega-settings-header">
               <div><small>OMEGA ADAPTIVE INTERFACE</small><h2>Moje nastavení</h2></div>
               <button type="button" className="omega-icon-button" aria-label="Zavřít nastavení" onClick={() => setSettings((v) => ({ ...v, panelOpen: false }))}>×</button>
