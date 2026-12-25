@@ -70,7 +70,7 @@ _NAMES = [
     "Detekce breaking změny",
     "Detekce nekompatibilní verze",
     "Porovnání verzí kontraktu",
-    "Kontrola zpětné kompatibility",
+    "Ověření zpětné kompatibility kontraktu",
     "Registrace integrační závislosti",
     "Evidence směru závislosti",
     "Evidence kritičnosti závislosti",
