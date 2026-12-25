@@ -1094,6 +1094,7 @@ class OmegaControlPlane:
             "agent_coordination": self.coordination.status(),
             "agent_count": len(self.agent_fleet.status()["agents"]),
             "external_components": list_pinned_components(),
+            "external_connectors": self.external_connector_transport.list_connectors(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
             "initialized_service_count": sum(
