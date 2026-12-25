@@ -1,8 +1,7 @@
 """Executable registry for the 500 AI Orchestrator central-coordination subfunctions.
 
-The registry is deliberately local-first. It exposes stable IDs and routes supported
-operations through the existing AIOrchestrator and TaskStore; it never invents a
-provider, silently falls back, or executes arbitrary code.
+All entries belong directly to the single main function. Operation routing is an
+implementation detail, not a second-level function hierarchy.
 """
 from __future__ import annotations
 
@@ -17,39 +16,39 @@ from worldcore.database import TaskStore
 class SubfunctionSpec:
     subfunction_id: str
     name: str
-    domain: str
     operation: str
 
 
-_DOMAINS = (
-    ("central_control", "Central AI control", "control"),
-    ("model_coordination", "AI model coordination", "models"),
-    ("request_management", "AI request management", "requests"),
-    ("process_coordination", "AI process coordination", "processes"),
-    ("model_collaboration", "Model collaboration", "models"),
-    ("agent_coordination", "AI agent coordination", "agents"),
-    ("task_distribution", "Task distribution", "tasks"),
-    ("priority_dependencies", "Priority and dependency control", "tasks"),
-    ("workflow_coordination", "Workflow coordination", "workflows"),
-    ("monitoring_audit", "Monitoring and audit", "monitoring"),
+_OPERATION_RANGES = (
+    (1, 50, "control"),
+    (51, 100, "models"),
+    (101, 150, "requests"),
+    (151, 200, "processes"),
+    (201, 250, "models"),
+    (251, 300, "agents"),
+    (301, 350, "tasks"),
+    (351, 400, "tasks"),
+    (401, 450, "workflows"),
+    (451, 500, "monitoring"),
 )
 
 
+def _operation_for(sequence: int) -> str:
+    for first, last, operation in _OPERATION_RANGES:
+        if first <= sequence <= last:
+            return operation
+    raise ValueError(f"Invalid AI Orchestrator subfunction sequence: {sequence}")
+
+
 def _build_catalog() -> tuple[SubfunctionSpec, ...]:
-    items: list[SubfunctionSpec] = []
-    for domain_index, (domain, label, operation) in enumerate(_DOMAINS):
-        for offset in range(1, 51):
-            sequence = domain_index * 50 + offset
-            subfunction_id = f"001.{sequence:03d}"
-            items.append(
-                SubfunctionSpec(
-                    subfunction_id=subfunction_id,
-                    name=f"{label} operation {offset:02d}",
-                    domain=domain,
-                    operation=operation,
-                )
-            )
-    return tuple(items)
+    return tuple(
+        SubfunctionSpec(
+            subfunction_id=f"001.{sequence:03d}",
+            name=f"AI Orchestrator central coordination subfunction {sequence:03d}",
+            operation=_operation_for(sequence),
+        )
+        for sequence in range(1, 501)
+    )
 
 
 SUBFUNCTIONS = _build_catalog()
@@ -65,31 +64,26 @@ class UnsupportedSubfunctionOperation(ValueError):
 
 
 class CentralCoordinationRuntime:
-    """Connects all 500 stable subfunction IDs to shared, typed runtime services.
+    """Routes registered IDs to the existing typed local-first runtime services.
 
-    The first release provides executable control, provider/model, request and task
-    operations. Agent/workflow/monitoring domains are exposed in the registry and
-    status response, but are not reported as operational until their dedicated
-    runtimes are connected.
+    Registry membership does not imply that a subfunction has dedicated business
+    logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
     def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
 
-    def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
-        items = SUBFUNCTIONS
-        if domain is not None:
-            items = tuple(item for item in items if item.domain == domain)
+    def list_subfunctions(self) -> list[dict[str, str]]:
         return [
             {
                 "id": item.subfunction_id,
                 "name": item.name,
-                "domain": item.domain,
+                "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
             }
-            for item in items
+            for item in SUBFUNCTIONS
         ]
 
     def status(self) -> dict[str, Any]:
@@ -104,10 +98,15 @@ class CentralCoordinationRuntime:
             "independently_implemented_subfunctions": 0,
             "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
             "providers": list(self.orchestrator.available_providers()),
-            "domains": len(_DOMAINS),
         }
 
-    def execute(self, subfunction_id: str, *, action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    def execute(
+        self,
+        subfunction_id: str,
+        *,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         spec = SUBFUNCTION_BY_ID.get(subfunction_id)
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
@@ -117,7 +116,7 @@ class CentralCoordinationRuntime:
             return {
                 "id": spec.subfunction_id,
                 "name": spec.name,
-                "domain": spec.domain,
+                "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": spec.operation,
                 "runtime_status": self._runtime_status(spec.operation),
             }
@@ -150,10 +149,21 @@ class CentralCoordinationRuntime:
             provider = data.get("provider")
             model = data.get("model")
             timeout = data.get("timeout", 60.0)
-            if not isinstance(prompt, str) or not isinstance(provider, str) or not isinstance(model, str):
-                raise ValueError("prompt, provider and model are required strings")
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("prompt must be a non-empty string")
+            if not isinstance(provider, str) or not provider.strip():
+                raise ValueError("provider must be explicitly selected")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("model must be explicitly selected")
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+                raise ValueError("timeout must be a positive number")
             result = self.orchestrator.generate(
-                GenerationRequest(prompt=prompt, provider=provider, model=model, timeout=float(timeout))
+                GenerationRequest(
+                    prompt=prompt,
+                    provider=provider,
+                    model=model,
+                    timeout=float(timeout),
+                )
             )
             return {"text": result.text, "provider": result.provider, "model": result.model}
 
@@ -176,9 +186,11 @@ class CentralCoordinationRuntime:
 
         if spec.operation == "tasks" and action == "list":
             limit = data.get("limit", 50)
-            if not isinstance(limit, int) or not 1 <= limit <= 500:
+            if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
                 raise ValueError("limit must be an integer between 1 and 500")
             tenant_id = data.get("tenant_id")
+            if tenant_id is not None and not isinstance(tenant_id, str):
+                raise ValueError("tenant_id must be a string when supplied")
             return {"tasks": self.task_store.list_tasks(limit=limit, tenant_id=tenant_id)}
 
         raise UnsupportedSubfunctionOperation(
