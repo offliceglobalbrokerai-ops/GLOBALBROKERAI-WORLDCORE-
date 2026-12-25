@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from omega_world_test_x.profiles import PROFILES, suite_paths
+
 
 class _ResultCollector:
     def __init__(self) -> None:
@@ -29,7 +31,7 @@ class _ResultCollector:
         })
 
 
-def run_acceptance(repo_root: Path, report_path: Path) -> int:
+def run_acceptance(repo_root: Path, report_path: Path, profile_id: str = "functional") -> int:
     try:
         import pytest
     except ImportError:
@@ -37,16 +39,18 @@ def run_acceptance(repo_root: Path, report_path: Path) -> int:
         return 2
 
     root = repo_root.resolve()
-    suite = root / "tests" / "test_omega_world_class_acceptance.py"
-    if not suite.is_file():
-        print(f"Acceptance suite not found: {suite}", file=sys.stderr)
+    tests_dir = root / "tests"
+    try:
+        suites = suite_paths(profile_id, tests_dir)
+    except (ValueError, FileNotFoundError) as exc:
+        print(str(exc), file=sys.stderr)
         return 2
 
     sys.path.insert(0, str(root))
     collector = _ResultCollector()
     started = datetime.now(timezone.utc)
     exit_code = int(pytest.main(
-        [str(suite), "-q", "-ra"],
+        [*(str(suite) for suite in suites), "-q", "-ra"],
         plugins=[collector],
     ))
     finished = datetime.now(timezone.utc)
@@ -62,7 +66,9 @@ def run_acceptance(repo_root: Path, report_path: Path) -> int:
         "finished_at": finished.isoformat(),
         "duration_seconds": round((finished - started).total_seconds(), 3),
         "repository": str(root),
-        "suite": str(suite.relative_to(root)),
+        "profile": profile_id,
+        "profile_title": PROFILES[profile_id]["title"],
+        "suites": [str(suite.relative_to(root)) for suite in suites],
         "pytest_exit_code": exit_code,
         "status": "passed" if exit_code == 0 else "failed",
         "counts": counts,
@@ -95,11 +101,15 @@ def main() -> None:
     run_parser = subparsers.add_parser("run", help="Run the OMEGA acceptance suite")
     run_parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     run_parser.add_argument(
+        "--profile", choices=sorted(PROFILES), default="functional",
+        help="Run one allowlisted test profile",
+    )
+    run_parser.add_argument(
         "--report", type=Path, default=Path("omega-world-test-report.json")
     )
     args = parser.parse_args()
     if args.command == "run":
-        raise SystemExit(run_acceptance(args.repo_root, args.report))
+        raise SystemExit(run_acceptance(args.repo_root, args.report, args.profile))
 
 
 if __name__ == "__main__":
