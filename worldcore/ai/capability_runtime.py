@@ -266,7 +266,15 @@ class CapabilityExecutionRuntime:
             definitions = list_agents()
             result["agent_count"] = len(definitions)
             if self.agent_fleet is not None:
-                result["agent_fleet"] = self.agent_fleet.status()
+                fleet = self.agent_fleet.status()
+                result["agent_fleet"] = {
+                    "available": True,
+                    "agent_count": fleet.get("agent_count", 0),
+                    "configured_handler_count": fleet.get("configured_handler_count", 0),
+                    "max_concurrency": fleet.get("max_concurrency", 0),
+                    "execution_mode": fleet.get("execution_mode"),
+                    "durable_storage": fleet.get("durable_storage", False),
+                }
             else:
                 result["agent_fleet"] = {"available": False}
         if definition.handler_domain == "workflows":
