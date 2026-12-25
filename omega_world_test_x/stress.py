@@ -52,15 +52,26 @@ def run_registry_stress(
                 latencies.append(elapsed)
                 active -= 1
 
-    tracemalloc.start()
+    tracing_was_active = tracemalloc.is_tracing()
+    baseline_peak = 0
+    if tracing_was_active:
+        _, baseline_peak = tracemalloc.get_traced_memory()
+    else:
+        tracemalloc.start()
+
     started = perf_counter()
     try:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(lookup, range(iterations)))
         elapsed = perf_counter() - started
         _, peak_memory = tracemalloc.get_traced_memory()
+        # If another component owns tracemalloc, report only growth beyond its
+        # pre-existing peak and leave its tracing session untouched.
+        if tracing_was_active:
+            peak_memory = max(0, peak_memory - baseline_peak)
     finally:
-        tracemalloc.stop()
+        if not tracing_was_active:
+            tracemalloc.stop()
 
     if len(results) != iterations or any(not 1 <= value <= 100 for value in results):
         raise AssertionError("Stress run returned incomplete or invalid lookup results")
