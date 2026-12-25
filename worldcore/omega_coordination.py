@@ -602,8 +602,8 @@ class OmegaCoordinationEngine:
         self._audit("omega.workflow.cancelled", {"workflow_id": workflow_id}, "operator")
         return updated
 
-    def status(self) -> dict[str, Any]:
-        workflows = self.store.list(500)
+    def status(self, tenant_id: str | None = None) -> dict[str, Any]:
+        workflows = self.store.list(500, tenant_id=tenant_id)
         counts: dict[str, int] = {}
         for workflow in workflows:
             counts[workflow["status"]] = counts.get(workflow["status"], 0) + 1
@@ -612,6 +612,8 @@ class OmegaCoordinationEngine:
             "status_counts": counts,
             "max_step_attempts": 5,
             "execution_mode": "durable_dependency_scheduler_explicit_agent_handlers",
-            "configured_handler_count": self.fleet.status()["configured_handler_count"],
+            "configured_handler_count": self.fleet.status(
+                tenant_id=tenant_id
+            )["configured_handler_count"],
             "automatic_execution": False,
         }
