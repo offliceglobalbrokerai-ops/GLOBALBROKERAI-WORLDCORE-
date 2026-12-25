@@ -54,16 +54,28 @@ class OmegaExternalConnectorTransport:
         for name in sorted(names):
             prefix = "WORLDCORE_CONNECTOR_" + name.upper().replace("-", "_") + "_"
             raw_url = self._environ.get(prefix + "BASE_URL", "")
-            parsed = urlsplit(raw_url)
             allowed = {
                 item.strip().lower()
                 for item in self._environ.get(prefix + "ALLOWED_HOSTS", "").split(",")
                 if item.strip()
             }
+            try:
+                parsed = urlsplit(raw_url)
+                configured = bool(
+                    raw_url and parsed.scheme == "https" and parsed.hostname
+                    and not parsed.username and not parsed.password
+                    and not parsed.query and not parsed.fragment
+                    and parsed.hostname.lower() in allowed
+                    and parsed.port in (None, 443)
+                    and re.fullmatch(r"/[A-Za-z0-9._~/-]*", parsed.path)
+                    and not any(part in {".", ".."} for part in parsed.path.split("/"))
+                )
+            except ValueError:
+                parsed = urlsplit("")
+                configured = False
             rows.append({
                 "connector_id": name,
-                "configured": bool(raw_url and parsed.scheme == "https"
-                                   and parsed.hostname and parsed.hostname.lower() in allowed),
+                "configured": configured,
                 "host": parsed.hostname,
                 "bearer_token_configured": bool(self._environ.get(prefix + "TOKEN")),
                 "allowed_host_configured": bool(
