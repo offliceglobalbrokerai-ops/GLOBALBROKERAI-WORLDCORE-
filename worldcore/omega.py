@@ -78,6 +78,28 @@ class OmegaControlPlane:
         "integration_function_runtime", "external_connector_transport",
     })
 
+    _SERVICE_ATTRIBUTE_GROUPS = {
+        **{name: "catalog" for name in (
+            "brain", "value_engine", "function_registry", "decision_engine",
+            "decision_function_registry", "governance_function_registry",
+            "execution_function_registry", "evidence_function_registry",
+            "intelligence_function_registry", "workforce_function_registry",
+            "resource_function_registry", "integration_function_registry",
+            "predictive_function_registry", "predictive_function_runtime",
+            "main_function_registry",
+        )},
+        "context": "context",
+        "agent_fleet": "agents",
+        "coordination": "agents",
+        **{name: "runtimes" for name in (
+            "subfunction_runtime", "decision_function_runtime",
+            "governance_function_runtime", "execution_function_runtime",
+            "evidence_function_runtime", "intelligence_function_runtime",
+            "workforce_function_runtime", "resource_function_runtime",
+            "integration_function_runtime", "external_connector_transport",
+        )},
+    }
+
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self._services: dict[str, object] = {}
@@ -93,89 +115,114 @@ class OmegaControlPlane:
     def __getattr__(self, name: str):
         if name not in self._LAZY_SERVICE_ATTRIBUTES:
             raise AttributeError(f"{type(self).__name__!s} has no attribute {name!r}")
-        self._initialize_services()
+        group = self._SERVICE_ATTRIBUTE_GROUPS[name]
+        self._initialize_service_group(group)
         try:
             return object.__getattribute__(self, name)
         except AttributeError as exc:
             raise AttributeError(f"Lazy OMEGA service {name!r} was not initialized") from exc
 
-    def _initialize_services(self) -> None:
-        if self._services_initialized:
+    def _initialize_service_group(self, group: str) -> None:
+        """Initialize only the requested service layer and its declared dependencies."""
+        if group in self._initialized_service_groups:
             return
         with self._services_initialization_lock:
-            if self._services_initialized:
+            if group in self._initialized_service_groups:
                 return
-            kernel = self.kernel
-            self.brain = OmegaCentralBrain()
-            self.value_engine = OmegaValueEngine()
-            self.function_registry = OmegaFunctionRegistry()
-            self.decision_engine = OmegaDecisionEngine()
-            self.decision_function_registry = OmegaDecisionFunctionRegistry()
-            self.governance_function_registry = OmegaGovernanceFunctionRegistry()
-            self.execution_function_registry = OmegaExecutionFunctionRegistry()
-            self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
-            self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
-            self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
-            self.resource_function_registry = OmegaResourceFunctionRegistry()
-            self.integration_function_registry = OmegaIntegrationFunctionRegistry()
-            self.predictive_function_registry = OmegaPredictiveFunctionRegistry()
-            self.predictive_function_runtime = OmegaPredictiveFunctionRuntime(self)
-            self.main_function_registry = OmegaMainFunctionRegistry([
-                self.function_registry,
-                self.decision_function_registry,
-                self.governance_function_registry,
-                self.execution_function_registry,
-                self.evidence_function_registry,
-                self.intelligence_function_registry,
-                self.workforce_function_registry,
-                self.resource_function_registry,
-                self.integration_function_registry,
-                self.predictive_function_registry,
-            ])
-            self.context = OmegaContextStore(kernel.store.database_path)
-            agent_database_path = (
-                ":memory:"
-                if kernel.store.database_path == ":memory:"
-                else f"{kernel.store.database_path}.agents.sqlite3"
+
+            if group == "catalog":
+                self.brain = OmegaCentralBrain()
+                self.value_engine = OmegaValueEngine()
+                self.function_registry = OmegaFunctionRegistry()
+                self.decision_engine = OmegaDecisionEngine()
+                self.decision_function_registry = OmegaDecisionFunctionRegistry()
+                self.governance_function_registry = OmegaGovernanceFunctionRegistry()
+                self.execution_function_registry = OmegaExecutionFunctionRegistry()
+                self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
+                self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
+                self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
+                self.resource_function_registry = OmegaResourceFunctionRegistry()
+                self.integration_function_registry = OmegaIntegrationFunctionRegistry()
+                self.predictive_function_registry = OmegaPredictiveFunctionRegistry()
+                self.predictive_function_runtime = OmegaPredictiveFunctionRuntime(self)
+                self.main_function_registry = OmegaMainFunctionRegistry([
+                    self.function_registry,
+                    self.decision_function_registry,
+                    self.governance_function_registry,
+                    self.execution_function_registry,
+                    self.evidence_function_registry,
+                    self.intelligence_function_registry,
+                    self.workforce_function_registry,
+                    self.resource_function_registry,
+                    self.integration_function_registry,
+                    self.predictive_function_registry,
+                ])
+
+            elif group == "context":
+                self.context = OmegaContextStore(self.kernel.store.database_path)
+
+            elif group == "agents":
+                self._initialize_service_group("catalog")
+                self._initialize_service_group("context")
+                kernel = self.kernel
+                agent_database_path = (
+                    ":memory:"
+                    if kernel.store.database_path == ":memory:"
+                    else f"{kernel.store.database_path}.agents.sqlite3"
+                )
+                self.agent_fleet = AgentFleet(
+                    max_concurrency=4, database_path=agent_database_path
+                )
+                self.coordination = OmegaCoordinationEngine(
+                    self.brain,
+                    self.agent_fleet,
+                    self.context,
+                    kernel.store.database_path,
+                    lambda name, payload, actor: self.kernel.record_event(
+                        name, payload, actor_id=actor
+                    ),
+                )
+
+            elif group == "runtimes":
+                self._initialize_service_group("catalog")
+                self.subfunction_runtime = OmegaSubfunctionRuntime(self)
+                self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
+                self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
+                self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
+                self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
+                self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
+                self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
+                self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
+                self.integration_function_runtime = OmegaIntegrationFunctionRuntime(self)
+                self.external_connector_transport = OmegaExternalConnectorTransport()
+                self.evidence_function_runtime.synchronize([
+                    self.function_registry,
+                    self.decision_function_registry,
+                    self.governance_function_registry,
+                    self.execution_function_registry,
+                    self.evidence_function_registry,
+                    self.intelligence_function_registry,
+                    self.workforce_function_registry,
+                    self.resource_function_registry,
+                    self.integration_function_registry,
+                    self.predictive_function_registry,
+                ])
+                native_services = build_native_service_bindings(self)
+                native_services.update(self._services)
+                self._services = native_services
+
+            else:
+                raise ValueError(f"Unknown OMEGA service group: {group}")
+
+            self._initialized_service_groups.add(group)
+            self._services_initialized = (
+                self._initialized_service_groups == {"catalog", "context", "agents", "runtimes"}
             )
-            self.agent_fleet = AgentFleet(
-                max_concurrency=4, database_path=agent_database_path
-            )
-            self.coordination = OmegaCoordinationEngine(
-                self.brain,
-                self.agent_fleet,
-                self.context,
-                kernel.store.database_path,
-                lambda name, payload, actor: self.kernel.record_event(
-                    name, payload, actor_id=actor
-                ),
-            )
-            native_services = build_native_service_bindings(self)
-            native_services.update(self._services)
-            self._services = native_services
-            self.subfunction_runtime = OmegaSubfunctionRuntime(self)
-            self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
-            self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
-            self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
-            self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
-            self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
-            self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
-            self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
-            self.integration_function_runtime = OmegaIntegrationFunctionRuntime(self)
-            self.external_connector_transport = OmegaExternalConnectorTransport()
-            self.evidence_function_runtime.synchronize([
-                self.function_registry,
-                self.decision_function_registry,
-                self.governance_function_registry,
-                self.execution_function_registry,
-                self.evidence_function_registry,
-                self.intelligence_function_registry,
-                self.workforce_function_registry,
-                self.resource_function_registry,
-                self.integration_function_registry,
-                self.predictive_function_registry,
-            ])
-            self._services_initialized = True
+
+    def _initialize_services(self) -> None:
+        """Compatibility entry point for callers that explicitly require every service."""
+        for group in ("catalog", "context", "agents", "runtimes"):
+            self._initialize_service_group(group)
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
