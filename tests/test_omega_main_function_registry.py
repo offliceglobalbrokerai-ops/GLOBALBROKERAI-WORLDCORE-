@@ -15,7 +15,7 @@ def test_omega_has_eight_main_functions_and_exactly_800_linked_subfunctions():
     assert report["main_function_count"] == 8
     assert report["subfunction_count"] == 800
     assert report["linked_subfunction_count"] == 800
-    assert len(catalog.list_main_functions()) == 7
+    assert len(catalog.list_main_functions()) == 8
     assert len(catalog.list_subfunctions()) == 800
 
 
@@ -37,7 +37,7 @@ def test_omega_evidence_registry_synchronizes_all_800_subfunctions(tmp_path):
 
     assert len(evidence) == 800
     assert omega.validate_all_function_links()["valid"] is True
-    assert omega.validate_all_function_links()["main_function_count"] == 7
+    assert omega.validate_all_function_links()["main_function_count"] == 8
     assert omega.validate_all_function_links()["total_subfunction_count"] == 800
 
 
