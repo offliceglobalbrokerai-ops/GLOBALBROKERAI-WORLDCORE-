@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -51,6 +52,12 @@ class AIOrchestratorBatchRuntime:
                 created_at TEXT NOT NULL)""")
             db.execute("""CREATE INDEX IF NOT EXISTS idx_ai_orch_batch_events
                 ON ai_orchestrator_batch_events(tenant_id, parent_id, event_id)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS ai_orchestrator_memory_terms (
+                tenant_id TEXT NOT NULL, record_id TEXT NOT NULL, term TEXT NOT NULL,
+                frequency INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, record_id, term))""")
+            db.execute("""CREATE INDEX IF NOT EXISTS idx_ai_orch_memory_terms
+                ON ai_orchestrator_memory_terms(tenant_id, term, record_id)""")
 
     def _connect(self):
         if self.database_path == ":memory:":
@@ -325,6 +332,33 @@ class AIOrchestratorBatchRuntime:
                     "selected": False, "external_dispatch": False}
         return self._execute_common_record_operation(item, payload, tenant, actor)
 
+    @staticmethod
+    def _memory_terms(content: str, tags: list[str]) -> dict[str, int]:
+        text = content + " " + " ".join(tags)
+        terms = re.findall(r"[\\w-]{2,}", text.casefold(), flags=re.UNICODE)
+        frequencies: dict[str, int] = {}
+        for term in terms:
+            frequencies[term] = frequencies.get(term, 0) + 1
+        return frequencies
+
+    def _index_memory_record(self, record_id: str, tenant: str, body: dict[str, Any]) -> int:
+        content = body.get("content", "")
+        tags = body.get("tags", [])
+        if not isinstance(content, str) or not isinstance(tags, list):
+            raise ValueError("Memory content and tags must be valid before indexing")
+        terms = self._memory_terms(content, [tag for tag in tags if isinstance(tag, str)])
+        with self._connect() as db:
+            db.execute(
+                "DELETE FROM ai_orchestrator_memory_terms WHERE tenant_id=? AND record_id=?",
+                (tenant, record_id),
+            )
+            db.executemany(
+                "INSERT INTO ai_orchestrator_memory_terms "
+                "(tenant_id,record_id,term,frequency) VALUES (?,?,?,?)",
+                [(tenant, record_id, term, frequency) for term, frequency in terms.items()],
+            )
+        return len(terms)
+
     def _execute_memory_domain(self, group, item, payload, tenant, actor):
         action = item["action_index"]
         if action == 1:
@@ -346,14 +380,24 @@ class AIOrchestratorBatchRuntime:
                 raise ValueError("data must be an object")
             body.update({"content": content, "tags": tags, "source": payload.get("source"),
                          "confidence": payload.get("confidence", 1.0)})
-            return self._execute_common_record_operation(
+            created = self._execute_common_record_operation(
                 item, {**payload, "data": body}, tenant, actor
             )
+            indexed = self._index_memory_record(created["record_id"], tenant, body)
+            return {**created, "indexed_terms": indexed}
         if action == 6:
-            tags = payload.get("tags", [])
-            if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
-                raise ValueError("tags must be a list of strings")
-            return {"status": "memory_indexed", "indexed_terms": len(set(tags))}
+            record_id = self._require_text(payload, "record_id", 128)
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT payload_json FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                    (tenant, "ai_orchestrator.007", item["group"], record_id),
+                ).fetchone()
+            if row is None:
+                raise KeyError("Memory record not found in this tenant and domain")
+            indexed = self._index_memory_record(record_id, tenant, json.loads(row["payload_json"]))
+            return {"status": "memory_indexed", "record_id": record_id,
+                    "indexed_terms": indexed}
         if action == 10:
             source = self._require_text(payload, "source")
             return {"status": "provenance_checked", "source": source,
@@ -365,23 +409,21 @@ class AIOrchestratorBatchRuntime:
             return {"status": "knowledge_links_prepared", "link_count": len(related)}
         if action == 12:
             query = self._require_text(payload, "query", 2048).casefold()
-            record_id = payload.get("record_id")
+            terms = sorted(set(self._memory_terms(query, [])))
+            if not terms:
+                return {"status": "relevance_evaluated", "matches": []}
+            placeholders = ",".join("?" for _ in terms)
             with self._connect() as db:
                 rows = db.execute(
-                    "SELECT record_id,payload_json FROM ai_orchestrator_batch_records "
-                    "WHERE tenant_id=? AND parent_id=? ORDER BY updated_at DESC LIMIT 500",
-                    (tenant, "ai_orchestrator.007"),
+                    "SELECT record_id,SUM(frequency) AS score FROM ai_orchestrator_memory_terms "
+                    f"WHERE tenant_id=? AND term IN ({placeholders}) "
+                    "GROUP BY record_id ORDER BY score DESC,record_id LIMIT 20",
+                    (tenant, *terms),
                 ).fetchall()
-            terms = set(query.split())
-            scored = []
-            for row in rows:
-                body = json.loads(row["payload_json"])
-                haystack = str(body.get("content", "")).casefold() + " " + " ".join(body.get("tags", []))
-                score = sum(term in haystack for term in terms)
-                if score:
-                    scored.append({"record_id": row["record_id"], "score": score})
-            scored.sort(key=lambda value: (-value["score"], value["record_id"]))
-            return {"status": "relevance_evaluated", "matches": scored[:20]}
+            return {"status": "relevance_evaluated",
+                    "matches": [{"record_id": row["record_id"], "score": row["score"]}
+                                for row in rows],
+                    "search_mode": "tenant_scoped_lexical_index"}
         if action == 13:
             return {"status": "memory_search_simulated", "executed": False,
                     "semantic_index_available": False}
