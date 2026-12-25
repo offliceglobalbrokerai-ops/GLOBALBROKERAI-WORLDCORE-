@@ -92,6 +92,16 @@ def test_workforce_request_is_read_only_and_records_evidence(tmp_path):
 
 
 
+def test_integration_catalog_is_exposed_as_registry_only(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-integration.sqlite3"))
+    catalog = omega.list_integration_functions()
+
+    assert catalog["validation"]["valid"] is True
+    assert len(catalog["subfunctions"]) == 100
+    assert catalog["runtime_status"] == "registry_only"
+    assert catalog["runtime_connected"] is False
+
+
 def test_integration_center_has_100_unique_registered_subfunctions():
     registry = OmegaIntegrationFunctionRegistry()
     items = registry.list_subfunctions()
