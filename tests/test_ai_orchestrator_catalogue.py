@@ -41,3 +41,27 @@ def test_catalogue_api_paginates_and_filters_by_area(tmp_path):
     assert all(item["area_id"] == "ORC-01" for item in payload["items"])
     assert payload["items"][0]["subfunction_id"] == "ORC-0001"
     assert payload["items"][-1]["subfunction_id"] == "ORC-0100"
+
+
+def test_orchestrator_refuses_unverified_subfunctions_until_evidence_exists(tmp_path):
+    from worldcore.ai.orchestrator import AIOrchestrator, SubfunctionNotReady
+
+    registry = SubfunctionRegistry(tmp_path / "orchestrator.db")
+    registry.register_catalogue(default_catalogue())
+    orchestrator = AIOrchestrator()
+    orchestrator.attach_subfunction_registry(registry)
+    try:
+        orchestrator.require_verified_subfunction("ORC-0001")
+    except SubfunctionNotReady:
+        pass
+    else:
+        raise AssertionError("planned subfunction must not be executable")
+
+    registry.set_status(
+        "ORC-0001", "verified", actor_id="reviewer",
+        implementation_ref="worldcore/ai/example_handler.py",
+        test_ref="tests/test_ai_example_handler.py",
+    )
+    verified = orchestrator.require_verified_subfunction("ORC-0001")
+    assert verified["status"] == "verified"
+    assert verified["implementation_ref"] == "worldcore/ai/example_handler.py"
