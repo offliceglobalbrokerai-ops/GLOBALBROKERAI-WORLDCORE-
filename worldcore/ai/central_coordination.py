@@ -345,7 +345,7 @@ class CentralCoordinationRuntime:
         if spec.operation == "monitoring" and action == "status":
             if self.omega_control_plane is None:
                 return {"available": False, "reason": "omega_control_plane_not_attached"}
-            omega_status = self.omega_control_plane.status()
+            omega_status = self.omega_control_plane.status(tenant_id=tenant_id)
             fleet_status = omega_status.get("agent_fleet", {})
             coordination_status = omega_status.get("agent_coordination", {})
             return {
@@ -405,7 +405,7 @@ class CentralCoordinationRuntime:
                     "agent_count": len(list_agents()),
                     "configured_handler_count": 0,
                 }
-            fleet_status = self.agent_fleet.status()
+            fleet_status = self.agent_fleet.status(tenant_id=tenant_id)
             return {
                 "available": True,
                 "agent_count": fleet_status["agent_count"],
