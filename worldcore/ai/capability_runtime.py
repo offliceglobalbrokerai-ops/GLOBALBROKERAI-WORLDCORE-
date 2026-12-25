@@ -333,9 +333,12 @@ class CapabilityExecutionRuntime:
                 raise ValueError("an available provider must be explicitly selected")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("model must be explicitly selected")
+            dependencies = payload.get("depends_on", [])
+            if not isinstance(dependencies, list):
+                raise ValueError("depends_on must be a list of task IDs")
             task = self.task_store.create_task(
                 prompt=prompt, provider=provider, model=model, tenant_id=tenant_id,
-                priority=payload.get("priority", 0), depends_on=payload.get("depends_on", []),
+                priority=payload.get("priority", 0), depends_on=dependencies,
             )
             return self._result(definition, tenant_id, "task_created", task=task)
 
@@ -349,7 +352,7 @@ class CapabilityExecutionRuntime:
             if (
                 isinstance(attempts, bool)
                 or not isinstance(attempts, int)
-                or not 1 <= attempts <= 10
+                or not 1 <= attempts <= 5
             ):
                 raise ValueError("max_attempts must be between 1 and 10")
             workflow = self.omega_control_plane.create_agent_workflow(
@@ -592,16 +595,31 @@ class CapabilityExecutionRuntime:
             task_ids = payload.get("task_ids", [])
             if not isinstance(task_ids, list) or len(task_ids) > 100:
                 raise ValueError("task_ids must be a list of at most 100 IDs")
+            if len(task_ids) != len(set(task_ids)):
+                raise ValueError("task_ids must be unique")
             tasks = []
+            conflicts = []
             for task_id in task_ids:
-                task = self.task_store.get_task(str(task_id), tenant_id=tenant_id)
+                if not isinstance(task_id, str) or not task_id.strip():
+                    raise ValueError("every task_id must be a non-empty string")
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
                 if task is None:
                     raise KeyError("A task is not accessible in this tenant")
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                ) or []
+                if task["status"] == "running" and any(
+                    item["status"] != "succeeded" for item in dependencies
+                ):
+                    conflicts.append({
+                        "task_id": task_id,
+                        "reason": "running_task_has_unmet_dependencies",
+                    })
                 tasks.append(task)
-            duplicate_providers = len({item["provider"] for item in tasks}) < len(tasks)
             return self._result(
                 definition, tenant_id, "conflicts_checked",
-                task_count=len(tasks), repeated_provider_routes=duplicate_providers,
+                task_count=len(tasks), conflicts=conflicts,
+                conflict_count=len(conflicts),
             )
 
         if verb == "Cycle Prevention" and definition.handler_domain == "priority":
