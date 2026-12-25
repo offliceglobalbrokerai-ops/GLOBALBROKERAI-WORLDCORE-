@@ -82,7 +82,7 @@ _NAMES = [
     "Kontrola formátu výstupů",
     "Kontrola návaznosti na zadání",
     "Evidence chyb agentů",
-    "Klasifikace provozních chyb",
+    "Klasifikace chyb agentů",
     "Přehled opakovaných selhání",
     "Měření doby zpracování",
     "Přehled využití kapacit",
