@@ -352,3 +352,33 @@ def test_all_500_capability_ids_dispatch_without_missing_contracts(tmp_path):
         assert result["subfunction_id"] == item.subfunction_id
         assert result["result"]["capability_id"] == item.subfunction_id
         assert result["execution_authorized"] is False
+
+
+def test_audit_hash_chain_detects_event_metadata_tampering(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "event-tampering.db"
+    runtime = OmegaDecisionCenter(database)
+    runtime.execute(
+        "002.001", tenant_id="audit", case_id="tamper",
+        payload={"subject": "Audit", "owner": "operator", "source": "test"},
+    )
+    with sqlite3.connect(database) as db:
+        db.execute("DROP TRIGGER omega_decision_events_no_update")
+        db.execute(
+            "UPDATE omega_decision_events SET event_type='tampered' WHERE event_id=1"
+        )
+    integrity = runtime.store.verify_integrity()
+    assert integrity["valid"] is False
+    assert integrity["reason"] == "event_hash_mismatch"
+
+
+def test_oversized_decision_payload_is_rejected_before_persistence(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "payload-limit.db")
+    with pytest.raises(ValueError, match="1 MB"):
+        runtime.execute(
+            "002.001", tenant_id="t", case_id="large",
+            payload={"subject": "Large", "owner": "operator", "source": "test",
+                     "notes": "x" * 1_000_001},
+        )
+    assert runtime.store.get("t", "large") is None
