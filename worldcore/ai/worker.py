@@ -35,6 +35,7 @@ class TaskWorker:
 
     def _execute(self, task: dict[str, Any]) -> dict[str, Any]:
         task_id = str(task["task_id"])
+        lease_token = str(task["lease_token"])
         try:
             result = self.orchestrator.generate(
                 GenerationRequest(
@@ -44,19 +45,21 @@ class TaskWorker:
                 )
             )
         except ProviderUnavailable as exc:
-            retried = self.store.retry_task(task_id, error=type(exc).__name__)
+            retried = self.store.retry_task(
+                task_id, error=type(exc).__name__, lease_token=lease_token
+            )
             if retried is None:
                 raise RuntimeError("claimed task could not be requeued") from exc
             return retried
         except Exception as exc:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(exc).__name__
+                task_id, "failed", error=type(exc).__name__, lease_token=lease_token
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from exc
             return failed
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text
+            task_id, "succeeded", result=result.text, lease_token=lease_token
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
