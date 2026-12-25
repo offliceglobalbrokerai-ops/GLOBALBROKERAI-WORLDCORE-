@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 
 import pytest
@@ -334,3 +335,39 @@ def test_process_execution_requires_tenant_scope(runtime):
             action="run_task",
             payload={"task_id": "task-1"},
         )
+
+
+def test_async_workflow_dispatch_checks_tenant_before_execution(runtime):
+    class FakeOmega:
+        def __init__(self):
+            self.dispatched = []
+
+        def get_agent_workflow(self, workflow_id, tenant_id=None):
+            if workflow_id != "wf-owned" or tenant_id != "tenant-A":
+                raise KeyError("Workflow not found")
+            return {"workflow_id": workflow_id, "tenant_id": tenant_id}
+
+        async def dispatch_agent_workflow(self, workflow_id):
+            self.dispatched.append(workflow_id)
+            return {"workflow_id": workflow_id, "status": "completed"}
+
+    omega = FakeOmega()
+    runtime.omega_control_plane = omega
+    result = asyncio.run(
+        runtime.execute_async(
+            "001.401",
+            action="dispatch",
+            payload={"workflow_id": "wf-owned", "tenant_id": "tenant-A"},
+        )
+    )
+    assert result == {"workflow_id": "wf-owned", "status": "completed"}
+    assert omega.dispatched == ["wf-owned"]
+    with pytest.raises(KeyError):
+        asyncio.run(
+            runtime.execute_async(
+                "001.401",
+                action="dispatch",
+                payload={"workflow_id": "wf-owned", "tenant_id": "tenant-B"},
+            )
+        )
+    assert omega.dispatched == ["wf-owned"]
