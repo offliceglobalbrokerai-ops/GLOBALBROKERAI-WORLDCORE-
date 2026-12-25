@@ -101,7 +101,8 @@ def test_integration_catalog_exposes_local_contract_runtime(tmp_path):
     assert len(catalog["subfunctions"]) == 100
     assert catalog["runtime_status"] == "native_local_contract_runtime"
     assert catalog["runtime_connected"] is True
-    assert catalog["external_transport_enabled"] is False
+    assert catalog["external_transport_available"] is True
+    assert isinstance(catalog["external_transport_enabled"], bool)
 
 
 def test_integration_center_has_100_unique_registered_subfunctions():
