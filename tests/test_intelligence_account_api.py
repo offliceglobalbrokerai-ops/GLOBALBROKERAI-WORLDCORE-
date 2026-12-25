@@ -86,7 +86,8 @@ def test_personal_agents_approvals_and_audit_events_are_isolated(tmp_path):
     })
     assert approval.status_code == 201
     approval_id = approval.json()["approval_id"]
-    assert approval.json()["requested_by"] == "operator"
+    owner_user_id = client.get("/auth/me", headers=first).json()["user_id"]
+    assert approval.json()["requested_by"] == owner_user_id
     assert client.get("/intelligence/approvals", headers=second).json()["approvals"] == []
     assert client.post(f"/intelligence/approvals/{approval_id}/decision", headers=second, json={
         "decision": "approved", "decided_by": "attacker",
@@ -96,7 +97,7 @@ def test_personal_agents_approvals_and_audit_events_are_isolated(tmp_path):
     })
     assert decision.status_code == 200
     assert decision.json()["status"] == "approved"
-    assert decision.json()["decided_by"] == "operator"
+    assert decision.json()["decided_by"] == owner_user_id
 
     event = client.post("/intelligence/events", headers=first, json={
         "event_type": "market.signal", "subject": "company:northstar",
