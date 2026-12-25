@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import sqlite3
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
+
+from worldcore.kernel.events import Event
+
+
+_EVENT_NAME = re.compile(r"^[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)*$")
+_HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
 class KernelStore:
@@ -16,17 +27,53 @@ class KernelStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._memory_connection: sqlite3.Connection | None = None
+        self._closed = False
+        if self.database_path == ":memory:":
+            self._memory_connection = sqlite3.connect(
+                ":memory:", timeout=10, check_same_thread=False
+            )
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        self._initialize()
+        try:
+            self._initialize()
+        except Exception:
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
+            self._closed = True
+            raise
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+    @contextmanager
+    def _connect(self):
+        """Yield a managed SQLite connection; keep one connection for in-memory stores."""
+        if self._closed:
+            raise RuntimeError("kernel store is closed")
+        connection = self._memory_connection
+        owns_connection = connection is None
+        if connection is None:
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
-        return connection
+        connection.execute("PRAGMA busy_timeout = 10000")
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA synchronous = FULL")
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            if owns_connection:
+                connection.close()
 
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
+            schema_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if schema_version > 1:
+                raise RuntimeError(
+                    f"Kernel database schema {schema_version} is newer than supported schema 1"
+                )
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS kernel_modules (
                     module_id TEXT PRIMARY KEY,
@@ -77,20 +124,10 @@ class KernelStore:
                     permissions TEXT NOT NULL
                 )"""
             )
-
-    def save_module(
-        self, module_id: str, version: str, state: str, dependencies: tuple[str, ...]
-    ) -> None:
-        encoded = json.dumps(dependencies, separators=(",", ":"))
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_modules(module_id, version, state, dependencies)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(module_id) DO UPDATE SET
-                   version=excluded.version, state=excluded.state,
-                   dependencies=excluded.dependencies""",
-                (module_id, version, state, encoded),
-            )
+            if self.database_path != ":memory:":
+                connection.execute("PRAGMA journal_mode = WAL")
+            if schema_version < 1:
+                connection.execute("PRAGMA user_version = 1")
 
     def list_modules(self) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
@@ -107,21 +144,6 @@ class KernelStore:
             for row in rows
         ]
 
-    def save_grant(self, module_id: str, capability: str) -> None:
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                "INSERT OR IGNORE INTO kernel_grants(module_id, capability) VALUES (?, ?)",
-                (module_id, capability),
-            )
-
-    def delete_grant(self, module_id: str, capability: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute(
-                "DELETE FROM kernel_grants WHERE module_id = ? AND capability = ?",
-                (module_id, capability),
-            )
-        return cursor.rowcount == 1
-
     def list_grants(self) -> list[tuple[str, str]]:
         with self._lock, self._connect() as connection:
             rows = connection.execute(
@@ -129,27 +151,39 @@ class KernelStore:
             ).fetchall()
         return [(row["module_id"], row["capability"]) for row in rows]
 
-    def delete_module(self, module_id: str) -> bool:
-        with self._lock, self._connect() as connection:
-            connection.execute("DELETE FROM kernel_grants WHERE module_id = ?", (module_id,))
-            cursor = connection.execute(
-                "DELETE FROM kernel_modules WHERE module_id = ?", (module_id,)
-            )
-        return cursor.rowcount == 1
-
     def append_event(
         self, event_id: str, event_name: str, payload: dict[str, object], occurred_at: str,
         actor_id: str = "system",
     ) -> bool:
-        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        timestamp = datetime.fromisoformat(occurred_at)
+        validated_event = Event(event_name, payload, event_id, timestamp)
+        if (
+            not isinstance(actor_id, str) or not actor_id.strip()
+            or len(actor_id) > 128 or not actor_id.isprintable()
+        ):
+            raise ValueError("actor_id must be printable text of 1 to 128 characters")
+        encoded = json.dumps(
+            validated_event.payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        event_id = validated_event.event_id
+        event_name = validated_event.name
+        occurred_at = validated_event.occurred_at.isoformat()
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            integrity = self._verify_audit_connection(connection)
+            if not integrity["ok"]:
+                raise RuntimeError("kernel audit integrity check failed; refusing event append")
             existing = connection.execute(
-                """SELECT e.event_name,e.payload,a.actor_id FROM kernel_events e
-                   JOIN kernel_audit_log a ON a.event_id=e.event_id WHERE e.event_id=?""",
+                """SELECT e.event_name, e.payload, a.actor_id,
+                          a.event_id AS audit_event_id
+                   FROM kernel_events e
+                   LEFT JOIN kernel_audit_log a ON a.event_id=e.event_id
+                   WHERE e.event_id=?""",
                 (event_id,),
             ).fetchone()
             if existing is not None:
+                if existing["audit_event_id"] is None:
+                    raise RuntimeError("event_id already exists without its audit record")
                 if (existing["event_name"] != event_name or existing["payload"] != encoded
                         or existing["actor_id"] != actor_id):
                     raise ValueError("event_id already exists with different audit content")
@@ -171,7 +205,9 @@ class KernelStore:
                 "occurred_at": occurred_at,
                 "previous_hash": previous_hash,
             }
-            canonical = json.dumps(audit_body, sort_keys=True, separators=(",", ":"), default=str)
+            canonical = json.dumps(
+                audit_body, sort_keys=True, separators=(",", ":"), allow_nan=False
+            )
             entry_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             connection.execute(
                 """INSERT INTO kernel_audit_log
@@ -201,26 +237,110 @@ class KernelStore:
             for row in rows
         ]
 
-    def audit_integrity(self) -> dict[str, object]:
-        with self._lock, self._connect() as connection:
-            rows = connection.execute(
-                """SELECT audit_seq, event_id, actor_id, action, payload, occurred_at,
-                          previous_hash, entry_hash
-                   FROM kernel_audit_log ORDER BY audit_seq ASC"""
-            ).fetchall()
+    def _verify_audit_connection(
+        self, connection: sqlite3.Connection
+    ) -> dict[str, object]:
+        """Verify audit hashes and the event-journal pairing inside the caller's transaction."""
+        rows = connection.execute(
+            """SELECT a.audit_seq, a.event_id, a.actor_id, a.action, a.payload,
+                      a.occurred_at, a.previous_hash, a.entry_hash,
+                      e.event_name, e.payload AS event_payload,
+                      e.occurred_at AS event_occurred_at
+               FROM kernel_audit_log a
+               LEFT JOIN kernel_events e ON e.event_id = a.event_id
+               ORDER BY a.audit_seq ASC"""
+        ).fetchall()
+        event_count = int(connection.execute(
+            "SELECT COUNT(*) FROM kernel_events"
+        ).fetchone()[0])
         expected_previous = "0" * 64
         for row in rows:
-            body = {
-                "event_id": row["event_id"], "actor_id": row["actor_id"],
-                "action": row["action"], "payload": json.loads(row["payload"]),
-                "occurred_at": row["occurred_at"], "previous_hash": row["previous_hash"],
-            }
-            canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), default=str)
+            if (
+                row["event_name"] is None
+                or row["event_name"] != row["action"]
+                or row["event_payload"] != row["payload"]
+                or row["event_occurred_at"] != row["occurred_at"]
+            ):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"],
+                    "reason": "event_audit_mismatch",
+                }
+            try:
+                event_id = row["event_id"]
+                event_name = row["event_name"]
+                occurred_at = row["occurred_at"]
+                timestamp = datetime.fromisoformat(occurred_at)
+                if (
+                    not isinstance(event_id, str) or not event_id
+                    or len(event_id) > 128 or not event_id.isprintable()
+                    or not isinstance(event_name, str) or len(event_name) > 160
+                    or not _EVENT_NAME.fullmatch(event_name)
+                    or timestamp.tzinfo is None or timestamp.utcoffset() is None
+                    or not isinstance(row["previous_hash"], str)
+                    or not _HASH.fullmatch(row["previous_hash"])
+                    or not isinstance(row["entry_hash"], str)
+                    or not _HASH.fullmatch(row["entry_hash"])
+                    or not isinstance(row["audit_seq"], int) or row["audit_seq"] < 1
+                ):
+                    raise ValueError("persisted audit metadata is invalid")
+            except (TypeError, ValueError, UnicodeError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_metadata",
+                }
+            try:
+                raw_payload = row["payload"]
+                if not isinstance(raw_payload, str) or len(raw_payload.encode("utf-8")) > 65536:
+                    raise ValueError("audit payload exceeds the event limit")
+                parsed_payload = json.loads(raw_payload)
+                if not isinstance(parsed_payload, dict):
+                    raise ValueError("audit payload must be a JSON object")
+                actor_id = row["actor_id"]
+                if (
+                    not isinstance(actor_id, str) or not actor_id.strip()
+                    or len(actor_id) > 128 or not actor_id.isprintable()
+                ):
+                    raise ValueError("audit actor identifier is invalid")
+                body = {
+                    "event_id": event_id, "actor_id": actor_id,
+                    "action": row["action"], "payload": parsed_payload,
+                    "occurred_at": occurred_at, "previous_hash": row["previous_hash"],
+                }
+            except (TypeError, ValueError, json.JSONDecodeError, UnicodeError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
+                }
+            try:
+                canonical = json.dumps(
+                    body, sort_keys=True, separators=(",", ":"), allow_nan=False
+                )
+            except (TypeError, ValueError, OverflowError):
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "malformed_audit_payload",
+                }
             calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
             if row["previous_hash"] != expected_previous or row["entry_hash"] != calculated:
-                return {"ok": False, "entries": len(rows), "invalid_sequence": row["audit_seq"]}
+                return {
+                    "ok": False, "entries": len(rows),
+                    "invalid_sequence": row["audit_seq"], "reason": "hash_chain_invalid",
+                }
             expected_previous = row["entry_hash"]
-        return {"ok": True, "entries": len(rows), "invalid_sequence": None}
+        if event_count != len(rows):
+            return {
+                "ok": False, "entries": len(rows), "invalid_sequence": None,
+                "reason": "unpaired_event_or_audit_entry",
+            }
+        return {
+            "ok": True, "entries": len(rows), "invalid_sequence": None, "reason": None,
+        }
+
+    def audit_integrity(self) -> dict[str, object]:
+        """Check the audit chain and event journal using one consistent database snapshot."""
+        with self._lock, self._connect() as connection:
+            return self._verify_audit_connection(connection)
 
     def list_events(self, limit: int = 100) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
@@ -240,17 +360,6 @@ class KernelStore:
             }
             for row in rows
         ]
-
-    def save_config(self, key: str, value: object, updated_at: str) -> None:
-        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_config(config_key, config_value, updated_at)
-                   VALUES (?, ?, ?)
-                   ON CONFLICT(config_key) DO UPDATE SET
-                   config_value=excluded.config_value, updated_at=excluded.updated_at""",
-                (key, encoded, updated_at),
-            )
 
     def get_config(self, key: str) -> dict[str, object] | None:
         with self._lock, self._connect() as connection:
@@ -272,10 +381,56 @@ class KernelStore:
             for row in rows
         ]
 
-    def delete_config(self, key: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute("DELETE FROM kernel_config WHERE config_key = ?", (key,))
-        return cursor.rowcount == 1
+    def close(self) -> None:
+        """Close the long-lived in-memory connection, if one is configured."""
+        with self._lock:
+            if self._closed:
+                return
+            if self._memory_connection is not None:
+                self._memory_connection.close()
+                self._memory_connection = None
+            self._closed = True
+
+    def backup_to(self, destination: str | Path) -> Path:
+        """Create a consistent SQLite backup using SQLite's online backup API."""
+        target_path = Path(destination).expanduser()
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.database_path != ":memory:":
+            source_path = Path(self.database_path).expanduser().resolve()
+            if target_path.resolve() == source_path:
+                raise ValueError("backup destination must differ from the live database")
+        if target_path.exists():
+            raise FileExistsError(f"backup destination already exists: {target_path}")
+
+        temporary_path: Path | None = None
+        try:
+            with self._lock, self._connect() as source:
+                handle = tempfile.NamedTemporaryFile(
+                    prefix=f".{target_path.name}.", suffix=".tmp",
+                    dir=target_path.parent, delete=False,
+                )
+                temporary_path = Path(handle.name)
+                handle.close()
+                target = sqlite3.connect(str(temporary_path), timeout=10)
+                target.row_factory = sqlite3.Row
+                try:
+                    source.backup(target)
+                    check = str(target.execute("PRAGMA quick_check").fetchone()[0])
+                    audit = self._verify_audit_connection(target)
+                    if check != "ok" or not audit["ok"]:
+                        raise RuntimeError("kernel backup failed integrity verification")
+                    target.commit()
+                finally:
+                    target.close()
+                # Hard-link publication is atomic and never replaces a path created
+                # by another process after the initial existence check.
+                os.link(temporary_path, target_path)
+                temporary_path.unlink()
+                temporary_path = None
+            return target_path
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
     def integrity_check(self) -> dict[str, object]:
         with self._lock, self._connect() as connection:
@@ -289,27 +444,6 @@ class KernelStore:
                 "config_entries": int(connection.execute("SELECT COUNT(*) FROM kernel_config").fetchone()[0]),
             }
         return {"ok": result == "ok", "integrity": result, "counts": counts}
-
-    def save_plugin_manifest(
-        self, plugin_id: str, version: str, description: str, permissions: tuple[str, ...]
-    ) -> None:
-        encoded = json.dumps(permissions, separators=(",", ":"))
-        with self._lock, self._connect() as connection:
-            connection.execute(
-                """INSERT INTO kernel_plugin_manifests(plugin_id, version, description, permissions)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(plugin_id) DO UPDATE SET
-                   version=excluded.version, description=excluded.description,
-                   permissions=excluded.permissions""",
-                (plugin_id, version, description, encoded),
-            )
-
-    def delete_plugin_manifest(self, plugin_id: str) -> bool:
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute(
-                "DELETE FROM kernel_plugin_manifests WHERE plugin_id = ?", (plugin_id,)
-            )
-        return cursor.rowcount == 1
 
     def list_plugin_manifests(self) -> list[dict[str, object]]:
         with self._lock, self._connect() as connection:

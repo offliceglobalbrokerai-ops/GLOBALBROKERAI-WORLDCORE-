@@ -44,3 +44,86 @@ def test_worker_cannot_claim_task_twice(tmp_path):
     task = store.create_task(prompt="hello", provider="fake", model="x")
     assert store.claim_task(task["task_id"])["status"] == "running"
     assert worker.run_task(task["task_id"]) is None
+
+
+def test_stale_worker_lease_can_be_recovered_and_old_claim_is_fenced(tmp_path):
+    store, worker = make_worker(tmp_path / "tasks-recovery.db")
+    task = store.create_task(prompt="recover me", provider="fake", model="test-model")
+    first_claim = store.claim_task(task["task_id"])
+    old_token = first_claim["claim_token"]
+
+    with store._lock, store._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    assert worker.recover_stale_tasks(stale_after_seconds=60) == 1
+    second_claim = store.claim_task(task["task_id"])
+    assert second_claim["claim_token"] != old_token
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="late result", claim_token=old_token
+    ) is None
+
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="fresh result",
+        claim_token=second_claim["claim_token"],
+    )
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "fresh result"
+    assert completed["claim_token"] is None
+
+
+def test_stale_task_recovery_rejects_invalid_lease_age(tmp_path):
+    import pytest
+
+    store, _ = make_worker(tmp_path / "tasks-recovery-validation.db")
+    with pytest.raises(ValueError, match="between 1 and 604800"):
+        store.recover_stale_tasks(0)
+
+
+def test_lease_heartbeat_accepts_only_the_current_claim_token(tmp_path):
+    store, _ = make_worker(tmp_path / "task-heartbeat.db")
+    task = store.create_task(prompt="heartbeat", provider="fake", model="x")
+    claim = store.claim_task(task["task_id"])
+    assert store.renew_task_lease(task["task_id"], claim["claim_token"]) is True
+    assert store.renew_task_lease(task["task_id"], "stale-token") is False
+
+
+def test_active_worker_heartbeat_prevents_stale_recovery(tmp_path):
+    import time
+    from threading import Thread
+
+    class SlowProvider(FakeProvider):
+        def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+            time.sleep(1.5)
+            return super().generate(prompt, model=model, timeout=timeout)
+
+    store = TaskStore(tmp_path / "tasks-heartbeat-active.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(SlowProvider())
+    worker = TaskWorker(store, orchestrator, lease_timeout_seconds=1)
+    task = store.create_task(prompt="long call", provider="fake", model="test-model")
+    completed = []
+    thread = Thread(target=lambda: completed.append(worker.run_task(task["task_id"])))
+    thread.start()
+    time.sleep(1.2)
+    assert store.recover_stale_tasks(stale_after_seconds=1) == 0
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert completed[0]["status"] == "succeeded"
+
+
+
+def test_worker_claim_is_scoped_to_requested_tenant(tmp_path):
+    store, worker = make_worker(tmp_path / "tenant-task-claim.db")
+    task = store.create_task(
+        prompt="tenant private", provider="fake", model="x", tenant_id="org-a"
+    )
+
+    assert worker.run_task(task["task_id"], tenant_id="org-b") is None
+    assert store.get_task(task["task_id"], tenant_id="org-a")["status"] == "queued"
+
+    completed = worker.run_task(task["task_id"], tenant_id="org-a")
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "done:tenant private"

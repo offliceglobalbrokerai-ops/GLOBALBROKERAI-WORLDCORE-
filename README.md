@@ -13,7 +13,7 @@ A modular, local-first intelligence platform designed to run without mandatory p
 
 ## Project status
 
-The repository contains an incremental local-first implementation. Components are not considered complete until automated tests pass; the latest GitHub Actions result must be checked before claiming validation.
+The repository contains an incremental local-first implementation. Components are not considered complete until local automated tests and checks pass. GitHub Actions are intentionally not required; use `bash scripts/verify_local.sh` for local verification.
 
 ## Planned components
 
@@ -32,6 +32,37 @@ Install the project and development tools with `pip install -e ".[dev]"`. Run `p
 The local plugin package manager is available as `worldcore-plugins`. See [docs/PLUGIN_PACKAGES.md](docs/PLUGIN_PACKAGES.md) for the package format and commands. Plugin archives are treated as data and are never executed by the installer.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
+
+## Integrated component map
+
+The main repository pins 11 external component repositories as Git submodules.
+Their exact pinned revisions, verified contents, integration boundaries and
+known limitations are documented in
+[docs/COMPONENT_INTEGRATION_MAP.md](docs/COMPONENT_INTEGRATION_MAP.md).
+A submodule link is not proof of runtime integration or production readiness.
+
+## WORLDCORE Kernel\n\nThe kernel provides declarative module lifecycle management, deny-by-default capability grants, local SQLite metadata persistence, operational configuration, an in-process event bus and a hash-chained audit journal. Its runtime and security boundaries, recovery behavior and operational checks are documented in [docs/KERNEL_OPERATIONS.md](docs/KERNEL_OPERATIONS.md). The kernel does not execute plugin code or replace identity, tenant authorization, payments or domain-service policy.\n\n## OMEGA central control plane
+
+OMEGA is the supervisory control-plane entry point for WORLDCORE module lifecycle
+and operational visibility. It is registered and persisted in the kernel, exposes
+a consolidated status report at `GET /omega/status`, and delegates explicit
+module enable/disable requests through `POST /omega/modules/{module_id}/enable`
+and `POST /omega/modules/{module_id}/disable`. OMEGA cannot disable itself.
+The control plane manages declarative module metadata only; it does not execute
+module code or claim production readiness. See
+[docs/OMEGA_CONTROL_PLANE.md](docs/OMEGA_CONTROL_PLANE.md).
+
+## 40-agent fleet
+
+The declarative 40-agent specialist registry is defined in `worldcore/agents.py`
+and is visible through `GET /omega/status`. OMEGA remains the authority boundary;
+Agent 01 coordinates and Agent 40 independently audits evidence. The bounded
+in-memory dispatcher requires an explicitly injected asynchronous handler for
+each agent. No AI provider, external API, autonomous shell execution, or
+repository write is enabled by merely registering an agent. Durable task
+persistence, authenticated task APIs, runtime model adapters and end-to-end
+verification remain integration requirements. See
+[docs/AGENT_FLEET_X.md](docs/AGENT_FLEET_X.md).
 
 ## License
 
@@ -141,3 +172,19 @@ Versioned jurisdiction rules use evidence and review metadata with fail-safe dec
 ## ISO country catalogue
 
 The repository includes a 249-entry ISO 3166-1 alpha-2 reference snapshot and an explicit idempotent loader (`worldcore-seed-jurisdictions`). All seeded records remain unverified and do not imply legal, tax, sales or payment approval. See [docs/ISO_3166_COUNTRY_CATALOGUE.md](docs/ISO_3166_COUNTRY_CATALOGUE.md).
+
+
+## One-command local verification
+
+Run the Python lint, complete Python test suite and frontend production build
+without GitHub Actions:
+
+```bash
+bash scripts/verify_local.sh
+```
+
+See [docs/VERIFICATION.md](docs/VERIFICATION.md).
+
+## Canonical architecture
+
+The complete platform boundary, domain ownership, authority model, deployment profiles, security baseline, AI/agent contract and implementation acceptance gates are defined in [docs/FOUNDATION_ARCHITECTURE.md](docs/FOUNDATION_ARCHITECTURE.md). This is the canonical architecture reference; implementation status must be established by code and test evidence.

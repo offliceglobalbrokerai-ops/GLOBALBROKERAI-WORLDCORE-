@@ -40,7 +40,7 @@ class TaskStore:
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("claimed_at", "TEXT"), ("claim_token", "TEXT")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
@@ -52,29 +52,45 @@ class TaskStore:
                 (task_id, prompt, provider, model, tenant_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+        task = dict(row)
+        task.pop("claim_token", None)
+        return task
 
-    def claim_task(self, task_id: str | None = None) -> dict[str, Any] | None:
-        """Atomically claim one queued task, optionally by ID."""
+    def claim_task(
+        self, task_id: str | None = None, *, tenant_id: str | None = None
+    ) -> dict[str, Any] | None:
+        """Atomically claim one queued task, optionally constrained to a tenant."""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            if task_id is None:
+            if task_id is None and tenant_id is None:
                 row = connection.execute(
                     "SELECT task_id FROM tasks WHERE status = 'queued' "
                     "ORDER BY created_at, task_id LIMIT 1"
                 ).fetchone()
-            else:
+            elif task_id is None:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE status = 'queued' AND tenant_id = ? "
+                    "ORDER BY created_at, task_id LIMIT 1",
+                    (tenant_id,),
+                ).fetchone()
+            elif tenant_id is None:
                 row = connection.execute(
                     "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
                     (task_id,),
                 ).fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued' AND tenant_id = ?",
+                    (task_id, tenant_id),
+                ).fetchone()
             if row is None:
                 return None
+            claim_token = str(uuid4())
             claimed = connection.execute(
-                """UPDATE tasks SET status = 'running',
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                """UPDATE tasks SET status = 'running', claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                   claim_token = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE task_id = ? AND status = 'queued'""",
-                (row["task_id"],),
+                (claim_token, row["task_id"]),
             )
             if claimed.rowcount != 1:
                 return None
@@ -84,16 +100,19 @@ class TaskStore:
         return dict(task)
 
     def set_task_state(
-        self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
+        self, task_id: str, status: str, *, result: str | None = None,
+        error: str | None = None, claim_token: str,
     ) -> dict[str, Any] | None:
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
             raise ValueError("Only succeeded or failed are valid completion states")
+        if not isinstance(claim_token, str) or not claim_token:
+            raise ValueError("A valid claim_token is required to complete a task")
         expected = transitions[status]
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
-                "SELECT status FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT status, claim_token FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
             if current is None:
                 return None
@@ -101,16 +120,49 @@ class TaskStore:
                 raise ValueError("A queued task must be claimed before completion")
             if current["status"] != expected:
                 return None
+            if current["claim_token"] != claim_token:
+                return None
             cursor = connection.execute(
-                """UPDATE tasks SET status = ?, result = ?, error = ?,
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ?""",
-                (status, result, error, task_id, expected),
+                """UPDATE tasks SET status = ?, result = ?, error = ?, claimed_at = NULL,
+                   claim_token = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND status = ? AND claim_token = ?""",
+                (status, result, error, task_id, expected, claim_token),
             )
             if cursor.rowcount != 1:
                 return None
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
+
+
+
+    def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+        """Extend a running task lease only for its current fencing token."""
+        if not task_id or not claim_token:
+            raise ValueError("task_id and claim_token are required")
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE task_id = ? AND status = 'running' AND claim_token = ?""",
+                (task_id, claim_token),
+            )
+        return cursor.rowcount == 1
+
+
+    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
+        """Requeue expired worker leases; claim tokens fence off late workers."""
+        if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
+            raise ValueError("stale_after_seconds must be between 1 and 604800")
+        cutoff = f"-{stale_after_seconds} seconds"
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                """UPDATE tasks SET status = 'queued', claimed_at = NULL, claim_token = NULL,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
+                (cutoff,),
+            )
+        return cursor.rowcount
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
@@ -118,7 +170,10 @@ class TaskStore:
                 rows = connection.execute("SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
             else:
                 rows = connection.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?", (tenant_id, limit)).fetchall()
-        return [dict(row) for row in rows]
+        tasks = [dict(row) for row in rows]
+        for task in tasks:
+            task.pop("claim_token", None)
+        return tasks
 
     def get_task(self, task_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self._lock, self._connect() as connection:
@@ -126,4 +181,8 @@ class TaskStore:
                 row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
             else:
                 row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?", (task_id, tenant_id)).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        task = dict(row)
+        task.pop("claim_token", None)
+        return task

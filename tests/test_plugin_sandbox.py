@@ -66,3 +66,56 @@ def test_supervisor_enforces_timeout(tmp_path):
             entrypoint="main.py",
             payload={},
         )
+
+
+def test_supervisor_stops_process_when_output_exceeds_limit(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "import sys; sys.stdout.write('x' * 1000000)"],
+        max_output_bytes=1024,
+    )
+    with pytest.raises(SandboxExecutionError, match="output exceeded"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={},
+        )
+
+
+def test_supervisor_terminates_descendants_that_inherit_output_pipes(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    launcher = [
+        sys.executable,
+        "-c",
+        (
+            "import json,subprocess,sys; "
+            "subprocess.Popen([sys.executable,'-c','import time; time.sleep(10)']); "
+            "print(json.dumps({'ok':True}))"
+        ),
+    ]
+    supervisor = PluginProcessSupervisor(launcher, timeout_seconds=2)
+    result = supervisor.execute(
+        plugin_id="sample.plugin",
+        version="1.0.0",
+        package_root=tmp_path,
+        entrypoint="main.py",
+        payload={},
+    )
+    assert result.output == {"ok": True}
+
+
+def test_supervisor_bounds_serialized_request_size(tmp_path):
+    (tmp_path / "main.py").write_text("# placeholder\\n")
+    supervisor = PluginProcessSupervisor(
+        [sys.executable, "-c", "print('{}')"], max_input_bytes=32
+    )
+    with pytest.raises(SandboxExecutionError, match="input limit"):
+        supervisor.execute(
+            plugin_id="sample.plugin",
+            version="1.0.0",
+            package_root=tmp_path,
+            entrypoint="main.py",
+            payload={"large": "x" * 100},
+        )

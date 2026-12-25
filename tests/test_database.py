@@ -24,16 +24,34 @@ def test_task_store_claims_and_records_execution_result(tmp_path) -> None:
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
     running = store.claim_task(task["task_id"])
     assert running["status"] == "running"
-    finished = store.set_task_state(task["task_id"], "succeeded", result="hello world")
+    finished = store.set_task_state(
+        task["task_id"], "succeeded", result="hello world",
+        claim_token=running["claim_token"],
+    )
     assert finished["result"] == "hello world"
-    assert store.set_task_state(task["task_id"], "failed", error="late") is None
+    assert store.set_task_state(
+        task["task_id"], "failed", error="late", claim_token=running["claim_token"]
+    ) is None
 
 
 def test_task_state_cannot_skip_running_or_reopen_terminal_task(tmp_path):
     store = TaskStore(tmp_path / "tasks.db")
     task = store.create_task(prompt="hello", provider="ollama", model="qwen")
     with pytest.raises(ValueError):
-        store.set_task_state(task["task_id"], "succeeded", result="skipped")
-    assert store.claim_task(task["task_id"])["status"] == "running"
-    assert store.set_task_state(task["task_id"], "succeeded", result="ok")["status"] == "succeeded"
+        store.set_task_state(task["task_id"], "succeeded", result="skipped", claim_token="not-claimed")
+    running = store.claim_task(task["task_id"])
+    assert running["status"] == "running"
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="ok", claim_token=running["claim_token"]
+    )["status"] == "succeeded"
     assert store.claim_task(task["task_id"]) is None
+
+
+def test_task_completion_requires_the_current_claim_token(tmp_path):
+    store = TaskStore(tmp_path / "task-token-required.db")
+    task = store.create_task(prompt="hello", provider="ollama", model="qwen")
+    store.claim_task(task["task_id"])
+    with pytest.raises(TypeError):
+        store.set_task_state(task["task_id"], "succeeded", result="unfenced")
+    with pytest.raises(ValueError, match="claim_token is required"):
+        store.set_task_state(task["task_id"], "succeeded", result="unfenced", claim_token="")

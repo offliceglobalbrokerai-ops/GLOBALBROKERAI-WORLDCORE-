@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Event, Thread
 from pathlib import Path
 
 
@@ -39,14 +41,18 @@ class PluginProcessSupervisor:
         *,
         timeout_seconds: float = 10.0,
         max_output_bytes: int = 65_536,
+        max_input_bytes: int = 1_048_576,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         if max_output_bytes <= 0:
             raise ValueError("max_output_bytes must be positive")
+        if max_input_bytes <= 0:
+            raise ValueError("max_input_bytes must be positive")
         self._launcher = tuple(launcher or ())
         self.timeout_seconds = timeout_seconds
         self.max_output_bytes = max_output_bytes
+        self.max_input_bytes = max_input_bytes
 
     @classmethod
     def from_environment(cls) -> PluginProcessSupervisor:
@@ -97,33 +103,108 @@ class PluginProcessSupervisor:
             "entrypoint": str(relative),
             "payload": payload,
         }
+        request_bytes = json.dumps(request, separators=(",", ":")).encode("utf-8")
+        if len(request_bytes) > self.max_input_bytes:
+            raise SandboxExecutionError("plugin request exceeded configured input limit")
+
         try:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 [*self._launcher, "--", str(root), str(relative)],
-                input=json.dumps(request, separators=(",", ":")),
-                text=True,
-                capture_output=True,
-                timeout=self.timeout_seconds,
-                check=False,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 shell=False,
                 cwd=root,
                 env={"PATH": os.defpath, "WORLDCORE_PLUGIN_PROTOCOL": "worldcore.plugin.v1"},
+                start_new_session=(os.name == "posix"),
             )
-        except subprocess.TimeoutExpired as exc:
-            raise SandboxExecutionError("plugin process exceeded its time limit") from exc
         except OSError as exc:
             raise SandboxExecutionError("sandbox launcher could not be started") from exc
 
-        stdout = completed.stdout.encode("utf-8")
-        stderr = completed.stderr.encode("utf-8")
-        if len(stdout) > self.max_output_bytes or len(stderr) > self.max_output_bytes:
-            raise SandboxExecutionError("plugin process output exceeded configured limit")
-        if completed.returncode != 0:
-            raise SandboxExecutionError(f"plugin process failed with exit code {completed.returncode}")
+        output_exceeded = Event()
+        stdout_buffer = bytearray()
+        stderr_buffer = bytearray()
+
+        def terminate_process_tree() -> None:
+            try:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            except OSError:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+
+        def drain(stream, buffer: bytearray) -> None:
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    return
+                remaining = self.max_output_bytes - len(buffer)
+                if len(chunk) > remaining:
+                    if remaining > 0:
+                        buffer.extend(chunk[:remaining])
+                    output_exceeded.set()
+                    terminate_process_tree()
+                    continue
+                buffer.extend(chunk)
+
+        def send_request() -> None:
+            try:
+                process.stdin.write(request_bytes)
+                process.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
+            finally:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+
+        stdout_reader = Thread(target=drain, args=(process.stdout, stdout_buffer), daemon=True)
+        stderr_reader = Thread(target=drain, args=(process.stderr, stderr_buffer), daemon=True)
+        stdin_writer = Thread(target=send_request, daemon=True)
+        stdout_reader.start()
+        stderr_reader.start()
+        stdin_writer.start()
+
+        timed_out = False
         try:
-            output = json.loads(completed.stdout)
-        except json.JSONDecodeError as exc:
+            process.wait(timeout=self.timeout_seconds)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            terminate_process_tree()
+            process.wait()
+        finally:
+            # The launcher must not leave descendants holding inherited pipes open.
+            terminate_process_tree()
+            stdin_writer.join(timeout=1)
+            stdout_reader.join(timeout=1)
+            stderr_reader.join(timeout=1)
+            for stream in (process.stdin, process.stdout, process.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+
+        if timed_out:
+            raise SandboxExecutionError("plugin process exceeded its time limit")
+        if stdout_reader.is_alive() or stderr_reader.is_alive() or stdin_writer.is_alive():
+            raise SandboxExecutionError("sandbox process pipes did not close")
+        if output_exceeded.is_set():
+            raise SandboxExecutionError("plugin process output exceeded configured limit")
+
+        stdout = bytes(stdout_buffer)
+        if process.returncode != 0:
+            raise SandboxExecutionError(f"plugin process failed with exit code {process.returncode}")
+        try:
+            output = json.loads(stdout.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SandboxExecutionError("plugin process returned invalid JSON") from exc
         if not isinstance(output, dict):
             raise SandboxExecutionError("plugin process response must be a JSON object")
-        return SandboxResult(plugin_id, completed.returncode, output)
+        return SandboxResult(plugin_id, process.returncode, output)

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import OmegaPanel from "./OmegaPanel";
+import BusinessOSPanel from "./BusinessOSPanel";
+import "./business-os.css";
 
 type Snapshot = {
   healthy: boolean;
@@ -94,6 +97,8 @@ function App() {
 
       {error && <div className="alert" role="alert">{error}</div>}
 
+      <BusinessOSPanel />
+
       {data.entitlements && <section className="panel entitlement-panel">
         <div className="panel-heading"><div><p className="eyebrow">PRODUCT ACCESS</p><h2>Free Core protection</h2></div><span className="status-good">PERMANENT FREE</span></div>
         <p className="muted">The core platform remains available without payment, expiry, remote licence checks or paid-provider fallback.</p>
@@ -108,6 +113,8 @@ function App() {
         <div className="subheading">Optional Premium catalogue</div>
         <div className="chips">{data.entitlements.premium.features.map((feature) => <span className="chip" key={feature.feature_id}>{feature.title} · {feature.grant_enabled ? "GRANTED" : "NOT GRANTED"} · {feature.implementation_status.toUpperCase()}</span>)}</div><p className="muted">{data.entitlements.premium.notice}</p>
       </section>}
+
+      <OmegaPanel />
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />

@@ -13,6 +13,17 @@ class KernelHealthMonitor:
         self.kernel = kernel
 
     def report(self) -> dict[str, object]:
+        """Take one consistent diagnostic snapshot relative to kernel shutdown."""
+        with self.kernel._mutation_lock:
+            if self.kernel._closed:
+                return {
+                    "status": "degraded",
+                    "ok": False,
+                    "checks": {"kernel": {"ok": False, "state": "closed"}},
+                }
+            return self._report_open_kernel()
+
+    def _report_open_kernel(self) -> dict[str, object]:
         checks: dict[str, dict[str, object]] = {}
         try:
             storage = self.kernel.store.integrity_check()
@@ -38,10 +49,12 @@ class KernelHealthMonitor:
         module_ids = {module.module_id for module in modules}
         orphaned = sorted(module_id for module_id in grants if module_id not in module_ids)
         checks["capability_grants"] = {"ok": not orphaned, "orphaned_modules": orphaned}
+        delivery = self.kernel.event_delivery_status()
         checks["event_bus"] = {
-            "ok": True,
+            "ok": bool(delivery["ok"]),
             "subscribers": self.kernel.events.subscriber_count(),
             "mode": "in_process_synchronous",
+            "delivery_failures": delivery["recent_failures"],
         }
         try:
             raw_launcher = os.environ.get("WORLDCORE_PLUGIN_SANDBOX_LAUNCHER", "").strip()

@@ -15,11 +15,13 @@ from worldcore.auth.rate_limit import AuthRateLimiter
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
+from worldcore.agent_adapter import register_ai_agent_handlers
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -34,6 +36,99 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+
+
+class OmegaBrainPlanRequest(BaseModel):
+    objective: str = Field(min_length=1, max_length=4000)
+
+class OmegaWorkflowCreate(BaseModel):
+    objective: str = Field(min_length=1, max_length=4000)
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class OmegaWorkflowApproval(BaseModel):
+    approved_by: str = Field(min_length=1, max_length=128)
+
+
+class OmegaWorkflowPause(BaseModel):
+    description: str = Field(min_length=1, max_length=5000)
+    severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
+
+
+class OmegaWorkflowReview(BaseModel):
+    outcome: str = Field(pattern="^(accepted|rejected|needs_revision)$")
+    findings: str = Field(default="", max_length=5000)
+    reviewer: str = Field(default="operator", min_length=1, max_length=128)
+
+
+
+class OmegaDecisionRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    decision: str = Field(min_length=1, max_length=2000)
+    rationale: str = Field(default="", max_length=4000)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+
+
+class OmegaDecisionOption(BaseModel):
+    option_id: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    impact: int = Field(ge=1, le=5)
+    confidence: float = Field(ge=0, le=1)
+    reversibility: int = Field(ge=1, le=5)
+    risk: int = Field(ge=1, le=5)
+    cost: float = Field(default=0, ge=0)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=30)
+    external_effect: bool = False
+
+
+class OmegaTaskPriorityItem(BaseModel):
+    task_id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    state: str = Field(default="ready")
+    impact: int = Field(ge=1, le=5)
+    urgency: int = Field(ge=1, le=5)
+    risk: int = Field(ge=1, le=5)
+    dependency_count: int = Field(default=0, ge=0, le=100)
+    blocking_others: bool = False
+
+
+class OmegaTaskPrioritizeRequest(BaseModel):
+    tasks: list[OmegaTaskPriorityItem] = Field(min_length=1, max_length=100)
+
+
+class OmegaDecisionEvaluateRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    options: list[OmegaDecisionOption] = Field(min_length=2, max_length=10)
+    budget: float | None = Field(default=None, ge=0)
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+
+
+class OmegaModuleRelationRequest(BaseModel):
+    source_module: str = Field(min_length=1, max_length=200)
+    target_module: str = Field(min_length=1, max_length=200)
+    relation: str = Field(min_length=1, max_length=100)
+    rationale: str = Field(default="", max_length=2000)
+
+
+class OmegaAgentReviewRequest(BaseModel):
+    outcome: str = Field(pattern="^(accepted|rejected|needs_revision|pending)$")
+    findings: str = Field(default="", max_length=5000)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    reviewer: str = Field(default="operator", min_length=1, max_length=128)
+
+
+class OmegaConflictRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    description: str = Field(min_length=1, max_length=5000)
+    severity: str = Field(default="medium", pattern="^(low|medium|high|critical)$")
+    source_type: str = Field(default="manual", min_length=1, max_length=100)
+    source_id: str = Field(default="operator", min_length=1, max_length=200)
+
+
+class OmegaConflictResolution(BaseModel):
+    resolution: str = Field(min_length=1, max_length=5000)
+    status: str = Field(default="resolved", pattern="^(resolved|dismissed)$")
 
 
 class TaskCreate(BaseModel):
@@ -227,6 +322,13 @@ def create_app(
                     content={"detail": "Valid bearer token required"},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
+            if read_match and (
+                request.url.path == "/tasks" or request.url.path.startswith("/tasks/")
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Read-only token cannot access task content"},
+                )
             if read_match and request.method not in {"GET", "HEAD", "OPTIONS"}:
                 return JSONResponse(
                     status_code=403,
@@ -250,23 +352,39 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    application.state.task_worker = TaskWorker(application.state.task_store, orchestrator)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
     kernel = Kernel(database_path)
+    omega = OmegaControlPlane(kernel)
+    agent_provider = os.environ.get("WORLDCORE_AGENT_PROVIDER", "").strip()
+    agent_model = os.environ.get("WORLDCORE_AGENT_MODEL", "").strip()
+    if bool(agent_provider) != bool(agent_model):
+        raise RuntimeError(
+            "Configure both WORLDCORE_AGENT_PROVIDER and WORLDCORE_AGENT_MODEL, or neither"
+        )
+    if agent_provider and agent_model:
+        register_ai_agent_handlers(
+            omega.agent_fleet,
+            orchestrator,
+            provider=agent_provider,
+            model=agent_model,
+        )
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
     if kernel.registry.get(runtime_module_id) is None:
-        kernel.register_module(runtime_module_id, "1.0.0")
+        omega.register_module(runtime_module_id, "1.0.0")
     runtime_entry = kernel.registry.get(runtime_module_id)
     if runtime_entry is not None and runtime_entry.state is not ModuleState.ENABLED:
-        kernel.enable_module(runtime_module_id)
+        omega.enable_module(runtime_module_id)
     if runtime_capability not in kernel.list_capabilities(runtime_module_id).get(runtime_module_id, []):
-        kernel.grant_capability(runtime_module_id, runtime_capability)
+        omega.grant_capability(runtime_module_id, runtime_capability)
     application.state.ai_runtime_module_id = runtime_module_id
     application.state.ai_runtime_capability = runtime_capability
     application.state.kernel = kernel
+    application.state.omega = omega
     application.state.jurisdiction_rule_registry = JurisdictionRuleRegistry(database_path)
     application.state.jurisdiction_rule_governance = JurisdictionRuleGovernance(database_path)
     application.state.module_registry = kernel.registry
@@ -292,6 +410,30 @@ def create_app(
         application.state.plugin_process_supervisor,
     )
 
+    omega.bind_services({
+        "authentication": application.state.auth_service,
+        "authentication_rate_limit": application.state.auth_rate_limiter,
+        "jurisdiction_access": application.state.jurisdiction_access,
+        "jurisdiction_rules": application.state.jurisdiction_rule_registry,
+        "jurisdiction_governance": application.state.jurisdiction_rule_governance,
+        "organization_store": application.state.organization_store,
+        "organization_access": application.state.organization_access,
+        "tenant_access": application.state.tenant_access,
+        "commerce_accounts": application.state.commerce_account_store,
+        "task_store": application.state.task_store,
+        "task_worker": application.state.task_worker,
+        "pico_store": application.state.pico_store,
+        "intelligence_store": application.state.intelligence_store,
+        "intelligence_io": application.state.intelligence_io,
+        "ai_orchestrator": application.state.ai_orchestrator,
+        "kernel": kernel,
+        "plugin_engine": application.state.plugin_engine,
+        "tenant_plugin_store": application.state.tenant_plugin_store,
+        "tenant_plugin_packages": application.state.tenant_plugin_packages,
+        "plugin_process_supervisor": application.state.plugin_process_supervisor,
+        "tenant_plugin_runtime_policy": application.state.tenant_plugin_runtime_policy,
+    })
+
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
         """Expose the permanent Free Core and optional Premium feature catalogue."""
@@ -305,6 +447,253 @@ def create_app(
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
         return kernel.health.report()
+
+    @application.post("/omega/brain/plan", tags=["omega"])
+    def omega_brain_plan(payload: OmegaBrainPlanRequest) -> dict[str, object]:
+        try:
+            return omega.plan_objective(payload.objective)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/decisions/prioritize", tags=["omega"])
+    def omega_prioritize_tasks(payload: OmegaTaskPrioritizeRequest) -> dict[str, object]:
+        try:
+            return omega.prioritize_tasks([item.model_dump() for item in payload.tasks])
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/decisions/evaluate", tags=["omega"])
+    def omega_evaluate_decision(payload: OmegaDecisionEvaluateRequest) -> dict[str, object]:
+        try:
+            return omega.evaluate_decision(
+                payload.subject,
+                [item.model_dump() for item in payload.options],
+                budget=payload.budget,
+                actor=payload.actor,
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/context/decisions", status_code=201, tags=["omega"])
+    def omega_record_decision(payload: OmegaDecisionRequest):
+        try:
+            return omega.record_decision(**payload.model_dump())
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/decisions", tags=["omega"])
+    def omega_list_decisions(subject: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"decisions": omega.list_decisions(subject, limit)}
+
+    @application.post("/omega/context/module-relations", status_code=201, tags=["omega"])
+    def omega_link_modules(payload: OmegaModuleRelationRequest):
+        try:
+            return omega.link_modules(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/module-relations", tags=["omega"])
+    def omega_list_module_relations(module_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"relations": omega.list_module_relations(module_id, limit)}
+
+    @application.get("/omega/context/module-graph", tags=["omega"])
+    def omega_module_dependency_graph():
+        return omega.module_dependency_graph()
+
+    @application.post("/omega/context/agent-tasks/{task_id}/review", tags=["omega"])
+    def omega_review_agent_task(task_id: str, payload: OmegaAgentReviewRequest):
+        try:
+            return omega.review_agent_task(task_id, **payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/omega/context/agent-reviews", tags=["omega"])
+    def omega_list_agent_reviews(task_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        return {"reviews": omega.list_agent_reviews(task_id, limit)}
+
+    @application.post("/omega/context/conflicts", status_code=201, tags=["omega"])
+    def omega_create_context_conflict(payload: OmegaConflictRequest):
+        try:
+            return omega.create_context_conflict(**payload.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/context/conflicts", tags=["omega"])
+    def omega_list_context_conflicts(status: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        try:
+            return {"conflicts": omega.list_context_conflicts(status, limit)}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/omega/context/conflicts/{conflict_id}/resolve", tags=["omega"])
+    def omega_resolve_context_conflict(conflict_id: str, payload: OmegaConflictResolution):
+        try:
+            return omega.resolve_context_conflict(conflict_id, **payload.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/omega/audit/history", tags=["omega"])
+    def omega_audit_history(
+        limit: int = Query(default=100, ge=1, le=500),
+        action: str | None = Query(default=None, max_length=160),
+        actor: str | None = Query(default=None, max_length=128),
+        search: str | None = Query(default=None, max_length=300),
+    ) -> dict[str, object]:
+        try:
+            return omega.audit_history(limit, action, actor, search)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/audit/integrity", tags=["omega"])
+    def omega_audit_integrity() -> dict[str, object]:
+        return omega.audit_integrity()
+
+    @application.get("/omega/agents", tags=["omega"])
+    def omega_agents():
+        from worldcore.agents import list_agents
+        return {"agents": list_agents()}
+
+    @application.post("/omega/agents/run", tags=["omega"])
+    async def omega_run_agent_batch():
+        try:
+            completed = await omega.run_agent_tasks()
+            return {
+                "count": len(completed),
+                "tasks": [
+                    {"task_id": task.task_id, "agent_id": task.agent_id,
+                     "state": task.state.value, "result": task.result, "error": task.error}
+                    for task in completed
+                ],
+            }
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows", status_code=201, tags=["omega"])
+    def omega_create_workflow(payload: OmegaWorkflowCreate):
+        try:
+            return omega.create_agent_workflow(payload.objective, payload.max_attempts)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/workflows", tags=["omega"])
+    def omega_list_workflows(limit: int = Query(default=100, ge=1, le=500)):
+        return {"workflows": omega.list_agent_workflows(limit)}
+
+    @application.get("/omega/workflows/{workflow_id}", tags=["omega"])
+    def omega_get_workflow(workflow_id: str):
+        try:
+            return omega.get_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/approve", tags=["omega"])
+    def omega_approve_workflow(workflow_id: str, payload: OmegaWorkflowApproval):
+        try:
+            return omega.approve_agent_workflow(workflow_id, payload.approved_by)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/dispatch", tags=["omega"])
+    async def omega_dispatch_workflow(workflow_id: str):
+        try:
+            return await omega.dispatch_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/reconcile", tags=["omega"])
+    def omega_reconcile_workflow(workflow_id: str):
+        try:
+            return omega.reconcile_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/review", tags=["omega"])
+    def omega_review_workflow_step(
+        workflow_id: str, step_id: str, payload: OmegaWorkflowReview
+    ):
+        try:
+            return omega.review_agent_workflow_step(
+                workflow_id, step_id, **payload.model_dump()
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/steps/{step_id}/retry", tags=["omega"])
+    def omega_retry_workflow_step(workflow_id: str, step_id: str):
+        try:
+            return omega.retry_agent_workflow_step(workflow_id, step_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/pause", tags=["omega"])
+    def omega_pause_workflow(workflow_id: str, payload: OmegaWorkflowPause):
+        try:
+            return omega.pause_agent_workflow(workflow_id, payload.description, payload.severity)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/resume", tags=["omega"])
+    def omega_resume_workflow(workflow_id: str):
+        try:
+            return omega.resume_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.post("/omega/workflows/{workflow_id}/cancel", tags=["omega"])
+    def omega_cancel_workflow(workflow_id: str):
+        try:
+            return omega.cancel_agent_workflow(workflow_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/omega/status", tags=["omega"])
+    def omega_status() -> dict[str, object]:
+        """Return the central OMEGA control-plane status and truthful readiness."""
+        return omega.status()
+
+    @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
+    def omega_enable_module(module_id: str) -> dict[str, object]:
+        try:
+            item = omega.enable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
+
+    @application.post("/omega/modules/{module_id}/disable", tags=["omega"])
+    def omega_disable_module(module_id: str) -> dict[str, object]:
+        try:
+            item = omega.disable_module(module_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Module not found") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/config", tags=["kernel"])
     def list_kernel_config() -> dict[str, object]:
@@ -374,7 +763,7 @@ def create_app(
     @application.post("/kernel/modules", status_code=201, tags=["kernel"])
     def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
         try:
-            item = kernel.register_module(
+            item = omega.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies)
             )
         except ValueError as exc:
@@ -389,7 +778,7 @@ def create_app(
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
     def enable_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.enable_module(module_id)
+            item = omega.enable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -399,7 +788,7 @@ def create_app(
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
     def disable_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.disable_module(module_id)
+            item = omega.disable_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -423,7 +812,7 @@ def create_app(
     @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
     def unregister_kernel_module(module_id: str) -> dict[str, object]:
         try:
-            item = kernel.unregister_module(module_id)
+            item = omega.unregister_module(module_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -444,7 +833,7 @@ def create_app(
         module_id: str, payload: KernelCapabilityRequest
     ) -> dict[str, object]:
         try:
-            changed = kernel.grant_capability(module_id, payload.capability)
+            changed = omega.grant_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -456,7 +845,7 @@ def create_app(
         module_id: str, payload: KernelCapabilityRequest
     ) -> dict[str, object]:
         try:
-            changed = kernel.revoke_capability(module_id, payload.capability)
+            changed = omega.revoke_capability(module_id, payload.capability)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Module not found") from exc
         except ValueError as exc:
@@ -593,16 +982,7 @@ def create_app(
                 description=payload.description,
                 permissions=tuple(payload.permissions),
             )
-            application.state.plugin_engine.register(manifest)
-            kernel.store.save_plugin_manifest(
-                manifest.plugin_id, manifest.version, manifest.description, manifest.permissions
-            )
-            registered = kernel.registry.get(manifest.plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
+            omega.register_plugin(manifest)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return application.state.plugin_engine.get(payload.plugin_id)
@@ -610,26 +990,17 @@ def create_app(
     @application.delete("/plugins/{plugin_id}", tags=["plugins"])
     def unregister_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.unregister(plugin_id)
+            omega.unregister_module(plugin_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        kernel.store.delete_plugin_manifest(plugin_id)
-        kernel.store.delete_module(plugin_id)
-        kernel.record_event("kernel.plugin.unregistered", {"plugin_id": plugin_id})
         return {"plugin_id": plugin_id, "unregistered": True}
 
     @application.post("/plugins/{plugin_id}/enable", tags=["plugins"])
     def enable_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.enable(plugin_id)
-            registered = kernel.registry.get(plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
+            omega.enable_module(plugin_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -637,13 +1008,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/disable", tags=["plugins"])
     def disable_plugin(plugin_id: str) -> dict[str, object]:
         try:
-            application.state.plugin_engine.disable(plugin_id)
-            registered = kernel.registry.get(plugin_id)
-            if registered is not None:
-                kernel.store.save_module(
-                    registered.module_id, registered.version, registered.state.value,
-                    registered.dependencies
-                )
+            omega.disable_module(plugin_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -651,8 +1016,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/permissions/grant", tags=["plugins"])
     def grant_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
-            application.state.plugin_engine.grant_permission(plugin_id, payload.permission)
-            kernel.store.save_grant(plugin_id, payload.permission)
+            omega.grant_capability(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         except ValueError as exc:
@@ -662,8 +1026,7 @@ def create_app(
     @application.post("/plugins/{plugin_id}/permissions/revoke", tags=["plugins"])
     def revoke_plugin_permission(plugin_id: str, payload: PluginPermission) -> dict[str, object]:
         try:
-            application.state.plugin_engine.revoke_permission(plugin_id, payload.permission)
-            kernel.store.delete_grant(plugin_id, payload.permission)
+            omega.revoke_capability(plugin_id, payload.permission)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Plugin not found") from exc
         return application.state.plugin_engine.get(plugin_id)
@@ -797,8 +1160,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
-        worker = TaskWorker(store, application.state.ai_orchestrator)
-        completed = worker.run_task(task_id)
+        completed = application.state.task_worker.run_task(task_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
@@ -870,7 +1232,7 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         kernel.record_event("ai.tenant_task.execution_requested", {"task_id": task_id, "organization_id": organization_id})
-        completed = TaskWorker(store, application.state.ai_orchestrator).run_task(task_id)
+        completed = application.state.task_worker.run_task(task_id, tenant_id=context.organization_id)
         if completed is None:
             raise HTTPException(status_code=409, detail="Task was already claimed")
         if completed["status"] == "failed":
