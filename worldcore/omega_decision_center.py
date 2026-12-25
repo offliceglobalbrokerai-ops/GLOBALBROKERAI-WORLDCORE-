@@ -204,7 +204,16 @@ class DecisionStore:
         except (TypeError, ValueError) as exc:
             raise ValueError("decision payload must be JSON serializable") from exc
 
+    @staticmethod
+    def _validate_scope(tenant_id: str, case_id: str) -> None:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        if not isinstance(case_id, str) or not case_id.strip():
+            raise ValueError("case_id is required")
+
     def get(self, tenant_id: str, case_id: str) -> dict[str, Any] | None:
+        self._validate_scope(tenant_id, case_id)
+        tenant_id, case_id = tenant_id.strip(), case_id.strip()
         with self._lock, self._connect() as db:
             row = db.execute(
                 "SELECT state_json, revision, updated_at FROM omega_decision_state WHERE tenant_id=? AND case_id=?",
@@ -215,6 +224,12 @@ class DecisionStore:
         return {"state": json.loads(row["state_json"]), "revision": row["revision"], "updated_at": row["updated_at"]}
 
     def apply(self, tenant_id: str, case_id: str, subfunction_id: str, patch: dict[str, Any], expected_revision: int | None = None) -> dict[str, Any]:
+        self._validate_scope(tenant_id, case_id)
+        tenant_id, case_id = tenant_id.strip(), case_id.strip()
+        if not isinstance(subfunction_id, str) or not subfunction_id.strip():
+            raise ValueError("subfunction_id is required")
+        if not isinstance(patch, dict):
+            raise ValueError("decision state patch must be an object")
         now = datetime.now(timezone.utc).isoformat()
         patch_json = self._json(patch)
         with self._lock, self._connect() as db:
@@ -283,6 +298,8 @@ class DecisionStore:
         return {"valid": True, "checked_events": len(rows), "last_hash": previous_hash}
 
     def events(self, tenant_id: str, case_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        self._validate_scope(tenant_id, case_id)
+        tenant_id, case_id = tenant_id.strip(), case_id.strip()
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._lock, self._connect() as db:
@@ -366,6 +383,7 @@ class OmegaDecisionCenter:
             raise ValueError("tenant_id is required")
         if not isinstance(case_id, str) or not case_id.strip():
             raise ValueError("case_id is required")
+        tenant_id, case_id = tenant_id.strip(), case_id.strip()
         if payload is None:
             payload = {}
         elif not isinstance(payload, dict):
