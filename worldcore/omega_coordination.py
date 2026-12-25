@@ -473,7 +473,7 @@ class OmegaCoordinationEngine:
                 workflow_id, step_id, "succeeded",
                 result=task.get("result"), error=None,
             )
-            return self.reconcile(workflow_id)
+            return self.reconcile(workflow_id, tenant_id=task_tenant_id)
         self.store.set_step(
             workflow_id, step_id, "blocked",
             clear_task=True,
@@ -483,6 +483,7 @@ class OmegaCoordinationEngine:
             workflow_id,
             findings.strip() or "Independent auditor requested revision",
             "high" if outcome == "rejected" else "medium",
+            tenant_id=task_tenant_id,
         )
 
     def retry_step(
