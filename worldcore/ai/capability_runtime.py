@@ -380,8 +380,7 @@ class CapabilityExecutionRuntime:
         if verb in {
             "Status Inspection", "Inventory", "Availability Assessment",
             "Readiness Check", "Performance Snapshot", "Workload Snapshot",
-            "Queue Inspection", "Workload Summary", "Result Collection",
-            "Completion Review", "Retention Inspection", "Inspection",
+            "Queue Inspection", "Workload Summary", "Inspection",
             "Status Reporting", "Oversight Reporting", "Lifecycle Review",
         }:
             return self._result(
@@ -408,6 +407,45 @@ class CapabilityExecutionRuntime:
                     raise ValueError("provider/model routes must be unique")
                 seen.add(key)
             return self._result(definition, tenant_id, "routes_validated", route_count=len(routes))
+
+        if verb == "Validation" and definition.handler_domain == "requests":
+            prompt = payload.get("prompt")
+            provider = payload.get("provider")
+            model = payload.get("model")
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("prompt must be a non-empty string")
+            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                raise ValueError("provider must be explicitly selected from available providers")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("model must be explicitly selected")
+            return self._result(
+                definition, tenant_id, "valid",
+                provider=provider, model=model, prompt_length=len(prompt),
+            )
+
+        if verb == "Validation" and definition.handler_domain == "workflows":
+            objective = payload.get("objective")
+            attempts = payload.get("max_attempts", 3)
+            if not isinstance(objective, str) or not objective.strip():
+                raise ValueError("objective must be a non-empty string")
+            if isinstance(attempts, bool) or not isinstance(attempts, int) or not 1 <= attempts <= 10:
+                raise ValueError("max_attempts must be between 1 and 10")
+            return self._result(
+                definition, tenant_id, "valid",
+                objective_length=len(objective), max_attempts=attempts,
+            )
+
+        if verb == "Compatibility Check" and definition.handler_domain == "models":
+            provider = payload.get("provider")
+            model = payload.get("model")
+            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                raise ValueError("provider is unavailable")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("model must be explicitly selected")
+            return self._result(
+                definition, tenant_id, "compatible",
+                provider=provider, model=model,
+            )
 
         if verb in {
             "Configuration Validation", "Validation", "Compatibility Check",
@@ -490,6 +528,21 @@ class CapabilityExecutionRuntime:
                     "bound_handler": True,
                 },
                 available_providers=list(self.orchestrator.available_providers()),
+            )
+
+        if verb == "Tenant Ownership Check" and definition.handler_domain == "workflows":
+            workflow_id = payload.get("workflow_id")
+            if not isinstance(workflow_id, str) or not workflow_id.strip():
+                raise ValueError("workflow_id is required")
+            if self.omega_control_plane is None:
+                raise RuntimeError("OMEGA workflow runtime is not attached")
+            workflow = self.omega_control_plane.get_agent_workflow(
+                workflow_id, tenant_id=tenant_id
+            )
+            return self._result(
+                definition, tenant_id, "ownership_verified",
+                workflow_id=workflow_id, owner_tenant_id=tenant_id,
+                workflow_status=workflow.get("status"),
             )
 
         if verb in {
@@ -910,6 +963,64 @@ class CapabilityExecutionRuntime:
             )
 
         # Task distribution and priority controls.
+        if verb == "Readiness Check" and definition.handler_domain == "processes" and payload.get("task_id"):
+            task_id = str(payload["task_id"])
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            dependencies = self.task_store.list_task_dependencies(task_id, tenant_id=tenant_id) or []
+            ready = task["status"] == "queued" and all(item["status"] == "succeeded" for item in dependencies)
+            return self._result(
+                definition, tenant_id, "ready" if ready else "blocked",
+                task_id=task_id, ready=ready, dependencies=dependencies,
+            )
+
+        if verb == "Result Collection":
+            if definition.handler_domain in {"tasks"}:
+                task_id = payload.get("task_id")
+                if not isinstance(task_id, str) or not task_id.strip():
+                    raise ValueError("task_id is required")
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("Task not found in tenant")
+                return self._result(
+                    definition, tenant_id, "result_collected",
+                    task_id=task_id, status=task["status"],
+                    result=task.get("result"), error=task.get("error"),
+                )
+            results = payload.get("results")
+            if not isinstance(results, list):
+                raise ValueError("results must be a list")
+            return self._result(
+                definition, tenant_id, "results_collected",
+                result_count=len(results), results=results,
+            )
+
+        if verb == "Completion Review":
+            task_id = payload.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+            if task is None:
+                raise KeyError("Task not found in tenant")
+            return self._result(
+                definition, tenant_id, "reviewed",
+                task_id=task_id, terminal=task["status"] in {"succeeded", "failed"},
+                status=task["status"], has_result=bool(task.get("result")),
+                has_error=bool(task.get("error")),
+            )
+
+        if verb == "Retention Inspection":
+            tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+            return self._result(
+                definition, tenant_id, "retention_inspected",
+                record_count=len(tasks), oldest_created_at=min(
+                    (item["created_at"] for item in tasks if item.get("created_at")),
+                    default=None,
+                ),
+                deletion_performed=False,
+            )
+
         if verb == "Tenant Isolation":
             task_id = payload.get("task_id")
             if not isinstance(task_id, str) or not task_id.strip():
