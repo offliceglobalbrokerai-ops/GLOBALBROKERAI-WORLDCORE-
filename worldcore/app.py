@@ -15,6 +15,7 @@ from worldcore.auth.rate_limit import AuthRateLimiter
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
+from worldcore.ai.subfunction_registry import SubfunctionRegistry
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
@@ -254,6 +255,7 @@ def create_app(
     application.state.intelligence_store = IntelligenceStore(database_path)
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
+    application.state.ai_subfunction_registry = SubfunctionRegistry(database_path)
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
@@ -291,6 +293,44 @@ def create_app(
         application.state.tenant_plugin_packages,
         application.state.plugin_process_supervisor,
     )
+
+    @application.get("/ai/orchestrator/subfunctions/summary", tags=["ai-orchestrator"])
+    def ai_subfunction_summary() -> dict[str, object]:
+        """Expose catalogue coverage without implying implementation completion."""
+        return application.state.ai_subfunction_registry.summary()
+
+    @application.get("/ai/orchestrator/subfunctions", tags=["ai-orchestrator"])
+    def list_ai_subfunctions(
+        area_id: str | None = None,
+        status: str | None = None,
+        limit: int = Query(default=100, ge=1, le=1000),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, object]:
+        try:
+            items = application.state.ai_subfunction_registry.list(
+                area_id=area_id, status=status, limit=limit, offset=offset
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"items": items, "limit": limit, "offset": offset}
+
+    @application.get("/ai/orchestrator/subfunctions/{subfunction_id}", tags=["ai-orchestrator"])
+    def get_ai_subfunction(subfunction_id: str) -> dict[str, object]:
+        item = application.state.ai_subfunction_registry.get(subfunction_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Subfunction not found")
+        return item
+
+    @application.get("/ai/orchestrator/subfunctions/{subfunction_id}/audit", tags=["ai-orchestrator"])
+    def ai_subfunction_audit(
+        subfunction_id: str, limit: int = Query(default=100, ge=1, le=500)
+    ) -> dict[str, object]:
+        item = application.state.ai_subfunction_registry.get(subfunction_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Subfunction not found")
+        return {"events": application.state.ai_subfunction_registry.audit(
+            subfunction_id, limit=limit
+        )}
 
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
