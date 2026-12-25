@@ -5,8 +5,6 @@ type Branch = { name: string; head_sha: string; category: string; status: string
 type PullRequest = { number: number; title: string; draft: boolean; head_branch: string; base_branch: string; html_url: string; status: string };
 type Submodule = { name: string; path: string; url: string; branch: string; integration_status: string; verified: boolean };
 type Inventory = { snapshot: { branch_count: number; open_pull_request_count: number; submodule_count: number }; branches: Branch[]; pull_requests: PullRequest[]; submodules: Submodule[] };
-type Node = { id: string; title: string; description: string; children: string[] };
-
 const modules: Node[] = [
   { id: "control", title: "00 · CONTROL CENTER", description: "Centrální evidence, závislosti a dokončení", children: ["Unified registry", "Evidence větví a PR", "Mapa závislostí", "Unfinished Work Register", "Testovací a bezpečnostní důkazy"] },
   { id: "omega", title: "01 · OMEGA – CENTRAL BRAIN", description: "Samostatný řídicí mozek platformy", children: ["Central Control Plane", "Decision Center", "Governance & Security", "Execution & Automation", "Evidence & Subfunction Control", "Další funkce OMEGA – inventura názvů a ID"] },
