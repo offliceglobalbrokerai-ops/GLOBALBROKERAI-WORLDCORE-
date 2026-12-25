@@ -777,17 +777,20 @@ def create_app(
         return {"providers": list(application.state.ai_orchestrator.available_providers())}
 
     @application.post("/tasks", status_code=201, tags=["tasks"])
-    def create_task(payload: TaskCreate) -> dict[str, object]:
-        """Persist a queued task; execution is a separate explicit operation."""
+    def create_task(payload: TaskCreate, request: Request) -> dict[str, object]:
+        """Persist a task owned by the authenticated account."""
+        user, _ = require_account(request)
         return application.state.task_store.create_task(
-            prompt=payload.prompt, provider=payload.provider, model=payload.model
+            prompt=payload.prompt, provider=payload.provider, model=payload.model,
+            owner_user_id=str(user["user_id"]),
         )
 
     @application.post("/tasks/{task_id}/run", tags=["tasks"])
-    def run_task(task_id: str) -> dict[str, object]:
-        """Run one queued task through the shared worker implementation."""
+    def run_task(task_id: str, request: Request) -> dict[str, object]:
+        """Run only a task belonging to the authenticated account."""
+        user, _ = require_account(request)
         store = application.state.task_store
-        task = store.get_task(task_id)
+        task = store.get_task(task_id, owner_user_id=str(user["user_id"]))
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         if task["status"] != "queued":
@@ -796,7 +799,7 @@ def create_app(
             kernel.require_capability(application.state.ai_runtime_module_id, application.state.ai_runtime_capability)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
-        kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"]})
+        kernel.record_event("ai.task.execution_requested", {"task_id": task_id, "provider": task["provider"], "model": task["model"], "owner_user_id": str(user["user_id"])})
         worker = TaskWorker(store, application.state.ai_orchestrator)
         completed = worker.run_task(task_id)
         if completed is None:
@@ -808,12 +811,18 @@ def create_app(
         return completed
 
     @application.get("/tasks", tags=["tasks"])
-    def list_tasks(limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
-        return {"tasks": application.state.task_store.list_tasks(limit=limit)}
+    def list_tasks(request: Request, limit: int = Query(default=50, ge=1, le=200)) -> dict[str, object]:
+        user, _ = require_account(request)
+        return {"tasks": application.state.task_store.list_tasks(
+            limit=limit, owner_user_id=str(user["user_id"])
+        )}
 
     @application.get("/tasks/{task_id}", tags=["tasks"])
-    def get_task(task_id: str) -> dict[str, object]:
-        task = application.state.task_store.get_task(task_id)
+    def get_task(task_id: str, request: Request) -> dict[str, object]:
+        user, _ = require_account(request)
+        task = application.state.task_store.get_task(
+            task_id, owner_user_id=str(user["user_id"])
+        )
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found")
         return task
