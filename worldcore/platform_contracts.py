@@ -33,7 +33,9 @@ def parse_version(value: str) -> tuple[int, int, int]:
 
 def _required_text(value: str, field_name: str, max_length: int = 128) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > max_length:
-        raise ContractValidationError(f"{field_name} must be non-empty and at most {max_length} characters")
+        raise ContractValidationError(
+            f"{field_name} must be non-empty and at most {max_length} characters"
+        )
     return value.strip()
 
 
