@@ -36,6 +36,25 @@ def test_execution_center_is_connected_to_global_catalog(tmp_path):
         kernel.close()
 
 
+def test_execution_capabilities_report_real_routes_and_placeholders(tmp_path):
+    kernel = Kernel(tmp_path / "execution-capabilities.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        capabilities = omega.list_execution_function_capabilities()
+        assert capabilities["total"] == 100
+        assert capabilities["dispatch_routes"] == 100
+        assert capabilities["implemented_stateful_routes"] == 7
+        assert capabilities["record_only_placeholder_routes"] == 93
+        assert capabilities["distinct_handler_kinds"] == 8
+        assert capabilities["dispatch_enabled"] is False
+        assert capabilities["execution_authorized"] is False
+        assert capabilities["coverage"]["valid"] is True
+        assert capabilities["coverage"]["missing_sequences"] == []
+        assert capabilities["coverage"]["duplicate_sequences"] == []
+    finally:
+        kernel.close()
+
+
 def test_execution_task_lifecycle_is_persistent_and_audited(tmp_path):
     database = tmp_path / "execution-tasks.db"
     kernel = Kernel(database)
