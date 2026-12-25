@@ -5,6 +5,7 @@ export default function OmegaWorldTestXPanel() {
   const [status, setStatus] = useState<OmegaWorldTestXStatus | null>(null);
   const [report, setReport] = useState<OmegaWorldTestXReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedProfile, setSelectedProfile] = useState("functional");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -24,16 +25,16 @@ export default function OmegaWorldTestXPanel() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function runAcceptance() {
+  async function runProfile(profileId: string) {
     setBusy(true);
     setError("");
-    setMessage("Acceptance suite is running locally. This may take several minutes.");
+    setMessage("Vybraná testovací sada běží lokálně. Může to trvat několik minut.");
     try {
-      const result = await api.omegaWorldTestXRun();
+      const result = await api.omegaWorldTestXRunProfile(profileId);
       setReport(result.report);
       setMessage(result.report.status === "passed"
-        ? "Acceptance suite completed successfully."
-        : "Acceptance suite completed with failures. Review the evidence below.");
+        ? "Testovací sada byla dokončena úspěšně."
+        : "Testovací sada skončila s chybami. Prohlédněte si výsledky.");
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Acceptance run failed");
@@ -50,7 +51,22 @@ export default function OmegaWorldTestXPanel() {
         <div><p className="eyebrow">TESTING & EVIDENCE</p><h2>OMEGA WORLD TEST X</h2></div>
         <span className={status?.ready ? "status-good" : "status-bad"}>{status?.ready ? "RUNNER READY" : "NOT READY"}</span>
       </div>
-      <p className="muted">Samostatné lokální testovací centrum. Spouští pevně určenou OMEGA acceptance suite, ne libovolný kód.</p>
+      <p className="muted">Lokální testovací centrum. Každá sekce spouští pouze předem povolené testovací soubory projektu.</p>
+      <div className="omega-profile-grid">
+        {(status?.profiles ?? []).map((profile) => (
+          <button
+            className={selectedProfile === profile.profile_id ? "omega-profile-card active" : "omega-profile-card"}
+            key={profile.profile_id}
+            type="button"
+            disabled={!profile.ready || busy}
+            onClick={() => setSelectedProfile(profile.profile_id)}
+          >
+            <strong>{profile.title}</strong>
+            <small>{profile.description}</small>
+            <span>{profile.ready ? `${profile.available_suite_count} sad připraveno` : profile.implemented ? `Chybí ${profile.missing_suites.length} sad` : "Zatím není implementováno"}</span>
+          </button>
+        ))}
+      </div>
       <div className="omega-test-status-grid">
         <div><strong>{status?.declared_test_count ?? "—"}</strong><small>deklarované testy</small></div>
         <div><strong>{status?.suite_available ? "ANO" : "NE"}</strong><small>akceptační sada</small></div>
@@ -58,8 +74,8 @@ export default function OmegaWorldTestXPanel() {
         <div><strong>{report ? report.status.toUpperCase() : "—"}</strong><small>poslední výsledek</small></div>
       </div>
       <div className="omega-test-actions">
-        <button className="primary" type="button" onClick={() => void runAcceptance()} disabled={busy || !status?.ready}>
-          {busy ? "Probíhá testování…" : "Spustit akceptační test"}
+        <button className="primary" type="button" onClick={() => void runProfile(selectedProfile)} disabled={busy || !status?.profiles.find((item) => item.profile_id === selectedProfile)?.ready}>
+          {busy ? "Probíhá testování…" : "Spustit vybranou sadu"}
         </button>
         <button className="secondary" type="button" onClick={() => void refresh()} disabled={busy}>Obnovit stav</button>
       </div>
@@ -68,7 +84,7 @@ export default function OmegaWorldTestXPanel() {
       {error && <p className="alert" role="alert">{error}</p>}
       {report && <>
         <div className="omega-test-result-heading">
-          <div><p className="eyebrow">LATEST ACCEPTANCE REPORT</p><h3 className={report.status === "passed" ? "status-good" : "status-bad"}>{report.status.toUpperCase()}</h3></div>
+          <div><p className="eyebrow">POSLEDNÍ VÝSLEDEK · {report.profile_title ?? report.profile ?? "TEST"}</p><h3 className={report.status === "passed" ? "status-good" : "status-bad"}>{report.status.toUpperCase()}</h3></div>
           <span className="tag">{report.duration_seconds.toFixed(2)} s</span>
         </div>
         <div className="omega-test-counts">
