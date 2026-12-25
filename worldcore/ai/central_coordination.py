@@ -16,6 +16,7 @@ from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
 from worldcore.ai.central_coordination_catalog import CATALOG
 from worldcore.agents import list_agents
 from worldcore.ai.capability_runtime import CapabilityExecutionRuntime
+from worldcore.ai_orchestrator_batch_registry import AIOrchestratorBatchRegistry
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,7 @@ class CentralCoordinationRuntime:
             omega_control_plane=omega_control_plane,
             task_worker=task_worker,
         )
+        self.batch_registry = AIOrchestratorBatchRegistry()
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -153,14 +155,125 @@ class CentralCoordinationRuntime:
             for item in SUBFUNCTIONS
         ]
 
+    def list_batch_subfunctions(self, parent_id: str | None = None) -> list[dict[str, Any]]:
+        """List the registered 005–008 entries with their live OMEGA connection state."""
+        items = self.batch_registry.list_subfunctions(parent_id)
+        runtime = (
+            getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+            if self.omega_control_plane is not None else None
+        )
+        return [
+            {
+                **item,
+                "main_function": self.batch_registry.get_parent(item["parent_function_id"])["name"],
+                "runtime_status": (
+                    "shared_runtime_connected"
+                    if runtime is not None
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
+                    else "registered_not_connected"
+                ),
+                "handler_registered": (
+                    runtime is not None
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
+                ),
+                "execution_available": (
+                    runtime is not None
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
+                ),
+                "external_dispatch_enabled": False,
+            }
+            for item in items
+        ]
+
+    def list_all_subfunctions(self) -> list[dict[str, Any]]:
+        """List function 001 and the connected catalogs 005–008 in one view."""
+        return self.list_subfunctions() + self.list_batch_subfunctions()
+
+    def _execute_batch_subfunction(
+        self, subfunction_id: str, *, action: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        item = self.batch_registry.get_subfunction(subfunction_id)
+        if item is None:
+            raise UnknownSubfunction(subfunction_id)
+        if action == "inspect":
+            runtime = (
+                getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+                if self.omega_control_plane is not None else None
+            )
+            handler_registered = (
+                runtime is not None
+                and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+            )
+            return {
+                **item,
+                "main_function": self.batch_registry.get_parent(item["parent_function_id"])["name"],
+                "runtime_status": (
+                    "shared_runtime_connected" if handler_registered
+                    else "registered_not_connected"
+                ),
+                "handler_registered": handler_registered,
+            }
+        if action == "status":
+            return {
+                "subfunction": item,
+                "registry_validation": self.batch_registry.validate(),
+                "omega_attached": self.omega_control_plane is not None,
+                "external_dispatch_enabled": False,
+            }
+        if action != "run":
+            raise UnsupportedSubfunctionOperation(
+                f"Action {action!r} is not available for {subfunction_id}; "
+                "use inspect, status or run"
+            )
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA batch runtime is not attached")
+        runtime = getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+        if (
+            runtime is None
+            or item["group_number"] not in runtime._handlers.get(item["parent_function_id"], {})
+        ):
+            raise RuntimeError(f"No executable domain handler is bound for {subfunction_id}")
+        tenant_id = payload.get("tenant_id")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required and must be a non-empty string")
+        return self.omega_control_plane.execute_ai_orchestrator_batch_subfunction(
+            subfunction_id, payload, tenant_id=tenant_id
+        )
+
     def status(self) -> dict[str, Any]:
         connected = sum(
             self._runtime_status(item.operation) == "shared_runtime_connected"
             for item in SUBFUNCTIONS
         )
+        batch_validation = self.batch_registry.validate()
+        batch_runtime = (
+            getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+            if self.omega_control_plane is not None else None
+        )
+        connected_batch_subfunctions = (
+            sum(
+                len(batch_runtime._handlers.get(parent_id, {})) * 20
+                for parent_id in batch_validation["per_function"]
+            )
+            if batch_runtime is not None else 0
+        )
         return {
             "main_function": "001. AI Orchestrator – Central AI Coordination",
             "registered_subfunctions": len(SUBFUNCTIONS),
+            "connected_batch_functions": batch_validation["main_function_count"],
+            "registered_batch_subfunctions": batch_validation["subfunction_count"],
+            "connected_batch_subfunctions": connected_batch_subfunctions,
+            "registered_batch_domain_handlers": (
+                sum(len(handlers) for handlers in batch_runtime._handlers.values())
+                if batch_runtime is not None else 0
+            ),
+            "batch_runtime_connected": connected_batch_subfunctions == 2000,
             "named_subfunctions": sum(
                 bool(item.name and item.description) for item in SUBFUNCTIONS
             ),
@@ -267,10 +380,15 @@ class CentralCoordinationRuntime:
         action: str,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        data = payload or {}
+        if subfunction_id.startswith(("ai_orchestrator.005.", "ai_orchestrator.006.",
+                                      "ai_orchestrator.007.", "ai_orchestrator.008.")):
+            return self._execute_batch_subfunction(
+                subfunction_id, action=action, payload=data
+            )
         spec = SUBFUNCTION_BY_ID.get(subfunction_id)
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
-        data = payload or {}
         tenant_id = data.get("tenant_id")
 
         if action == "run":
@@ -786,10 +904,15 @@ class CentralCoordinationRuntime:
         action: str,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        data = payload or {}
+        if subfunction_id.startswith(("ai_orchestrator.005.", "ai_orchestrator.006.",
+                                      "ai_orchestrator.007.", "ai_orchestrator.008.")):
+            return self._execute_batch_subfunction(
+                subfunction_id, action=action, payload=data
+            )
         spec = SUBFUNCTION_BY_ID.get(subfunction_id)
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
-        data = payload or {}
         tenant_id = data.get("tenant_id")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required and must be a non-empty string")

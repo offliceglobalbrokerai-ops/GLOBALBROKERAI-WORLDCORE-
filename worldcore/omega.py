@@ -26,6 +26,8 @@ from worldcore.omega_governance_function import (
 )
 from worldcore.omega_execution_function import OmegaExecutionFunctionRuntime
 from worldcore.omega_execution_function_registry import OmegaExecutionFunctionRegistry
+from worldcore.ai_orchestrator_batch_registry import AIOrchestratorBatchRegistry
+from worldcore.ai_orchestrator_batch_runtime import AIOrchestratorBatchRuntime
 from worldcore.omega_evidence_function import OmegaEvidenceFunctionRuntime
 from worldcore.omega_evidence_function_registry import OmegaEvidenceFunctionRegistry
 from worldcore.omega_service_bindings import build_native_service_bindings
@@ -95,6 +97,10 @@ class OmegaControlPlane:
         self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
         self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
+        self.ai_orchestrator_batch_registry = AIOrchestratorBatchRegistry()
+        self.ai_orchestrator_batch_runtime = AIOrchestratorBatchRuntime(
+            kernel.store.database_path, self.ai_orchestrator_batch_registry
+        )
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
@@ -625,6 +631,32 @@ class OmegaControlPlane:
     def subfunction_evidence_activity(self, function_id: str, limit: int = 100):
         self._require_authority()
         return self.evidence_function_runtime.list_activity(function_id, limit)
+
+    def list_ai_orchestrator_batch_functions(self) -> dict[str, Any]:
+        """List AI Orchestrator main functions 005–008 and their 2,000 subfunctions."""
+        self._require_authority()
+        return {
+            "parents": self.ai_orchestrator_batch_registry.parents,
+            "subfunctions": self.ai_orchestrator_batch_registry.list_subfunctions(),
+            "validation": self.ai_orchestrator_batch_registry.validate(),
+        }
+
+    def execute_ai_orchestrator_batch_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None,
+        *, tenant_id: str,
+    ) -> dict[str, Any]:
+        """Execute one bounded local operation from AI Orchestrator functions 005–008."""
+        self._require_authority()
+        result = self.ai_orchestrator_batch_runtime.execute(
+            function_id, payload, tenant_id=tenant_id
+        )
+        self.kernel.record_event(
+            "ai_orchestrator.batch_subfunction.executed",
+            {"function_id": function_id, "tenant_id": tenant_id,
+             "status": result.get("status"), "external_dispatch": False},
+            actor_id="omega",
+        )
+        return result
 
     def list_execution_functions(self) -> dict[str, Any]:
         """List the fourth OMEGA main function and its 500 linked subfunctions."""
