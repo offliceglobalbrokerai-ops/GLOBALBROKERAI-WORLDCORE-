@@ -1,0 +1,8 @@
+{
+  "id": "test001",
+  "action": "CHECK_PYTHON",
+  "exit_code": 0,
+  "duration_seconds": 0.018,
+  "timestamp": "2026-12-25T14:56:34.303791+00:00",
+  "output": "Python 3.14.11\n"
+}
