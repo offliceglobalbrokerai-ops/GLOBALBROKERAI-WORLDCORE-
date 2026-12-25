@@ -15,6 +15,7 @@ from worldcore.database import TaskStore
 from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
 from worldcore.ai.central_coordination_catalog import CATALOG
 from worldcore.agents import list_agents
+from worldcore.ai.capability_runtime import CapabilityExecutionRuntime
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,15 @@ class CentralCoordinationRuntime:
         self.omega_control_plane = omega_control_plane
         self.task_worker = task_worker
         self.evidence_store = evidence_store or CoordinationEvidenceStore(task_store.database_path)
+        self.capability_runtime = CapabilityExecutionRuntime(
+            database_path=task_store.database_path,
+            orchestrator=orchestrator,
+            task_store=task_store,
+            evidence_store=self.evidence_store,
+            agent_fleet=agent_fleet,
+            omega_control_plane=omega_control_plane,
+            task_worker=task_worker,
+        )
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -128,6 +138,7 @@ class CentralCoordinationRuntime:
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
+                "capability_handler_registered": item.capability_key in self.capability_runtime.handlers,
             }
             for item in SUBFUNCTIONS
         ]
@@ -147,6 +158,8 @@ class CentralCoordinationRuntime:
                 for group in dict.fromkeys(item.group for item in SUBFUNCTIONS)
             },
             "shared_runtime_connected_subfunctions": connected,
+            "registered_executable_handlers": len(self.capability_runtime.handlers),
+            "capability_contracts_connected": len(self.capability_runtime.handlers),
             "independently_implemented_subfunctions": 0,
             "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
             "providers": list(self.orchestrator.available_providers()),
@@ -195,6 +208,13 @@ class CentralCoordinationRuntime:
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
         data = payload or {}
+
+        if action == "run":
+            return self.capability_runtime.execute(
+                subfunction_id,
+                tenant_id=str(data.get("tenant_id", "")),
+                payload=data,
+            )
 
         if action == "inspect":
             return {
