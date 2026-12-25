@@ -13,6 +13,7 @@ from typing import Any
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.database import TaskStore
 from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
+from worldcore.ai.central_coordination_catalog import CATALOG
 from worldcore.agents import list_agents
 
 
@@ -21,6 +22,9 @@ class SubfunctionSpec:
     subfunction_id: str
     name: str
     group: str
+    domain: str
+    description: str
+    capability_key: str
     operation: str
 
 
@@ -69,14 +73,16 @@ def _operation_for(sequence: int) -> str:
 def _build_catalog() -> tuple[SubfunctionSpec, ...]:
     return tuple(
         SubfunctionSpec(
-            subfunction_id=f"001.{sequence:03d}",
-            name=f"AI Orchestrator central coordination subfunction {sequence:03d}",
-            group=_group_for(sequence),
-            operation=_operation_for(sequence),
+            subfunction_id=f"001.{item.sequence:03d}",
+            name=item.name,
+            group=item.group,
+            domain=item.domain,
+            description=item.description,
+            capability_key=item.capability_key,
+            operation=item.handler_domain,
         )
-        for sequence in range(1, 501)
+        for item in CATALOG
     )
-
 
 SUBFUNCTIONS = _build_catalog()
 SUBFUNCTION_BY_ID = {item.subfunction_id: item for item in SUBFUNCTIONS}
@@ -113,6 +119,9 @@ class CentralCoordinationRuntime:
                 "id": item.subfunction_id,
                 "name": item.name,
                 "group": item.group,
+                "domain": item.domain,
+                "description": item.description,
+                "capability_key": item.capability_key,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
@@ -128,6 +137,12 @@ class CentralCoordinationRuntime:
         return {
             "main_function": "001. AI Orchestrator – Central AI Coordination",
             "registered_subfunctions": len(SUBFUNCTIONS),
+            "named_subfunctions": sum(bool(item.name and item.description) for item in SUBFUNCTIONS),
+            "unique_capability_keys": len({item.capability_key for item in SUBFUNCTIONS}),
+            "group_counts": {
+                group: sum(item.group == group for item in SUBFUNCTIONS)
+                for group in dict.fromkeys(item.group for item in SUBFUNCTIONS)
+            },
             "shared_runtime_connected_subfunctions": connected,
             "independently_implemented_subfunctions": 0,
             "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
@@ -183,6 +198,9 @@ class CentralCoordinationRuntime:
                 "id": spec.subfunction_id,
                 "name": spec.name,
                 "group": spec.group,
+                "domain": spec.domain,
+                "description": spec.description,
+                "capability_key": spec.capability_key,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": spec.operation,
                 "runtime_status": self._runtime_status(spec.operation),
