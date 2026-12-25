@@ -46,6 +46,7 @@ class OmegaExternalConnectorTransport:
             allow_nan=False,
         ).encode("utf-8")
         return hashlib.sha256(canonical).hexdigest()
+
     @staticmethod
     def _prefix(connector_id: str) -> str:
         if (
