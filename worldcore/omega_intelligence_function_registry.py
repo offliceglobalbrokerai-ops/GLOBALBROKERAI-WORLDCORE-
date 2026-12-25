@@ -133,7 +133,7 @@ class OmegaIntelligenceFunctionRegistry:
             "kind": "subfunction",
             "sequence": i,
             "status": "registered",
-            "execution_status": "adapter_required",
+            "execution_status": "native_local_handler",
         } for i, name in enumerate(_NAMES, 1))
         self.validate()
 
