@@ -245,12 +245,28 @@ class CentralCoordinationRuntime:
             for item in SUBFUNCTIONS
         )
         batch_validation = self.batch_registry.validate()
+        batch_runtime = (
+            getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+            if self.omega_control_plane is not None else None
+        )
+        connected_batch_subfunctions = (
+            sum(
+                len(batch_runtime._handlers.get(parent_id, {})) * 20
+                for parent_id in batch_validation["per_function"]
+            )
+            if batch_runtime is not None else 0
+        )
         return {
             "main_function": "001. AI Orchestrator – Central AI Coordination",
             "registered_subfunctions": len(SUBFUNCTIONS),
             "connected_batch_functions": batch_validation["main_function_count"],
             "registered_batch_subfunctions": batch_validation["subfunction_count"],
-            "batch_runtime_connected": self.omega_control_plane is not None,
+            "connected_batch_subfunctions": connected_batch_subfunctions,
+            "registered_batch_domain_handlers": (
+                sum(len(handlers) for handlers in batch_runtime._handlers.values())
+                if batch_runtime is not None else 0
+            ),
+            "batch_runtime_connected": connected_batch_subfunctions == 2000,
             "named_subfunctions": sum(
                 bool(item.name and item.description) for item in SUBFUNCTIONS
             ),
