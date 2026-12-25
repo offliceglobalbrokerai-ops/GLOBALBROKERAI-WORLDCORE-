@@ -16,6 +16,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from omega_world_test_x.profiles import PROFILES, describe_profiles, suite_paths
+
 router = APIRouter(tags=["omega-world-test-x"])
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 _ACCEPTANCE_SUITE = _REPOSITORY_ROOT / "tests" / "test_omega_world_class_acceptance.py"
@@ -43,6 +45,7 @@ def omega_world_test_x_status() -> dict[str, Any]:
         "ready": suite_available and pytest_available,
         "execution": "local fixed-suite subprocess",
         "latest_report_available": _LATEST_REPORT is not None,
+        "profiles": describe_profiles(_REPOSITORY_ROOT / "tests"),
     }
 
 
@@ -54,12 +57,15 @@ def omega_world_test_x_latest() -> dict[str, Any]:
     return {"report": _LATEST_REPORT}
 
 
-@router.post("/omega-world-test-x/run")
-def omega_world_test_x_run() -> dict[str, Any]:
+def _execute_profile(profile_id: str) -> dict[str, Any]:
     """Run only the repository-owned OMEGA acceptance suite and return its evidence."""
     global _LATEST_REPORT
-    if not _ACCEPTANCE_SUITE.is_file():
-        raise HTTPException(status_code=404, detail="OMEGA acceptance suite is not present")
+    try:
+        suite_paths(profile_id, _REPOSITORY_ROOT / "tests")
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if importlib.util.find_spec("pytest") is None:
         raise HTTPException(status_code=503, detail="pytest is unavailable; install the project dev dependencies")
     if not _RUN_LOCK.acquire(blocking=False):
@@ -70,6 +76,7 @@ def omega_world_test_x_run() -> dict[str, Any]:
             command = [
                 sys.executable, "-m", "omega_world_test_x.cli", "run",
                 "--repo-root", str(_REPOSITORY_ROOT),
+                "--profile", profile_id,
                 "--report", str(report_path),
             ]
             try:
@@ -89,6 +96,7 @@ def omega_world_test_x_run() -> dict[str, Any]:
             report = json.loads(report_path.read_text(encoding="utf-8"))
             _LATEST_REPORT = report
             return {
+                "profile": profile_id,
                 "report": report,
                 "process_exit_code": completed.returncode,
                 "stdout": completed.stdout[-8000:],
@@ -96,3 +104,17 @@ def omega_world_test_x_run() -> dict[str, Any]:
             }
     finally:
         _RUN_LOCK.release()
+
+
+@router.post("/omega-world-test-x/run")
+def omega_world_test_x_run() -> dict[str, Any]:
+    """Run the default functional acceptance profile."""
+    return _execute_profile("functional")
+
+
+@router.post("/omega-world-test-x/run/{profile_id}")
+def omega_world_test_x_run_profile(profile_id: str) -> dict[str, Any]:
+    """Run one allowlisted OMEGA test profile."""
+    if profile_id not in PROFILES:
+        raise HTTPException(status_code=404, detail="Unknown OMEGA WORLD TEST X profile")
+    return _execute_profile(profile_id)
