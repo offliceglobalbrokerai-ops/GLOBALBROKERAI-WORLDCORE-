@@ -15,6 +15,7 @@ from worldcore.platform_contracts import (
 
 
 PrincipalAuthorizer = Callable[[str, str, str | None, str], bool]
+IdempotencyClaim = Callable[[str, str], bool]
 
 
 class GovernedOrchestratorBridge:
@@ -28,6 +29,7 @@ class GovernedOrchestratorBridge:
         omega_control_plane: Any,
         orchestrator_runtime: Any,
         principal_authorizer: PrincipalAuthorizer,
+        idempotency_claim: IdempotencyClaim,
     ) -> None:
         if omega_control_plane is None or not hasattr(omega_control_plane, "kernel"):
             raise ValueError("an OMEGA control plane with a kernel is required")
@@ -37,9 +39,12 @@ class GovernedOrchestratorBridge:
             raise ValueError("an executable AI Orchestrator runtime is required")
         if not callable(principal_authorizer):
             raise ValueError("principal_authorizer callback is required")
+        if not callable(idempotency_claim):
+            raise ValueError("idempotency_claim callback is required")
         self.omega = omega_control_plane
         self.runtime = orchestrator_runtime
         self.principal_authorizer = principal_authorizer
+        self.idempotency_claim = idempotency_claim
 
     def dispatch(
         self,
@@ -79,6 +84,10 @@ class GovernedOrchestratorBridge:
         )
         if principal_allowed is not True:
             raise PermissionError("principal is not authorized for this tenant operation")
+        if request.idempotency_key is None:
+            raise ContractValidationError("idempotency_key is required for orchestrator dispatch")
+        if self.idempotency_claim(request.tenant_id, request.idempotency_key) is not True:
+            raise PermissionError("idempotency key was already used or could not be claimed")
 
         # Commit a minimal audit event before dispatch. Prompt/payload contents are
         # deliberately excluded from the kernel audit record.
