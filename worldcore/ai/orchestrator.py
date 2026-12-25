@@ -47,6 +47,12 @@ class AIOrchestrator:
             raise RuntimeError("Subfunction registry is not attached")
         return registry.list(area_id=area_id, status=status, limit=limit, offset=offset)
 
+    def set_subfunction_status(self, subfunction_id: str, status: str, *, actor_id: str, implementation_ref: str | None = None, test_ref: str | None = None, details: dict[str, object] | None = None) -> dict[str, object] | None:
+        registry = getattr(self, "_subfunction_registry", None)
+        if registry is None:
+            raise RuntimeError("Subfunction registry is not attached")
+        return registry.set_status(subfunction_id, status, actor_id=actor_id, implementation_ref=implementation_ref, test_ref=test_ref, details=details)
+
     def require_verified_subfunction(self, subfunction_id: str) -> dict[str, object]:
         """Resolve only verified entries; execution still requires an approved handler."""
         registry = getattr(self, "_subfunction_registry", None)
