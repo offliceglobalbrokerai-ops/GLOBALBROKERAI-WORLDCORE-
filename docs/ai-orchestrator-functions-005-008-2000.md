@@ -17,7 +17,7 @@ Four AI Orchestrator main functions, each with 500 stable subfunction IDs and 25
 - `CentralCoordinationRuntime` lists the 2,000 entries and routes `inspect`, `status`, and `run` to OMEGA.
 - The central combined catalog contains function 001 plus 005–008 (2,500 entries).
 - Runtime record lookups, updates, and lists are scoped by tenant, parent function, and domain.
-- Lifecycle transitions are checked against an explicit state-transition table.
+- Lifecycle transitions are checked against an explicit state-transition table. Domain records can be listed, updated, retrieved, exported, counted by status, and receive recorded results.
 - Actor identity is assigned by the OMEGA runtime; caller-supplied actor fields are rejected.
 - Tenant ID must be explicitly supplied. In this pre-test version it is still a caller-supplied namespace, not an authenticated tenant claim. Do not expose this entry point to untrusted multi-tenant callers until a trusted identity/authorization provider is bound.
 - Payloads are limited to 64 fields and 1 MB of JSON.
@@ -40,7 +40,7 @@ Four AI Orchestrator main functions, each with 500 stable subfunction IDs and 25
 
 ### 007 — Memory Manager & Context Center
 - Stores memory content, tags, source metadata, and confidence values.
-- Builds a tenant-scoped inverted lexical index in SQLite.
+- Builds and updates a tenant-scoped inverted lexical index in SQLite; memory records support archive, restore, and content/index erasure.
 - Performs deterministic keyword relevance ranking from that index.
 - Does not claim semantic/vector retrieval, embedding generation, or autonomous memory consolidation.
 - Access checks deny by default until a trusted memory-access policy is bound.
