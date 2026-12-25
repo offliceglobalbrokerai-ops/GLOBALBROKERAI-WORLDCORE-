@@ -747,7 +747,7 @@ def test_integration_center_contract_validation_families(omega):
                            "transport_encryption": "required"}},
          "security_review"),
         (91, {"contract": {"test_scenarios": [{"name": "smoke"}],
-                           "test_result": {"status": "passed"}},
+                           "test_result": {"status": "passed"}}},
          "quality_and_lifecycle"),
     )
 
