@@ -42,6 +42,7 @@ class AgentTask:
     state: TaskState = TaskState.QUEUED
     result: Any = None
     error: str | None = None
+    tenant_id: str = "system"
 
 
 AGENTS: tuple[AgentSpec, ...] = (
@@ -126,17 +127,22 @@ class AgentFleet:
             raise TypeError("handler must be an async callable")
         self._handlers[agent_id] = handler
 
-    async def submit(self, task_id: str, agent_id: str, objective: str) -> AgentTask:
+    async def submit(
+        self, task_id: str, agent_id: str, objective: str, *,
+        tenant_id: str = "system",
+    ) -> AgentTask:
         if agent_id not in self._agents:
             raise KeyError(f"unknown agent: {agent_id}")
         try:
-            row = self.store.create_task(task_id, agent_id, objective)
+            row = self.store.create_task(
+                task_id, agent_id, objective, tenant_id=tenant_id
+            )
         except sqlite3.IntegrityError as exc:
             raise ValueError("task_id must be non-empty and unique") from exc
         return self._from_record(row)
 
-    async def run_one(self) -> AgentTask | None:
-        claimed = self.store.claim_next()
+    async def run_one(self, *, tenant_id: str | None = None) -> AgentTask | None:
+        claimed = self.store.claim_next(tenant_id=tenant_id)
         if claimed is None:
             return None
         task_id = str(claimed["task_id"])
@@ -148,6 +154,7 @@ class AgentFleet:
             row = self.store.finish_task(
                 task_id, claim_token, "failed",
                 error="No runtime handler is configured for this agent",
+                tenant_id=task.tenant_id,
             )
             return self._from_record(row) if row is not None else None
 
@@ -161,7 +168,9 @@ class AgentFleet:
                     await asyncio.wait_for(stop_heartbeat.wait(), timeout=interval)
                 except asyncio.TimeoutError:
                     try:
-                        renewed = self.store.renew_lease(task_id, claim_token)
+                        renewed = self.store.renew_lease(
+                            task_id, claim_token, tenant_id=task.tenant_id
+                        )
                     except Exception:
                         lease_lost.set()
                         return
@@ -189,7 +198,8 @@ class AgentFleet:
             if lease_lost.is_set():
                 return None
             row = self.store.finish_task(
-                task_id, claim_token, "succeeded", result=result
+                task_id, claim_token, "succeeded", result=result,
+                tenant_id=task.tenant_id,
             )
             return self._from_record(row) if row is not None else None
         except asyncio.CancelledError:
@@ -200,7 +210,8 @@ class AgentFleet:
             if lease_lost.is_set():
                 return None
             row = self.store.finish_task(
-                task_id, claim_token, "failed", error=type(exc).__name__
+                task_id, claim_token, "failed", error=type(exc).__name__,
+                tenant_id=task.tenant_id,
             )
             return self._from_record(row) if row is not None else None
         finally:
@@ -208,14 +219,14 @@ class AgentFleet:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
 
-    async def run_pending(self) -> list[AgentTask]:
+    async def run_pending(self, *, tenant_id: str | None = None) -> list[AgentTask]:
         semaphore = asyncio.Semaphore(self.max_concurrency)
 
         async def run_bounded() -> AgentTask | None:
             async with semaphore:
-                return await self.run_one()
+                return await self.run_one(tenant_id=tenant_id)
 
-        count = self.store.count_queued()
+        count = self.store.count_queued(tenant_id=tenant_id)
         results = await asyncio.gather(*(run_bounded() for _ in range(count)))
         return [item for item in results if item is not None]
 
@@ -227,20 +238,23 @@ class AgentFleet:
             state=TaskState(str(row["state"])),
             result=row.get("result"),
             error=row.get("error"),
+            tenant_id=str(row.get("tenant_id", "system")),
         )
 
     def has_handler(self, agent_id: str) -> bool:
         return agent_id in self._handlers
 
-    def queued_agents_without_handlers(self) -> list[str]:
+    def queued_agents_without_handlers(
+        self, *, tenant_id: str | None = None
+    ) -> list[str]:
         return sorted(
-            agent_id for agent_id in self.store.queued_agent_ids()
+            agent_id for agent_id in self.store.queued_agent_ids(tenant_id=tenant_id)
             if agent_id not in self._handlers
         )
 
-    def status(self) -> dict[str, Any]:
-        tasks = self.store.list_tasks(500)
-        counts = self.store.counts_by_state()
+    def status(self, *, tenant_id: str | None = None) -> dict[str, Any]:
+        tasks = self.store.list_tasks(500, tenant_id=tenant_id)
+        counts = self.store.counts_by_state(tenant_id=tenant_id)
         return {
             "agent_count": len(self._agents),
             "configured_handler_count": len(self._handlers),
