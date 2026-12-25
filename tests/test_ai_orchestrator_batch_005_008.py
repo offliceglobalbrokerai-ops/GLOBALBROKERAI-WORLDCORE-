@@ -205,12 +205,14 @@ def test_domain_records_are_isolated_and_lifecycle_transitions_are_checked():
                 "ai_orchestrator.007.023", {"record_id": record_id}, "tenant-a"
             )
         planned = runtime.execute(
-            "ai_orchestrator.007.006", {"record_id": record_id}, "tenant-a"
+            "ai_orchestrator.005.006",
+            {"record_id": record_id, "scheduled_at": "2026-12-26T09:00:00+01:00"},
+            "tenant-a"
         )
         assert planned["status"] == "planned"
         with pytest.raises(ValueError):
             runtime.execute(
-                "ai_orchestrator.007.009", {"record_id": record_id}, "tenant-a"
+                "ai_orchestrator.005.009", {"record_id": record_id}, "tenant-a"
             )
     finally:
         runtime.close()
@@ -220,7 +222,7 @@ def test_scheduler_plugin_memory_and_tool_have_distinct_pretest_contracts():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
         overdue = runtime.execute(
-            "ai_orchestrator.005.181",
+            "ai_orchestrator.005.010",
             {"due_at": "2020-01-01T00:00:00+00:00"}, "tenant-a",
         )
         assert overdue["result"]["status"] == "deadline_checked"
@@ -247,7 +249,7 @@ def test_scheduler_plugin_memory_and_tool_have_distinct_pretest_contracts():
         assert relevance["result"]["matches"][0]["record_id"] == memory_id
 
         schema = runtime.execute(
-            "ai_orchestrator.008.200",
+            "ai_orchestrator.008.190",
             {"input_schema": {"type": "object", "required": ["name"],
                               "properties": {"name": {"type": "string"}}},
              "arguments": {}}, "tenant-a",
