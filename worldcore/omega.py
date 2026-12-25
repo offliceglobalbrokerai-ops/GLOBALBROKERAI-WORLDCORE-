@@ -119,6 +119,7 @@ class OmegaControlPlane:
             self.evidence_function_registry,
             self.intelligence_function_registry,
             self.workforce_function_registry,
+            self.resource_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -300,7 +301,7 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List all seven OMEGA main functions and their 700 linked subfunctions."""
+        """List all eight OMEGA main functions and their 800 linked subfunctions."""
         self._require_authority()
         groups = []
         for registry in self.main_function_registry.registries:
