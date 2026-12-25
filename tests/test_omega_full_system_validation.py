@@ -671,3 +671,47 @@ def test_workforce_center_rejects_invalid_inventory_limits(omega):
     for limit in (0, 501, True, "10"):
         with pytest.raises(ValueError, match="limit must be an integer"):
             runtime.execute(f"{prefix}.021", {"limit": limit})
+
+
+def test_resource_center_local_inventory_and_review_contracts(omega):
+    """Exercise all ten resource handler families without allocating or mutating resources."""
+    runtime = omega.resource_function_runtime
+    prefix = omega.resource_function_registry.parent["function_id"]
+    cases = (
+        (1, {}, "inventory"),
+        (11, {}, "monitoring"),
+        (21, {}, "capacity"),
+        (31, {}, "environments"),
+        (41, {}, "availability"),
+        (51, {"requested_resources": {"workers": 2}}, "allocation_plan"),
+        (61, {"limits": {"workers": 4}}, "limits"),
+        (71, {"backup_metadata": {"label": "test-only"}}, "backup_review"),
+        (81, {}, "risk_review"),
+        (91, {}, "report"),
+    )
+
+    for sequence, payload, expected_category in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        details = result["result"]
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert details["category"] == expected_category, sequence
+        assert details["resource_allocation_performed"] is False, sequence
+        assert details["infrastructure_changed"] is False, sequence
+        assert details["backup_performed"] is False, sequence
+        assert details["external_connection_opened"] is False, sequence
+        assert details["human_approval_required"] is True, sequence
+        assert "resource_snapshot" in details, sequence
+
+
+def test_resource_center_rejects_invalid_limits_and_payloads(omega):
+    runtime = omega.resource_function_runtime
+    prefix = omega.resource_function_registry.parent["function_id"]
+
+    for limit in (0, 501, True, "100"):
+        with pytest.raises(ValueError, match="limit must be an integer"):
+            runtime.execute(f"{prefix}.001", {"limit": limit})
+    with pytest.raises(ValueError, match="payload must be an object"):
+        runtime.execute(f"{prefix}.001", [])
