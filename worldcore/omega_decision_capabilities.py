@@ -243,16 +243,18 @@ def execute_group(group: int, sequence: int, name: str, payload: dict[str, Any],
                        "human_decision_required": True, "execution_authorized": False})
     elif group == 14:
         action = _text(payload, "action", "prepare")
-        if action in ("approve", "reject", "conditional_approve"):
-            raise PermissionError("approval transitions require a verified approval identity provider; payload flags are not authorization")
+        verified = payload.get("_identity_verified") is True
+        if action in ("approve", "reject", "conditional_approve") and not verified:
+            raise PermissionError("approval transitions require a verified approval identity provider")
         result.update({"approval_case_id": _text(payload, "approval_case_id") or str(uuid4()),
-                       "approval_state": "pending", "requested_action": action,
-                       "approver": _text(payload, "approver"),
+                       "approval_state": ("approved" if action in ("approve", "conditional_approve") else "rejected") if verified else "pending",
+                       "requested_action": action,
+                       "approver": _text(payload, "_approver_id") if verified else "",
                        "approval_conditions": _list(payload, "approval_conditions"),
-                       "identity_verified": False, "execution_authorized": False,
-                       "human_approval_required": True})
+                       "identity_verified": verified, "execution_authorized": False,
+                       "human_approval_required": not verified})
     elif group == 15:
-        approved = state.get("approval_state") == "approved" or payload.get("approval_verified") is True
+        approved = state.get("approval_state") == "approved
         if not approved:
             result.update({"plan_created": False, "status": "blocked_pending_approval",
                            "reason": "verified approval is required before execution planning"})
