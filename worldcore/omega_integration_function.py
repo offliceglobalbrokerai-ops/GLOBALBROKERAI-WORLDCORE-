@@ -58,8 +58,11 @@ class OmegaIntegrationFunctionRuntime:
             "parent_function_id": OMEGA_INTEGRATION_CENTER_ID,
             "total": len(rows), "implemented": len(self._handlers),
             "dispatch_ready": len(self._handlers),
-            "execution_mode": "local_contract_validation_and_inventory_only",
-            "external_connections_enabled": False,
+            "execution_mode": "local_contract_validation_plus_host_configured_https_transport",
+            "external_transport_available": True,
+            "external_connections_enabled": self.omega.external_connector_transport.list_connectors()["ready_count"] > 0,
+            "configured_external_connector_count": self.omega.external_connector_transport.list_connectors()["configured_count"],
+            "ready_external_connector_count": self.omega.external_connector_transport.list_connectors()["ready_count"],
             "secret_values_stored": False,
             "production_mutations_enabled": False,
             "capabilities": [
