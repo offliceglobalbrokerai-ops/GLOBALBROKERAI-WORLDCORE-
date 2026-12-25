@@ -13,8 +13,6 @@ No GitHub Actions, cloud services, network access, or production mutations.
 """
 from __future__ import annotations
 
-from collections import Counter
-
 import pytest
 
 from worldcore.kernel import Kernel
