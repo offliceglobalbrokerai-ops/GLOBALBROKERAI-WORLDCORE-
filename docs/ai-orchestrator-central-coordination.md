@@ -96,6 +96,21 @@ Workflow dispatch also uses the asynchronous endpoint:
 }
 ```
 
+## Additional executable action contracts
+
+The capability runtime also implements explicit contracts for provider inventory,
+availability and lifecycle inspection; request authorization and outcome recording;
+parallel model evaluation; evidence alignment; explicit decision recording; agent
+availability and workload inspection; task queue and workload summaries; priority
+evaluation, inspection, update recording and policy reconciliation; and monitoring
+status, anomaly, readiness and oversight reports.
+
+These operations use registered local providers, tenant-scoped task/evidence
+records, or revisioned SQLite capability state. Operations that need external
+runtime services report the service as unavailable rather than fabricating a
+successful dispatch. A priority update is currently recorded as a capability
+decision and does not mutate the underlying task priority.
+
 ## Evidence and recovery
 
 - Each execution writes `started`, then `succeeded` or `failed`.
