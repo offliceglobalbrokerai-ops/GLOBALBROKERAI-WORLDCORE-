@@ -16,6 +16,7 @@ from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.ai.subfunction_registry import SubfunctionRegistry
+from worldcore.ai.subfunction_catalogue import default_catalogue
 from worldcore.database import TaskStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
@@ -256,6 +257,7 @@ def create_app(
     application.state.intelligence_io = IntelligenceIO(database_path)
     application.state.ai_orchestrator = orchestrator
     application.state.ai_subfunction_registry = SubfunctionRegistry(database_path)
+    application.state.ai_subfunction_registry.register_catalogue(default_catalogue())
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
