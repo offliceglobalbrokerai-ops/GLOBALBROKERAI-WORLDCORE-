@@ -880,3 +880,46 @@ def test_request_routing_and_prioritization_are_explicit(runtime):
         payload={"tenant_id": "tenant-A", "priority": 12},
     )
     assert prioritized["state"]["state"]["priority"] == 12
+
+
+def test_provider_failure_isolation_blocks_and_restores_tenant_routes(runtime):
+    isolated = runtime.execute(
+        "001.059",
+        action="run",
+        payload={"tenant_id": "tenant-A", "provider": "local-test", "mode": "isolate"},
+    )
+    assert isolated["isolated"] is True
+    with pytest.raises(ValueError, match="isolated"):
+        runtime.execute(
+            "001.055",
+            action="run",
+            payload={"tenant_id": "tenant-A", "provider": "local-test", "model": "tiny"},
+        )
+    with pytest.raises(ValueError, match="isolated"):
+        runtime.execute(
+            "001.051",
+            action="generate",
+            payload={
+                "tenant_id": "tenant-A",
+                "prompt": "must not route",
+                "provider": "local-test",
+                "model": "tiny",
+            },
+        )
+    restored = runtime.execute(
+        "001.059",
+        action="run",
+        payload={"tenant_id": "tenant-A", "provider": "local-test", "mode": "restore"},
+    )
+    assert restored["isolated"] is False
+    generated = runtime.execute(
+        "001.051",
+        action="generate",
+        payload={
+            "tenant_id": "tenant-A",
+            "prompt": "route restored",
+            "provider": "local-test",
+            "model": "tiny",
+        },
+    )
+    assert generated["text"] == "tiny:route restored"
