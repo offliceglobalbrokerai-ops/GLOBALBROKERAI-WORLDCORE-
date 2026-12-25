@@ -65,7 +65,6 @@ access to install the declared Python and npm packages.
 
 - Monaco/CodeMirror source editor, terminal emulator or file explorer.
 - Plugin package install/update controls.
-- Plugin package install/update controls.
 - Browser-based test suite and accessibility audit.
 - Production static hosting and release packaging.
 
