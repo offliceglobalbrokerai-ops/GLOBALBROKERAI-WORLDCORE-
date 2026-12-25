@@ -48,6 +48,7 @@ The registry uses the same SQLite database file as WORLDCORE and is initialized 
 - `worldcore/ai/handler_registry.py` provides an allowlist of trusted in-process handlers.
 - Application code must register each handler explicitly against one subfunction ID.
 - Dispatch checks the registry's current `verified` status every time; changing an entry back to `planned` or `blocked` prevents later dispatch without unregistering the handler.
+- The first concrete capability is `ORC-0003` (intake request validation): it trims and validates prompt, explicit provider and model fields, and enforces a 100,000-character prompt limit. It performs no provider call or external action. The handler is registered as trusted application code at Orchestrator initialization, but remains blocked until its catalogue entry is verified.
 - Handler input and output are data mappings. Outputs must be JSON-safe.
 - Catalogue descriptions, implementation references and test references are never imported or evaluated as code. No shell, `eval`, dynamic module loading or implicit provider fallback is used.
 - Automated tests are added in `tests/test_ai_subfunction_handlers.py`; they have not yet been executed in this environment.
