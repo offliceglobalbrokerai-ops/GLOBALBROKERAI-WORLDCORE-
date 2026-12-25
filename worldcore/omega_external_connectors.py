@@ -92,6 +92,8 @@ class OmegaExternalConnectorTransport:
             or parsed.username or parsed.password or parsed.query or parsed.fragment
             or parsed.hostname.lower() not in allowed_hosts
             or parsed.port not in (None, 443)
+            or not re.fullmatch(r"/[A-Za-z0-9._~/-]*", parsed.path)
+            or any(part in {".", ".."} for part in parsed.path.split("/"))
         ):
             raise ExternalConnectorError("Connector base URL failed HTTPS allowlist validation")
         base_path = parsed.path.rstrip("/")
@@ -177,7 +179,7 @@ class OmegaExternalConnectorTransport:
             "http_status": status_code,
             "provider_request_id": request_id,
             "response": decoded,
-            "external_data_transmitted": method != "GET" or body is not None,
+            "external_data_transmitted": method != "GET" or body is not None or bool(query),
             "secret_values_exposed": False,
             "secret_values_persisted": False,
             "approval_reference": approval_reference if method != "GET" else None,
