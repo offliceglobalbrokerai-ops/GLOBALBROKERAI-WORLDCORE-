@@ -87,6 +87,20 @@ def test_workforce_subfunction_routes_to_its_read_only_handler(
     assert result["result"]["configuration_changed"] is False
 
 
+
+def test_all_100_workforce_subfunctions_have_executable_read_only_handlers(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "workforce-all-handlers.sqlite3"))
+    items = omega.workforce_function_registry.list_subfunctions()
+
+    assert len(items) == 100
+    for item in items:
+        result = omega.execute_workforce_subfunction(item["function_id"])
+        assert result["status"] == "completed"
+        assert result["executed"] is True
+        assert result["function_id"] == item["function_id"]
+        assert result["mutation_applied"] is False
+        assert result["execution_authorized"] is False
+
 def test_workforce_task_inventory_reports_real_agent_fleet_without_dispatch(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "workforce-inventory.sqlite3"))
 
@@ -128,10 +142,10 @@ def test_workforce_execution_records_evidence_and_audit_event(tmp_path):
         (None, {}, TypeError, "function_id must be text"),
         ("omega.unknown.001", {}, KeyError, "Unknown OMEGA"),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", [], ValueError, "payload must be an object"),
-        (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": True}, ValueError, "limit must be an integer"),
+        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {"limit": True},\n            ValueError,\n            "limit must be an integer",\n        ),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": 0}, ValueError, "limit must be an integer"),
-        (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": 501}, ValueError, "limit must be an integer"),
-        (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {f"field_{index}": index for index in range(33)}, ValueError, "at most 32 fields"),
+        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {"limit": 501},\n            ValueError,\n            "limit must be an integer",\n        ),
+        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {f"field_{index}": index for index in range(33)},\n            ValueError,\n            "at most 32 fields",\n        ),
     ],
 )
 def test_workforce_runtime_rejects_invalid_requests(
