@@ -169,7 +169,9 @@ class CentralCoordinationRuntime:
                 "runtime_status": (
                     "shared_runtime_connected"
                     if runtime is not None
-                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
                     else "registered_not_connected"
                 ),
                 "handler_registered": (
@@ -222,7 +224,8 @@ class CentralCoordinationRuntime:
             }
         if action != "run":
             raise UnsupportedSubfunctionOperation(
-                f"Action {action!r} is not available for {subfunction_id}; use inspect, status or run"
+                f"Action {action!r} is not available for {subfunction_id}; "
+                "use inspect, status or run"
             )
         if self.omega_control_plane is None:
             raise RuntimeError("OMEGA batch runtime is not attached")
