@@ -927,6 +927,7 @@ class OmegaControlPlane:
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             previous = self.kernel.registry.get(module_id)
+            previous_state = previous.state if previous is not None else None
             entry = plugin_engine.disable(module_id)
             event = Event("kernel.plugin.disabled", {"plugin_id": module_id})
             try:
@@ -937,7 +938,8 @@ class OmegaControlPlane:
                     actor_id="omega",
                 )
             except Exception:
-                self.kernel.registry.restore(module_id, previous.state)
+                if previous_state is not None:
+                    self.kernel.registry.restore(module_id, previous_state)
                 raise
             if committed:
                 self.kernel.publish_committed_event(event, committed=committed)
