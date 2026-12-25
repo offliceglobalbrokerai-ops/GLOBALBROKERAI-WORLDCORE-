@@ -39,6 +39,7 @@ def test_run_invokes_only_fixed_cli_and_returns_evidence(monkeypatch):
     result = api.omega_world_test_x_run()
 
     assert captured["command"][1:4] == ["-m", "omega_world_test_x.cli", "run"]
+    assert captured["command"][captured["command"].index("--profile") + 1] == "functional"
     assert captured["cwd"] == str(api._REPOSITORY_ROOT)
     assert result["report"]["status"] == "passed"
     assert result["process_exit_code"] == 0
