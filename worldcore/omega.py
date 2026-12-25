@@ -313,7 +313,7 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List all ten OMEGA main functions and their 1000 linked subfunctions."""
+        """List the single OMEGA Central Brain, its ten internal domains and 1000 subfunctions."""
         self._require_authority()
         groups = []
         for registry in self.main_function_registry.registries:
@@ -323,39 +323,43 @@ class OmegaControlPlane:
                 "validation": registry.validate(),
             })
         for group in groups:
+            group["parent"]["kind"] = "internal_domain"
             group["parent"]["evidence_controller"] = self.evidence_function_registry.parent["function_id"]
         graph_validation = self.main_function_registry.validate()
+        root = self.main_function_registry.list_main_functions()[0]
+        all_subfunctions = self.main_function_registry.list_subfunctions()
         return {
-            **groups[0],
-            "main_functions": [group["parent"] for group in groups],
+            "parent": root,
+            "subfunctions": all_subfunctions,
+            "validation": graph_validation,
+            "main_functions": [root],
             "function_groups": groups,
-            "main_function_count": graph_validation["main_function_count"],
+            "main_function_count": 1,
+            "internal_domain_count": graph_validation["domain_count"],
             "total_subfunction_count": graph_validation["subfunction_count"],
             "all_links_valid": graph_validation["valid"],
             "dependency_count": graph_validation["dependency_count"],
         }
 
     def list_main_functions(self) -> dict[str, Any]:
-        """Return all registered OMEGA main functions and their linked subfunctions."""
+        """Return the one OMEGA root and its internal capability domains."""
         self._require_authority()
         catalog = self.list_functions()
         return {
             "main_functions": catalog["main_functions"],
             "function_groups": catalog["function_groups"],
             "main_function_count": catalog["main_function_count"],
+            "internal_domain_count": catalog["internal_domain_count"],
             "total_subfunction_count": catalog["total_subfunction_count"],
             "all_links_valid": catalog["all_links_valid"],
         }
 
     def validate_all_function_links(self) -> dict[str, Any]:
-        """Validate parent links for all registered OMEGA main functions."""
+        """Validate all 1000 subfunctions under the single OMEGA root."""
         self._require_authority()
         graph = self.main_function_registry.validate()
         validations = [registry.validate() for registry in self.main_function_registry.registries]
-        return {
-            **graph,
-            "functions": validations,
-        }
+        return {**graph, "functions": validations}
 
     def list_intelligence_functions(self) -> dict[str, Any]:
         """List function 006 and its 100 registered intelligence capabilities."""
