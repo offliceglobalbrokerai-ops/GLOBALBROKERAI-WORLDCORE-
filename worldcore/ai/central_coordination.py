@@ -50,7 +50,7 @@ _OPERATION_RANGES = (
     (201, 250, "collaboration"),
     (251, 300, "agents"),
     (301, 350, "tasks"),
-    (351, 400, "tasks"),
+    (351, 400, "priority"),
     (401, 450, "workflows"),
     (451, 500, "monitoring"),
 )
@@ -401,8 +401,69 @@ class CentralCoordinationRuntime:
                 raise ValueError("model must be explicitly selected")
             if not isinstance(tenant_id, str) or not tenant_id.strip():
                 raise ValueError("tenant_id is required and must be a non-empty string")
+            priority = data.get("priority", 0)
+            depends_on = data.get("depends_on", [])
+            if isinstance(priority, bool) or not isinstance(priority, int):
+                raise ValueError("priority must be an integer")
+            if not isinstance(depends_on, list):
+                raise ValueError("depends_on must be a list of task IDs")
             return self.task_store.create_task(
-                prompt=prompt, provider=provider, model=model, tenant_id=tenant_id
+                prompt=prompt, provider=provider, model=model, tenant_id=tenant_id,
+                priority=priority, depends_on=depends_on,
+            )
+
+        if spec.operation == "priority":
+            tenant_id = data.get("tenant_id")
+            task_id = data.get("task_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            if action == "set_priority":
+                priority = data.get("priority")
+                if isinstance(priority, bool) or not isinstance(priority, int):
+                    raise ValueError("priority must be an integer")
+                updated = self.task_store.set_task_priority(
+                    task_id, priority, tenant_id=tenant_id
+                )
+                if updated is None:
+                    raise KeyError("Queued task not found in tenant")
+                return updated
+            if action == "add_dependency":
+                dependency_id = data.get("depends_on_task_id")
+                if not isinstance(dependency_id, str) or not dependency_id.strip():
+                    raise ValueError("depends_on_task_id is required")
+                self.task_store.add_task_dependency(
+                    task_id, dependency_id, tenant_id=tenant_id
+                )
+                return {
+                    "task_id": task_id,
+                    "depends_on_task_id": dependency_id,
+                    "created": True,
+                }
+            if action == "list_dependencies":
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                )
+                if dependencies is None:
+                    raise KeyError("Task not found in tenant")
+                return {"task_id": task_id, "dependencies": dependencies}
+            if action == "inspect":
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("Task not found in tenant")
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                )
+                return {
+                    "task": task,
+                    "dependencies": dependencies,
+                    "ready": task["status"] == "queued" and all(
+                        item["status"] == "succeeded" for item in dependencies or []
+                    ),
+                }
+            raise UnsupportedSubfunctionOperation(
+                f"Action {action!r} is not available for {subfunction_id} (priority)"
             )
 
         if spec.operation == "tasks" and action == "list":
@@ -447,7 +508,7 @@ class CentralCoordinationRuntime:
         return result
 
     def _runtime_status(self, operation: str) -> str:
-        if operation in {"control", "models", "collaboration", "requests", "tasks"}:
+        if operation in {"control", "models", "collaboration", "requests", "tasks", "priority"}:
             return "shared_runtime_connected"
         if operation == "processes" and self.task_worker is not None:
             return "shared_runtime_connected"
