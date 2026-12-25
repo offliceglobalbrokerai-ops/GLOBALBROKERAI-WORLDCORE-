@@ -1,5 +1,7 @@
 import pytest
+from fastapi.testclient import TestClient
 
+from worldcore.app import create_app
 from worldcore.omega_platform import RuntimeEnvironment, detect_environment
 from worldcore.omega_runtime import (
     OmegaRuntime,
@@ -70,3 +72,16 @@ def test_runtime_rejects_missing_control_plane():
     runtime = OmegaRuntime(environment(4))
     with pytest.raises(TypeError):
         runtime.start(None)
+
+
+
+def test_api_initializes_and_exposes_adaptive_runtime(tmp_path):
+    app = create_app(database_path=tmp_path / "omega-runtime.db")
+    response = TestClient(app).get("/omega/runtime")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["runtime"] == "omega-universal-runtime"
+    assert payload["state"] == "ready"
+    assert payload["production_ready"] is False
+    assert payload["environment"]["cpu_count"] >= 1
+    assert payload["resource_profile"]["max_workers"] >= 1
