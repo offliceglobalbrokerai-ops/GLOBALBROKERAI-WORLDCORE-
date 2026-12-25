@@ -4,10 +4,10 @@
 
 This change adds four AI Orchestrator main-function catalogs, each with 500 stable subfunction IDs and 25 domains of 20 entries (2,000 total):
 
-- `ai_orchestrator.005` — OMEGA Scheduler – Planning & Task Scheduling Center
-- `ai_orchestrator.006` — OMEGA Plugin Router – Plugin Routing & Lifecycle Center
-- `ai_orchestrator.007` — OMEGA Memory Manager – Context & Knowledge Memory Center
-- `ai_orchestrator.008` — OMEGA Tool Execution – Secure Tool Execution Center
+- `ai_orchestrator.005` — AI Orchestrator – Scheduler & Planning Center
+- `ai_orchestrator.006` — AI Orchestrator – Plugin Router & Lifecycle Center
+- `ai_orchestrator.007` — AI Orchestrator – Memory Manager & Context Center
+- `ai_orchestrator.008` — AI Orchestrator – Secure Tool Execution Center
 
 ## Runtime contract
 
