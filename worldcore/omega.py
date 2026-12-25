@@ -656,17 +656,17 @@ class OmegaControlPlane:
         self._require_authority()
         return self.agent_fleet.store.list_tasks(500)
 
-    def create_agent_workflow(self, objective: str, max_attempts: int = 3):
+    def create_agent_workflow(self, objective: str, max_attempts: int = 3, tenant_id: str = "system"):
         self._require_authority()
-        return self.coordination.create_workflow(objective, max_attempts)
+        return self.coordination.create_workflow(objective, max_attempts, tenant_id=tenant_id)
 
-    def get_agent_workflow(self, workflow_id: str):
+    def get_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.get_workflow(workflow_id)
+        return self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
 
-    def list_agent_workflows(self, limit: int = 100):
+    def list_agent_workflows(self, limit: int = 100, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.list_workflows(limit)
+        return self.coordination.list_workflows(limit, tenant_id=tenant_id)
 
     def approve_agent_workflow(self, workflow_id: str, approved_by: str):
         self._require_authority()
