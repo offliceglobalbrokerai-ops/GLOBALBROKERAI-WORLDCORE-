@@ -106,3 +106,14 @@ def test_personal_agents_approvals_and_audit_events_are_isolated(tmp_path):
     assert event.status_code == 201
     assert len(client.get("/intelligence/events", headers=first).json()["events"]) == 1
     assert client.get("/intelligence/events", headers=second).json()["events"] == []
+
+def test_intelligence_account_session_works_when_operator_token_is_configured(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "operator-secret-that-is-long-enough-123456")
+    client = TestClient(create_app(tmp_path / "intelligence-token.sqlite"))
+    headers = account(client, "token-account@example.com")
+    created = client.post("/intelligence/records", headers=headers, json={
+        "kind": "company", "name": "Token-Compatible Account",
+    })
+    assert created.status_code == 201
+    assert client.get("/intelligence/records", headers=headers).status_code == 200
+
