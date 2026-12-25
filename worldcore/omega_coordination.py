@@ -61,6 +61,10 @@ class OmegaWorkflowStore:
                 PRIMARY KEY(workflow_id, step_id),
                 FOREIGN KEY(workflow_id) REFERENCES omega_workflows(workflow_id)
             )""")
+            workflow_columns = {row["name"] for row in self._db.execute("PRAGMA table_info(omega_workflows)").fetchall()}
+            if "tenant_id" not in workflow_columns:
+                self._db.execute("ALTER TABLE omega_workflows ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'")
+            self._db.execute("CREATE INDEX IF NOT EXISTS idx_omega_workflows_tenant_updated ON omega_workflows(tenant_id,updated_at)")
             step_columns = {row["name"] for row in self._db.execute("PRAGMA table_info(omega_workflow_steps)").fetchall()}
             if "contract_json" not in step_columns:
                 self._db.execute("ALTER TABLE omega_workflow_steps ADD COLUMN contract_json TEXT NOT NULL DEFAULT '{}'")
@@ -103,11 +107,12 @@ class OmegaWorkflowStore:
             self._db.execute("BEGIN IMMEDIATE")
             self._db.execute(
                 """INSERT INTO omega_workflows
-                (workflow_id,objective,domain,risk_level,status,approval_required,plan_json)
-                VALUES (?,?,?,?,?,?,?)""",
+                (workflow_id,objective,domain,risk_level,status,approval_required,plan_json,tenant_id)
+                VALUES (?,?,?,?,?,?,?,?)""",
                 (workflow["workflow_id"], workflow["objective"], workflow["domain"],
                  workflow["risk_level"], workflow["status"], int(workflow["approval_required"]),
-                 json.dumps(workflow["plan"], ensure_ascii=False, sort_keys=True)),
+                 json.dumps(workflow["plan"], ensure_ascii=False, sort_keys=True),
+                 workflow.get("tenant_id", "system")),
             )
             for step in steps:
                 self._db.execute(
@@ -122,9 +127,15 @@ class OmegaWorkflowStore:
                 )
         return self.get(workflow["workflow_id"])
 
-    def get(self, workflow_id: str) -> dict[str, Any] | None:
+    def get(self, workflow_id: str, tenant_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
-            row = self._db.execute("SELECT * FROM omega_workflows WHERE workflow_id=?", (workflow_id,)).fetchone()
+            if tenant_id is None:
+                row = self._db.execute("SELECT * FROM omega_workflows WHERE workflow_id=?", (workflow_id,)).fetchone()
+            else:
+                row = self._db.execute(
+                    "SELECT * FROM omega_workflows WHERE workflow_id=? AND tenant_id=?",
+                    (workflow_id, tenant_id),
+                ).fetchone()
             if row is None:
                 return None
             steps = self._db.execute(
@@ -135,15 +146,21 @@ class OmegaWorkflowStore:
         result["steps"] = [self._step(step) for step in steps]
         return result
 
-    def list(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list(self, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._lock:
-            rows = self._db.execute(
-                "SELECT * FROM omega_workflows ORDER BY updated_at DESC,workflow_id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-        return [self.get(row["workflow_id"]) for row in rows]
+            if tenant_id is None:
+                rows = self._db.execute(
+                    "SELECT * FROM omega_workflows ORDER BY updated_at DESC,workflow_id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = self._db.execute(
+                    "SELECT * FROM omega_workflows WHERE tenant_id=? ORDER BY updated_at DESC,workflow_id DESC LIMIT ?",
+                    (tenant_id, limit),
+                ).fetchall()
+        return [self.get(row["workflow_id"], tenant_id=tenant_id) for row in rows]
 
     def set_workflow(self, workflow_id: str, status: str, approved_by: str | None = None) -> dict[str, Any]:
         with self._lock, self._db:
@@ -190,9 +207,11 @@ class OmegaCoordinationEngine:
         self.store = OmegaWorkflowStore(workflow_path)
         self._audit = audit_callback
 
-    def create_workflow(self, objective: str, max_attempts: int = 3) -> dict[str, Any]:
+    def create_workflow(self, objective: str, max_attempts: int = 3, tenant_id: str = "system") -> dict[str, Any]:
         if not 1 <= max_attempts <= 5:
             raise ValueError("max_attempts must be between 1 and 5")
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+            raise ValueError("tenant_id must contain 1 to 128 characters")
         plan = self.brain.plan(objective).to_dict()
         workflow_id = str(uuid4())
         status = "awaiting_approval" if plan["approval_required"] else "queued"
@@ -235,7 +254,8 @@ class OmegaCoordinationEngine:
             })
             previous = [step["step_id"]]
         workflow = {
-            "workflow_id": workflow_id, "objective": plan["objective"],
+            "workflow_id": workflow_id, "tenant_id": tenant_id.strip(),
+            "objective": plan["objective"],
             "domain": plan["domain"], "risk_level": plan["risk_level"],
             "status": status, "approval_required": plan["approval_required"],
             "plan": plan,
@@ -248,14 +268,14 @@ class OmegaCoordinationEngine:
         }, "omega")
         return created
 
-    def get_workflow(self, workflow_id: str) -> dict[str, Any]:
-        workflow = self.store.get(workflow_id)
+    def get_workflow(self, workflow_id: str, tenant_id: str | None = None) -> dict[str, Any]:
+        workflow = self.store.get(workflow_id, tenant_id=tenant_id)
         if workflow is None:
             raise KeyError("Workflow not found")
         return workflow
 
-    def list_workflows(self, limit: int = 100) -> list[dict[str, Any]]:
-        return self.store.list(limit)
+    def list_workflows(self, limit: int = 100, tenant_id: str | None = None) -> list[dict[str, Any]]:
+        return self.store.list(limit, tenant_id=tenant_id)
 
     def approve_workflow(self, workflow_id: str, approved_by: str) -> dict[str, Any]:
         if not approved_by.strip() or len(approved_by) > 128:
