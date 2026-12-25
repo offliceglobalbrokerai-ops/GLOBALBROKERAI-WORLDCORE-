@@ -9,7 +9,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 99% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, hash-linked audit journal, plugin manifests, safe removal, bearer-token middleware and guarded launcher; external OS sandbox enforcement and independent security review remain. |
-| AI Orchestrator | 68% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution and local worker CLI exist; crash leases, cancellation, streaming, retries and live Ollama tests remain. |
+| AI Orchestrator | 76% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution, local worker CLI, durable claim leases, crash recovery and bounded retries for transient provider failures are implemented; lease renewal, cancellation, streaming, distributed workers and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 35% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
@@ -47,7 +47,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [ ] Add optional PostgreSQL adapter
 - [x] Add synchronous task execution and lifecycle transitions
 - [x] Add atomic task claims and explicit local worker
-- [ ] Add crash-recovery leases and durable retry policy
+- [x] Add crash-recovery leases, durable attempt budgets and retries for transient provider-unavailable failures
 
 ## Milestone 3 — AI orchestration
 - [x] Define provider-neutral model interface
@@ -57,7 +57,7 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Connect task execution to explicitly selected provider
 - [x] Require enabled built-in runtime module and persisted `ai.execute` capability before API task execution
 - [x] Add opt-in worker CLI without implicit background startup
-- [ ] Add background queue, cancellation and streaming
+- [ ] Add background queue supervision, cancellation and streaming
 - [ ] Add end-to-end tests against a local Ollama instance
 
 ## Milestone 4 — plugin engine
