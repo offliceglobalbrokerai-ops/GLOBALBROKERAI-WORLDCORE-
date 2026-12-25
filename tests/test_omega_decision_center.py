@@ -193,3 +193,13 @@ def test_audit_capability_reads_real_evidence_and_verifies_hash_chain(tmp_path):
     assert audit['result']['audit_integrity']['valid'] is True
     assert audit['result']['trace_complete'] is True
     assert runtime.store.verify_integrity()['valid'] is True
+
+
+
+def test_in_memory_database_keeps_schema_and_state_across_connections():
+    runtime = OmegaDecisionCenter(':memory:')
+    result = runtime.execute('002.001', tenant_id='memory-tenant', case_id='memory-case',
+                             payload={'subject': 'Memory case', 'owner': 'operator', 'source': 'test'})
+    assert result['revision'] == 1
+    assert runtime.store.get('memory-tenant', 'memory-case')['revision'] == 1
+    assert runtime.store.verify_integrity()['valid'] is True
