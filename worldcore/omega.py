@@ -504,6 +504,70 @@ class OmegaControlPlane:
             raise RuntimeError("OMEGA subfunction has no registered native runtime")
         return handler(function_id, payload)
 
+    def execute_main_function_chain(
+        self,
+        steps: list[dict[str, Any]],
+        stop_on_error: bool = True,
+    ) -> dict[str, Any]:
+        """Run an explicit, bounded sequence across the ten OMEGA main functions."""
+        self._require_authority()
+        if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
+            raise ValueError("steps must contain between 1 and 100 entries")
+        if not isinstance(stop_on_error, bool):
+            raise TypeError("stop_on_error must be a boolean")
+        results = []
+        for index, step in enumerate(steps, start=1):
+            if not isinstance(step, dict) or set(step) - {"function_id", "payload"}:
+                raise ValueError("each step may contain only function_id and payload")
+            function_id = step.get("function_id")
+            payload = step.get("payload", {})
+            if not isinstance(function_id, str) or not isinstance(payload, dict):
+                raise ValueError("each step requires a function_id and object payload")
+            try:
+                result = self.execute_main_function_subfunction(function_id, payload)
+                results.append({
+                    "index": index,
+                    "function_id": function_id,
+                    "status": result.get("status", "completed"),
+                    "result": result,
+                })
+            except Exception as exc:
+                results.append({
+                    "index": index,
+                    "function_id": function_id,
+                    "status": "failed",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:500],
+                })
+                if stop_on_error:
+                    break
+        failed = sum(item["status"] == "failed" for item in results)
+        completed = len(results) - failed
+        status = "failed" if failed and completed == 0 else "partial" if failed else "completed"
+        summary = {
+            "status": status,
+            "requested_count": len(steps),
+            "processed_count": len(results),
+            "completed_count": completed,
+            "failed_count": failed,
+            "stopped_on_error": bool(failed and stop_on_error),
+            "production_autonomy_enabled": False,
+            "results": results,
+        }
+        self.kernel.record_event(
+            "omega.main_function_chain.completed",
+            {
+                "status": status,
+                "requested_count": len(steps),
+                "processed_count": len(results),
+                "completed_count": completed,
+                "failed_count": failed,
+                "function_ids": [item.get("function_id") for item in results],
+            },
+            actor_id="omega",
+        )
+        return summary
+
     def list_decision_functions(self) -> dict[str, Any]:
         """List the second OMEGA main function and its 100 linked subfunctions."""
         self._require_authority()
