@@ -205,6 +205,23 @@ class AIOrchestratorBatchRuntime:
         if action == 6:
             scheduled_at = self._require_text(payload, "scheduled_at")
             datetime.fromisoformat(scheduled_at)
+            record_id = self._require_text(payload, "record_id", 128)
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT payload_json FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                    (tenant, "ai_orchestrator.005", item["group"], record_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Scheduled task not found in this tenant and domain")
+                body = json.loads(row["payload_json"])
+                body["scheduled_at"] = scheduled_at
+                db.execute(
+                    "UPDATE ai_orchestrator_batch_records SET payload_json=?,updated_at=? "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                    (self._encode(body), _now(), tenant, "ai_orchestrator.005",
+                     item["group"], record_id),
+                )
             return self._execute_common_record_operation(item, payload, tenant, actor)
         if action == 10:
             due_at = self._require_text(payload, "due_at")
@@ -440,6 +457,19 @@ class AIOrchestratorBatchRuntime:
                         ),
                     )
             return {"status": new_state, "record_id": record_id}
+        if action == 5:
+            record_id = self._require_text(payload, "record_id", 128)
+            updated = self._execute_common_record_operation(item, payload, tenant, actor)
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT payload_json FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                    (tenant, "ai_orchestrator.007", item["group"], record_id),
+                ).fetchone()
+            if row is None:
+                raise KeyError("Memory record not found after update")
+            indexed = self._index_memory_record(record_id, tenant, json.loads(row["payload_json"]))
+            return {**updated, "indexed_terms": indexed}
         if action == 10:
             source = self._require_text(payload, "source")
             return {"status": "provenance_checked", "source": source,
@@ -457,9 +487,14 @@ class AIOrchestratorBatchRuntime:
             placeholders = ",".join("?" for _ in terms)
             with self._connect() as db:
                 rows = db.execute(
-                    "SELECT record_id,SUM(frequency) AS score FROM ai_orchestrator_memory_terms "
-                    f"WHERE tenant_id=? AND term IN ({placeholders}) "
-                    "GROUP BY record_id ORDER BY score DESC,record_id LIMIT 20",
+                    "SELECT terms.record_id,SUM(terms.frequency) AS score "
+                    "FROM ai_orchestrator_memory_terms AS terms "
+                    "JOIN ai_orchestrator_batch_records AS records "
+                    "ON records.tenant_id=terms.tenant_id AND records.record_id=terms.record_id "
+                    "WHERE terms.tenant_id=? AND terms.term IN (" + placeholders + ") "
+                    "AND records.parent_id='ai_orchestrator.007' "
+                    "AND records.status NOT IN ('archived','deleted') "
+                    "GROUP BY terms.record_id ORDER BY score DESC,terms.record_id LIMIT 20",
                     (tenant, *terms),
                 ).fetchall()
             return {"status": "relevance_evaluated",
