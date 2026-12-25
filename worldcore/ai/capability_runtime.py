@@ -646,7 +646,10 @@ class CapabilityExecutionRuntime:
         if verb == "Failure Isolation" and definition.handler_domain == "models":
             provider = payload.get("provider")
             mode = payload.get("mode")
-            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+            if (
+                not isinstance(provider, str)
+                or provider not in self.orchestrator.available_providers()
+            ):
                 raise ValueError("provider must reference an available provider")
             if mode not in {"isolate", "restore"}:
                 raise ValueError("mode must be isolate or restore")
