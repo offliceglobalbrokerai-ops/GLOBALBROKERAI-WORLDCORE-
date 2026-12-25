@@ -28,7 +28,7 @@ class CoordinationEvidenceStore:
                     tenant_id TEXT NOT NULL,
                     subfunction_id TEXT NOT NULL,
                     action TEXT NOT NULL,
-                    outcome TEXT NOT NULL CHECK(outcome IN ('succeeded', 'failed')),
+                    outcome TEXT NOT NULL CHECK(outcome IN ('started', 'succeeded', 'failed')),
                     result_digest TEXT,
                     error_type TEXT,
                     previous_hash TEXT NOT NULL,
@@ -76,8 +76,8 @@ class CoordinationEvidenceStore:
             raise ValueError("subfunction_id is required")
         if not isinstance(action, str) or not action.strip():
             raise ValueError("action is required")
-        if outcome not in {"succeeded", "failed"}:
-            raise ValueError("outcome must be succeeded or failed")
+        if outcome not in {"started", "succeeded", "failed"}:
+            raise ValueError("outcome must be started, succeeded or failed")
         created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
