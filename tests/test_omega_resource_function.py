@@ -22,8 +22,8 @@ def test_resource_center_is_registered_and_evidenced(tmp_path):
     assert c["validation"]["valid"] is True and c["capabilities"]["total"]==100
     assert c["capabilities"]["implemented"]==100 and c["capabilities"]["resource_allocation_enabled"] is False
     report=o.validate_all_function_links()
-    assert report["main_function_count"]==9 and report["total_subfunction_count"]==900
-    assert len(o.evidence_function_runtime.list_evidence(limit=1000))==900
+    assert report["main_function_count"]==10 and report["total_subfunction_count"]==1000
+    assert len(o.evidence_function_runtime.list_evidence(limit=1000))==1000
 
 @pytest.mark.parametrize("sequence",[1,10,11,20,21,30,31,40,41,50,51,60,61,70,71,80,81,90,91,100])
 def test_subfunctions_execute_read_only_handlers(tmp_path,sequence):
