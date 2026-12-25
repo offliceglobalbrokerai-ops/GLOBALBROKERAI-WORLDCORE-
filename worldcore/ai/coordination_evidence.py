@@ -85,15 +85,10 @@ class CoordinationEvidenceStore:
                 "SELECT event_hash FROM ai_orchestrator_evidence ORDER BY evidence_id DESC LIMIT 1"
             ).fetchone()
             previous_hash = last["event_hash"] if last else _GENESIS
-            cursor = connection.execute(
-                """INSERT INTO ai_orchestrator_evidence
-                   (tenant_id, subfunction_id, action, outcome, result_digest,
-                    error_type, previous_hash, event_hash, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)""",
-                (tenant_id.strip(), subfunction_id, action, outcome, result_digest,
-                 error_type, previous_hash, created_at),
-            )
-            evidence_id = int(cursor.lastrowid)
+            next_id_row = connection.execute(
+                "SELECT COALESCE(MAX(evidence_id), 0) + 1 AS next_id FROM ai_orchestrator_evidence"
+            ).fetchone()
+            evidence_id = int(next_id_row["next_id"])
             event = {
                 "evidence_id": evidence_id,
                 "tenant_id": tenant_id.strip(),
@@ -107,8 +102,12 @@ class CoordinationEvidenceStore:
             }
             event_hash = hashlib.sha256(self._canonical(event).encode("utf-8")).hexdigest()
             connection.execute(
-                "UPDATE ai_orchestrator_evidence SET event_hash=? WHERE evidence_id=?",
-                (event_hash, evidence_id),
+                """INSERT INTO ai_orchestrator_evidence
+                   (evidence_id, tenant_id, subfunction_id, action, outcome,
+                    result_digest, error_type, previous_hash, event_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (evidence_id, tenant_id.strip(), subfunction_id, action, outcome,
+                 result_digest, error_type, previous_hash, event_hash, created_at),
             )
         return {**event, "event_hash": event_hash}
 
