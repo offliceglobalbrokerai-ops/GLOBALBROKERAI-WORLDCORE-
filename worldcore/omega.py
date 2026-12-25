@@ -115,11 +115,14 @@ class OmegaControlPlane:
     def execute_orchestrator_decision_capability(
         self, function_id: str, payload: dict[str, Any] | None = None,
         tenant_id: str = "default", case_id: str = "default",
+        expected_revision: int | None = None,
     ):
         self._require_authority()
         self.decision_center.bind_services(self._services)
         result = self.decision_center.execute(
-            function_id, tenant_id=tenant_id, case_id=case_id, payload=payload or {}
+            function_id, tenant_id=tenant_id, case_id=case_id,
+            payload=payload if payload is not None else {},
+            expected_revision=expected_revision,
         )
         self.kernel.record_event(
             "omega.orchestrator_decision.capability.executed",
