@@ -36,6 +36,7 @@ from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegi
 from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
 from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
 from worldcore.omega_integration_function import OmegaIntegrationFunctionRuntime
+from worldcore.omega_external_connectors import OmegaExternalConnectorTransport
 from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
 from worldcore.omega_predictive_function import OmegaPredictiveFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
@@ -121,6 +122,7 @@ class OmegaControlPlane:
         self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
         self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
         self.integration_function_runtime = OmegaIntegrationFunctionRuntime(self)
+        self.external_connector_transport = OmegaExternalConnectorTransport()
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
@@ -940,8 +942,48 @@ class OmegaControlPlane:
             "runtime_connected": self.integration_function_runtime.validate_coverage()["valid"],
             "external_transport_enabled": False,
             "capabilities": self.integration_function_runtime.list_capabilities(),
+            "external_connectors": self.list_external_connectors(),
         }
 
+    def list_external_connectors(self) -> dict[str, Any]:
+        """List externally configured connectors without exposing credentials."""
+        self._require_authority()
+        return self.external_connector_transport.list_connectors()
+
+    def call_external_connector(
+        self, connector_id: str, method: str, path: str,
+        payload: dict[str, Any] | list[Any] | None = None,
+        query: dict[str, str | int | float | bool] | None = None,
+        approved: bool = False, approval_reference: str | None = None,
+        actor: str = "omega",
+    ) -> dict[str, Any]:
+        """Call a host-configured HTTPS connector; writes require explicit approval."""
+        self._require_authority()
+        result = self.external_connector_transport.call(
+            connector_id=connector_id, method=method, path=path, payload=payload,
+            query=query, approved=approved, approval_reference=approval_reference,
+        )
+        self.evidence_function_runtime.record_activity(
+            self.integration_function_registry.parent["function_id"] + ".080",
+            "external_connector.request", actor=actor[:120], outcome="completed",
+            details={
+                "connector_id": connector_id, "method": method.upper(),
+                "path": path[:300], "http_status": result["http_status"],
+                "external_data_transmitted": result["external_data_transmitted"],
+                "secret_values_exposed": False,
+            },
+        )
+        self.kernel.record_event(
+            "omega.integration.external_connector.called",
+            {
+                "connector_id": connector_id, "method": method.upper(),
+                "path": path[:300], "http_status": result["http_status"],
+                "external_data_transmitted": result["external_data_transmitted"],
+                "secret_values_exposed": False,
+            },
+            actor_id=actor[:120],
+        )
+        return result
     def execute_integration_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None
     ) -> dict[str, Any]:
