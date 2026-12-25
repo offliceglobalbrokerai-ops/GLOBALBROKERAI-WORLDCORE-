@@ -54,15 +54,16 @@ class OmegaIntegrationFunctionRuntime:
 
     def list_capabilities(self) -> dict[str, Any]:
         rows = self.registry.list_subfunctions()
+        connectors = self.omega.external_connector_transport.list_connectors()
         return {
             "parent_function_id": OMEGA_INTEGRATION_CENTER_ID,
             "total": len(rows), "implemented": len(self._handlers),
             "dispatch_ready": len(self._handlers),
             "execution_mode": "local_contract_validation_plus_host_configured_https_transport",
             "external_transport_available": True,
-            "external_connections_enabled": self.omega.external_connector_transport.list_connectors()["ready_count"] > 0,
-            "configured_external_connector_count": self.omega.external_connector_transport.list_connectors()["configured_count"],
-            "ready_external_connector_count": self.omega.external_connector_transport.list_connectors()["ready_count"],
+            "external_connections_enabled": connectors["ready_count"] > 0,
+            "configured_external_connector_count": connectors["configured_count"],
+            "ready_external_connector_count": connectors["ready_count"],
             "secret_values_stored": False,
             "production_mutations_enabled": False,
             "capabilities": [
@@ -70,7 +71,6 @@ class OmegaIntegrationFunctionRuntime:
                 for row in rows
             ],
         }
-
     def _run(self, sequence: int, data: dict[str, Any]) -> dict[str, Any]:
         contract = self._json_object(data.get("contract", {}), "contract")
         schemas = self._json_object(data.get("schema", {}), "schema")
