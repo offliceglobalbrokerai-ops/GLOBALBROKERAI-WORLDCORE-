@@ -710,6 +710,10 @@ def create_app(
             raise HTTPException(status_code=502, detail=str(exc)) from exc
     @application.post("/omega/integrations/approvals", tags=["omega"])
     def omega_create_external_approval(payload: OmegaExternalApprovalCreate) -> dict[str, object]:
+        if payload.path.startswith("//") or any(
+            part in {".", ".."} for part in payload.path.split("/")
+        ):
+            raise HTTPException(status_code=422, detail="Approval path contains an invalid segment")
         scope = f"external_connector:{payload.connector_id}:{payload.method}:{payload.path}"
         function_id = omega.decision_function_registry.parent["function_id"] + ".066"
         try:
