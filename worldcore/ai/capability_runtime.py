@@ -473,7 +473,7 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "valid",
                 configuration_keys=sorted(configuration.keys()),
-                configuration_digest=__import__("hashlib").sha256(encoded.encode("utf-8")).hexdigest(),
+                configuration_digest=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
             )
 
         if verb in {
