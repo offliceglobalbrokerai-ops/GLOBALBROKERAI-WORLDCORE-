@@ -36,28 +36,48 @@ class AgentTaskStore:
             existing = self._connection.execute(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='omega_agent_tasks'"
             ).fetchone()
-            if existing is not None and "'cancelled'" not in str(existing["sql"]):
-                columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()}
-                self._connection.execute("DROP INDEX IF EXISTS idx_omega_agent_tasks_queue")
-                self._connection.execute("ALTER TABLE omega_agent_tasks RENAME TO omega_agent_tasks_legacy")
-                self._connection.execute("""CREATE TABLE omega_agent_tasks (
-                    task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, objective TEXT NOT NULL,
-                    state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
-                    result TEXT, error TEXT,
-                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-                    claimed_at TEXT, claim_token TEXT,
-                    attempt_count INTEGER NOT NULL DEFAULT 0,
-                    cancel_requested INTEGER NOT NULL DEFAULT 0)""")
-                attempt_expr = "attempt_count" if "attempt_count" in columns else "0"
-                cancel_expr = "cancel_requested" if "cancel_requested" in columns else "0"
-                self._connection.execute(
-                    f"INSERT INTO omega_agent_tasks (task_id,agent_id,objective,state,result,error,created_at,updated_at,claimed_at,claim_token,attempt_count,cancel_requested) SELECT task_id,agent_id,objective,state,result,error,created_at,updated_at,claimed_at,claim_token,{attempt_expr},{cancel_expr} FROM omega_agent_tasks_legacy"
-                )
-                self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
+            if existing is not None:
+                columns = {
+                    row["name"] for row in
+                    self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()
+                }
+                needs_rebuild = "'cancelled'" not in str(existing["sql"])
+                if needs_rebuild:
+                    self._connection.execute("DROP INDEX IF EXISTS idx_omega_agent_tasks_queue")
+                    self._connection.execute(
+                        "ALTER TABLE omega_agent_tasks RENAME TO omega_agent_tasks_legacy"
+                    )
+                    self._connection.execute("""CREATE TABLE omega_agent_tasks (
+                        task_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system',
+                        agent_id TEXT NOT NULL, objective TEXT NOT NULL,
+                        state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                        result TEXT, error TEXT,
+                        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                        claimed_at TEXT, claim_token TEXT,
+                        attempt_count INTEGER NOT NULL DEFAULT 0,
+                        cancel_requested INTEGER NOT NULL DEFAULT 0)""")
+                    attempt_expr = "attempt_count" if "attempt_count" in columns else "0"
+                    cancel_expr = "cancel_requested" if "cancel_requested" in columns else "0"
+                    tenant_expr = "tenant_id" if "tenant_id" in columns else "'system'"
+                    self._connection.execute(
+                        f"""INSERT INTO omega_agent_tasks
+                            (task_id,tenant_id,agent_id,objective,state,result,error,
+                             created_at,updated_at,claimed_at,claim_token,attempt_count,cancel_requested)
+                            SELECT task_id,{tenant_expr},agent_id,objective,state,result,error,
+                                   created_at,updated_at,claimed_at,claim_token,
+                                   {attempt_expr},{cancel_expr}
+                            FROM omega_agent_tasks_legacy"""
+                    )
+                    self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
+                elif "tenant_id" not in columns:
+                    self._connection.execute(
+                        "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
+                    )
             else:
-                self._connection.execute("""CREATE TABLE IF NOT EXISTS omega_agent_tasks (
-                    task_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, objective TEXT NOT NULL,
+                self._connection.execute("""CREATE TABLE omega_agent_tasks (
+                    task_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system',
+                    agent_id TEXT NOT NULL, objective TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
                     result TEXT, error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -65,12 +85,27 @@ class AgentTaskStore:
                     claimed_at TEXT, claim_token TEXT,
                     attempt_count INTEGER NOT NULL DEFAULT 0,
                     cancel_requested INTEGER NOT NULL DEFAULT 0)""")
-                columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()}
-                if "attempt_count" not in columns:
-                    self._connection.execute("ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
-                if "cancel_requested" not in columns:
-                    self._connection.execute("ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
-            self._connection.execute("CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue ON omega_agent_tasks(state,cancel_requested,created_at,task_id)")
+                columns = {
+                    row["name"] for row in
+                    self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()
+                }
+            if "tenant_id" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
+                )
+            if "attempt_count" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "cancel_requested" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
+                )
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue "
+                "ON omega_agent_tasks(tenant_id,state,cancel_requested,created_at,task_id)"
+            )
+
     @staticmethod
     def _decode(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
