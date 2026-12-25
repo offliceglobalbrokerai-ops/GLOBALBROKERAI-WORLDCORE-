@@ -162,9 +162,23 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_agent_reviews(self, task_id: str | None = None, limit: int = 100):
+    def list_agent_reviews(
+        self, task_id: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_agent_reviews(task_id, limit)
+        if tenant_id is None:
+            return self.context.list_agent_reviews(task_id, limit)
+        if task_id is not None:
+            if self.agent_fleet.store.get_task(
+                task_id, tenant_id=tenant_id
+            ) is None:
+                raise KeyError("Agent task not found")
+            return self.context.list_agent_reviews(task_id, limit)
+        reviews = []
+        for task in self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id):
+            reviews.extend(self.context.list_agent_reviews(task["task_id"], limit))
+        return reviews[:limit]
 
     def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
                                 source_type: str = "manual", source_id: str = "omega"):
