@@ -5,6 +5,7 @@ import pytest
 
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse, ProviderUnavailable
+from worldcore.ai.subfunction_registry import SubfunctionDefinition, SubfunctionRegistry
 from worldcore.ai.worker import TaskWorker
 from worldcore.database import TaskStore
 
@@ -168,3 +169,51 @@ def test_private_lease_token_is_not_returned_by_task_read_apis(tmp_path):
         task["task_id"], "succeeded", result="ok", lease_token=claimed["lease_token"]
     )
     assert "lease_token" not in completed
+
+
+def test_worker_runs_selected_subfunction_only_after_verification(tmp_path):
+    store = TaskStore(tmp_path / "subfunction-task.db")
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    registry = SubfunctionRegistry(tmp_path / "subfunction-task.db")
+    registry.register_catalogue([
+        SubfunctionDefinition("ORC-0003", "ORC-01", "Intake validation")
+    ])
+    orchestrator.attach_subfunction_registry(registry)
+    worker = TaskWorker(store, orchestrator)
+    task = store.create_task(
+        prompt="  hello  ", provider=" fake ", model=" test-model ",
+        subfunction_id="ORC-0003",
+    )
+
+    blocked = worker.run_task(task["task_id"])
+    assert blocked["status"] == "failed"
+    assert blocked["error"] == "SubfunctionNotReady"
+
+    registry.set_status(
+        "ORC-0003", "implemented", actor_id="test",
+        implementation_ref="worldcore/ai/capabilities.py",
+    )
+    registry.set_status(
+        "ORC-0003", "verified", actor_id="test",
+        implementation_ref="worldcore/ai/capabilities.py",
+        test_ref="tests/test_ai_subfunction_handlers.py",
+    )
+    retry = store.create_task(
+        prompt="  hello  ", provider=" fake ", model=" test-model ",
+        subfunction_id="ORC-0003",
+    )
+    completed = worker.run_task(retry["task_id"])
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "done:hello"
+    assert completed["subfunction_id"] == "ORC-0003"
+
+
+def test_task_store_persists_optional_subfunction_id(tmp_path):
+    store = TaskStore(tmp_path / "subfunction-column.db")
+    task = store.create_task(
+        prompt="hello", provider="fake", model="small", subfunction_id="ORC-0003"
+    )
+    assert task["subfunction_id"] == "ORC-0003"
+    assert store.get_task(task["task_id"])["subfunction_id"] == "ORC-0003"
+    assert store.list_tasks()[0]["subfunction_id"] == "ORC-0003"
