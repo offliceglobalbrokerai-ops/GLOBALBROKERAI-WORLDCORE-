@@ -72,7 +72,7 @@ def test_request_subfunction_validates_explicit_routing(runtime):
     result = runtime.execute(
         "001.101",
         action="validate",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
     )
     assert result["valid"] is True
     with pytest.raises(ValueError):
