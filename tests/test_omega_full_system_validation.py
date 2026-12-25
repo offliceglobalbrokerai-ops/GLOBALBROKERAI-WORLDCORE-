@@ -791,3 +791,57 @@ def test_integration_center_rejects_malformed_contracts(omega):
         runtime.execute(f"{prefix}.021", {"contract": {"fields": "invalid"}})
     with pytest.raises(ValueError, match="contract.dependencies must be a list"):
         runtime.execute(f"{prefix}.061", {"contract": {"dependencies": "invalid"}})
+
+
+def test_predictive_center_local_analysis_and_proposal_contracts(omega):
+    """Exercise all ten predictive handler families using only local snapshots."""
+    runtime = omega.predictive_function_runtime
+    prefix = omega.predictive_function_registry.parent["function_id"]
+    cases = (
+        (1, {}, lambda result: result["system"]["measurement_scope"] == "local_omega_kernel_and_audit"),
+        (11, {"metrics": {"cpu": [1, 2, 3]}},
+         lambda result: result["telemetry_source"] == "operator_supplied_metrics"),
+        (21, {"metrics": {"requests": [10, 12, 14]}},
+         lambda result: result["prediction_method"] == "bounded_linear_endpoint_slope"),
+        (31, {"metrics": {"latency": [10, 20, 30]}},
+         lambda result: result["automatic_repair_performed"] is False),
+        (41, {"scenario": {"module_id": omega.module_id}},
+         lambda result: result["production_environment_modified"] is False),
+        (51, {"metrics": {"memory": [20, 25, 30]}},
+         lambda result: result["changes_applied"] is False),
+        (61, {"change": {"module_id": omega.module_id}},
+         lambda result: result["change_applied"] is False),
+        (71, {"context": {"source": "pytest"}},
+         lambda result: result["proposal_only"] is True
+         and result["changes_applied"] is False),
+        (81, {}, lambda result: result["automatic_authority_granted"] is False
+         and result["production_mutation_performed"] is False),
+        (91, {"metrics": {"queue_depth": [1, 2, 3]}},
+         lambda result: result["model_training_performed"] is False
+         and result["model_weights_changed"] is False),
+    )
+
+    for sequence, payload, assertion in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert result["human_approval_required"] is True, sequence
+        assert assertion(result["result"]), sequence
+
+
+def test_predictive_center_validates_metrics_limits_and_chain_inputs(omega):
+    runtime = omega.predictive_function_runtime
+    prefix = omega.predictive_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="limit must be an integer"):
+        runtime.execute(f"{prefix}.001", {"limit": 0})
+    with pytest.raises(ValueError, match="metric cpu must be a list"):
+        runtime.execute(f"{prefix}.011", {"metrics": {"cpu": "invalid"}})
+    with pytest.raises(ValueError, match="out-of-range value"):
+        runtime.execute(f"{prefix}.011", {"metrics": {"cpu": [float("nan")]}})
+    with pytest.raises(ValueError, match="payloads must be an object"):
+        runtime.execute_chain([])
+    with pytest.raises(ValueError, match="sequence in 1..100"):
+        runtime.execute_chain({101: {}})
