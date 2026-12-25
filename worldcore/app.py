@@ -1962,6 +1962,19 @@ def create_app(
         require_account(request)
         return application.state.ai_central_coordination.status()
 
+    @application.get("/ai/orchestrator/evidence", tags=["ai-orchestrator"])
+    def list_ai_orchestrator_evidence(request: Request, limit: int = 100):
+        user, _ = require_account(request)
+        try:
+            return {
+                "items": application.state.ai_central_coordination.evidence_store.list(
+                    tenant_id=str(user["user_id"]), limit=limit
+                ),
+                "integrity": application.state.ai_central_coordination.evidence_store.verify(),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.post("/ai/orchestrator/subfunctions/{subfunction_id}/execute", tags=["ai-orchestrator"])
     def execute_ai_orchestrator_subfunction(
         subfunction_id: str, payload: dict[str, object], request: Request
@@ -1974,8 +1987,8 @@ def create_app(
         # Tenant identity is derived from the authenticated session, never trusted
         # from caller-controlled JSON.
         data = dict(data)
-        if action in {"create", "list"}:
-            data["tenant_id"] = str(user["user_id"])
+        # Evidence and every tenant-owned operation use the authenticated account.
+        data["tenant_id"] = str(user["user_id"])
         try:
             sequence = int(subfunction_id.rsplit(".", 1)[-1])
         except (AttributeError, ValueError):
