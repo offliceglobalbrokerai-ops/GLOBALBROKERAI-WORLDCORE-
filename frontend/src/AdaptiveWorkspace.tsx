@@ -37,7 +37,7 @@ export default function AdaptiveWorkspace({ children }: { children: ReactNode })
     const update = () => {
       const next = detectDevice();
       setDevice(next);
-      setSettings((previous) => ({ ...defaults[next], ...readSettings()[next], ...previous }));
+      setSettings({ ...defaults[next], ...readSettings()[next] });
     };
     window.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
@@ -85,7 +85,7 @@ export default function AdaptiveWorkspace({ children }: { children: ReactNode })
   const mainSize = current.panelOpen ? current.split : 100;
   const sideSize = 100 - mainSize;
   return (
-    <div className={`omega-adaptive omega-${device} ${vertical ? "omega-stacked" : ""} ${dragging ? "omega-dragging" : ""}`} ref={layoutRef} style={{ "--omega-accent": current.accent } as React.CSSProperties}>
+    <div className={`omega-adaptive omega-${device} ${current.compact ? "omega-compact" : ""} ${vertical ? "omega-stacked" : ""} ${dragging ? "omega-dragging" : ""}`} ref={layoutRef} style={{ "--omega-accent": current.accent } as React.CSSProperties}>
       <section className="omega-main-pane" style={vertical ? { height: `${mainSize}%` } : { width: `${mainSize}%` }}>
         {children}
       </section>
