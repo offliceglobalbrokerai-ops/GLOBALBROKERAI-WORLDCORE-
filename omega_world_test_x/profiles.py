@@ -7,6 +7,15 @@ from __future__ import annotations
 from pathlib import Path
 
 PROFILES: dict[str, dict[str, object]] = {
+    "central_brain": {
+        "title": "Centrální mozek OMEGA",
+        "description": "Samostatná kontrola registru 100 podfunkcí, runtime dispatch a řetězového provádění.",
+        "suites": [
+            "test_omega_function_registry.py",
+            "test_omega_function_runtime.py",
+            "test_omega_central_brain_chain.py",
+        ],
+    },
     "functional": {
         "title": "Funkční testy",
         "description": "Ověření funkcí OMEGA, registrů, runtime mapování a akceptačních požadavků.",
