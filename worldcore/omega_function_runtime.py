@@ -80,15 +80,14 @@ class OmegaSubfunctionRuntime:
                 f"overlap={sorted(overlap)}, missing={sorted(missing)}, "
                 f"unknown={sorted(unknown)}"
             )
+        # Dispatch coverage and service readiness are separate guarantees.
+        # Runtime construction happens before host service bindings are installed;
+        # adapter execution itself remains fail-closed when a service is unavailable.
         adapter_report = self.adapters.describe()
-        if adapter_report["awaiting_service_binding"]:
-            unavailable = [
-                item["sequence"] for item in adapter_report["adapters"]
-                if item["status"] != "connected"
-            ]
-            raise RuntimeError(
-                f"OMEGA adapter services are not bound for sequences: {unavailable}"
-            )
+        unavailable = [
+            item["sequence"] for item in adapter_report["adapters"]
+            if item["status"] != "connected"
+        ]
         return {
             "valid": True,
             "registered": len(registered),
@@ -96,6 +95,8 @@ class OmegaSubfunctionRuntime:
             "adapter_handlers": len(adapter),
             "dispatchable": len(native | adapter),
             "unmapped": [],
+            "adapter_services_ready": not unavailable,
+            "adapter_services_pending": unavailable,
         }
 
     def list_capabilities(self) -> dict[str, Any]:
