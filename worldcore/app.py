@@ -344,7 +344,7 @@ def create_app(
         if not hmac.compare_digest(supplied, f"Bearer {admin_token}"):
             raise HTTPException(status_code=403, detail="Administrator token required")
         try:
-            item = application.state.ai_orchestrator._subfunction_registry.set_status(
+            item = application.state.ai_orchestrator.set_subfunction_status(
                 subfunction_id, payload.status, actor_id="configured-api-admin",
                 implementation_ref=payload.implementation_ref,
                 test_ref=payload.test_ref, details=payload.details,
