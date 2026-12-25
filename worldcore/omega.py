@@ -589,6 +589,7 @@ class OmegaControlPlane:
             self.evidence_function_registry, self.intelligence_function_registry,
             self.workforce_function_registry, self.resource_function_registry,
             self.integration_function_registry,
+            self.predictive_function_registry,
         ]
         result = self.evidence_function_runtime.synchronize(registries)
         self.kernel.record_event("omega.subfunction_evidence.synchronized", result, actor_id="omega")
