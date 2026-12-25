@@ -68,17 +68,24 @@ def make_bridge(*, policy_allowed=True, principal_allowed=True):
     omega = FakeOmega(policy_allowed)
     runtime = FakeRuntime()
     authorizer_calls = []
+    idempotency_calls = []
 
     def authorize(principal_id, tenant_id, workspace_id, operation):
         authorizer_calls.append((principal_id, tenant_id, workspace_id, operation))
         return principal_allowed
 
-    bridge = GovernedOrchestratorBridge(omega, runtime, authorize)
-    return bridge, omega, runtime, authorizer_calls
+    def claim_idempotency(tenant_id, key):
+        idempotency_calls.append((tenant_id, key))
+        return True
+
+    bridge = GovernedOrchestratorBridge(
+        omega, runtime, authorize, claim_idempotency
+    )
+    return bridge, omega, runtime, authorizer_calls, idempotency_calls
 
 
 def test_bridge_dispatches_only_after_policy_and_principal_authorization():
-    bridge, omega, runtime, authorizer_calls = make_bridge()
+    bridge, omega, runtime, authorizer_calls, idempotency_calls = make_bridge()
     result = bridge.dispatch(make_request(), subfunction_id="001.001", action="run")
 
     assert result == {"accepted": True, "tenant_id": "tenant-A"}
@@ -91,13 +98,14 @@ def test_bridge_dispatches_only_after_policy_and_principal_authorization():
     assert runtime.calls == [
         ("001.001", "run", {"prompt": "run bounded task", "tenant_id": "tenant-A"})
     ]
+    assert idempotency_calls == [("tenant-A", "idem-bridge-1")]
     assert len(omega.kernel.events) == 1
     assert omega.kernel.events[0]["name"] == "platform.ai_orchestrator.dispatch.requested"
     assert "prompt" not in omega.kernel.events[0]["payload"]
 
 
 def test_bridge_denies_when_omega_capability_is_not_granted():
-    bridge, omega, runtime, authorizer_calls = make_bridge(policy_allowed=False)
+    bridge, omega, runtime, authorizer_calls, _ = make_bridge(policy_allowed=False)
     with pytest.raises(PermissionError, match="OMEGA kernel policy denied"):
         bridge.dispatch(make_request(), subfunction_id="001.001", action="run")
 
@@ -107,7 +115,7 @@ def test_bridge_denies_when_omega_capability_is_not_granted():
 
 
 def test_bridge_denies_when_principal_is_not_authorized():
-    bridge, omega, runtime, _ = make_bridge(principal_allowed=False)
+    bridge, omega, runtime, _, _ = make_bridge(principal_allowed=False)
     with pytest.raises(PermissionError, match="principal is not authorized"):
         bridge.dispatch(make_request(), subfunction_id="001.001", action="run")
 
@@ -116,7 +124,7 @@ def test_bridge_denies_when_principal_is_not_authorized():
 
 
 def test_bridge_rejects_tenant_scope_mismatch_before_dispatch():
-    bridge, omega, runtime, _ = make_bridge()
+    bridge, omega, runtime, _, _ = make_bridge()
     request = make_request(payload={"tenant_id": "tenant-B"})
     with pytest.raises(ContractValidationError, match="does not match"):
         bridge.dispatch(request, subfunction_id="001.001", action="run")
@@ -137,7 +145,7 @@ def test_bridge_rejects_missing_tenant_scope():
 
 
 def test_bridge_rejects_wrong_target_and_operation():
-    bridge, _, runtime, _ = make_bridge()
+    bridge, _, runtime, _, _ = make_bridge()
     with pytest.raises(ContractValidationError, match="target"):
         bridge.dispatch(
             make_request(target_module_id="worldcore.omega"),
@@ -152,4 +160,32 @@ def test_bridge_rejects_wrong_target_and_operation():
 
 def test_bridge_requires_an_authorization_callback():
     with pytest.raises(ValueError, match="principal_authorizer"):
-        GovernedOrchestratorBridge(FakeOmega(), FakeRuntime(), None)
+        GovernedOrchestratorBridge(FakeOmega(), FakeRuntime(), None, lambda _t, _k: True)
+
+
+
+def test_bridge_rejects_reused_or_unavailable_idempotency_claim():
+    omega = FakeOmega()
+    runtime = FakeRuntime()
+    bridge = GovernedOrchestratorBridge(
+        omega,
+        runtime,
+        lambda _principal, _tenant, _workspace, _operation: True,
+        lambda _tenant, _key: False,
+    )
+    with pytest.raises(PermissionError, match="idempotency key"):
+        bridge.dispatch(make_request(), subfunction_id="001.001", action="run")
+
+    assert runtime.calls == []
+    assert omega.kernel.events == []
+
+
+def test_bridge_requires_idempotency_key():
+    bridge, _, runtime, _, _ = make_bridge()
+    with pytest.raises(ContractValidationError, match="idempotency_key is required"):
+        bridge.dispatch(
+            make_request(idempotency_key=None),
+            subfunction_id="001.001",
+            action="run",
+        )
+    assert runtime.calls == []
