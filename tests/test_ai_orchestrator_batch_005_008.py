@@ -32,7 +32,9 @@ def test_all_four_functions_have_25_domain_dispatchers():
 def test_records_are_tenant_and_function_scoped():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
-        created = runtime.execute("ai_orchestrator.007.002", {"data": {"note": "alpha"}}, "tenant-a")
+        created = runtime.execute(
+            "ai_orchestrator.007.002", {"data": {"note": "alpha"}}, "tenant-a"
+        )
         record_id = created["result"]["record_id"]
         found = runtime.execute("ai_orchestrator.007.003", {"record_id": record_id}, "tenant-a")
         assert found["result"]["record"]["payload"]["note"] == "alpha"
