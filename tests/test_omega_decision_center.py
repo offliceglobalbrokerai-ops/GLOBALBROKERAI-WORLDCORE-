@@ -81,3 +81,30 @@ def test_evidence_is_append_only(tmp_path):
     runtime.execute('002.001', tenant_id='t', case_id='c', payload={'v': 1})
     with sqlite3.connect(tmp_path / 'decisions.db') as db:
         with pytest.raises(sqlite3.IntegrityError, match='append-only'): db.execute('DELETE FROM omega_decision_events')
+def test_option_evaluation_uses_omega_engine_and_never_authorizes_execution(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
+    result = runtime.evaluate_options(
+        tenant_id='tenant-a', case_id='decision-1', subject='Select rollout',
+        options=[
+            {'option_id': 'a', 'title': 'Staged rollout', 'impact': 4, 'confidence': 0.9, 'reversibility': 5, 'risk': 1, 'cost': 10, 'evidence_refs': ['evidence:a']},
+            {'option_id': 'b', 'title': 'Immediate rollout', 'impact': 5, 'confidence': 0.6, 'reversibility': 1, 'risk': 5, 'cost': 20, 'evidence_refs': ['evidence:b']},
+        ],
+    )
+    assert result['subfunction_id'] == '002.117'
+    assert result['execution_authorized'] is False
+    assert result['human_decision_required'] is True
+    assert result['result']['recommended_option_id'] == 'a'
+    assert runtime.store.get('tenant-a', 'decision-1')['state']['execution_authorized'] is False
+
+def test_task_prioritization_uses_omega_engine_and_keeps_execution_disabled(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
+    result = runtime.prioritize_tasks(
+        tenant_id='tenant-a', case_id='priorities',
+        tasks=[
+            {'task_id': 'blocked', 'title': 'Blocked task', 'state': 'blocked', 'impact': 5, 'urgency': 5, 'risk': 5},
+            {'task_id': 'ready', 'title': 'Ready task', 'state': 'ready', 'impact': 3, 'urgency': 4, 'risk': 2},
+        ],
+    )
+    assert result['subfunction_id'] == '002.181'
+    assert result['execution_authorized'] is False
+    assert result['result']['next_task_id'] == 'ready'
