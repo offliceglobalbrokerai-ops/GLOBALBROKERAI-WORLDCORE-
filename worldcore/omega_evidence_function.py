@@ -257,6 +257,86 @@ class OmegaEvidenceFunctionRuntime:
     def list_activity(self, function_id: str, limit: int = 100):
         return self.store.list_activity(function_id, limit)
 
+
+    def validate_coverage(self):
+        rows = self.registry.list_subfunctions()
+        return {
+            "valid": len(rows) == 100 and [row["sequence"] for row in rows] == list(range(1, 101)),
+            "registered": len(rows), "dispatch_ready": len(rows),
+        }
+
+    def execute(self, function_id: str, payload: dict[str, Any] | None = None):
+        """Execute one evidence-center capability against the persistent evidence store."""
+        if not isinstance(function_id, str):
+            raise TypeError("function_id must be text")
+        data = {} if payload is None else payload
+        if not isinstance(data, dict) or len(data) > 32:
+            raise ValueError("payload must be an object with at most 32 fields")
+        item = self.registry.get_subfunction(function_id)
+        if item is None:
+            raise KeyError("Unknown OMEGA Evidence Center subfunction")
+        sequence = item["sequence"]
+        if sequence <= 10:
+            report = self.synchronize(self.omega.main_function_registry.registries)
+            result = {"operation": "registry_evidence_synchronization", **report}
+        elif sequence <= 20:
+            result = {"evidence": self.list_evidence(
+                data.get("parent_function_id"), data.get("status"), data.get("limit", 1000)
+            )}
+        elif sequence <= 30:
+            target = data.get("function_id", function_id)
+            result = {"evidence": self.get_evidence(target)}
+        elif sequence <= 40:
+            target = data.get("function_id")
+            status = data.get("status")
+            if not isinstance(target, str) or not target:
+                raise ValueError("function_id is required")
+            if not isinstance(status, str) or not status:
+                raise ValueError("status is required")
+            result = {"evidence": self.transition(
+                target, status, str(data.get("actor", "omega")), str(data.get("note", ""))
+            )}
+        elif sequence <= 50:
+            target = data.get("function_id", function_id)
+            result = {"history": self.store.history(target)}
+        elif sequence <= 60:
+            target = data.get("function_id")
+            operation = data.get("operation", item["name"])
+            if not isinstance(target, str) or not target:
+                raise ValueError("function_id is required")
+            result = {"activity": self.record_activity(
+                target, operation, str(data.get("actor", "omega")),
+                str(data.get("outcome", "recorded")), data.get("details", {})
+            )}
+        elif sequence <= 70:
+            target = data.get("function_id")
+            if not isinstance(target, str) or not target:
+                raise ValueError("function_id is required")
+            result = {"activity": self.list_activity(target, data.get("limit", 100))}
+        elif sequence <= 80:
+            result = {"evidence_count": len(self.list_evidence(limit=1000)),
+                      "registry_validation": self.registry.validate(),
+                      "synchronization": self.synchronize(self.omega.main_function_registry.registries)}
+        elif sequence <= 90:
+            target = data.get("function_id")
+            result = {"evidence": self.get_evidence(target)} if target else {
+                "evidence_count": len(self.list_evidence(limit=1000)),
+                "lifecycle_states": sorted(_ALLOWED_STATES),
+            }
+        else:
+            result = {"capabilities": self.list_capabilities(),
+                      "coverage": self.validate_coverage(),
+                      "evidence_count": len(self.list_evidence(limit=1000))}
+        self.record_activity(function_id, item["name"], str(data.get("actor", "omega")),
+                             "completed", {"sequence": sequence})
+        return {
+            "function_id": function_id,
+            "parent_function_id": self.registry.parent["function_id"],
+            "name": item["name"], "status": "completed", "executed": True,
+            "execution_authorized": False, "mutation_applied": False,
+            "result": result,
+        }
+
     def list_capabilities(self):
         return {
             "parent_function_id": self.registry.parent["function_id"],
