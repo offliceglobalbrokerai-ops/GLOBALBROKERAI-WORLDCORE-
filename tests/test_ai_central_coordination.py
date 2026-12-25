@@ -82,7 +82,10 @@ def test_request_subfunction_validates_explicit_routing(runtime):
     result = runtime.execute(
         "001.101",
         action="validate",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
+        payload={
+            "prompt": "hello", "provider": "local-test",
+            "model": "tiny", "tenant_id": "user-1",
+        },
     )
     assert result["valid"] is True
     with pytest.raises(ValueError):
@@ -93,7 +96,10 @@ def test_task_subfunction_creates_and_lists_persisted_task(runtime):
     created = runtime.execute(
         "001.301",
         action="create",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
+        payload={
+            "prompt": "hello", "provider": "local-test",
+            "model": "tiny", "tenant_id": "user-1",
+        },
     )
     listed = runtime.execute("001.301", action="list", payload={"tenant_id": "user-1"})
     assert created["status"] == "queued"
