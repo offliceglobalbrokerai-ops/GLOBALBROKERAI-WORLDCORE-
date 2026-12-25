@@ -29,6 +29,8 @@ worldcore-audit-justice = "worldcore.justice_audit_runner:main"
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.4,<1"]
 justice-pdf = ["pypdf>=7.4.2,<8"]
+legal-ingest = ["ijson>=3.3,<4"]
+legal-parquet = ["pyarrow>=18,<25"]
 
 [tool.setuptools.packages.find]
 include = ["worldcore*"]
