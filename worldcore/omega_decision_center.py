@@ -328,7 +328,7 @@ class OmegaDecisionCenter:
     def _bind(self, item: DecisionCapability) -> Callable[..., dict[str, Any]]:
         def handler(*, tenant_id: str, case_id: str, payload: dict[str, Any] | None = None,
                     expected_revision: int | None = None) -> dict[str, Any]:
-            return self._execute(item, tenant_id, case_id, payload or {}, expected_revision)
+            return self._execute(item, tenant_id, case_id, payload if payload is not None else {}, expected_revision)
         handler.__name__ = "execute_" + item.subfunction_id.replace(".", "_")
         return handler
 
@@ -355,9 +355,16 @@ class OmegaDecisionCenter:
                       payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if not isinstance(subfunction_ids, list) or not subfunction_ids:
             raise ValueError("subfunction_ids must be a non-empty list")
+        if any(not isinstance(item, str) or not item.strip() for item in subfunction_ids):
+            raise ValueError("every chain entry must be a non-empty subfunction ID")
         if len(subfunction_ids) > 500 or len(set(subfunction_ids)) != len(subfunction_ids):
             raise ValueError("chain must contain at most 500 unique subfunction IDs")
-        context = dict(payload or {})
+        if payload is None:
+            context = {}
+        elif isinstance(payload, dict):
+            context = dict(payload)
+        else:
+            raise ValueError("chain payload must be an object")
         results = []
         for subfunction_id in subfunction_ids:
             result = self.execute(subfunction_id, tenant_id=tenant_id, case_id=case_id, payload=context)
