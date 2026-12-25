@@ -6,10 +6,13 @@ implementation detail, not a second-level function hierarchy.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 from typing import Any
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
 from worldcore.database import TaskStore
+from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
 from worldcore.agents import list_agents
 
 
@@ -94,12 +97,13 @@ class CentralCoordinationRuntime:
     logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
-    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None, task_worker: Any | None = None) -> None:
+    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None, task_worker: Any | None = None, evidence_store: CoordinationEvidenceStore | None = None) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
         self.agent_fleet = agent_fleet
         self.omega_control_plane = omega_control_plane
         self.task_worker = task_worker
+        self.evidence_store = evidence_store or CoordinationEvidenceStore(task_store.database_path)
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -131,6 +135,37 @@ class CentralCoordinationRuntime:
         }
 
     def execute(
+        self,
+        subfunction_id: str,
+        *,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        data = payload or {}
+        tenant_id = data.get("tenant_id", "local-system")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id must be a non-empty string")
+        self.evidence_store.append(
+            tenant_id=tenant_id, subfunction_id=subfunction_id, action=action, outcome="started"
+        )
+        try:
+            result = self._execute_core(subfunction_id, action=action, payload=data)
+        except Exception as exc:
+            self.evidence_store.append(
+                tenant_id=tenant_id, subfunction_id=subfunction_id, action=action,
+                outcome="failed", error_type=type(exc).__name__,
+            )
+            raise
+        digest = hashlib.sha256(
+            json.dumps(result, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        self.evidence_store.append(
+            tenant_id=tenant_id, subfunction_id=subfunction_id, action=action,
+            outcome="succeeded", result_digest=digest,
+        )
+        return result
+
+    def _execute_core(
         self,
         subfunction_id: str,
         *,
@@ -507,6 +542,39 @@ class CentralCoordinationRuntime:
         )
 
     async def execute_async(
+        self,
+        subfunction_id: str,
+        *,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        data = payload or {}
+        tenant_id = data.get("tenant_id", "local-system")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id must be a non-empty string")
+        self.evidence_store.append(
+            tenant_id=tenant_id, subfunction_id=subfunction_id, action=action, outcome="started"
+        )
+        try:
+            result = await self._execute_async_core(
+                subfunction_id, action=action, payload=data
+            )
+        except Exception as exc:
+            self.evidence_store.append(
+                tenant_id=tenant_id, subfunction_id=subfunction_id, action=action,
+                outcome="failed", error_type=type(exc).__name__,
+            )
+            raise
+        digest = hashlib.sha256(
+            json.dumps(result, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        self.evidence_store.append(
+            tenant_id=tenant_id, subfunction_id=subfunction_id, action=action,
+            outcome="succeeded", result_digest=digest,
+        )
+        return result
+
+    async def _execute_async_core(
         self,
         subfunction_id: str,
         *,
