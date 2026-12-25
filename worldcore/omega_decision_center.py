@@ -245,6 +245,28 @@ class DecisionStore:
             )
         return {"state": updated, "revision": next_revision, "updated_at": now}
 
+    def verify_integrity(self) -> dict[str, Any]:
+        """Verify the complete append-only event hash chain across all tenants."""
+        with self._lock, self._connect() as db:
+            rows = db.execute(
+                """SELECT tenant_id, case_id, subfunction_id, payload_json,
+                          previous_hash, event_hash, created_at
+                   FROM omega_decision_events ORDER BY event_id ASC"""
+            ).fetchall()
+        previous_hash = "0" * 64
+        for index, row in enumerate(rows, start=1):
+            if row["previous_hash"] != previous_hash:
+                return {"valid": False, "checked_events": index - 1,
+                        "failed_event": index, "reason": "previous_hash_mismatch"}
+            material = "|".join((previous_hash, row["tenant_id"], row["case_id"],
+                                 row["subfunction_id"], row["payload_json"], row["created_at"]))
+            expected = hashlib.sha256(material.encode("utf-8")).hexdigest()
+            if row["event_hash"] != expected:
+                return {"valid": False, "checked_events": index - 1,
+                        "failed_event": index, "reason": "event_hash_mismatch"}
+            previous_hash = row["event_hash"]
+        return {"valid": True, "checked_events": len(rows), "last_hash": previous_hash}
+
     def events(self, tenant_id: str, case_id: str, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
