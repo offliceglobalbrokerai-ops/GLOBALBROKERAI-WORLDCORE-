@@ -45,6 +45,15 @@ class OmegaWorkflowCreate(BaseModel):
     objective: str = Field(min_length=1, max_length=4000)
     max_attempts: int = Field(default=3, ge=1, le=5)
 
+class OmegaExternalConnectorCall(BaseModel):
+    connector_id: str = Field(min_length=2, max_length=63, pattern="^[a-z][a-z0-9_-]+$")
+    method: str = Field(default="GET", pattern="^(GET|POST|PUT|PATCH|DELETE)$")
+    path: str = Field(min_length=1, max_length=1000)
+    payload: dict[str, object] | list[object] | None = None
+    query: dict[str, str | int | float | bool] = Field(default_factory=dict)
+    approved: bool = False
+    approval_reference: str | None = Field(default=None, max_length=200)
+
 
 class OmegaWorkflowApproval(BaseModel):
     approved_by: str = Field(min_length=1, max_length=128)
@@ -670,6 +679,21 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.get("/omega/integrations/connectors", tags=["omega"])
+    def omega_external_connectors() -> dict[str, object]:
+        """List host-configured outbound connectors without returning secret values."""
+        return omega.list_external_connectors()
+
+    @application.post("/omega/integrations/connectors/call", tags=["omega"])
+    def omega_external_connector_call(payload: OmegaExternalConnectorCall) -> dict[str, object]:
+        try:
+            return omega.call_external_connector(**payload.model_dump(), actor="omega-api")
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
     @application.get("/omega/functions", tags=["omega"])
     def omega_functions() -> dict[str, object]:
         """Return the connected six-function OMEGA hierarchy (600 subfunctions)."""
