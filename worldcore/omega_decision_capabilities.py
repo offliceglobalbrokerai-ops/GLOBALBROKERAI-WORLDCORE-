@@ -36,6 +36,8 @@ def _text(data: dict[str, Any], key: str, default: str = "") -> str:
 def execute_group(group: int, sequence: int, name: str, payload: dict[str, Any],
                   state: dict[str, Any], decision_engine: Any) -> dict[str, Any]:
     """Execute a deterministic domain operation selected by group and sequence."""
+    capability_sequence = sequence
+    sequence = (capability_sequence - 1) % 20 + 1
     now = datetime.now(timezone.utc).isoformat()
     subject = _text(payload, "subject", state.get("subject", ""))
     options = _list(payload, "options")
@@ -352,7 +354,7 @@ def execute_group(group: int, sequence: int, name: str, payload: dict[str, Any],
     else:
         raise ValueError(f"Unsupported decision capability group: {group}")
 
-    result["capability_id"] = f"002.{sequence:03d}"
+    result["capability_id"] = f"002.{capability_sequence:03d}"
     result["group_number"] = group
     result["execution_authorized"] = False
     return result
