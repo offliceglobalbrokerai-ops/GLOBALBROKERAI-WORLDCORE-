@@ -242,34 +242,80 @@ class TaskStore:
 
 
 
-    def renew_task_lease(self, task_id: str, claim_token: str) -> bool:
+    def renew_task_lease(
+        self, task_id: str, claim_token: str, *, tenant_id: str | None = None
+    ) -> bool:
         """Extend a running task lease only for its current fencing token."""
         if not task_id or not claim_token:
             raise ValueError("task_id and claim_token are required")
-        with self._lock, self._connect() as connection:
-            cursor = connection.execute(
-                """UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+        query = """UPDATE tasks SET claimed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = 'running' AND claim_token = ?""",
-                (task_id, claim_token),
-            )
+                   WHERE task_id = ? AND status = 'running' AND claim_token = ?"""
+        parameters: list[Any] = [task_id, claim_token]
+        if tenant_id is not None:
+            query += " AND tenant_id = ?"
+            parameters.append(tenant_id)
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(query, tuple(parameters))
         return cursor.rowcount == 1
 
 
-    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
-        """Requeue expired worker leases; claim tokens fence off late workers."""
+    def recover_stale_tasks(
+        self, stale_after_seconds: int = 900, *, tenant_id: str | None = None
+    ) -> int:
+        """Requeue expired worker leases, optionally limited to one tenant."""
         if not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 604800:
             raise ValueError("stale_after_seconds must be between 1 and 604800")
         cutoff = f"-{stale_after_seconds} seconds"
+        query = """UPDATE tasks SET status = 'queued', claimed_at = NULL, claim_token = NULL,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))"""
+        parameters: list[Any] = [cutoff]
+        if tenant_id is not None:
+            query += " AND tenant_id = ?"
+            parameters.append(tenant_id)
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            cursor = connection.execute(
-                """UPDATE tasks SET status = 'queued', claimed_at = NULL, claim_token = NULL,
-                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))""",
-                (cutoff,),
-            )
+            cursor = connection.execute(query, tuple(parameters))
         return cursor.rowcount
+
+
+    def retry_failed_task(self, task_id: str, *, tenant_id: str) -> dict[str, Any] | None:
+        """Explicitly requeue one failed task owned by a tenant."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM tasks WHERE task_id=? AND tenant_id=?",
+                (task_id, tenant_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] != "failed":
+                raise ValueError("only failed tasks can be retried")
+            dependencies = connection.execute(
+                """SELECT dependency.status FROM task_dependencies AS edge
+                   JOIN tasks AS dependency ON dependency.task_id=edge.depends_on_task_id
+                   WHERE edge.task_id=?""",
+                (task_id,),
+            ).fetchall()
+            if any(item["status"] != "succeeded" for item in dependencies):
+                raise ValueError("task dependencies are not complete")
+            connection.execute(
+                """UPDATE tasks SET status='queued', error=NULL, result=NULL,
+                   claimed_at=NULL, claim_token=NULL,
+                   updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE task_id=? AND tenant_id=? AND status='failed'""",
+                (task_id, tenant_id),
+            )
+            updated = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=? AND tenant_id=?",
+                (task_id, tenant_id),
+            ).fetchone()
+        task = dict(updated)
+        task.pop("claim_token", None)
+        return task
 
     def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
         with self._lock, self._connect() as connection:
