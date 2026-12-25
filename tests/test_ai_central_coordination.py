@@ -504,3 +504,35 @@ def test_task_dependency_cycle_is_rejected(runtime):
         runtime.task_store.add_task_dependency(
             first["task_id"], second["task_id"], tenant_id="tenant-A"
         )
+
+
+def test_task_distribution_inspection_and_summary_are_tenant_scoped(runtime):
+    task = runtime.execute(
+        "001.301",
+        action="create",
+        payload={
+            "prompt": "private tenant task",
+            "provider": "local-test",
+            "model": "tiny",
+            "tenant_id": "tenant-A",
+            "priority": 7,
+        },
+    )
+    summary = runtime.execute(
+        "001.301", action="queue_summary", payload={"tenant_id": "tenant-A"}
+    )
+    assert summary["task_count"] == 1
+    assert summary["status_counts"] == {"queued": 1}
+    assert summary["priority_counts"] == {"7": 1}
+    inspected = runtime.execute(
+        "001.301",
+        action="inspect",
+        payload={"tenant_id": "tenant-A", "task_id": task["task_id"]},
+    )
+    assert inspected["task"]["priority"] == 7
+    with pytest.raises(KeyError):
+        runtime.execute(
+            "001.301",
+            action="inspect",
+            payload={"tenant_id": "tenant-B", "task_id": task["task_id"]},
+        )
