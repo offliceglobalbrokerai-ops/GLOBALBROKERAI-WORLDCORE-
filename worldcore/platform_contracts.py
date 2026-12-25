@@ -106,8 +106,14 @@ class ModuleManifest:
 
 
 def validate_module_id(value: str) -> str:
-    if not isinstance(value, str) or _MODULE_ID.fullmatch(value) is None:
-        raise ContractValidationError("module_id must be a stable lowercase dotted identifier")
+    if (
+        not isinstance(value, str)
+        or len(value) > 128
+        or _MODULE_ID.fullmatch(value) is None
+    ):
+        raise ContractValidationError(
+            "module_id must be a stable lowercase dotted identifier (max 128 characters)"
+        )
     return value
 
 
@@ -217,6 +223,12 @@ class ScopedModuleRequest:
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None:
             raise ContractValidationError("now must be timezone-aware")
+        if self.created_at > current:
+            raise ContractValidationError("created_at cannot be in the future")
+        if isinstance(max_payload_bytes, bool) or not isinstance(max_payload_bytes, int):
+            raise ContractValidationError("max_payload_bytes must be a positive integer")
+        if max_payload_bytes < 1:
+            raise ContractValidationError("max_payload_bytes must be a positive integer")
         if current >= self.expires_at:
             raise ContractValidationError("request has expired")
         if self.idempotency_key is not None:
@@ -231,5 +243,3 @@ class ScopedModuleRequest:
             raise ContractValidationError("payload must contain finite JSON values") from exc
         if len(encoded) > max_payload_bytes:
             raise ContractValidationError("payload exceeds the configured byte limit")
-        if max_payload_bytes < 1:
-            raise ContractValidationError("max_payload_bytes must be positive")
