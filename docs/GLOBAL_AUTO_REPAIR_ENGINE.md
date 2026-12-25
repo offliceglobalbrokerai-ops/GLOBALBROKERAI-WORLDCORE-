@@ -9,26 +9,30 @@ Repository-wide module diagnostics for GLOBALBROKERAI – WORLD CORE X.
 - Compiles each module without importing it or triggering startup side effects.
 - Runs only discovered pytest files, using an argument array (never a shell command).
 - Supports one-module and whole-repository test passes.
+- Saves a source baseline only after syntax checks and the component tests pass.
+- Can restore a broken module from that previously passing baseline.
+- Creates a backup before repair, verifies the repair, and rolls back on failure.
 - Supports trusted, explicitly registered repair adapters with declared write targets.
-- Saves a source baseline only after syntax checks and the component tests pass.\n- Can restore a broken module from that previously passing baseline.\n- Creates a backup before repair, verifies the repair, and rolls back on failure.
 - Reports components without tests as **UNVERIFIED**, not as passing.
-- Never changes source files unless an application-owned repair adapter is registered.
+- Does not use GitHub Actions.
 
 ## Run locally
 
 ```bash
-python -m worldcore.global_autorepair --root . --module ai/central_coordination
-python -m worldcore.global_autorepair --root .
+python -m worldcore.global_autorepair --root . --module ai/central_coordination --save-baseline
+python -m worldcore.global_autorepair --root . --repair
 ```
 
-The `--repair` flag only enables adapters registered by trusted application code.
-The CLI intentionally does not load repair plugins dynamically. No GitHub Actions
-workflow is required.
+The `--save-baseline` option records source snapshots only after a component's
+syntax checks and matching pytest tests pass. The `--repair` option can restore
+source from that previously passing baseline. It can also use trusted repair
+adapters registered by application code. The CLI intentionally does not load
+repair plugins dynamically.
 
-## Important limitation
+## Safety boundary
 
-This is the safe diagnostic and repair framework, not permission for an AI model
-to rewrite arbitrary production code. Each automatic repair must be implemented
-as a reviewed adapter with a narrow write scope, a verifier, a backup, and a
-passing post-repair test. Modules without such an adapter are diagnosed and
-reported, but not silently modified.
+The engine never accepts shell commands or arbitrary AI-generated patches.
+A repair adapter is trusted application code and must declare its write targets,
+create a backup, verify its result, and pass the component's tests. If no passing
+baseline or trusted adapter exists, the engine reports the problem as **BLOCKED**.
+It does not guess at a code fix or modify unrelated files.
