@@ -170,6 +170,15 @@ API endpoints:
   allowed-host status and whether a token is present; never returns token values.
 - `POST /omega/integrations/connectors/call` — make a bounded provider request
   using the host-configured connector.
+- `POST /omega/integrations/approvals` — create a pending, scoped OMEGA approval case.
+- `GET /omega/integrations/approvals/{case_id}` — inspect the approval case.
+- `POST /omega/integrations/approvals/{case_id}/approve` — verify the approver,
+  register the approver, verify the exact connector scope and transition the case.
+  This endpoint returns `identity_provider_required` until a verified
+  `approval_identity_provider.verify_approval` service is bound.
+
+All `/omega/integrations/*` routes require `WORLDCORE_API_TOKEN`; a read token
+alone is not sufficient to enable the integration API.
 
 The call body contains `connector_id`, `method`, `path`, optional JSON
 `payload` and scalar `query` values. GET is read-only. POST, PUT, PATCH and
