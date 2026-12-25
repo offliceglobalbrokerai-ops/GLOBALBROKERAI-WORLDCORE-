@@ -277,9 +277,13 @@ def test_every_worker_attempt_is_persisted_with_result(tmp_path):
 
 
 def test_transient_retries_are_kept_as_separate_run_records(tmp_path):
-    store, worker = make_worker(tmp_path / "retry-run-history.db", flaky=True)
+    store = TaskStore(tmp_path / "retry-run-history.db")
+    provider = FlakyProvider()
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(provider)
+    worker = TaskWorker(store, orchestrator)
     task = store.create_task(
-        prompt="hello", provider="fake", model="small", max_attempts=2
+        prompt="hello", provider="flaky", model="small", max_attempts=2
     )
 
     first = worker.run_once()
