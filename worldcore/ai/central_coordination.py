@@ -191,8 +191,8 @@ class CentralCoordinationRuntime:
             if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
                 raise ValueError("limit must be an integer between 1 and 500")
             tenant_id = data.get("tenant_id")
-            if tenant_id is not None and not isinstance(tenant_id, str):
-                raise ValueError("tenant_id must be a string when supplied")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             return {"tasks": self.task_store.list_tasks(limit=limit, tenant_id=tenant_id)}
 
         raise UnsupportedSubfunctionOperation(
