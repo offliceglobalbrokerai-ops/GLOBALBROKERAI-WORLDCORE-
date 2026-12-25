@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from worldcore.ai.providers import AIProvider, ProviderUnavailable
+from worldcore.ai.subfunction_registry import SubfunctionRegistry
+
+
+class SubfunctionNotReady(RuntimeError):
+    """The requested catalogue entry is not verified for orchestration."""
 
 
 class NoProviderConfigured(RuntimeError):
@@ -31,6 +36,28 @@ class AIOrchestrator:
 
     def __init__(self) -> None:
         self._providers: dict[str, AIProvider] = {}
+
+    def attach_subfunction_registry(self, registry: SubfunctionRegistry) -> None:
+        """Attach OMEGA-governed evidence registry; no function is executed here."""
+        self._subfunction_registry = registry
+
+    def list_subfunctions(self, *, area_id: str | None = None, status: str | None = None, limit: int = 100, offset: int = 0) -> list[dict[str, object]]:
+        registry = getattr(self, "_subfunction_registry", None)
+        if registry is None:
+            raise RuntimeError("Subfunction registry is not attached")
+        return registry.list(area_id=area_id, status=status, limit=limit, offset=offset)
+
+    def require_verified_subfunction(self, subfunction_id: str) -> dict[str, object]:
+        """Resolve only verified entries; execution still requires an approved handler."""
+        registry = getattr(self, "_subfunction_registry", None)
+        if registry is None:
+            raise RuntimeError("Subfunction registry is not attached")
+        item = registry.get(subfunction_id)
+        if item is None:
+            raise KeyError(subfunction_id)
+        if item["status"] != "verified":
+            raise SubfunctionNotReady(f"{subfunction_id} is {item['status']}; verified evidence is required")
+        return item
 
     def register_provider(self, provider: AIProvider) -> None:
         if not provider.name or provider.name in self._providers:
