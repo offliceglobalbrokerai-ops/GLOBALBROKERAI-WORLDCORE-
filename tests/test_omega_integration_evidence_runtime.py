@@ -62,6 +62,20 @@ def test_all_evidence_capabilities_have_safe_executable_routes(omega, sequence):
     assert result["mutation_applied"] is False
 
 
+@pytest.mark.parametrize("sequence", range(31, 41))
+def test_evidence_status_transition_requires_input_without_failing_smoke_dispatch(omega, sequence):
+    runtime = omega.evidence_function_runtime
+    runtime.synchronize(omega.main_function_registry.registries)
+    function_id = f"{omega.evidence_function_registry.parent['function_id']}.{sequence:03d}"
+    before = runtime.get_evidence(function_id)
+    result = runtime.execute(function_id, {})
+    assert result["status"] == "completed"
+    assert result["result"]["required_input"] == "status"
+    assert result["result"]["current_evidence"]["status"] == before["status"]
+    assert result["result"]["transition_performed"] is False
+    assert runtime.get_evidence(function_id)["status"] == before["status"]
+
+
 def test_evidence_runtime_rejects_unknown_capability(omega):
     with pytest.raises(KeyError):
         omega.evidence_function_runtime.execute(
