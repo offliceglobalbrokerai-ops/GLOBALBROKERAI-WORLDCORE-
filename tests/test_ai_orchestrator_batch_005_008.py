@@ -336,10 +336,18 @@ def test_memory_archive_restore_and_erasure_remove_searchable_content():
             "ai_orchestrator.007.007", {"record_id": record_id}, "tenant-a"
         )
         assert archived["status"] == "archived"
+        hidden = runtime.execute(
+            "ai_orchestrator.007.012", {"query": "confidential"}, "tenant-a"
+        )
+        assert hidden["result"]["matches"] == []
         restored = runtime.execute(
             "ai_orchestrator.007.008", {"record_id": record_id}, "tenant-a"
         )
         assert restored["status"] == "active"
+        visible = runtime.execute(
+            "ai_orchestrator.007.012", {"query": "confidential"}, "tenant-a"
+        )
+        assert visible["result"]["matches"][0]["record_id"] == record_id
         erased = runtime.execute(
             "ai_orchestrator.007.009", {"record_id": record_id}, "tenant-a"
         )
@@ -374,5 +382,17 @@ def test_record_result_updates_domain_record():
             "ai_orchestrator.005.003", {"record_id": record_id}, "tenant-a"
         )
         assert fetched["result"]["record"]["payload"]["last_result"]["outcome"] == "complete"
+    finally:
+        runtime.close()
+
+
+def test_scheduler_rejects_timezone_ambiguous_datetime():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        with pytest.raises(ValueError, match="timezone offset"):
+            runtime.execute(
+                "ai_orchestrator.005.010",
+                {"due_at": "2026-12-26T10:00:00"}, "tenant-a",
+            )
     finally:
         runtime.close()
