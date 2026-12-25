@@ -15,7 +15,8 @@ dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.27,<1"]
 worldcore-plugins = "worldcore.plugins.cli:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
 worldcore-serve = "worldcore.server:main"
-worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"\nomega-world-test-x = "omega_world_test_x.cli:main"
+worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"
+omega-world-test-x = "omega_world_test_x.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.4,<1"]
