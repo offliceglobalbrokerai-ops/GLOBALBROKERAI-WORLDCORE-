@@ -17,8 +17,9 @@ The 1,000-entry AI Orchestrator catalogue is governed through a persistent evide
   dependencies must already be verified.
 - Registration is idempotent and does not overwrite existing evidence.
 - Every lifecycle change creates an audit event.
-- The API currently exposes read-only summary, list, detail and audit endpoints
-  under `/ai/orchestrator/subfunctions`.
+- The API exposes summary, list, detail and audit reads, plus an administrator-token-gated lifecycle status endpoint under `/ai/orchestrator/subfunctions`.
+- `AIOrchestrator` is attached to the registry, lists entries, resolves only verified entries and rejects planned/unverified entries.
+- WORLDCORE IDE includes a paginated, filterable catalogue panel with domain/status filters and implementation/test evidence display.
 
 ## API
 
@@ -38,5 +39,5 @@ The registry uses the same SQLite database file as WORLDCORE and is initialized 
 2. Implement each subfunction's actual behavior and per-entry automated tests.
 3. Integrate with OMEGA's authoritative evidence journal once that API is defined.
 4. Replace the single configured administrator token with role-based reviewer/admin permissions.
-5. Connect catalogue browsing and status controls to WORLDCORE IDE.
+5. Add safe reviewer controls to WORLDCORE IDE without exposing administrator credentials.
 6. Verify backend tests and frontend build locally; no GitHub Actions are used.
