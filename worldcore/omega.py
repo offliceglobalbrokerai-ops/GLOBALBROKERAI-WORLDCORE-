@@ -35,6 +35,7 @@ from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
 from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
 from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
 from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
+from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -70,6 +71,7 @@ class OmegaControlPlane:
         self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
         self.resource_function_registry = OmegaResourceFunctionRegistry()
         self.integration_function_registry = OmegaIntegrationFunctionRegistry()
+        self.predictive_function_registry = OmegaPredictiveFunctionRegistry()
         self.main_function_registry = OmegaMainFunctionRegistry([
             self.function_registry,
             self.decision_function_registry,
@@ -80,6 +82,7 @@ class OmegaControlPlane:
             self.workforce_function_registry,
             self.resource_function_registry,
             self.integration_function_registry,
+            self.predictive_function_registry,
         ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -305,7 +308,7 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List all nine OMEGA main functions and their 900 linked subfunctions."""
+        """List all ten OMEGA main functions and their 1000 linked subfunctions."""
         self._require_authority()
         groups = []
         for registry in self.main_function_registry.registries:
