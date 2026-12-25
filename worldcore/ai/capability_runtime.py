@@ -434,9 +434,8 @@ class CapabilityExecutionRuntime:
             objective = payload.get("objective")
             if not isinstance(objective, str) or not objective.strip():
                 raise ValueError("objective must be a non-empty string")
-            task_id = payload.get("task_id") or str(uuid4())
-            if not isinstance(task_id, str) or not task_id.strip():
-                raise ValueError("task_id must be a non-empty string")
+            # IDs are generated centrally so tenants cannot collide on caller-chosen IDs.
+            task_id = str(uuid4())
             task = self.agent_fleet.submit_task(
                 task_id, agent_id, objective, tenant_id=tenant_id
             )
