@@ -52,6 +52,9 @@ The control plane manages declarative module metadata only; it does not execute
 module code or claim production readiness. See
 [docs/OMEGA_CONTROL_PLANE.md](docs/OMEGA_CONTROL_PLANE.md).
 
+
+The unified ten-function OMEGA hierarchy (1,000 registered subfunctions), its single control-plane ownership model, runtime boundaries and verification requirements are documented in [docs/OMEGA_UNIFIED_ARCHITECTURE.md](docs/OMEGA_UNIFIED_ARCHITECTURE.md).
+
 ## 40-agent fleet
 
 The declarative 40-agent specialist registry is defined in `worldcore/agents.py`
