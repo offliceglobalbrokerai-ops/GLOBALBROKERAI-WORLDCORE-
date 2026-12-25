@@ -514,7 +514,7 @@ class OmegaControlPlane:
         return result
 
     def list_governance_functions(self) -> dict[str, Any]:
-        """List the third OMEGA main function and its 100 linked subfunctions."""
+        """List the third OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.governance_function_registry.parent),
@@ -574,7 +574,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 900,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
