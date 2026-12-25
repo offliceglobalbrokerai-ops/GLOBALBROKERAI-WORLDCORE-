@@ -153,3 +153,18 @@ def test_expired_worker_cannot_overwrite_newer_claim(tmp_path):
     )
     assert completed["status"] == "succeeded"
     assert completed["result"] == "fresh"
+
+
+
+def test_private_lease_token_is_not_returned_by_task_read_apis(tmp_path):
+    store = TaskStore(tmp_path / "private-token.db")
+    task = store.create_task(prompt="hello", provider="fake", model="small")
+    assert "lease_token" not in task
+    claimed = store.claim_task(task["task_id"])
+    assert claimed["lease_token"]
+    assert "lease_token" not in store.get_task(task["task_id"])
+    assert all("lease_token" not in item for item in store.list_tasks())
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="ok", lease_token=claimed["lease_token"]
+    )
+    assert "lease_token" not in completed
