@@ -790,7 +790,11 @@ class OmegaControlPlane:
                 "execution_enabled": False,
                 "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
-            "context_intelligence": self.context.summary(),
+            "context_intelligence": (
+                self.context.summary()
+                if tenant_id is None
+                else {"available": False, "reason": "tenant_scoped_context_summary_unavailable"}
+            ),
             "modules": [
                 {
                     "module_id": item.module_id,
