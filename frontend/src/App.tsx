@@ -168,4 +168,9 @@ function StatusRow({ label, value, good }: { label: string; value: string; good:
   return <div className="status-row"><span>{label}</span><strong className={good ? "status-good" : "status-bad"}>{value}</strong></div>;
 }
 
-function App() {\n  const [showDashboard, setShowDashboard] = useState(false);\n  return showDashboard ? <Dashboard onHome={() => setShowDashboard(false)} /> : <LandingPage onOpenDashboard={() => setShowDashboard(true)} />;\n}\n\nexport default App;
+function App() {
+  const [showDashboard, setShowDashboard] = useState(false);
+  return showDashboard ? <Dashboard onHome={() => setShowDashboard(false)} /> : <LandingPage onOpenDashboard={() => setShowDashboard(true)} />;
+}
+
+export default App;
