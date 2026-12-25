@@ -77,6 +77,7 @@ class OmegaMainFunctionRegistry:
             "valid": True,
             "main_function_count": len(parents),
             "subfunction_count": len(all_items),
+            "total_subfunction_count": len(all_items),
             "linked_subfunction_count": len(all_items),
             "dependency_count": sum(
                 len(registry.parent.get("depends_on", [])) for registry in self.registries
