@@ -126,3 +126,30 @@ def test_task_attempt_and_lease_limits_are_validated(tmp_path):
     task = store.create_task(prompt="hello", provider="fake", model="x")
     with pytest.raises(ValueError):
         store.claim_task(task["task_id"], lease_seconds=0)
+
+
+
+def test_expired_worker_cannot_overwrite_newer_claim(tmp_path):
+    store = TaskStore(tmp_path / "fencing.db")
+    task = store.create_task(prompt="hello", provider="fake", model="small", max_attempts=3)
+    first_claim = store.claim_task(task["task_id"], lease_seconds=60)
+    with sqlite3.connect(store.database_path) as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = '2000-01-01T00:00:00.000Z' WHERE task_id = ?",
+            (task["task_id"],),
+        )
+
+    second_claim = store.claim_task(task["task_id"], lease_seconds=60)
+    assert second_claim["lease_token"] != first_claim["lease_token"]
+    assert store.set_task_state(
+        task["task_id"], "succeeded", result="stale", lease_token=first_claim["lease_token"]
+    ) is None
+    assert store.retry_task(
+        task["task_id"], error="stale", lease_token=first_claim["lease_token"]
+    ) is None
+
+    completed = store.set_task_state(
+        task["task_id"], "succeeded", result="fresh", lease_token=second_claim["lease_token"]
+    )
+    assert completed["status"] == "succeeded"
+    assert completed["result"] == "fresh"
