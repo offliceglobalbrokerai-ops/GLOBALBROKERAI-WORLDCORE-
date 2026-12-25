@@ -136,8 +136,8 @@ change infrastructure configuration, execute backup or restore operations,
 connect to cloud providers, or measure remote infrastructure. Those operations
 must be introduced later through separately authenticated, tenant-scoped,
 reviewed and audited adapters. Function 008 depends on functions 001–007 and
-brings the OMEGA catalogue to eight main functions and 800 registered
-subfunctions. Registration and local inventory do not imply production readiness.
+the complete OMEGA catalogue contains ten main functions and 1,000 registered
+subfunctions. Remote resource allocation and cloud operations remain disabled. Registration and local inventory do not imply production readiness.
 
 
 ## External connector transport — function 009
