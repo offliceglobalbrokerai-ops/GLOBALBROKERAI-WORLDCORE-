@@ -389,3 +389,47 @@ def test_catalog_preserves_ten_subgroups_under_one_main_function(runtime):
         "Central Oversight & Control",
     }
     assert len({item["main_function"] for item in items}) == 1
+
+
+def test_model_collaboration_compares_explicit_routes_without_fallback(runtime):
+    result = runtime.execute(
+        "001.201",
+        action="compare",
+        payload={
+            "prompt": "compare this",
+            "routes": [
+                {"provider": "local-test", "model": "small"},
+                {"provider": "missing-provider", "model": "large"},
+            ],
+        },
+    )
+    assert result["comparison_count"] == 2
+    assert result["success_count"] == 1
+    assert result["failure_count"] == 1
+    assert result["results"][0]["text"] == "small:compare this"
+    assert result["results"][1]["error"]
+    assert result["fallback_used"] is False
+
+
+def test_model_collaboration_rejects_duplicate_or_implicit_routes(runtime):
+    with pytest.raises(ValueError, match="must be unique"):
+        runtime.execute(
+            "001.201",
+            action="compare",
+            payload={
+                "prompt": "compare",
+                "routes": [
+                    {"provider": "local-test", "model": "same"},
+                    {"provider": "local-test", "model": "same"},
+                ],
+            },
+        )
+    with pytest.raises(ValueError, match="explicit provider"):
+        runtime.execute(
+            "001.201",
+            action="compare",
+            payload={
+                "prompt": "compare",
+                "routes": [{"provider": "local-test", "model": "same"}, {"model": "other"}],
+            },
+        )
