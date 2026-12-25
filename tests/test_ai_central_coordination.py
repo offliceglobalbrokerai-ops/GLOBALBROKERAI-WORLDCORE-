@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -780,6 +782,24 @@ def test_task_lease_recovery_is_tenant_scoped(runtime, tmp_path):
 
 def test_evidence_store_migrates_legacy_two_state_schema(tmp_path):
     path = tmp_path / "legacy-evidence.db"
+    previous_hash = "0" * 64
+    created_at = "2026-12-25T00:00:00+00:00"
+    legacy_event = {
+        "evidence_id": 1,
+        "tenant_id": "tenant-A",
+        "subfunction_id": "001.001",
+        "action": "inspect",
+        "outcome": "succeeded",
+        "result_digest": None,
+        "error_type": None,
+        "previous_hash": previous_hash,
+        "created_at": created_at,
+    }
+    legacy_hash = hashlib.sha256(
+        json.dumps(
+            legacy_event, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+    ).hexdigest()
     with sqlite3.connect(path) as connection:
         connection.execute("""
             CREATE TABLE ai_orchestrator_evidence (
@@ -795,12 +815,21 @@ def test_evidence_store_migrates_legacy_two_state_schema(tmp_path):
                 created_at TEXT NOT NULL
             )
         """)
+        connection.execute(
+            """INSERT INTO ai_orchestrator_evidence
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                1, "tenant-A", "001.001", "inspect", "succeeded",
+                None, None, previous_hash, legacy_hash, created_at,
+            ),
+        )
     store = CoordinationEvidenceStore(path)
     started = store.append(
         tenant_id="tenant-A", subfunction_id="001.001",
         action="run", outcome="started",
     )
     assert started["outcome"] == "started"
+    assert len(store.list(tenant_id="tenant-A")) == 2
     assert store.verify()["valid"] is True
 
 
