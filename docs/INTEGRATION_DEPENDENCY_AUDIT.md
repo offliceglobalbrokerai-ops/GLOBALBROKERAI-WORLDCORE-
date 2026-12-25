@@ -3,7 +3,7 @@
 **Repository:** `offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-`  
 **Audit branch:** `integration/worldcore-unified-tree-20261225`  
 **Audit date:** 2026-12-25  
-**Scope:** all 28 open PRs, branch ancestry, changed-file overlaps, 11 submodule repositories.
+**Scope:** all 29 open PRs, branch ancestry, changed-file overlaps, 11 submodule repositories.
 
 ## Result
 This audit is a dependency and conflict map, not a claim that code is integrated or tested. No source PR was merged and `main` was not changed.
