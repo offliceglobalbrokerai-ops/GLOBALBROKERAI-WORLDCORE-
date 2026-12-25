@@ -38,7 +38,9 @@ class OmegaExternalConnectorTransport:
 
     @staticmethod
     def _prefix(connector_id: str) -> str:
-        if not isinstance(connector_id, str) or not OmegaExternalConnectorTransport._IDENTIFIER.fullmatch(\n            connector_id\n        ):
+        if not isinstance(connector_id, str) or not OmegaExternalConnectorTransport._IDENTIFIER.fullmatch(
+            connector_id
+        ):
             raise ValueError("connector_id must be a lowercase identifier")
         return "WORLDCORE_CONNECTOR_" + connector_id.upper().replace("-", "_") + "_"
 
@@ -64,12 +66,16 @@ class OmegaExternalConnectorTransport:
                                    and parsed.hostname and parsed.hostname.lower() in allowed),
                 "host": parsed.hostname,
                 "bearer_token_configured": bool(self._environ.get(prefix + "TOKEN")),
-                "allowed_host_configured": bool(\n                    parsed.hostname and parsed.hostname.lower() in allowed\n                ),
+                "allowed_host_configured": bool(
+                    parsed.hostname and parsed.hostname.lower() in allowed
+                ),
                 "secret_values_exposed": False,
             })
         return {
             "configured_count": len(rows),
-            "ready_count": sum(\n                row["configured"] and row["bearer_token_configured"] for row in rows\n            ),
+            "ready_count": sum(
+                row["configured"] and row["bearer_token_configured"] for row in rows
+            ),
             "connectors": rows,
             "configuration_source": "process_environment",
             "secret_persistence": "none",
@@ -122,7 +128,9 @@ class OmegaExternalConnectorTransport:
             raise ValueError("path must be a relative absolute-path under the configured connector")
         if method != "GET" and (approved is not True or not isinstance(approval_reference, str)
                                 or not approval_reference.strip()):
-            raise PermissionError(\n                "External write requires explicit approval and an approval reference"\n            )
+            raise PermissionError(
+                "External write requires explicit approval and an approval reference"
+            )
         if query is not None and (
             not isinstance(query, dict) or len(query) > 50
             or any(not isinstance(k, str) or not isinstance(v, (str, int, float, bool))
@@ -157,13 +165,18 @@ class OmegaExternalConnectorTransport:
                 raw = response.read(self._MAX_RESPONSE_BYTES + 1)
                 status_code = response.status
                 content_type = response.headers.get("Content-Type", "")
-                request_id = (\n                    response.headers.get("X-Request-Id")\n                    or response.headers.get("Request-Id")\n                )
+                request_id = (
+                    response.headers.get("X-Request-Id")
+                    or response.headers.get("Request-Id")
+                )
         except HTTPError as exc:
             raise ExternalConnectorError(
                 f"External provider returned HTTP {exc.code}"
             ) from None
         except (URLError, TimeoutError, OSError) as exc:
-            raise ExternalConnectorError(\n                "External provider connection failed or timed out"\n            ) from None
+            raise ExternalConnectorError(
+                "External provider connection failed or timed out"
+            ) from None
         if len(raw) > self._MAX_RESPONSE_BYTES:
             raise ExternalConnectorError("External provider response exceeded 1 MiB")
         decoded: Any = None
@@ -173,7 +186,9 @@ class OmegaExternalConnectorTransport:
                 try:
                     decoded = json.loads(text)
                 except json.JSONDecodeError:
-                    raise ExternalConnectorError(\n                        "External provider returned invalid JSON"\n                    ) from None
+                    raise ExternalConnectorError(
+                        "External provider returned invalid JSON"
+                    ) from None
             else:
                 decoded = text[:16_384]
         return {
