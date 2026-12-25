@@ -21,6 +21,7 @@ export default function IntelligencePanel() {
   const [selectedDetail, setSelectedDetail] = useState<IntelligenceRecord | null>(null);
   const [links, setLinks] = useState<IntelligenceLink[]>([]);
   const [matches, setMatches] = useState<IntelligenceMatch[]>([]);
+  const [matchesLoaded, setMatchesLoaded] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState("");
   const [sourceRecord, setSourceRecord] = useState("");
   const [targetRecord, setTargetRecord] = useState("");
@@ -88,6 +89,7 @@ export default function IntelligencePanel() {
       setSelectedRecord(created.record_id);
       setSelectedDetail(created);
       setMatches([]);
+      setMatchesLoaded(false);
       setSourceRecord(created.record_id);
       setSearchResults(null);
       await refresh();
@@ -114,6 +116,7 @@ export default function IntelligencePanel() {
   async function showMatches(recordId: string) {
     setSelectedRecord(recordId);
     setMatches([]);
+    setMatchesLoaded(false);
     setSelectedDetail(null);
     setBusy(true);
     try {
@@ -122,6 +125,7 @@ export default function IntelligencePanel() {
         api.intelligenceRecord(recordId),
       ]);
       setMatches(result.matches);
+      setMatchesLoaded(true);
       setSelectedDetail(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Record detail or matching failed");
@@ -320,7 +324,8 @@ export default function IntelligencePanel() {
           <h3>RELATED RECORDS · MATCHING</h3>
           {selectedRecord && <p className="hint">Selected record: {records.find((item) => item.record_id === selectedRecord)?.name ?? selectedRecord}</p>}
           {matches.map((match) => <div className="list-row" key={match.record.record_id}><strong>{match.record.name}</strong><span>{Math.round(match.score * 100)}% · {match.matched_terms.join(", ")}</span></div>)}
-          {selectedRecord && matches.length === 0 && <p className="empty">No related records found. Select a record after adding tags to discover matches.</p>}
+          {selectedRecord && matchesLoaded && matches.length === 0 && <p className="empty">No related records found for this record.</p>}
+          {selectedRecord && !matchesLoaded && <p className="empty">Select a record to load matching results.</p>}
         </div>
 
         <div className="intel-block">
