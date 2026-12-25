@@ -1206,15 +1206,18 @@ def create_app(
 
     def require_account(request: Request) -> tuple[dict[str, object], str]:
         authorization = request.headers.get("authorization", "")
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or not token.strip():
-            raise HTTPException(status_code=401, detail="Account bearer session required",
+        scheme, _, bearer_token = authorization.partition(" ")
+        token = bearer_token.strip() if scheme.lower() == "bearer" else ""
+        if not token:
+            token = request.cookies.get("worldcore_session", "").strip()
+        if not token:
+            raise HTTPException(status_code=401, detail="Account session required",
                                 headers={"WWW-Authenticate": "Bearer"})
-        user = application.state.auth_service.authenticate(token.strip())
+        user = application.state.auth_service.authenticate(token)
         if user is None:
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
-        return user, token.strip()
+        return user, token
 
 
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
@@ -1377,17 +1380,29 @@ def create_app(
             raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
     @application.post("/auth/login", tags=["account"])
-    def login_account(payload: AuthLogin, request: Request) -> dict[str, object]:
+    def login_account(
+        payload: AuthLogin, request: Request, response: Response
+    ) -> dict[str, object]:
         check_auth_rate(request)
         logged_in = application.state.auth_service.login(**payload.model_dump())
         if logged_in is None:
             raise HTTPException(status_code=401, detail="Invalid email or password")
         user, token = logged_in
+        lifetime = application.state.auth_service.sessions.lifetime_seconds
+        response.set_cookie(
+            key="worldcore_session",
+            value=token,
+            max_age=lifetime,
+            httponly=True,
+            secure=os.environ.get("WORLDCORE_COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
+            samesite="strict",
+            path="/",
+        )
         return {
             "user": user,
             "access_token": token,
             "token_type": "bearer",
-            "expires_in": application.state.auth_service.sessions.lifetime_seconds,
+            "expires_in": lifetime,
         }
 
     @application.get("/auth/me", tags=["account"])
@@ -1396,9 +1411,17 @@ def create_app(
         return user
 
     @application.post("/auth/logout", tags=["account"])
-    def logout_account(request: Request) -> dict[str, bool]:
+    def logout_account(request: Request, response: Response) -> dict[str, bool]:
         _, token = require_account(request)
-        return {"logged_out": application.state.auth_service.logout(token)}
+        logged_out = application.state.auth_service.logout(token)
+        response.delete_cookie(
+            key="worldcore_session",
+            path="/",
+            httponly=True,
+            secure=os.environ.get("WORLDCORE_COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
+            samesite="strict",
+        )
+        return {"logged_out": logged_out}
 
     @application.patch("/auth/profile", tags=["account"])
     def update_account_profile(payload: AuthProfileUpdate, request: Request) -> dict[str, object]:
