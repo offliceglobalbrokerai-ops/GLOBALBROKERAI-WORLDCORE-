@@ -89,8 +89,8 @@ PROFILES: dict[str, dict[str, object]] = {
     },
     "stress": {
         "title": "Zátěžové testy",
-        "description": "Zátěžové scénáře zatím nejsou implementované; tato sekce zůstává vypnutá.",
-        "suites": [],
+        "description": "Omezené souběžné čtení registru OMEGA; lokální měření latence, propustnosti a paměti.",
+        "suites": ["test_omega_world_stress.py"],
     },
 }
 
