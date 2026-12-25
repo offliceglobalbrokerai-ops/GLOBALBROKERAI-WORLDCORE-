@@ -93,15 +93,16 @@ class CentralCoordinationRuntime:
         ]
 
     def status(self) -> dict[str, Any]:
-        operational = sum(
-            self._runtime_status(item.operation) == "operational"
+        connected = sum(
+            self._runtime_status(item.operation) == "shared_runtime_connected"
             for item in SUBFUNCTIONS
         )
         return {
             "main_function": "001. AI Orchestrator – Central AI Coordination",
             "registered_subfunctions": len(SUBFUNCTIONS),
-            "operational_subfunctions": operational,
-            "planned_or_not_yet_connected": len(SUBFUNCTIONS) - operational,
+            "shared_runtime_connected_subfunctions": connected,
+            "independently_implemented_subfunctions": 0,
+            "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
             "providers": list(self.orchestrator.available_providers()),
             "domains": len(_DOMAINS),
         }
@@ -187,5 +188,5 @@ class CentralCoordinationRuntime:
     @staticmethod
     def _runtime_status(operation: str) -> str:
         if operation in {"control", "models", "requests", "tasks"}:
-            return "operational"
+            return "shared_runtime_connected"
         return "registered_not_connected"
