@@ -210,3 +210,63 @@ def test_no_runtime_claims_production_mutation_authority(omega):
         ):
             if key in report:
                 assert report[key] is False, f"{runtime_name} unexpectedly enables {key}"
+
+
+def test_central_brain_read_only_handlers_follow_their_payload_contracts(omega):
+    """Exercise representative native handlers with valid, operation-specific inputs.
+
+    These calls are inventory, status, audit-read, validation, and planning
+    operations. They do not dispatch agents, change policy, or contact providers.
+    """
+    runtime = omega.subfunction_runtime
+    prefix = "pico.omega.central_brain"
+
+    cases = (
+        (1, {"command": "  inspect   OMEGA  "}, lambda value: value["result"]["command"] == "inspect OMEGA"),
+        (2, {"text": " normalize   this "}, lambda value: value["result"]["command"] == "normalize this"),
+        (6, {"command": "deploy to production"}, lambda value: value["result"]["execution_authorized"] is False),
+        (11, {}, lambda value: isinstance(value["result"]["modules"], list)),
+        (13, {}, lambda value: value["result"]["total_subfunction_count"] == 1000),
+        (14, {}, lambda value: value["result"]["count"] == 100),
+        (17, {}, lambda value: value["result"]["valid"] is True),
+        (18, {}, lambda value: value["result"]["valid"] is True),
+        (19, {}, lambda value: isinstance(value["result"]["nodes"], list)),
+        (21, {}, lambda value: isinstance(value["result"], dict)),
+        (24, {"limit": 10}, lambda value: isinstance(value["result"]["workflows"], list)),
+        (26, {"limit": 10}, lambda value: isinstance(value["result"]["reviews"], list)),
+        (37, {"limit": 10}, lambda value: isinstance(value["result"]["decisions"], list)),
+        (41, {}, lambda value: isinstance(value["result"], dict)),
+        (43, {"limit": 10}, lambda value: isinstance(value["result"], dict)),
+        (51, {}, lambda value: value["result"]["execution_authorized"] is False),
+        (52, {"module_id": omega.module_id, "capability": "module.read"}, lambda value: value["result"]["module_id"] == omega.module_id),
+        (61, {}, lambda value: isinstance(value["result"], dict)),
+        (63, {}, lambda value: isinstance(value["result"]["services"], dict)),
+        (66, {}, lambda value: isinstance(value["result"], dict)),
+        (80, {"limit": 10}, lambda value: isinstance(value["result"], dict)),
+        (91, {}, lambda value: isinstance(value["result"], dict)),
+        (93, {}, lambda value: isinstance(value["result"], dict)),
+        (95, {"limit": 10}, lambda value: isinstance(value["result"], dict)),
+        (96, {}, lambda value: value["result"]["valid"] is True),
+        (97, {}, lambda value: value["result"]["omega_version"] == omega.version),
+        (100, {}, lambda value: value["result"]["valid"] is True),
+    )
+
+    for sequence, payload, assertion in cases:
+        function_id = f"{prefix}.{sequence:03d}"
+        result = runtime.execute(function_id, payload)
+        assert result["status"] == "completed", function_id
+        assert result["executed"] is True, function_id
+        assert assertion(result), function_id
+
+
+def test_central_brain_rejects_invalid_native_handler_inputs(omega):
+    """Invalid input must fail closed instead of returning a successful result."""
+    runtime = omega.subfunction_runtime
+    prefix = "pico.omega.central_brain"
+
+    with pytest.raises(ValueError, match="payload.command"):
+        runtime.execute(f"{prefix}.001", {"command": "   "})
+    with pytest.raises(TypeError, match="payload must be an object"):
+        runtime.execute(f"{prefix}.001", ["not", "an", "object"])
+    with pytest.raises(KeyError, match="Unknown OMEGA subfunction"):
+        runtime.execute(f"{prefix}.999", {})
