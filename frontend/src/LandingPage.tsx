@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AccountPanel from "./AccountPanel";
+import { api, type AccountUser } from "./api";
 
 type ModuleInfo = {
   id: string;
@@ -34,6 +36,17 @@ export default function LandingPage({ onOpenDashboard }: { onOpenDashboard: () =
   const [selected, setSelected] = useState("omega");
   const [audience, setAudience] = useState("individual");
   const [query, setQuery] = useState("");
+  const [account, setAccount] = useState<AccountUser | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void api.currentAccount().then((user) => {
+      if (active) setAccount(user);
+    }).catch(() => {
+      if (active) setAccount(null);
+    });
+    return () => { active = false; };
+  }, []);
   const active = modules.find((item) => item.id === selected) ?? modules[0];
   const activeAudience = audiences.find((item) => item.id === audience) ?? audiences[0];
   const filtered = useMemo(() => modules.filter((item) => `${item.title} ${item.category} ${item.summary}`.toLowerCase().includes(query.toLowerCase())), [query]);
@@ -50,6 +63,7 @@ export default function LandingPage({ onOpenDashboard }: { onOpenDashboard: () =
         </nav>
         <div className="landing-header-actions">
           <span className="landing-language">CZ · EUR</span>
+          <button className="landing-login" onClick={() => setAccountOpen(true)}>{account ? account.display_name : "Můj účet"} <span aria-hidden="true">↗</span></button>
           <button className="landing-login" onClick={onOpenDashboard}>Pracovní prostor <span aria-hidden="true">↗</span></button>
         </div>
       </header>
@@ -108,6 +122,7 @@ export default function LandingPage({ onOpenDashboard }: { onOpenDashboard: () =
       </section>
 
       <footer className="landing-footer"><a className="landing-brand" href="#home"><span className="landing-brand-mark">G</span><span><strong>GLOBALBROKERAI</strong><small>WORLD CORE X</small></span></a><span>Globální digitální platforma · Modularita · Kontrola · Rozšiřitelnost</span><a href="#home">NAHORU ↑</a></footer>
+      {accountOpen && <AccountPanel account={account} onAccountChange={setAccount} onClose={() => setAccountOpen(false)} />}
     </main>
   );
 }
