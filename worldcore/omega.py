@@ -90,6 +90,7 @@ class OmegaControlPlane:
         if current.state is not ModuleState.ENABLED:
             kernel.enable_module(self.module_id)
         self._services = build_native_service_bindings(self)
+        self._decision_center_services: dict[str, object] = {}
         self.subfunction_runtime = OmegaSubfunctionRuntime(self)
         self.decision_function_runtime = OmegaDecisionFunctionRuntime(self)
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
@@ -103,10 +104,27 @@ class OmegaControlPlane:
             self.evidence_function_registry,
         ])
 
-    def bind_decision_center_services(self) -> None:
-        """Bind OMEGA's trusted native adapters to the 500-capability decision runtime."""
+    def bind_decision_center_services(
+        self, services: dict[str, object] | None = None
+    ) -> None:
+        """Bind native and explicitly supplied trusted adapters to Decision Center."""
         self._require_authority()
-        self.decision_center.bind_services(self._services)
+        if services is not None:
+            if not isinstance(services, dict):
+                raise TypeError("decision center services must be a mapping")
+            for name, service in services.items():
+                if (
+                    not isinstance(name, str) or not name
+                    or not name.replace("_", "").isalnum()
+                ):
+                    raise ValueError("service names must be non-empty identifiers")
+                if service is None:
+                    raise ValueError(f"service {name!r} is not initialized")
+            self._decision_center_services.update(services)
+        self.decision_center.bind_services({
+            **self._services,
+            **self._decision_center_services,
+        })
 
     def list_orchestrator_decision_capabilities(self, group_number: int | None = None):
         self._require_authority()
@@ -118,7 +136,7 @@ class OmegaControlPlane:
         expected_revision: int | None = None,
     ):
         self._require_authority()
-        self.decision_center.bind_services(self._services)
+        self.bind_decision_center_services()
         result = self.decision_center.execute(
             function_id, tenant_id=tenant_id, case_id=case_id,
             payload=payload if payload is not None else {},
@@ -137,7 +155,7 @@ class OmegaControlPlane:
         tenant_id: str = "default", case_id: str = "default",
     ):
         self._require_authority()
-        self.decision_center.bind_services(self._services)
+        self.bind_decision_center_services()
         result = self.decision_center.execute_chain(
             function_ids, tenant_id=tenant_id, case_id=case_id, payload=payload or {}
         )
