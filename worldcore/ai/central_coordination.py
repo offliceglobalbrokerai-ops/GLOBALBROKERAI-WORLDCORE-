@@ -338,6 +338,34 @@ class CentralCoordinationRuntime:
             f"Action {action!r} is not available for {subfunction_id} ({spec.operation})"
         )
 
+    async def execute_async(
+        self,
+        subfunction_id: str,
+        *,
+        action: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        spec = SUBFUNCTION_BY_ID.get(subfunction_id)
+        if spec is None:
+            raise UnknownSubfunction(subfunction_id)
+        if spec.operation != "workflows" or action != "dispatch":
+            raise UnsupportedSubfunctionOperation(
+                f"Async action {action!r} is not available for {subfunction_id}"
+            )
+        if self.omega_control_plane is None:
+            return {"available": False, "reason": "omega_control_plane_not_attached"}
+        data = payload or {}
+        tenant_id = data.get("tenant_id")
+        workflow_id = data.get("workflow_id")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required and must be a non-empty string")
+        if not isinstance(workflow_id, str) or not workflow_id.strip():
+            raise ValueError("workflow_id is required")
+        # Tenant ownership is checked before the OMEGA dispatcher can mutate state.
+        self.omega_control_plane.get_agent_workflow(workflow_id, tenant_id=tenant_id)
+        result = await self.omega_control_plane.dispatch_agent_workflow(workflow_id)
+        return result
+
     def _runtime_status(self, operation: str) -> str:
         if operation in {"control", "models", "requests", "tasks"}:
             return "shared_runtime_connected"
