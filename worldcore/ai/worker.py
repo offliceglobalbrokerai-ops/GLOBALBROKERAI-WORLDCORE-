@@ -5,24 +5,30 @@ from __future__ import annotations
 from typing import Any
 
 from worldcore.ai.orchestrator import AIOrchestrator, GenerationRequest
+from worldcore.ai.providers import ProviderUnavailable
 from worldcore.database import TaskStore
 
 
 class TaskWorker:
     """Claims queued tasks atomically and records terminal outcomes."""
 
-    def __init__(self, store: TaskStore, orchestrator: AIOrchestrator) -> None:
+    def __init__(
+        self, store: TaskStore, orchestrator: AIOrchestrator, *, lease_seconds: int = 300
+    ) -> None:
+        if not 1 <= lease_seconds <= 86_400:
+            raise ValueError("lease_seconds must be between 1 and 86400")
         self.store = store
         self.orchestrator = orchestrator
+        self.lease_seconds = lease_seconds
 
     def run_task(self, task_id: str) -> dict[str, Any] | None:
-        task = self.store.claim_task(task_id)
+        task = self.store.claim_task(task_id, lease_seconds=self.lease_seconds)
         if task is None:
             return None
         return self._execute(task)
 
     def run_once(self) -> dict[str, Any] | None:
-        task = self.store.claim_task()
+        task = self.store.claim_task(lease_seconds=self.lease_seconds)
         if task is None:
             return None
         return self._execute(task)
@@ -37,6 +43,11 @@ class TaskWorker:
                     model=str(task["model"]),
                 )
             )
+        except ProviderUnavailable as exc:
+            retried = self.store.retry_task(task_id, error=type(exc).__name__)
+            if retried is None:
+                raise RuntimeError("claimed task could not be requeued") from exc
+            return retried
         except Exception as exc:
             failed = self.store.set_task_state(
                 task_id, "failed", error=type(exc).__name__
