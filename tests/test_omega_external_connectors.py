@@ -102,7 +102,11 @@ def test_connector_rejects_host_not_in_exact_allowlist():
         transport.call("test_api", "GET", "/health")
 
 
-@pytest.mark.parametrize("path", ["//attacker.example/x", "/../admin", "/safe/../admin", "/%2e%2e/admin", "/safe%2f..%2fadmin", "https://attacker.example"])
+@pytest.mark.parametrize(
+    "path",
+    ["//attacker.example/x", "/../admin", "/safe/../admin", "/%2e%2e/admin",
+     "/safe%2f..%2fadmin", "https://attacker.example"],
+)
 def test_connector_rejects_path_escape(path):
     transport = OmegaExternalConnectorTransport(configured_env())
 
