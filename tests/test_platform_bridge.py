@@ -1,8 +1,12 @@
 from datetime import datetime, timedelta, timezone
+import asyncio
 
 import pytest
 
-from worldcore.platform_bridge import GovernedOrchestratorBridge
+from worldcore.platform_bridge import (
+    GovernedOrchestratorBridge,
+    SQLiteIdempotencyClaimStore,
+)
 from worldcore.platform_contracts import ContractValidationError, ScopedModuleRequest
 
 
@@ -189,3 +193,43 @@ def test_bridge_requires_idempotency_key():
             action="run",
         )
     assert runtime.calls == []
+
+
+
+def test_sqlite_idempotency_claim_is_atomic_and_persistent(tmp_path):
+    path = tmp_path / "idempotency.sqlite3"
+    first = SQLiteIdempotencyClaimStore(str(path))
+    assert first.claim("tenant-A", "request-1") is True
+    assert first.claim("tenant-A", "request-1") is False
+    first.close()
+
+    second = SQLiteIdempotencyClaimStore(str(path))
+    assert second.claim("tenant-A", "request-1") is False
+    assert second.claim("tenant-B", "request-1") is True
+    second.close()
+
+
+def test_bridge_async_dispatch_uses_same_policy_and_scope_gates():
+    class AsyncRuntime(FakeRuntime):
+        async def execute_async(self, subfunction_id, *, action, payload):
+            self.calls.append((subfunction_id, action, payload))
+            return {"accepted": True, "tenant_id": payload["tenant_id"]}
+
+    omega = FakeOmega()
+    runtime = AsyncRuntime()
+    bridge = GovernedOrchestratorBridge(
+        omega,
+        runtime,
+        lambda _principal, _tenant, _workspace, _operation: True,
+        lambda _tenant, _key: True,
+    )
+    result = asyncio.run(
+        bridge.dispatch_async(
+            make_request(),
+            subfunction_id="001.001",
+            action="run",
+        )
+    )
+    assert result == {"accepted": True, "tenant_id": "tenant-A"}
+    assert runtime.calls[0][2]["tenant_id"] == "tenant-A"
+    assert len(omega.kernel.events) == 1
