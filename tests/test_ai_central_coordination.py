@@ -15,6 +15,7 @@ from worldcore.ai.central_coordination import (
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse
 from worldcore.database import TaskStore
+from worldcore.agents import AgentFleet
 from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
 from worldcore.ai.central_coordination_catalog import CATALOG
 from worldcore.omega_coordination import OmegaWorkflowStore
@@ -990,3 +991,47 @@ def test_agent_capability_snapshot_never_returns_global_task_details(runtime):
     assert fleet["agent_count"] == 40
     assert "tasks" not in fleet
     assert "private-other-tenant" not in str(result)
+
+
+def test_agent_assignment_and_async_dispatch_are_tenant_scoped(runtime, tmp_path):
+    fleet = AgentFleet(
+        max_concurrency=1,
+        database_path=tmp_path / "central-agent-tasks.sqlite3",
+    )
+
+    async def handler(task, agent):
+        return {
+            "task_id": task.task_id,
+            "tenant_id": task.tenant_id,
+            "agent_id": agent.agent_id,
+        }
+
+    fleet.register_handler("agent-15", handler)
+    runtime.agent_fleet = fleet
+    assigned = runtime.execute(
+        "001.255",
+        action="run",
+        payload={
+            "tenant_id": "tenant-A",
+            "agent_id": "agent-15",
+            "objective": "Inspect tenant A request",
+            "task_id": "agent-task-a",
+        },
+    )
+    assert assigned["status"] == "assignment_queued"
+    fleet.submit_task(
+        "agent-task-b", "agent-15", "Tenant B request", tenant_id="tenant-B"
+    )
+    dispatched = asyncio.run(
+        runtime.execute_async(
+            "001.255",
+            action="dispatch",
+            payload={"tenant_id": "tenant-A"},
+        )
+    )
+    assert dispatched["dispatched"] is True
+    assert dispatched["task"]["tenant_id"] == "tenant-A"
+    assert fleet.store.get_task(
+        "agent-task-b", tenant_id="tenant-B"
+    )["state"] == "queued"
+    fleet.store.close()
