@@ -14,7 +14,7 @@ dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.27,<1"]
 [project.scripts]
 worldcore-plugins = "worldcore.plugins.cli:main"
 worldcore-worker = "worldcore.ai.worker_cli:main"
-worldcore-serve = "worldcore.server:main"
+worldcore-serve = "worldcore.server:main"\nworldcore-omega-runtime = "worldcore.omega_runtime:main"
 worldcore-seed-jurisdictions = "worldcore.jurisdiction_catalog:main"
 omega-world-test-x = "omega_world_test_x.cli:main"
 
