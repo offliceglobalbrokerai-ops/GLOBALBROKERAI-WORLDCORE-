@@ -832,15 +832,37 @@ class OmegaControlPlane:
             )
         return result
     def list_integration_functions(self) -> dict[str, Any]:
-        """List function 009 and its 100 registered integration contracts."""
+        """List function 009 and its 100 locally executable integration contracts."""
         self._require_authority()
         return {
             "parent": dict(self.integration_function_registry.parent),
             "subfunctions": self.integration_function_registry.list_subfunctions(),
             "validation": self.integration_function_registry.validate(),
-            "runtime_status": "registry_only",
-            "runtime_connected": False,
+            "runtime_status": "native_local_contract_runtime",
+            "runtime_connected": self.integration_function_runtime.validate_coverage()["valid"],
+            "external_transport_enabled": False,
+            "capabilities": self.integration_function_runtime.list_capabilities(),
         }
+
+    def execute_integration_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Validate one integration contract locally; never transmit external data."""
+        self._require_authority()
+        result = self.integration_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "integration_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={
+                "executed": result.get("executed", False),
+                "connector_invoked": result.get("result", {}).get("connector_invoked", False),
+                "external_data_transmitted": result.get("result", {}).get(
+                    "external_data_transmitted", False
+                ),
+            },
+        )
+        return result
 
     def execute_resource_subfunction(
         self, function_id: str, payload: dict[str, Any] | None = None
