@@ -29,12 +29,12 @@ def test_governance_is_connected_to_global_omega_catalog(tmp_path):
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_functions()
         assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 900
+        assert catalog["total_subfunction_count"] == 1300
         assert catalog["all_links_valid"] is True
         validation = omega.validate_all_function_links()
         assert validation["valid"] is True
         assert validation["main_function_count"] == 5
-        assert validation["total_subfunction_count"] == 900
+        assert validation["total_subfunction_count"] == 1300
     finally:
         kernel.close()
 
