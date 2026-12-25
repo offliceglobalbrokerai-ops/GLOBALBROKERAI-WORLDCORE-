@@ -61,3 +61,17 @@ def test_keeps_negative_outcomes_visible():
     assert report["monthly"]["gross_cost_savings"] < 0
     assert report["annual_net_benefit_after_implementation"] < 0
     assert report["payback_months"] is None
+
+
+def test_value_engine_is_exposed_through_omega_control_plane(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-value.sqlite3"))
+    report = omega.evaluate_customer_value(ValueCase(
+        baseline=snapshot(),
+        current=snapshot(cost=700),
+        evidence_references=("pilot-evidence",),
+    ))
+    assert report["status"] == "measured"
+    assert report["currency"] == "EUR"
