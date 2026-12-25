@@ -68,3 +68,16 @@ def test_runtime_does_not_change_module_states(tmp_path):
     result=o.execute_resource_subfunction(f"{OMEGA_RESOURCE_CENTER_ID}.100")
     assert [(m.module_id,m.state.value) for m in o.kernel.list_modules()]==before
     assert result["mutation_applied"] is False
+
+
+def test_all_100_resource_subfunctions_have_native_read_only_handlers(tmp_path):
+    omega=OmegaControlPlane(Kernel(tmp_path/"resource-all-handlers.sqlite3"))
+    items=omega.resource_function_registry.list_subfunctions()
+    assert len(items)==100
+    for item in items:
+        result=omega.execute_resource_subfunction(item["function_id"])
+        assert result["status"]=="completed"
+        assert result["executed"] is True
+        assert result["function_id"]==item["function_id"]
+        assert result["mutation_applied"] is False
+        assert result["execution_authorized"] is False
