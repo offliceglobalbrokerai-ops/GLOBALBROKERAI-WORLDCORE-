@@ -70,6 +70,9 @@ def test_approval_requires_verified_identity_and_scoped_provider(tmp_path):
     assert result['result']['approval_state'] == 'approved'
     assert result['result']['identity_verified'] is True
     assert result['execution_authorized'] is False
+    plan = runtime.execute('002.281', tenant_id='t', case_id='c',
+                           payload={'tasks': [{'task_id': 'approved-release'}]})
+    assert plan['result']['plan_created'] is True
 
 def test_critical_risk_is_blocked(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
