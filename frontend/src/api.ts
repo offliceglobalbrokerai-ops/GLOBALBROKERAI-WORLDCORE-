@@ -1,3 +1,24 @@
+export type OrchestratorSubfunction = {
+  subfunction_id: string;
+  area_id: string;
+  name: string;
+  description: string;
+  dependencies: string[];
+  required_permissions: string[];
+  status: string;
+  implementation_ref: string | null;
+  test_ref: string | null;
+  version: number;
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export type OrchestratorSubfunctionSummary = {
+  total: number;
+  areas: number;
+  by_status: Record<string, number>;
+};
+
 export type AccountUser = {
   user_id: string;
   email: string;
@@ -101,6 +122,15 @@ export const api = {
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
+  orchestratorSubfunctionSummary: () => request<OrchestratorSubfunctionSummary>("/ai/orchestrator/subfunctions/summary"),
+  orchestratorSubfunctions: (options: { area_id?: string; status?: string; limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (options.area_id) params.set("area_id", options.area_id);
+    if (options.status) params.set("status", options.status);
+    params.set("limit", String(options.limit ?? 25));
+    params.set("offset", String(options.offset ?? 0));
+    return request<{ items: OrchestratorSubfunction[]; limit: number; offset: number }>("/ai/orchestrator/subfunctions?" + params.toString());
+  },
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
   plugins: () => request<{ plugins: Plugin[] }>("/plugins"),
