@@ -398,6 +398,44 @@ class AIOrchestratorBatchRuntime:
             indexed = self._index_memory_record(record_id, tenant, json.loads(row["payload_json"]))
             return {"status": "memory_indexed", "record_id": record_id,
                     "indexed_terms": indexed}
+        if action in (7, 8, 9):
+            record_id = self._require_text(payload, "record_id", 128)
+            transitions = {
+                7: ({"registered", "active", "paused"}, "archived"),
+                8: ({"archived"}, "active"),
+                9: ({"registered", "active", "paused", "archived"}, "deleted"),
+            }
+            allowed_from, new_state = transitions[action]
+            with self._connect() as db:
+                row = db.execute(
+                    "SELECT status FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                    (tenant, "ai_orchestrator.007", item["group"], record_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Memory record not found in this tenant and domain")
+                if row["status"] not in allowed_from:
+                    raise ValueError(
+                        f"Invalid memory lifecycle transition: {row['status']} -> {new_state}"
+                    )
+                if action == 9:
+                    db.execute(
+                        "UPDATE ai_orchestrator_batch_records "
+                        "SET payload_json='{}',status='deleted',updated_at=? "
+                        "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                        (_now(), tenant, "ai_orchestrator.007", item["group"], record_id),
+                    )
+                    db.execute(
+                        "DELETE FROM ai_orchestrator_memory_terms WHERE tenant_id=? AND record_id=?",
+                        (tenant, record_id),
+                    )
+                else:
+                    db.execute(
+                        "UPDATE ai_orchestrator_batch_records SET status=?,updated_at=? "
+                        "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
+                        (new_state, _now(), tenant, "ai_orchestrator.007", item["group"], record_id),
+                    )
+            return {"status": new_state, "record_id": record_id}
         if action == 10:
             source = self._require_text(payload, "source")
             return {"status": "provenance_checked", "source": source,
@@ -530,7 +568,7 @@ class AIOrchestratorBatchRuntime:
                     VALUES (?,?,?,?,?,?,?,?)""",
                     (tenant,parent,record_id,record_type,encoded,"registered",now,now))
             return {"status": "created", "record_id": record_id}
-        if action in (3, 5, 6, 7, 8, 9, 18, 19):
+        if action in (3, 5, 6, 7, 8, 9, 14, 18, 19):
             if not isinstance(record_id, str) or not record_id:
                 return {"status": "needs_input", "required": ["record_id"]}
             with self._connect() as db:
@@ -541,13 +579,28 @@ class AIOrchestratorBatchRuntime:
                     raise KeyError("Record not found in this tenant")
                 if action == 5:
                     body = payload.get("data", {})
-                    encoded = self._encode(body)
+                    if not isinstance(body, dict):
+                        raise ValueError("data must be an object")
+                    current = self._decode(row)["payload"]
+                    current.update(body)
+                    encoded = self._encode(current)
                     db.execute(
                         """UPDATE ai_orchestrator_batch_records
                            SET payload_json=?, updated_at=?
                         WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
                         (encoded,_now(),tenant,parent,record_id,record_type))
                     return {"status":"updated","record_id":record_id}
+                if action == 14:
+                    current = self._decode(row)["payload"]
+                    current["last_result"] = payload.get("result")
+                    current["result_recorded_at"] = _now()
+                    encoded = self._encode(current)
+                    db.execute(
+                        """UPDATE ai_orchestrator_batch_records
+                           SET payload_json=?, updated_at=?
+                        WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
+                        (encoded,_now(),tenant,parent,record_id,record_type))
+                    return {"status":"result_recorded","record_id":record_id}
                 if action in (6,7,8,9):
                     new_state = {6:"planned",7:"paused",8:"active",9:"cancelled"}[action]
                     allowed = {
@@ -592,7 +645,16 @@ class AIOrchestratorBatchRuntime:
                     ).fetchone()[0]
                 return {"status":"metrics","count":count,"domain":record_type}
             return {"status":"listed","records":[self._decode(row) for row in rows]}
-        if action in (10,11,12,13,14,16,17,20):
+        if action == 20:
+            with self._connect() as db:
+                rows = db.execute(
+                    "SELECT status,COUNT(*) AS count FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=? GROUP BY status",
+                    (tenant,parent,record_type),
+                ).fetchall()
+            return {"status": "domain_status", "domain": record_type,
+                    "records_by_status": {row["status"]: row["count"] for row in rows}}
+        if action in (10,11,12,13,16,17):
             # Planning, policy, routing, simulation and tool execution are advisory/preflight only.
             if action == 16:
                 return {"status":"approval_required","authorized":False,"external_dispatch":False}
