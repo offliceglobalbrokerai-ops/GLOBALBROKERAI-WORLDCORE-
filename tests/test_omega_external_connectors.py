@@ -1,4 +1,3 @@
-import io
 import json
 from email.message import Message
 
@@ -103,7 +102,7 @@ def test_connector_rejects_host_not_in_exact_allowlist():
         transport.call("test_api", "GET", "/health")
 
 
-@pytest.mark.parametrize("path", ["//attacker.example/x", "/../admin", "/safe/../admin", "https://attacker.example"])
+@pytest.mark.parametrize("path", ["//attacker.example/x", "/../admin", "/safe/../admin", "/%2e%2e/admin", "/safe%2f..%2fadmin", "https://attacker.example"])
 def test_connector_rejects_path_escape(path):
     transport = OmegaExternalConnectorTransport(configured_env())
 
@@ -116,3 +115,9 @@ def test_connector_rejects_missing_environment_credentials():
 
     with pytest.raises(ExternalConnectorError):
         transport.call("test_api", "GET", "/health")
+
+
+def test_connector_rejects_get_body():
+    transport = OmegaExternalConnectorTransport(configured_env())
+    with pytest.raises(ValueError):
+        transport.call("test_api", "GET", "/records", {"unexpected": "body"})
