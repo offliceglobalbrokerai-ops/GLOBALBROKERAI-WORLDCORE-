@@ -217,3 +217,39 @@ def test_task_store_persists_optional_subfunction_id(tmp_path):
     assert task["subfunction_id"] == "ORC-0003"
     assert store.get_task(task["task_id"])["subfunction_id"] == "ORC-0003"
     assert store.list_tasks()[0]["subfunction_id"] == "ORC-0003"
+
+
+def test_task_store_migrates_existing_database_for_subfunction_id(tmp_path):
+    database = tmp_path / "legacy-tasks.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("""
+            CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY,
+                prompt TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                status TEXT NOT NULL,
+                result TEXT,
+                error TEXT,
+                created_at TEXT,
+                updated_at TEXT,
+                tenant_id TEXT,
+                owner_user_id TEXT,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3,
+                lease_expires_at TEXT,
+                lease_token TEXT
+            )
+        """)
+        connection.execute(
+            "INSERT INTO tasks (task_id, prompt, provider, model, status) "
+            "VALUES ('legacy-1', 'hello', 'fake', 'small', 'queued')"
+        )
+
+    store = TaskStore(database)
+    migrated = store.get_task("legacy-1")
+    assert migrated["subfunction_id"] is None
+    created = store.create_task(
+        prompt="new", provider="fake", model="small", subfunction_id="ORC-0003"
+    )
+    assert created["subfunction_id"] == "ORC-0003"
