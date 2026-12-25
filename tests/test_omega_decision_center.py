@@ -382,3 +382,14 @@ def test_oversized_decision_payload_is_rejected_before_persistence(tmp_path):
                      "notes": "x" * 1_000_001},
         )
     assert runtime.store.get("t", "large") is None
+
+
+def test_chain_preflights_all_ids_before_persisting_any_step(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "chain-preflight.db")
+    with pytest.raises(KeyError):
+        runtime.execute_chain(
+            ["002.001", "002.999"], tenant_id="t", case_id="c",
+            payload={"subject": "Chain", "owner": "operator", "source": "test"},
+        )
+    assert runtime.store.get("t", "c") is None
+    assert runtime.store.events("t", "c") == []
