@@ -184,3 +184,57 @@ def test_agent_runtime_reports_unavailable_without_attached_fleet(runtime):
     result = runtime.execute("001.251", action="status")
     assert result["available"] is False
     assert result["agent_count"] == 40
+
+
+
+def test_monitoring_reads_sanitized_omega_operational_status(runtime):
+    class FakeOmega:
+        def status(self):
+            return {
+                "readiness": "development",
+                "production_ready": False,
+                "module_count": 12,
+                "enabled_count": 8,
+                "agent_count": 40,
+                "agent_fleet": {
+                    "configured_handler_count": 3,
+                    "queued_count": 2,
+                    "running_count": 1,
+                    "failed_count": 4,
+                },
+                "agent_coordination": {
+                    "workflow_count": 6,
+                    "status_counts": {"queued": 2, "completed": 4},
+                },
+            }
+
+        def audit_integrity(self):
+            return {"valid": True, "checked_entries": 9}
+
+    runtime.omega_control_plane = FakeOmega()
+    result = runtime.execute("001.451", action="status")
+    assert result["available"] is True
+    assert result["read_only"] is True
+    assert result["failed_agent_tasks"] == 4
+    assert result["workflow_status_counts"] == {"queued": 2, "completed": 4}
+    assert "tasks" not in result
+
+
+def test_monitoring_reports_unavailable_without_omega(runtime):
+    result = runtime.execute("001.451", action="status")
+    assert result == {
+        "available": False,
+        "reason": "omega_control_plane_not_attached",
+    }
+
+
+def test_monitoring_audit_integrity_uses_omega_read_only_verifier(runtime):
+    class FakeOmega:
+        def audit_integrity(self):
+            return {"valid": True, "checked_entries": 3}
+
+    runtime.omega_control_plane = FakeOmega()
+    assert runtime.execute("001.451", action="audit_integrity") == {
+        "valid": True,
+        "checked_entries": 3,
+    }
