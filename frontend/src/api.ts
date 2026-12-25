@@ -72,6 +72,7 @@ export type IntelligenceRecord = { record_id: string; kind: string; name: string
 export type IntelligenceAgent = { agent_id: string; name: string; purpose: string; capabilities: string[]; enabled: boolean };
 export type IntelligenceApproval = { approval_id: string; action: string; status: string; requested_by: string; payload: Record<string, unknown> };
 export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
+export type IntelligenceImport = { import_id: string; source_id: string; row_count: number; imported_at: string; status: string };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 export type IntelligenceLink = { source_id: string; target_id: string; relation: string };
 export type IntelligenceMatch = { record: IntelligenceRecord; score: number; matched_terms: string[] };
@@ -112,6 +113,7 @@ export const api = {
   picoSummary: (metricId: string) => request<PicoSummary>(`/pico/metrics/${encodeURIComponent(metricId)}/summary`),
   deletePicoMetric: (metricId: string) => request<{ metric_id: string; deleted_observations: number }>(`/pico/metrics/${encodeURIComponent(metricId)}`, { method: "DELETE" }),
   intelligenceRecords: () => request<{ records: IntelligenceRecord[] }>("/intelligence/records?limit=100"),
+  intelligenceRecord: (recordId: string) => request<IntelligenceRecord>(`/intelligence/records/${encodeURIComponent(recordId)}`),
   discoverIntelligence: (query: string) => request<{ results: IntelligenceRecord[] }>(`/intelligence/discover?q=${encodeURIComponent(query)}&limit=100`),
   intelligenceLinks: (recordId?: string) => request<{ links: IntelligenceLink[] }>(`/intelligence/graph/links?limit=100${recordId ? `&record_id=${encodeURIComponent(recordId)}` : ""}`),
   createIntelligenceLink: (payload: { source_id: string; target_id: string; relation: string }) => request<IntelligenceLink>("/intelligence/graph/links", { method: "POST", body: JSON.stringify(payload) }),
@@ -126,6 +128,7 @@ export const api = {
   intelligenceEvents: () => request<{ events: IntelligenceEvent[] }>("/intelligence/events?limit=100"),
   importIntelligenceCsv: (payload: { source_id: string; csv_text: string; consent_confirmed: boolean }) => request<{ import_id: string; source_id: string; imported_count: number; skipped_duplicates: number }>("/intelligence/import/csv", { method: "POST", body: JSON.stringify(payload) }),
   intelligenceSources: () => request<{ sources: IntelligenceSource[] }>("/intelligence/sources"),
+  intelligenceImports: () => request<{ imports: IntelligenceImport[] }>("/intelligence/imports?limit=100"),
   exportIntelligenceCsv: async () => {
     const response = await fetch(baseUrl + "/intelligence/export.csv");
     if (!response.ok) throw new Error("CSV export failed (" + response.status + ")");
