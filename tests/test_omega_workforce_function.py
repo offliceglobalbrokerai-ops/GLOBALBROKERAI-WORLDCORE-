@@ -142,10 +142,25 @@ def test_workforce_execution_records_evidence_and_audit_event(tmp_path):
         (None, {}, TypeError, "function_id must be text"),
         ("omega.unknown.001", {}, KeyError, "Unknown OMEGA"),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", [], ValueError, "payload must be an object"),
-        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {"limit": True},\n            ValueError,\n            "limit must be an integer",\n        ),
+        (
+            f"{OMEGA_WORKFORCE_CENTER_ID}.001",
+            {"limit": True},
+            ValueError,
+            "limit must be an integer",
+        ),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": 0}, ValueError, "limit must be an integer"),
-        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {"limit": 501},\n            ValueError,\n            "limit must be an integer",\n        ),
-        (\n            f"{OMEGA_WORKFORCE_CENTER_ID}.001",\n            {f"field_{index}": index for index in range(33)},\n            ValueError,\n            "at most 32 fields",\n        ),
+        (
+            f"{OMEGA_WORKFORCE_CENTER_ID}.001",
+            {"limit": 501},
+            ValueError,
+            "limit must be an integer",
+        ),
+        (
+            f"{OMEGA_WORKFORCE_CENTER_ID}.001",
+            {f"field_{index}": index for index in range(33)},
+            ValueError,
+            "at most 32 fields",
+        ),
     ],
 )
 def test_workforce_runtime_rejects_invalid_requests(
