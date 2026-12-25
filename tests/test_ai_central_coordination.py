@@ -14,6 +14,7 @@ from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse
 from worldcore.database import TaskStore
 from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
+from worldcore.ai.central_coordination_catalog import CATALOG
 from worldcore.omega_coordination import OmegaWorkflowStore
 
 
@@ -606,10 +607,7 @@ def test_all_500_capabilities_have_distinct_bound_handlers(runtime):
     assert len(handlers) == 500
     assert len(set(handlers)) == 500
     assert len({id(handler) for handler in handlers.values()}) == 500
-    assert set(handlers) == {item.capability_key for item in __import__(
-        "worldcore.ai.central_coordination_catalog",
-        fromlist=["CATALOG"],
-    ).CATALOG}
+    assert set(handlers) == {item.capability_key for item in CATALOG}
     assert runtime.status()["registered_executable_handlers"] == 500
     assert all(item["capability_handler_registered"] for item in runtime.list_subfunctions())
 
