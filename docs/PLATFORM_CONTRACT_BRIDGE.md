@@ -5,9 +5,10 @@
 This is an additive pre-test integration layer on top of the OMEGA control-plane and
 AI Orchestrator 001 branch. It does not merge or rewrite either source branch.
 
-The bridge is a callable service boundary. It is not yet mounted as a public HTTP
-route because the application authentication/tenant-membership provider must be
-injected by the host rather than inferred from request JSON.
+The bridge is wired into the existing authenticated synchronous and asynchronous
+AI Orchestrator execution endpoints. It is not exposed as an unauthenticated
+route. The current API adapter maps an authenticated personal account to its own
+tenant; organization/workspace authorization is not yet connected to this bridge.
 
 ## Components
 
@@ -24,20 +25,21 @@ injected by the host rather than inferred from request JSON.
 
 ## Host wiring
 
-The host must construct the bridge with:
+The API host constructs the bridge with:
 1. the live `OmegaControlPlane`;
 2. the live `CentralCoordinationRuntime`;
-3. an authorization callback backed by the application's authenticated identity
-   and tenant/workspace membership service;
-4. an idempotency-claim callback backed by a durable atomic store. It must reserve
-   the (tenant, key) pair and return true only for the first successful claim.
+3. an authorization callback that accepts only the authenticated personal
+   account's own tenant;
+4. an idempotency-claim callback backed by the durable SQLite idempotency table.
 
 The principal callback receives `principal_id`, `tenant_id`, `workspace_id` and
-`operation`. It must return the boolean `True` only after independently
-verifying the authenticated principal's membership and permission. A request
-body's principal or tenant fields are not proof of identity. The idempotency
-callback receives `(tenant_id, idempotency_key)` and must atomically reject
-replays; a process-local set is not sufficient for multi-process deployments.
+`operation`. In the current personal-account adapter, both principal and tenant
+are derived from the authenticated session, and workspace scope must be absent.
+A request body's principal or tenant fields are not proof of identity. The
+idempotency callback receives `(tenant_id, idempotency_key)` and atomically
+rejects replays using SQLite's unique constraint. Clients should send the
+`Idempotency-Key` HTTP header for retry-safe requests; when omitted, the API
+creates a unique per-request key, which does not deduplicate client retries.
 
 Before dispatch, OMEGA's kernel capability policy must grant the requested
 capability to the caller module. Missing grants are denied. The bridge enforces
@@ -53,8 +55,9 @@ conflicting payload tenant.
 - The audit event excludes prompt and payload contents.
 - The bridge requires an idempotency key and a durable atomic claim callback.
 - The bridge currently supports contract version `1.0.0`.
-- Public API mounting, identity-provider binding, and end-to-end integration
-  tests remain outstanding.
+- Organization/workspace membership integration and a retention policy for the
+  idempotency table remain outstanding.
+- The API integration test is authored but has not been executed.
 
 ## Validation state
 
