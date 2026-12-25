@@ -89,3 +89,49 @@ def test_omega_control_plane_exposes_batch_catalog_and_execution(tmp_path):
         omega.ai_orchestrator_batch_runtime.close()
         omega.execution_function_runtime.tasks.close()
         kernel.close()
+
+
+def test_central_ai_orchestrator_lists_and_routes_all_2000_batch_subfunctions(tmp_path):
+    from worldcore.ai.central_coordination import CentralCoordinationRuntime
+    from worldcore.ai.orchestrator import AIOrchestrator
+    from worldcore.database import TaskStore
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    database_path = tmp_path / "central-batch.db"
+    kernel = Kernel(database_path)
+    omega = OmegaControlPlane(kernel)
+    task_store = TaskStore(database_path)
+    central = CentralCoordinationRuntime(
+        orchestrator=AIOrchestrator(),
+        task_store=task_store,
+        omega_control_plane=omega,
+    )
+    try:
+        listed = central.list_batch_subfunctions()
+        assert len(listed) == 2000
+        assert all(item["handler_registered"] for item in listed)
+        assert all(item["execution_available"] for item in listed)
+        assert len(central.list_all_subfunctions()) == 2500
+
+        for parent_id in (
+            "ai_orchestrator.005",
+            "ai_orchestrator.006",
+            "ai_orchestrator.007",
+            "ai_orchestrator.008",
+        ):
+            inspected = central.execute(
+                f"{parent_id}.001", action="inspect",
+                payload={"tenant_id": "central-integration"},
+            )
+            assert inspected["parent_function_id"] == parent_id
+            created = central.execute(
+                f"{parent_id}.002", action="run",
+                payload={"tenant_id": "central-integration", "data": {"probe": parent_id}},
+            )
+            assert created["result"]["record_id"]
+            assert created["external_dispatch"] is False
+    finally:
+        omega.ai_orchestrator_batch_runtime.close()
+        omega.execution_function_runtime.tasks.close()
+        kernel.close()
