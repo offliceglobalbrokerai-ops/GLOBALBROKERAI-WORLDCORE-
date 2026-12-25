@@ -56,9 +56,9 @@ def test_intelligence_rejects_unknown_capability_and_invalid_payload(tmp_path):
 
     try:
         omega.execute_intelligence_subfunction(
-            f"{OMEGA_INTELLIGENCE_CENTER_ID}.001", {"invalid": object()}
+            f"{OMEGA_INTELLIGENCE_CENTER_ID}.001", []
         )
-    except (TypeError, ValueError):
+    except TypeError:
         pass
     else:
-        raise AssertionError("non-serializable payload must be rejected")
+        raise AssertionError("non-object payload must be rejected")
