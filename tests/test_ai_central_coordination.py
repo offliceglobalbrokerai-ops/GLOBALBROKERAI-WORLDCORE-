@@ -190,7 +190,7 @@ def test_agent_registry_is_connected_to_central_runtime(runtime):
     assert listed["total"] == 40
     assert listed["agents"][0]["handler_configured"] is True
     assert listed["agents"][1]["handler_configured"] is False
-    status = runtime.execute("001.251", action="status")
+    status = runtime.execute("001.251", action="status", payload={"tenant_id": "tenant-A"})
     assert status["available"] is True
     assert status["configured_handler_count"] == 2
     result = runtime.execute("001.251", action="inspect")
@@ -229,7 +229,7 @@ def test_monitoring_reads_sanitized_omega_operational_status(runtime):
             return {"valid": True, "checked_entries": 9}
 
     runtime.omega_control_plane = FakeOmega()
-    result = runtime.execute("001.451", action="status")
+    result = runtime.execute("001.451", action="status", payload={"tenant_id": "tenant-A"})
     assert result["available"] is True
     assert result["read_only"] is True
     assert result["failed_agent_tasks"] == 4
