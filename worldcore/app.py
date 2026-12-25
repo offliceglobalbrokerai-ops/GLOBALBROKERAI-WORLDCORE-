@@ -2014,8 +2014,6 @@ def create_app(
             raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="AI Orchestrator resource not found") from exc
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail="AI Orchestrator resource is not authorized") from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ValueError as exc:
@@ -2052,8 +2050,6 @@ def create_app(
             raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="AI Orchestrator resource not found") from exc
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail="AI Orchestrator resource is not authorized") from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ValueError as exc:
