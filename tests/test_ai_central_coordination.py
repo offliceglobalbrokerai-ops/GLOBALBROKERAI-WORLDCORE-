@@ -153,3 +153,34 @@ def test_task_lists_are_isolated_between_tenants(runtime):
     )["tasks"]
     assert [task["task_id"] for task in first_tasks] == [first["task_id"]]
     assert [task["task_id"] for task in second_tasks] == [second["task_id"]]
+
+
+
+def test_agent_registry_is_connected_to_central_runtime(runtime):
+    class FakeAgentFleet:
+        def has_handler(self, agent_id):
+            return agent_id in {"agent-01", "agent-40"}
+
+        def status(self):
+            return {
+                "agent_count": 40,
+                "configured_handler_count": 2,
+                "max_concurrency": 4,
+                "execution_mode": "durable_sqlite_queue_explicit_handler_adapter_required",
+            }
+
+    runtime.agent_fleet = FakeAgentFleet()
+    listed = runtime.execute("001.251", action="list")
+    assert listed["total"] == 40
+    assert listed["agents"][0]["handler_configured"] is True
+    assert listed["agents"][1]["handler_configured"] is False
+    status = runtime.execute("001.251", action="status")
+    assert status["available"] is True
+    assert status["configured_handler_count"] == 2
+    assert runtime.execute("001.251", action="inspect")["runtime_status"] == "shared_runtime_connected"
+
+
+def test_agent_runtime_reports_unavailable_without_attached_fleet(runtime):
+    result = runtime.execute("001.251", action="status")
+    assert result["available"] is False
+    assert result["agent_count"] == 40
