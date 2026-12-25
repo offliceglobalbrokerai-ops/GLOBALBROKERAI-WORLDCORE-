@@ -326,7 +326,8 @@ class OmegaGovernanceFunctionRuntime:
                     "export_created": False}
         if sequence == 99:
             return {"registry": self.registry.validate(),
-                    "capability_coverage": self.list_capabilities()["implemented"],
+                    "capability_coverage": self.list_capabilities()["dispatch_ready"],
+                    "distinct_shared_handler_families": self.list_capabilities()["distinct_shared_handler_families"],
                     "audit_integrity": omega.audit_integrity(),
                     "policy_mutations_enabled": False}
         return {"registry": self.registry.validate(),
