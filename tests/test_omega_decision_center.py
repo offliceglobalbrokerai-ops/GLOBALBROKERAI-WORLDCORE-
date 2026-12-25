@@ -22,7 +22,7 @@ def test_every_subfunction_has_a_bound_handler(tmp_path):
 
 def test_execute_persists_shared_case_state_and_evidence(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
-    result = runtime.execute('002.001', tenant_id='tenant-a', case_id='case-1', payload={'action': 'open', 'source': 'api'})
+    result = runtime.execute('002.001', tenant_id='tenant-a', case_id='case-1', payload={'action': 'open', 'source': 'api', 'subject': 'Test decision', 'owner': 'operator'})
     assert result['main_function'] == MAIN_FUNCTION
     assert result['revision'] == 1
     assert result['status'] == 'processed'
@@ -31,7 +31,7 @@ def test_execute_persists_shared_case_state_and_evidence(tmp_path):
 
 def test_execute_chain_connects_outputs_between_subfunctions(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
-    result = runtime.execute_chain(['002.001', '002.021', '002.041', '002.061'], tenant_id='tenant-a', case_id='case-chain', payload={'request': 'choose a safe option'})
+    result = runtime.execute_chain(['002.001', '002.021', '002.041', '002.061'], tenant_id='tenant-a', case_id='case-chain', payload={'request': 'choose a safe option', 'subject': 'Choose a safe option', 'owner': 'operator', 'source': 'test'})
     assert result['executed_count'] == 4
     assert result['final_state']['revision'] == 4
     assert result['final_state']['state']['last_subfunction_id'] == '002.061'
@@ -39,25 +39,37 @@ def test_execute_chain_connects_outputs_between_subfunctions(tmp_path):
 
 def test_tenant_state_and_evidence_are_isolated(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
-    runtime.execute('002.001', tenant_id='tenant-a', case_id='same', payload={'value': 'A'})
-    runtime.execute('002.001', tenant_id='tenant-b', case_id='same', payload={'value': 'B'})
-    assert runtime.store.get('tenant-a', 'same')['state']['last_payload']['value'] == 'A'
+    runtime.execute('002.001', tenant_id='tenant-a', case_id='same', payload={'value': 'A', 'subject': 'Tenant A', 'owner': 'operator', 'source': 'test'})
+    runtime.execute('002.001', tenant_id='tenant-b', case_id='same', payload={'value': 'B', 'subject': 'Tenant B', 'owner': 'operator', 'source': 'test'})
+    assert runtime.store.get('tenant-a', 'same')['state']['last_input_summary']['input']['value'] == 'A'
     assert runtime.store.get('tenant-b', 'same')['state']['last_payload']['value'] == 'B'
     assert len(runtime.store.events('tenant-a', 'same')) == 1
     assert len(runtime.store.events('tenant-b', 'same')) == 1
 
 def test_revision_conflict_rejects_stale_write(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
-    runtime.execute('002.001', tenant_id='t', case_id='c', payload={'value': 1})
+    runtime.execute('002.001', tenant_id='t', case_id='c', payload={'value': 1, 'subject': 'Revision test', 'owner': 'operator', 'source': 'test'})
     with pytest.raises(ValueError, match='revision conflict'):
-        runtime.execute('002.002', tenant_id='t', case_id='c', payload={'value': 2}, expected_revision=0)
+        runtime.execute('002.002', tenant_id='t', case_id='c', payload={'value': 2, 'subject': 'Revision test', 'owner': 'operator', 'source': 'test'}, expected_revision=0)
 
-def test_approval_requires_explicit_authorization(tmp_path):
+def test_approval_requires_verified_identity_and_scoped_provider(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
     with pytest.raises(PermissionError):
         runtime.execute('002.261', tenant_id='t', case_id='c', payload={'action': 'approve'})
-    result = runtime.execute('002.261', tenant_id='t', case_id='c', payload={'action': 'approve', 'authorized': True})
-    assert result['status'] == 'processed'
+    with pytest.raises(PermissionError):
+        runtime.execute('002.261', tenant_id='t', case_id='c', payload={'action': 'approve', 'authorized': True})
+
+    class ApprovalProvider:
+        def verify_approval(self, payload):
+            return {'verified': True, 'approver_id': 'reviewer-1',
+                    'scopes': ['omega:approval:approve']}
+
+    runtime.bind_services({'approval_identity_provider': ApprovalProvider()})
+    result = runtime.execute('002.261', tenant_id='t', case_id='c',
+                             payload={'action': 'approve', 'approval_case_id': 'approval-1'})
+    assert result['result']['approval_state'] == 'approved'
+    assert result['result']['identity_verified'] is True
+    assert result['execution_authorized'] is False
 
 def test_critical_risk_is_blocked(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'decisions.db')
@@ -108,3 +120,37 @@ def test_task_prioritization_uses_omega_engine_and_keeps_execution_disabled(tmp_
     assert result['subfunction_id'] == '002.181'
     assert result['execution_authorized'] is False
     assert result['result']['next_task_id'] == 'ready'
+
+
+
+def test_each_domain_group_executes_specific_logic_and_persists_result(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / 'domain-groups.db')
+    cases = [
+        ('002.021', {'sources': [{'id': 's1'}], 'facts': ['verified fact']}, 'data_quality'),
+        ('002.041', {'subject': 'Delivery delay', 'causes': ['supplier'], 'symptoms': ['late']}, 'candidate_root_causes'),
+        ('002.061', {'primary_goal': 'Reduce delay', 'metrics': [{'name': 'days', 'target': 2}]}, 'measurable'),
+        ('002.101', {'options': [
+            {'option_id': 'a', 'title': 'A', 'impact': 4, 'confidence': 0.9, 'reversibility': 5, 'risk': 1, 'cost': 10, 'evidence_refs': ['e:a']},
+            {'option_id': 'b', 'title': 'B', 'impact': 3, 'confidence': 0.8, 'reversibility': 4, 'risk': 2, 'cost': 8, 'evidence_refs': ['e:b']},
+        ]}, 'ranked_options'),
+        ('002.133', {'risks': [{'probability': 5, 'severity': 5}]}, 'blocked'),
+        ('002.181', {'tasks': [{'task_id': 't1', 'duration': 4}]}, 'total_duration'),
+        ('002.301', {'actual': {'quality': 80}, 'targets': {'quality': 90}}, 'deviations'),
+        ('002.481', {'metrics': [{'name': 'latency', 'value': 10}]}, 'total_capabilities'),
+    ]
+    for function_id, payload, expected_key in cases:
+        result = runtime.execute(function_id, tenant_id='domain-test', case_id=function_id, payload=payload)
+        assert expected_key in result['result']
+        assert result['execution_authorized'] is False
+        assert runtime.store.get('domain-test', function_id)['state']['last_subfunction_id'] == function_id
+
+
+def test_approval_cannot_be_forged_and_execution_plan_waits_for_approval(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / 'approval-gate.db')
+    with pytest.raises(PermissionError):
+        runtime.execute('002.261', tenant_id='t', case_id='c',
+                        payload={'action': 'approve', '_identity_verified': True, '_approver_id': 'forged'})
+    plan = runtime.execute('002.281', tenant_id='t', case_id='c',
+                           payload={'tasks': [{'task_id': 'release'}]})
+    assert plan['result']['status'] == 'blocked_pending_approval'
+    assert plan['result']['plan_created'] is False
