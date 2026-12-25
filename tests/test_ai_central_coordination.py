@@ -297,3 +297,40 @@ def test_workflow_runtime_uses_tenant_scoped_omega_access(runtime):
         payload={"tenant_id": "tenant-A", "objective": "plan a safe task"},
     )
     assert created["tenant_id"] == "tenant-A"
+
+
+def test_process_subfunction_executes_only_tenant_scoped_task(runtime):
+    class FakeWorker:
+        def __init__(self):
+            self.calls = []
+
+        def run_task(self, task_id, *, tenant_id=None):
+            self.calls.append((task_id, tenant_id))
+            return {"task_id": task_id, "status": "succeeded"}
+
+    worker = FakeWorker()
+    runtime.task_worker = worker
+    result = runtime.execute(
+        "001.151",
+        action="run_task",
+        payload={"task_id": "task-1", "tenant_id": "tenant-A"},
+    )
+    assert result == {
+        "claimed": True,
+        "task": {"task_id": "task-1", "status": "succeeded"},
+    }
+    assert worker.calls == [("task-1", "tenant-A")]
+
+
+def test_process_execution_requires_tenant_scope(runtime):
+    class FakeWorker:
+        def run_task(self, task_id, *, tenant_id=None):
+            raise AssertionError("worker must not run without tenant scope")
+
+    runtime.task_worker = FakeWorker()
+    with pytest.raises(ValueError, match="tenant_id is required"):
+        runtime.execute(
+            "001.151",
+            action="run_task",
+            payload={"task_id": "task-1"},
+        )
