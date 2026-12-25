@@ -377,6 +377,7 @@ class OmegaControlPlane:
         }
         governance = {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
@@ -518,6 +519,7 @@ class OmegaControlPlane:
         self._require_authority()
         return {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
