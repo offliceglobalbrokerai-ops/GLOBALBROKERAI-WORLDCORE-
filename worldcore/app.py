@@ -1976,11 +1976,23 @@ def create_app(
         if action in {"create", "list"}:
             data["tenant_id"] = str(user["user_id"])
         try:
+            sequence = int(subfunction_id.rsplit(".", 1)[-1])
+        except (AttributeError, ValueError):
+            sequence = 0
+        if 401 <= sequence <= 450:
+            data["tenant_id"] = str(user["user_id"])
+            if action == "approve":
+                data["approved_by"] = str(user["user_id"])
+            if action == "review_step":
+                data["reviewer"] = str(user["user_id"])
+        try:
             return application.state.ai_central_coordination.execute(
                 subfunction_id, action=action, payload=data
             )
         except UnknownSubfunction as exc:
             raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="AI Orchestrator resource not found") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
