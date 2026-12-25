@@ -382,8 +382,7 @@ class CapabilityExecutionRuntime:
             "Readiness Check", "Performance Snapshot", "Workload Snapshot",
             "Queue Inspection", "Workload Summary", "Result Collection",
             "Completion Review", "Retention Inspection", "Inspection",
-            "Status Reporting", "Collection", "Aggregation", "Failure Analysis",
-            "Oversight Reporting", "Lifecycle Review",
+            "Status Reporting", "Oversight Reporting", "Lifecycle Review",
         }:
             return self._result(
                 definition, tenant_id, "inspected",
@@ -476,7 +475,7 @@ class CapabilityExecutionRuntime:
             )
 
         if verb in {
-            "Capability Mapping", "Routing Preparation", "Dispatch Preparation",
+            "Capability Mapping", "Routing Preparation",
             "Selection", "Eligibility Evaluation",
         }:
             return self._result(
@@ -495,7 +494,7 @@ class CapabilityExecutionRuntime:
 
         if verb in {
             "Access Evaluation", "Authorization", "Permission Review",
-            "Approval Gate", "Tenant Ownership Check", "Tenant Isolation",
+            "Tenant Ownership Check",
         }:
             resource_type = payload.get("resource_type")
             resource_id = payload.get("resource_id")
@@ -521,7 +520,6 @@ class CapabilityExecutionRuntime:
         if verb in {
             "Health Assessment", "Availability Check", "Readiness Assessment",
             "Service Health", "Anomaly Inspection", "Failure Isolation",
-            "Failure Capture", "Timeout Detection",
         }:
             snapshot = self._snapshot(definition, tenant_id)
             healthy = bool(snapshot.get("provider_count", 0))
@@ -554,8 +552,7 @@ class CapabilityExecutionRuntime:
             )
 
         if verb in {
-            "State Reconciliation", "Reconciliation", "Completion Reconciliation",
-            "Step Reconciliation", "Fleet Reconciliation", "Policy Reconciliation",
+            "State Reconciliation", "Reconciliation", "Policy Reconciliation",
         }:
             desired = payload.get("desired_state")
             if not isinstance(desired, dict):
@@ -572,7 +569,6 @@ class CapabilityExecutionRuntime:
 
         if verb in {
             "Change Recording", "Decision Recording", "Outcome Recording",
-            "Decision Recording", "Result Intake",
         }:
             change = payload.get("change", payload.get("result", {}))
             if not isinstance(change, dict):
@@ -585,7 +581,7 @@ class CapabilityExecutionRuntime:
             return self._result(definition, tenant_id, "recorded", state=state)
 
         if verb in {
-            "Recovery Planning", "Retry Preparation", "Stale Recovery",
+            "Recovery Planning",
         }:
             if definition.handler_domain == "workflows" and payload.get("workflow_id"):
                 if self.omega_control_plane is None:
@@ -614,7 +610,7 @@ class CapabilityExecutionRuntime:
 
         if verb in {
             "Prioritization", "Evaluation", "Assignment", "Update",
-            "Queue Ordering", "Scheduling Fairness", "Deadline Assessment",
+            "Queue Ordering", "Scheduling Fairness",
         }:
             if definition.handler_domain in {"tasks", "priority"} and payload.get("task_id"):
                 task_id = str(payload["task_id"])
