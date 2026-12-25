@@ -247,12 +247,14 @@ class CapabilityExecutionRuntime:
     def execute_decision_center_capability(
         self, subfunction_id: str, *, tenant_id: str, case_id: str,
         payload: dict[str, Any] | None = None,
+        expected_revision: int | None = None,
     ) -> dict[str, Any]:
         """Route one 002 capability through the bound OMEGA control plane."""
         if self.omega_control_plane is None:
             raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
         return self.omega_control_plane.execute_orchestrator_decision_capability(
-            subfunction_id, payload if payload is not None else {}, tenant_id, case_id
+            subfunction_id, payload if payload is not None else {}, tenant_id, case_id,
+            expected_revision=expected_revision,
         )
 
     def execute_decision_center_chain(
