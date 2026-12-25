@@ -35,6 +35,8 @@ export default function IntelligencePanel() {
   const [agentName, setAgentName] = useState("");
   const [agentPurpose, setAgentPurpose] = useState("");
   const [agentCapabilities, setAgentCapabilities] = useState("search,monitor");
+  const [approvalAction, setApprovalAction] = useState("");
+  const [approvalPayload, setApprovalPayload] = useState("{}");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -192,6 +194,28 @@ export default function IntelligencePanel() {
     } finally { setBusy(false); }
   }
 
+  async function requestApproval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!approvalAction.trim()) return;
+    setBusy(true);
+    try {
+      const parsed: unknown = JSON.parse(approvalPayload);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Approval payload must be a JSON object.");
+      }
+      await api.requestIntelligenceApproval({
+        action: approvalAction.trim(),
+        payload: parsed as Record<string, unknown>,
+        requested_by: "worldcore-ide",
+      });
+      setApprovalAction("");
+      setApprovalPayload("{}");
+      await refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Approval request failed");
+    } finally { setBusy(false); }
+  }
+
   async function decide(id: string, decision: "approved" | "rejected") {
     setBusy(true);
     try {
@@ -311,6 +335,13 @@ export default function IntelligencePanel() {
           )) : <p className="empty">No agent profiles registered. Profiles store metadata and do not execute code.</p>}
 
           <h3>APPROVAL CENTER</h3>
+          <form onSubmit={requestApproval}>
+            <label htmlFor="intel-approval-action">Request an approval</label>
+            <input id="intel-approval-action" value={approvalAction} onChange={(event) => setApprovalAction(event.target.value)} placeholder="publish_offer, export_data..." maxLength={200} required/>
+            <label htmlFor="intel-approval-payload">Action details (JSON object)</label>
+            <textarea id="intel-approval-payload" value={approvalPayload} onChange={(event) => setApprovalPayload(event.target.value)} rows={3} maxLength={20000} required/>
+            <button className="primary" disabled={busy || !approvalAction.trim()}>Submit for approval</button>
+          </form>
           {approvals.filter((item) => item.status === "pending").slice(0, 10).map((item) => (
             <div className="approval-row" key={item.approval_id}>
               <div><strong>{item.action}</strong><small>Requested by {item.requested_by}</small></div>
