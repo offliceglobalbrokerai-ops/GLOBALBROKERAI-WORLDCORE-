@@ -68,7 +68,7 @@ class SelfRepairPatchBuilder:
             raise PatchProposalError("Patch path must be a safe relative file path.")
 
         lowered = {part.lower() for part in parts}
-        if lowered & self._FORBIDDEN_COMPONENTS or any(part.lower().startswith(".git") for part in parts):
+        if any(part.lower().split(".", 1)[0] in self._FORBIDDEN_COMPONENTS for part in parts) or any(part.lower().startswith(".git") for part in parts):
             raise PatchProposalError("Patch path targets a protected location.")
 
         # Keep proposals inside the source, test, or documentation trees.
