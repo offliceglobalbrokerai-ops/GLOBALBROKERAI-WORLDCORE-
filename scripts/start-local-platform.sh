@@ -36,9 +36,26 @@ else
     fi
   fi
   if [ -z "$SERVE_BIN" ] || [ ! -x "$SERVE_BIN" ]; then
-    echo "Cannot find worldcore-serve. Install the project with: pip install -e ." >&2
-    echo "Or set WORLDCORE_SERVE_BIN to the installed launcher path." >&2
-    exit 1
+    PYTHON_BIN="${WORLDCORE_PYTHON_BIN:-}"
+    if [ -z "$PYTHON_BIN" ]; then
+      if command -v python3 >/dev/null 2>&1; then
+        PYTHON_BIN="$(command -v python3)"
+      elif command -v python >/dev/null 2>&1; then
+        PYTHON_BIN="$(command -v python)"
+      fi
+    fi
+    if [ -z "$PYTHON_BIN" ]; then
+      echo "Python 3 is required to install and start the WORLDCORE API." >&2
+      exit 1
+    fi
+    if [ ! -x "$ROOT/.venv/bin/python" ]; then
+      echo "Creating the project virtual environment..."
+      "$PYTHON_BIN" -m venv "$ROOT/.venv"
+    fi
+    echo "Installing WORLDCORE backend dependencies..."
+    "$ROOT/.venv/bin/python" -m pip install --upgrade pip
+    "$ROOT/.venv/bin/python" -m pip install -e "$ROOT"
+    SERVE_BIN="$ROOT/.venv/bin/worldcore-serve"
   fi
 
   echo "Starting WORLDCORE API..."
