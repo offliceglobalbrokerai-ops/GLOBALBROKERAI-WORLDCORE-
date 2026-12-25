@@ -219,3 +219,59 @@ def test_integration_gateway_blocks_unconfigured_provider(tmp_path):
 
     assert result["status"] == "blocked"
     assert result["executed"] is False
+
+
+def test_omega_external_write_requires_approved_case_with_exact_scope(tmp_path, monkeypatch):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-external-write-approval.sqlite3"))
+    scope = "external_connector:test_api:POST:/records"
+    case = omega.decision_function_runtime.approvals.create(
+        "Approve external connector write",
+        {"connector_id": "test_api", "method": "POST", "path": "/records"},
+    )
+    omega.decision_function_runtime.approvals.record_approver(
+        case["case_id"], "verified-operator",
+        ["omega:approval:approve", scope],
+    )
+    omega.decision_function_runtime.approvals.transition(
+        case["case_id"], "approve", "verified-operator", "approved", scope=scope,
+    )
+    monkeypatch.setattr(
+        omega.external_connector_transport, "call",
+        lambda **kwargs: {
+            "connector_id": kwargs["connector_id"], "http_status": 201,
+            "response": {"created": True}, "external_data_transmitted": True,
+        },
+    )
+
+    result = omega.call_external_connector(
+        "test_api", "POST", "/records", {"name": "sample"},
+        approved=True, approval_reference=case["case_id"],
+    )
+
+    assert result["http_status"] == 201
+
+
+def test_omega_external_write_rejects_wrong_approval_scope(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-external-write-wrong-scope.sqlite3"))
+    case = omega.decision_function_runtime.approvals.create(
+        "Approve unrelated operation", {"operation": "other"},
+    )
+    omega.decision_function_runtime.approvals.record_approver(
+        case["case_id"], "verified-operator", ["omega:approval:approve"],
+    )
+    omega.decision_function_runtime.approvals.transition(
+        case["case_id"], "approve", "verified-operator", "approved",
+        scope="external_connector:other_api:POST:/other",
+    )
+
+    with pytest.raises(PermissionError):
+        omega.call_external_connector(
+            "test_api", "POST", "/records", {"name": "sample"},
+            approved=True, approval_reference=case["case_id"],
+        )
