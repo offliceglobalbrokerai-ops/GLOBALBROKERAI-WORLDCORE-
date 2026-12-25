@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import tracemalloc
+
 import pytest
 
 from omega_world_test_x.stress import (
@@ -47,3 +49,18 @@ def test_stress_harness_caps_workers_to_available_iterations():
 
     assert metrics["iterations"] == 1
     assert metrics["workers_observed"] == 1
+
+
+def test_stress_harness_preserves_tracemalloc_owned_by_caller():
+    was_tracing = tracemalloc.is_tracing()
+    if not was_tracing:
+        tracemalloc.start()
+    try:
+        metrics = run_registry_stress(
+            OmegaFunctionRegistry(), workers=2, iterations=8
+        )
+        assert metrics["iterations"] == 8
+        assert tracemalloc.is_tracing()
+    finally:
+        if not was_tracing:
+            tracemalloc.stop()
