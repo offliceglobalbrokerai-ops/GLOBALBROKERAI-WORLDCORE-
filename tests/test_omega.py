@@ -402,3 +402,29 @@ def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
     assert payload["domain"] == "security"
     assert payload["execution_authorized"] is False
 
+
+
+def test_omega_agent_task_execution_is_tenant_scoped(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        omega.agent_fleet.register_handler("agent-15", handler)
+        await omega.submit_agent_task(
+            "agent-task-a", "agent-15", "Tenant A objective", tenant_id="tenant-A"
+        )
+        await omega.submit_agent_task(
+            "agent-task-b", "agent-15", "Tenant B objective", tenant_id="tenant-B"
+        )
+
+        completed = await omega.run_agent_tasks(tenant_id="tenant-A")
+        assert [item.task_id for item in completed] == ["agent-task-a"]
+        assert completed[0].tenant_id == "tenant-A"
+        assert omega.list_agent_tasks("tenant-B")[0]["state"] == "queued"
+        assert omega.list_agent_tasks("tenant-A")[0]["state"] == "succeeded"
+
+    asyncio.run(scenario())
