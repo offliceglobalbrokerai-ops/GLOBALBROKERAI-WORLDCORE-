@@ -175,3 +175,16 @@ def test_unified_omega_dispatcher_routes_registered_subfunctions(tmp_path):
     assert result["status"] == "completed"
     assert result["result"]["connector_invoked"] is False
     assert result["result"]["external_data_transmitted"] is False
+
+
+def test_control_plane_api_exposes_ten_main_functions_under_one_root(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-main-function-api.sqlite3"))
+
+    catalog = omega.list_main_functions()
+
+    assert catalog["root_function_count"] == 1
+    assert catalog["main_function_count"] == 10
+    assert len(catalog["main_functions"]) == 10
+    assert catalog["root_function"]["kind"] == "control_root"
+    assert all(item["kind"] == "main_function" for item in catalog["main_functions"])
+    assert catalog["total_subfunction_count"] == 1000
