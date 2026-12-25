@@ -212,14 +212,45 @@ class AIOrchestratorBatchRuntime:
             dependencies = self._require_list(payload, "dependencies")
             if any(not isinstance(value, str) or not value.strip() for value in dependencies):
                 raise ValueError("dependencies must contain non-empty record IDs")
-            return {"status": "dependencies_validated", "count": len(dependencies)}
+            missing = []
+            if dependencies:
+                placeholders = ",".join("?" for _ in dependencies)
+                with self._connect() as db:
+                    rows = db.execute(
+                        "SELECT record_id FROM ai_orchestrator_batch_records "
+                        f"WHERE tenant_id=? AND parent_id=? AND record_id IN ({placeholders})",
+                        (tenant, "ai_orchestrator.005", *dependencies),
+                    ).fetchall()
+                found = {row["record_id"] for row in rows}
+                missing = sorted(set(dependencies) - found)
+            return {"status": "dependencies_validated" if not missing else "dependencies_missing",
+                    "count": len(dependencies), "missing": missing}
         if action == 13:
-            start = self._require_text(payload, "start_at")
-            end = self._require_text(payload, "end_at")
-            if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+            start = datetime.fromisoformat(self._require_text(payload, "start_at"))
+            end = datetime.fromisoformat(self._require_text(payload, "end_at"))
+            if end <= start:
                 raise ValueError("end_at must be later than start_at")
-            return {"status": "schedule_simulated", "conflict_detected": False,
-                    "external_dispatch": False}
+            resource_id = self._require_text(payload, "resource_id")
+            with self._connect() as db:
+                rows = db.execute(
+                    "SELECT record_id,payload_json FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? AND record_type=?",
+                    (tenant, "ai_orchestrator.005", "Rezervace prostředků"),
+                ).fetchall()
+            conflicts = []
+            for row in rows:
+                existing = json.loads(row["payload_json"])
+                if existing.get("resource_id") != resource_id:
+                    continue
+                try:
+                    existing_start = datetime.fromisoformat(existing["start_at"])
+                    existing_end = datetime.fromisoformat(existing["end_at"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if start < existing_end and existing_start < end:
+                    conflicts.append(row["record_id"])
+            return {"status": "schedule_simulated", "conflict_detected": bool(conflicts),
+                    "conflicting_record_ids": conflicts, "external_dispatch": False}
         if action == 17:
             duration = payload.get("duration_minutes", 30)
             if not isinstance(duration, int) or not 1 <= duration <= 1440:
@@ -265,10 +296,26 @@ class AIOrchestratorBatchRuntime:
                     "committed": False}
         if action == 13:
             candidates = self._require_list(payload, "candidates", 50)
-            valid = [candidate for candidate in candidates if isinstance(candidate, dict)
-                     and isinstance(candidate.get("provider_id"), str)]
+            required = payload.get("required_capabilities", [])
+            if not isinstance(required, list):
+                raise ValueError("required_capabilities must be a list")
+            valid = [
+                candidate for candidate in candidates
+                if isinstance(candidate, dict)
+                and isinstance(candidate.get("provider_id"), str)
+                and candidate.get("health", "unknown") == "healthy"
+                and set(required).issubset(set(candidate.get("capabilities", [])))
+            ]
+            valid.sort(
+                key=lambda candidate: (
+                    -int(candidate.get("priority", 0)),
+                    candidate["provider_id"],
+                )
+            )
+            selected = valid[0]["provider_id"] if valid else None
             return {"status": "route_simulated", "candidate_count": len(valid),
-                    "selected_provider": None, "external_dispatch": False}
+                    "recommended_provider": selected, "selected_provider": None,
+                    "external_dispatch": False}
         if action == 16:
             return {"status": "approval_required", "authorized": False,
                     "permission_granted": False, "external_dispatch": False}
@@ -381,8 +428,30 @@ class AIOrchestratorBatchRuntime:
                 raise ValueError("invalid object schema")
             missing = [key for key in required if key not in arguments]
             unknown = [key for key in arguments if key not in properties]
-            return {"status": "schema_valid" if not missing and not unknown else "schema_invalid",
-                    "missing": missing, "unknown": unknown}
+            type_errors = []
+            for key, value in arguments.items():
+                definition = properties.get(key)
+                if not isinstance(definition, dict):
+                    type_errors.append(key)
+                    continue
+                expected = definition.get("type")
+                valid = {
+                    "string": lambda item: isinstance(item, str),
+                    "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
+                    "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
+                    "boolean": lambda item: isinstance(item, bool),
+                    "object": lambda item: isinstance(item, dict),
+                    "array": lambda item: isinstance(item, list),
+                }.get(expected, lambda item: True)(value)
+                if not valid or (
+                    "enum" in definition and value not in definition["enum"]
+                ):
+                    type_errors.append(key)
+            return {
+                "status": "schema_valid" if not missing and not unknown and not type_errors
+                else "schema_invalid",
+                "missing": missing, "unknown": unknown, "type_errors": type_errors,
+            }
         if action == 12:
             return {"status": "policy_evaluated", "allowed": False,
                     "reason": "execution_policy_not_bound", "external_dispatch": False}
