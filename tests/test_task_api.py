@@ -15,20 +15,42 @@ class FakeProvider:
         return ProviderResponse(text=f"result:{prompt}", provider=self.name, model=model)
 
 
-def test_task_api_creates_lists_and_reads_task(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "api.sqlite3"))
-    response = client.post(
-        "/tasks", json={"prompt": "hello", "provider": "ollama", "model": "qwen"}
-    )
+def account_client(app, email: str = "person@example.com") -> TestClient:
+    client = TestClient(app)
+    created = client.post("/auth/register", json={
+        "email": email, "display_name": "Test User",
+        "password": "a-long-secure-password",
+    })
+    assert created.status_code == 201
+    login = client.post("/auth/login", json={
+        "email": email, "password": "a-long-secure-password",
+    })
+    assert login.status_code == 200
+    return client
+
+
+def test_task_api_requires_account_and_scopes_tasks_to_owner(tmp_path) -> None:
+    app = create_app(tmp_path / "api.sqlite3")
+    anonymous = TestClient(app)
+    payload = {"prompt": "hello", "provider": "ollama", "model": "qwen"}
+    assert anonymous.post("/tasks", json=payload).status_code == 401
+    assert anonymous.get("/tasks").status_code == 401
+
+    first = account_client(app, "first@example.com")
+    second = account_client(app, "second@example.com")
+    response = first.post("/tasks", json=payload)
     assert response.status_code == 201
     task = response.json()
     assert task["status"] == "queued"
-    assert client.get("/tasks").json()["tasks"][0]["task_id"] == task["task_id"]
-    assert client.get(f"/tasks/{task['task_id']}").json() == task
+    assert first.get("/tasks").json()["tasks"][0]["task_id"] == task["task_id"]
+    assert first.get(f"/tasks/{task['task_id']}").json() == task
+    assert second.get("/tasks").json()["tasks"] == []
+    assert second.get(f"/tasks/{task['task_id']}").status_code == 404
+    assert second.post(f"/tasks/{task['task_id']}/run").status_code == 404
 
 
 def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "api.sqlite3"))
+    client = account_client(create_app(tmp_path / "api.sqlite3"))
     assert client.post(
         "/tasks", json={"prompt": "", "provider": "ollama", "model": "qwen"}
     ).status_code == 422
@@ -38,7 +60,7 @@ def test_task_api_validates_payload_and_unknown_task(tmp_path) -> None:
 def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
     orchestrator = AIOrchestrator()
     orchestrator.register_provider(FakeProvider())
-    client = TestClient(create_app(tmp_path / "api.sqlite3", orchestrator))
+    client = account_client(create_app(tmp_path / "api.sqlite3", orchestrator))
     created = client.post(
         "/tasks", json={"prompt": "hello", "provider": "local-test", "model": "fake-model"}
     ).json()
@@ -50,7 +72,7 @@ def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
 
 
 def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
-    client = TestClient(create_app(tmp_path / "api.sqlite3", AIOrchestrator()))
+    client = account_client(create_app(tmp_path / "api.sqlite3"))
     created = client.post(
         "/tasks", json={"prompt": "hello", "provider": "paid-cloud", "model": "model"}
     ).json()
