@@ -36,6 +36,7 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+from omega_world_test_x.api import router as omega_world_test_x_router
 
 
 class OmegaBrainPlanRequest(BaseModel):
@@ -323,6 +324,7 @@ def create_app(
         version="0.4.0",
         description="Local-first modular intelligence platform",
     )
+    application.include_router(omega_world_test_x_router)
     admin_token = os.environ.get("WORLDCORE_API_TOKEN", "").strip()
     read_token = os.environ.get("WORLDCORE_READ_TOKEN", "").strip()
     application.state.api_auth_enabled = bool(admin_token or read_token)
