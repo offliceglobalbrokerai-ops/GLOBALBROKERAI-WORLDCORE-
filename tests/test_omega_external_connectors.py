@@ -121,3 +121,33 @@ def test_connector_rejects_get_body():
     transport = OmegaExternalConnectorTransport(configured_env())
     with pytest.raises(ValueError):
         transport.call("test_api", "GET", "/records", {"unexpected": "body"})
+
+
+def test_omega_control_plane_records_external_connector_activity(tmp_path, monkeypatch):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-external-connectors.sqlite3"))
+    monkeypatch.setattr(
+        omega.external_connector_transport,
+        "call",
+        lambda **kwargs: {
+            "connector_id": kwargs["connector_id"],
+            "http_status": 200,
+            "response": {"ok": True},
+            "external_data_transmitted": False,
+            "secret_values_exposed": False,
+        },
+    )
+
+    result = omega.call_external_connector("test_api", "GET", "/health")
+
+    assert result["http_status"] == 200
+    activity = omega.evidence_function_runtime.list_activity(
+        "omega.integration_communication_center.080"
+    )
+    assert activity[0]["operation"] == "external_connector.request"
+    assert activity[0]["outcome"] == "completed"
+    assert activity[0]["details"]["secret_values_exposed"] is False
+    events = omega.kernel.list_events(limit=20)
+    assert any(event.name == "omega.integration.external_connector.called" for event in events)
