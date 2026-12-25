@@ -595,13 +595,13 @@ class CapabilityExecutionRuntime:
             task_ids = payload.get("task_ids", [])
             if not isinstance(task_ids, list) or len(task_ids) > 100:
                 raise ValueError("task_ids must be a list of at most 100 IDs")
+            if any(not isinstance(item, str) or not item.strip() for item in task_ids):
+                raise ValueError("every task_id must be a non-empty string")
             if len(task_ids) != len(set(task_ids)):
                 raise ValueError("task_ids must be unique")
             tasks = []
             conflicts = []
             for task_id in task_ids:
-                if not isinstance(task_id, str) or not task_id.strip():
-                    raise ValueError("every task_id must be a non-empty string")
                 task = self.task_store.get_task(task_id, tenant_id=tenant_id)
                 if task is None:
                     raise KeyError("A task is not accessible in this tenant")
