@@ -96,7 +96,7 @@ def test_payload_and_tenant_validation():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
         with pytest.raises(ValueError):
-            runtime.execute("ai_orchestrator.005.001", {"bad": object()})
+            runtime.execute("ai_orchestrator.005.001", {"bad": object()}, "tenant-a")
         with pytest.raises(ValueError):
             runtime.execute("ai_orchestrator.005.001", {}, "")
         with pytest.raises(KeyError):
@@ -189,3 +189,82 @@ def test_central_ai_orchestrator_lists_and_routes_all_2000_batch_subfunctions(tm
         omega.ai_orchestrator_batch_runtime.close()
         omega.execution_function_runtime.tasks.close()
         kernel.close()
+
+
+def test_domain_records_are_isolated_and_lifecycle_transitions_are_checked():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        created = runtime.execute(
+            "ai_orchestrator.007.002",
+            {"content": "project memory", "tags": ["project"], "data": {}},
+            "tenant-a",
+        )
+        record_id = created["result"]["record_id"]
+        with pytest.raises(KeyError):
+            runtime.execute(
+                "ai_orchestrator.007.023", {"record_id": record_id}, "tenant-a"
+            )
+        planned = runtime.execute(
+            "ai_orchestrator.007.006", {"record_id": record_id}, "tenant-a"
+        )
+        assert planned["status"] == "planned"
+        with pytest.raises(ValueError):
+            runtime.execute(
+                "ai_orchestrator.007.009", {"record_id": record_id}, "tenant-a"
+            )
+    finally:
+        runtime.close()
+
+
+def test_scheduler_plugin_memory_and_tool_have_distinct_pretest_contracts():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        overdue = runtime.execute(
+            "ai_orchestrator.005.181",
+            {"due_at": "2020-01-01T00:00:00+00:00"}, "tenant-a",
+        )
+        assert overdue["result"]["status"] == "deadline_checked"
+        assert overdue["result"]["is_overdue"] is True
+
+        compatibility = runtime.execute(
+            "ai_orchestrator.006.190",
+            {"required_capabilities": ["chat", "files"],
+             "available_capabilities": ["chat"]}, "tenant-a",
+        )
+        assert compatibility["result"]["status"] == "incompatible"
+        assert compatibility["result"]["missing_capabilities"] == ["files"]
+
+        memory = runtime.execute(
+            "ai_orchestrator.007.242",
+            {"content": "contract negotiation notes", "tags": ["legal", "contract"],
+             "data": {}}, "tenant-a",
+        )
+        memory_id = memory["result"]["record_id"]
+        relevance = runtime.execute(
+            "ai_orchestrator.007.252",
+            {"query": "contract", "record_id": memory_id}, "tenant-a",
+        )
+        assert relevance["result"]["matches"][0]["record_id"] == memory_id
+
+        schema = runtime.execute(
+            "ai_orchestrator.008.200",
+            {"input_schema": {"type": "object", "required": ["name"],
+                              "properties": {"name": {"type": "string"}}},
+             "arguments": {}}, "tenant-a",
+        )
+        assert schema["result"]["status"] == "schema_invalid"
+        assert schema["result"]["missing"] == ["name"]
+    finally:
+        runtime.close()
+
+
+def test_runtime_rejects_caller_supplied_actor_identity():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        with pytest.raises(ValueError, match="actor identity"):
+            runtime.execute(
+                "ai_orchestrator.005.001", {"title": "test", "actor": "forged"},
+                "tenant-a",
+            )
+    finally:
+        runtime.close()
