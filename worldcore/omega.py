@@ -554,7 +554,7 @@ class OmegaControlPlane:
         }
 
     def list_subfunction_evidence(self, parent_function_id: str | None = None,
-                                  status: str | None = None, limit: int = 500):
+                                  status: str | None = None, limit: int = 1000):
         self._require_authority()
         return self.evidence_function_runtime.list_evidence(parent_function_id, status, limit)
 
