@@ -24,11 +24,10 @@ omega.bind_decision_center_services({
 
 The adapter's verify_approval(payload) result must attest verified=true, approver_id, the exact omega:approval:<action> scope, the same approval_case_id, and the same action.
 - Caller-supplied flags such as authorized=true or _identity_verified=true do not authorize an approval.
-- Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity, the exact omega:approval:<action> scope, the same approval_case_id, and the same action. Approvals cannot be replayed across cases or actions.
 - Execution planning remains blocked until the exact approval_case_id from a verified approval is supplied for the same tenant/case.
 - A material change invalidates the previous approval and blocks further planning until reapproval.
 - Chain execution validates every requested capability ID and tenant/case scope before the first write. Each successful step is committed separately; a later runtime failure does not roll back earlier completed steps.
-- Nested credentials and runtime-reserved underscore fields are removed or redacted before decision processing, persistence, and evidence recording.
+- Nested credentials and runtime-reserved underscore fields are removed or redacted before decision processing, persistence, and evidence recording. Input payloads are capped at 1 MB.
 - The runtime creates recommendations, records, and plans; it does not invoke external integrations or execute real-world actions. execution_authorized remains false.
 
 ## Python API
@@ -60,6 +59,8 @@ python -m pytest tests/test_ai_orchestrator_500.py
 ruff check worldcore/omega.py worldcore/omega_decision_center.py worldcore/omega_decision_capabilities.py worldcore/ai/capability_runtime.py worldcore/ai/central_coordination.py tests/test_omega_decision_center.py tests/test_ai_decision_center_bridge.py
 ```
 
-The pre-test suite includes representative execution coverage for all 25 domain groups, plus approval invalidation, credential redaction, tenant isolation, optimistic revisions, and the live AI Orchestrator bridge. It does not yet prove 500 individually unique business algorithms; each catalog entry is bound to the appropriate group execution path.
+The pre-test suite includes a 500-ID dispatch smoke test, representative execution coverage for all 25 domain groups, approval invalidation and replay protection, credential redaction, audit tamper detection, tenant isolation, optimistic revisions, chain preflight, and the live AI Orchestrator bridge. It does not yet prove 500 individually unique business algorithms; each catalog entry is bound to the appropriate group execution path.
+
+The tests and Ruff checks have been added but have not yet been executed in this session. No GitHub Actions were started.
 
 The domain engines perform deterministic, group-specific calculations and validation. This is not a claim that external integrations, production identity infrastructure, real-world execution adapters, or every possible domain rule are complete. Those require separately bound services and deployment-level verification.
