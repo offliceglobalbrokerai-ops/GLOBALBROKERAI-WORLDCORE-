@@ -79,3 +79,35 @@ def test_live_ai_orchestrator_preserves_stale_revision_guard(tmp_path):
             raise AssertionError("stale revision must be rejected")
     finally:
         kernel.close()
+
+
+def test_live_ai_orchestrator_binds_trusted_approval_adapter(tmp_path):
+    kernel, runtime = _runtime(tmp_path)
+    try:
+        class ApprovalProvider:
+            def verify_approval(self, payload):
+                return {
+                    "verified": True,
+                    "approver_id": "reviewer-1",
+                    "scopes": ["omega:approval:approve"],
+                    "approval_case_id": payload["approval_case_id"],
+                    "action": payload["action"],
+                }
+
+        runtime.omega_control_plane.bind_decision_center_services(
+            {"approval_identity_provider": ApprovalProvider()}
+        )
+        approval = runtime.execute_decision_center_capability(
+            "002.261", tenant_id="bridge-tenant", case_id="approval-case",
+            payload={"action": "approve", "approval_case_id": "approved-001"},
+        )
+        assert approval["result"]["approval_state"] == "approved"
+
+        plan = runtime.execute_decision_center_capability(
+            "002.281", tenant_id="bridge-tenant", case_id="approval-case",
+            payload={"approval_case_id": "approved-001", "tasks": [{"task_id": "t1"}]},
+        )
+        assert plan["result"]["plan_created"] is True
+        assert plan["execution_authorized"] is False
+    finally:
+        kernel.close()
