@@ -158,14 +158,28 @@ class CentralCoordinationRuntime:
     def list_batch_subfunctions(self, parent_id: str | None = None) -> list[dict[str, Any]]:
         """List the registered 005–008 entries with their live OMEGA connection state."""
         items = self.batch_registry.list_subfunctions(parent_id)
-        connected = self.omega_control_plane is not None
+        runtime = (
+            getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+            if self.omega_control_plane is not None else None
+        )
         return [
             {
                 **item,
                 "main_function": self.batch_registry.get_parent(item["parent_function_id"])["name"],
-                "runtime_status": "shared_runtime_connected" if connected else "registered_not_connected",
-                "handler_registered": True,
-                "execution_available": connected,
+                "runtime_status": (
+                    "shared_runtime_connected"
+                    if runtime is not None
+                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                    else "registered_not_connected"
+                ),
+                "handler_registered": (
+                    runtime is not None
+                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                ),
+                "execution_available": (
+                    runtime is not None
+                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                ),
                 "external_dispatch_enabled": False,
             }
             for item in items
@@ -182,15 +196,22 @@ class CentralCoordinationRuntime:
         if item is None:
             raise UnknownSubfunction(subfunction_id)
         if action == "inspect":
+            runtime = (
+                getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+                if self.omega_control_plane is not None else None
+            )
+            handler_registered = (
+                runtime is not None
+                and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+            )
             return {
                 **item,
                 "main_function": self.batch_registry.get_parent(item["parent_function_id"])["name"],
                 "runtime_status": (
-                    "shared_runtime_connected"
-                    if self.omega_control_plane is not None
+                    "shared_runtime_connected" if handler_registered
                     else "registered_not_connected"
                 ),
-                "handler_registered": True,
+                "handler_registered": handler_registered,
             }
         if action == "status":
             return {
@@ -205,6 +226,12 @@ class CentralCoordinationRuntime:
             )
         if self.omega_control_plane is None:
             raise RuntimeError("OMEGA batch runtime is not attached")
+        runtime = getattr(self.omega_control_plane, "ai_orchestrator_batch_runtime", None)
+        if (
+            runtime is None
+            or item["group_number"] not in runtime._handlers.get(item["parent_function_id"], {})
+        ):
+            raise RuntimeError(f"No executable domain handler is bound for {subfunction_id}")
         tenant_id = payload.get("tenant_id", "local-system")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required and must be a non-empty string")
