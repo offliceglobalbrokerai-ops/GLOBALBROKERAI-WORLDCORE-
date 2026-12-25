@@ -213,7 +213,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/tasks" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/tasks/", "/pico/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/tasks" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/tasks/", "/pico/", "/intelligence/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -1090,114 +1090,195 @@ def create_app(
             return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=worldcore-intelligence.csv"})
         except PermissionError as exc: raise HTTPException(status_code=403, detail=str(exc)) from exc
 
+    def intelligence_account_scope(request: Request) -> tuple[str, dict[str, object]]:
+        user, _ = require_account(request)
+        return f"account:{user['user_id']}", user
+
     @application.post("/intelligence/records", status_code=201, tags=["intelligence-data"])
-    def create_intelligence_record(payload: IntelligenceRecordCreate) -> dict[str, object]:
+    def create_intelligence_record(payload: IntelligenceRecordCreate, request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.create_record(**payload.model_dump())
+            return application.state.intelligence_store.create_tenant_record(
+                tenant_id=tenant_id, **payload.model_dump()
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/records", tags=["intelligence-data"])
-    def list_intelligence_records(kind: str | None = None, q: str = "", limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    def list_intelligence_records(
+        request: Request, kind: str | None = None, q: str = "",
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return {"records": application.state.intelligence_store.list_records(kind=kind, query=q, limit=limit)}
+            return {"records": application.state.intelligence_store.list_tenant_records(
+                tenant_id, kind=kind, query=q, limit=limit
+            )}
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/records/{record_id}", tags=["intelligence-data"])
-    def get_intelligence_record(record_id: str) -> dict[str, object]:
-        item = application.state.intelligence_store.get_record(record_id)
+    def get_intelligence_record(record_id: str, request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        item = application.state.intelligence_store.get_tenant_record(tenant_id, record_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Record not found")
         return item
 
     @application.post("/intelligence/graph/links", status_code=201, tags=["knowledge-graph"])
-    def create_intelligence_link(payload: IntelligenceLinkCreate) -> dict[str, object]:
+    def create_intelligence_link(payload: IntelligenceLinkCreate, request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.link_records(**payload.model_dump())
+            return application.state.intelligence_store.link_tenant_records(
+                tenant_id=tenant_id, **payload.model_dump()
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/graph/links", tags=["knowledge-graph"])
-    def list_intelligence_links(record_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
-        return {"links": application.state.intelligence_store.list_links(record_id, limit)}
+    def list_intelligence_links(
+        request: Request, record_id: str | None = None,
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        return {"links": application.state.intelligence_store.list_tenant_links(
+            tenant_id, record_id, limit
+        )}
 
     @application.get("/intelligence/discover", tags=["discovery"])
-    def discover_intelligence(q: str = Query(min_length=1, max_length=300), kind: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
-        return {"results": application.state.intelligence_store.discover(q, kind, limit)}
+    def discover_intelligence(
+        request: Request, q: str = Query(min_length=1, max_length=300),
+        kind: str | None = None, limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        try:
+            return {"results": application.state.intelligence_store.discover_tenant(
+                tenant_id, q, kind, limit
+            )}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/match/{record_id}", tags=["matching"])
-    def match_intelligence_record(record_id: str, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, object]:
+    def match_intelligence_record(
+        record_id: str, request: Request,
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return {"matches": application.state.intelligence_store.match(record_id, limit)}
+            return {"matches": application.state.intelligence_store.match_tenant(
+                tenant_id, record_id, limit
+            )}
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/intelligence/agents", status_code=201, tags=["agents"])
-    def register_intelligence_agent(payload: IntelligenceAgentCreate) -> dict[str, object]:
+    def register_intelligence_agent(
+        payload: IntelligenceAgentCreate, request: Request
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.register_agent(**payload.model_dump())
+            return application.state.intelligence_store.register_tenant_agent(
+                tenant_id, **payload.model_dump()
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/agents", tags=["agents"])
-    def list_intelligence_agents() -> dict[str, object]:
-        return {"agents": application.state.intelligence_store.list_agents()}
+    def list_intelligence_agents(request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        return {"agents": application.state.intelligence_store.list_tenant_agents(tenant_id)}
 
     @application.post("/intelligence/agents/{agent_id}/enable", tags=["agents"])
-    def enable_intelligence_agent(agent_id: str) -> dict[str, object]:
+    def enable_intelligence_agent(agent_id: str, request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.set_agent_enabled(agent_id, True)
+            return application.state.intelligence_store.set_tenant_agent_enabled(
+                tenant_id, agent_id, True
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/intelligence/agents/{agent_id}/disable", tags=["agents"])
-    def disable_intelligence_agent(agent_id: str) -> dict[str, object]:
+    def disable_intelligence_agent(agent_id: str, request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.set_agent_enabled(agent_id, False)
+            return application.state.intelligence_store.set_tenant_agent_enabled(
+                tenant_id, agent_id, False
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/intelligence/approvals", status_code=201, tags=["approvals"])
-    def request_intelligence_approval(payload: ApprovalCreate) -> dict[str, object]:
+    def request_intelligence_approval(
+        payload: ApprovalCreate, request: Request
+    ) -> dict[str, object]:
+        tenant_id, user = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.request_approval(**payload.model_dump())
+            return application.state.intelligence_store.request_tenant_approval(
+                tenant_id, payload.action, payload.payload, str(user["user_id"])
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/approvals", tags=["approvals"])
-    def list_intelligence_approvals(status: str | None = None, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    def list_intelligence_approvals(
+        request: Request, status: str | None = None,
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         if status not in {None, "pending", "approved", "rejected"}:
             raise HTTPException(status_code=422, detail="Invalid approval status")
-        return {"approvals": application.state.intelligence_store.list_approvals(status, limit)}
+        return {"approvals": application.state.intelligence_store.list_tenant_approvals(
+            tenant_id, status, limit
+        )}
 
     @application.post("/intelligence/approvals/{approval_id}/decision", tags=["approvals"])
-    def decide_intelligence_approval(approval_id: str, payload: ApprovalDecision) -> dict[str, object]:
+    def decide_intelligence_approval(
+        approval_id: str, payload: ApprovalDecision, request: Request
+    ) -> dict[str, object]:
+        tenant_id, user = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.decide_approval(approval_id, **payload.model_dump())
+            return application.state.intelligence_store.decide_tenant_approval(
+                tenant_id, approval_id, payload.decision, str(user["user_id"]), payload.note
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/intelligence/events", status_code=201, tags=["monitoring"])
-    def record_intelligence_event(payload: IntelligenceEventCreate) -> dict[str, object]:
+    def record_intelligence_event(
+        payload: IntelligenceEventCreate, request: Request
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
-            return application.state.intelligence_store.record_event(**payload.model_dump())
+            return application.state.intelligence_store.record_tenant_event(
+                tenant_id, payload.event_type, payload.subject, payload.details
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/events", tags=["monitoring"])
-    def list_intelligence_events(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
-        return {"events": application.state.intelligence_store.list_events(limit)}
+    def list_intelligence_events(
+        request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        return {"events": application.state.intelligence_store.list_tenant_events(
+            tenant_id, limit
+        )}
 
     @application.post("/intelligence/import/csv", status_code=201, tags=["data-sources"])
-    def import_intelligence_csv(payload: IntelligenceCSVImport) -> dict[str, object]:
+    def import_intelligence_csv(
+        payload: IntelligenceCSVImport, request: Request
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
         try:
             return application.state.intelligence_io.import_csv(
-                application.state.intelligence_store, **payload.model_dump()
+                application.state.intelligence_store,
+                **payload.model_dump(),
+                tenant_id=tenant_id,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -1205,16 +1286,27 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/intelligence/sources", tags=["data-sources"])
-    def list_intelligence_sources() -> dict[str, object]:
-        return {"sources": application.state.intelligence_io.list_sources()}
+    def list_intelligence_sources(request: Request) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        return {"sources": application.state.intelligence_io.list_sources(tenant_id)}
 
     @application.get("/intelligence/imports", tags=["data-sources"])
-    def list_intelligence_imports(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
-        return {"imports": application.state.intelligence_io.list_imports(limit)}
+    def list_intelligence_imports(
+        request: Request, limit: int = Query(default=100, ge=1, le=500)
+    ) -> dict[str, object]:
+        tenant_id, _ = intelligence_account_scope(request)
+        return {"imports": application.state.intelligence_io.list_imports(
+            limit, tenant_id
+        )}
 
     @application.get("/intelligence/export.csv", tags=["data-sources"])
-    def export_intelligence_csv(limit: int = Query(default=500, ge=1, le=500)) -> Response:
-        records = application.state.intelligence_store.list_records(limit=limit)
+    def export_intelligence_csv(
+        request: Request, limit: int = Query(default=500, ge=1, le=500)
+    ) -> Response:
+        tenant_id, _ = intelligence_account_scope(request)
+        records = application.state.intelligence_store.list_tenant_records(
+            tenant_id, limit=limit
+        )
         content = application.state.intelligence_io.export_csv(records)
         return Response(
             content=content, media_type="text/csv; charset=utf-8",
