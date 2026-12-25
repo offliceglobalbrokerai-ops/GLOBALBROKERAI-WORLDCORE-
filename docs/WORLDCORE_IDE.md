@@ -38,15 +38,17 @@ From the repository root, run:
 bash scripts/start-local-platform.sh
 ```
 
-The script checks Node.js, npm and the local API launcher, starts the API on
-loopback when it is not already running, installs frontend dependencies when
+The script checks Node.js, npm and curl. If the backend launcher is not
+installed, it creates the repository-local `.venv`, installs the Python
+package, starts the API on loopback, installs frontend dependencies when
 needed, runs the TypeScript/Vite production build, and starts the production
 preview at `http://127.0.0.1:4173`. Press Ctrl+C to stop the processes started
 by the script. An API that was already running is left untouched.
 
-The script does not use GitHub Actions. Node.js and npm must be installed. If
-`worldcore-serve` is not on PATH and is outside the repository `.venv`, set
-`WORLDCORE_SERVE_BIN` to its executable path.
+The script does not use GitHub Actions. Node.js, npm and Python 3 must be
+installed. Set `WORLDCORE_PYTHON_BIN` or `WORLDCORE_SERVE_BIN` only when the
+automatic executable discovery is unsuitable. The first run needs network
+access to install the declared Python and npm packages.
 
 ## Included
 
@@ -79,3 +81,14 @@ The dashboard remains available through the “Pracovní prostor” action and i
 “Hlavní stránka” return control. The landing page is a frontend presentation
 layer; it does not imply that planned marketplace, payments, cloud, or account
 services are already implemented in the backend.
+
+
+## Browser account sessions
+
+The account API supports registration, login, profile lookup and logout. On
+login it issues a same-site, HttpOnly cookie named `worldcore_session`, so
+browser JavaScript does not need to store the bearer credential. Existing API
+clients may continue using the Authorization bearer header. For HTTPS
+deployments set `WORLDCORE_COOKIE_SECURE=true`; the local loopback setup keeps
+the Secure flag disabled so the cookie works over local HTTP. The cookie uses
+`SameSite=Strict` and is cleared on logout.
