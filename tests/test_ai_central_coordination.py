@@ -715,3 +715,110 @@ def test_capability_runtime_uses_tenant_scoped_task_retry_and_evidence(runtime):
         action="run",
         payload={"tenant_id": "tenant-A", "limit": 20},
     )["status"] == "retrieved"
+
+
+def test_workflow_capability_mutations_verify_tenant_ownership(runtime):
+    class FakeOmega:
+        def __init__(self):
+            self.calls = []
+
+        def get_agent_workflow(self, workflow_id, tenant_id=None):
+            if workflow_id != "wf-1" or tenant_id != "tenant-A":
+                raise KeyError("Workflow not found")
+            return {"workflow_id": workflow_id, "tenant_id": tenant_id, "status": "active"}
+
+        def pause_agent_workflow(self, workflow_id, description, severity="high", tenant_id=None):
+            self.calls.append(("pause", workflow_id, tenant_id))
+            return {"workflow_id": workflow_id, "status": "paused"}
+
+        def resume_agent_workflow(self, workflow_id, tenant_id=None):
+            self.calls.append(("resume", workflow_id, tenant_id))
+            return {"workflow_id": workflow_id, "status": "active"}
+
+        def cancel_agent_workflow(self, workflow_id, tenant_id=None):
+            self.calls.append(("cancel", workflow_id, tenant_id))
+            return {"workflow_id": workflow_id, "status": "cancelled"}
+
+        def reconcile_agent_workflow(self, workflow_id, tenant_id=None):
+            self.calls.append(("reconcile", workflow_id, tenant_id))
+            return {"workflow_id": workflow_id, "status": "active"}
+
+    omega = FakeOmega()
+    runtime.omega_control_plane = omega
+    paused = runtime.execute(
+        "001.408",
+        action="run",
+        payload={"tenant_id": "tenant-A", "workflow_id": "wf-1", "description": "hold"},
+    )
+    assert paused["workflow"]["status"] == "paused"
+    with pytest.raises(KeyError):
+        runtime.execute(
+            "001.408",
+            action="run",
+            payload={"tenant_id": "tenant-B", "workflow_id": "wf-1", "description": "hold"},
+        )
+    assert omega.calls == [("pause", "wf-1", "tenant-A")]
+
+
+def test_task_lease_recovery_is_tenant_scoped(runtime, tmp_path):
+    store = runtime.task_store
+    task_a = store.create_task(
+        prompt="A", provider="local-test", model="tiny", tenant_id="tenant-A"
+    )
+    task_b = store.create_task(
+        prompt="B", provider="local-test", model="tiny", tenant_id="tenant-B"
+    )
+    claimed_a = store.claim_task(task_a["task_id"], tenant_id="tenant-A")
+    claimed_b = store.claim_task(task_b["task_id"], tenant_id="tenant-B")
+    with sqlite3.connect(store.database_path) as connection:
+        connection.execute(
+            "UPDATE tasks SET claimed_at='2000-01-01T00:00:00Z' WHERE task_id IN (?, ?)",
+            (task_a["task_id"], task_b["task_id"]),
+        )
+    assert store.recover_stale_tasks(60, tenant_id="tenant-A") == 1
+    assert store.get_task(task_a["task_id"], tenant_id="tenant-A")["status"] == "queued"
+    assert store.get_task(task_b["task_id"], tenant_id="tenant-B")["status"] == "running"
+
+
+def test_evidence_store_migrates_legacy_two_state_schema(tmp_path):
+    path = tmp_path / "legacy-evidence.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("""
+            CREATE TABLE ai_orchestrator_evidence (
+                evidence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id TEXT NOT NULL,
+                subfunction_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                outcome TEXT NOT NULL CHECK(outcome IN ('succeeded', 'failed')),
+                result_digest TEXT,
+                error_type TEXT,
+                previous_hash TEXT NOT NULL,
+                event_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+    store = CoordinationEvidenceStore(path)
+    started = store.append(
+        tenant_id="tenant-A", subfunction_id="001.001",
+        action="run", outcome="started",
+    )
+    assert started["outcome"] == "started"
+    assert store.verify()["valid"] is True
+
+
+def test_capability_state_history_is_append_only(runtime, tmp_path):
+    result = runtime.execute(
+        "001.008",
+        action="run",
+        payload={"tenant_id": "tenant-A", "desired_state": {"status": "ready"}},
+    )
+    assert result["state"]["revision"] == 1
+    history = runtime.capability_runtime.store.list_changes(
+        "tenant-A", "001.01.01.08"
+    )
+    assert len(history) == 1
+    with sqlite3.connect(runtime.task_store.database_path) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM ai_orchestrator_capability_changes WHERE tenant_id='tenant-A'"
+            )
