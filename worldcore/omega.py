@@ -960,16 +960,41 @@ class OmegaControlPlane:
     ) -> dict[str, Any]:
         """Call a host-configured HTTPS connector; writes require explicit approval."""
         self._require_authority()
-        result = self.external_connector_transport.call(
-            connector_id=connector_id, method=method, path=path, payload=payload,
-            query=query, approved=approved, approval_reference=approval_reference,
-        )
+        safe_actor = str(actor)[:120]
+        safe_path = str(path)[:300]
+        try:
+            result = self.external_connector_transport.call(
+                connector_id=connector_id, method=method, path=path, payload=payload,
+                query=query, approved=approved, approval_reference=approval_reference,
+            )
+        except Exception as exc:
+            self.evidence_function_runtime.record_activity(
+                self.integration_function_registry.parent["function_id"] + ".080",
+                "external_connector.request", actor=safe_actor, outcome="failed",
+                details={
+                    "connector_id": str(connector_id)[:80],
+                    "method": str(method).upper()[:10], "path": safe_path,
+                    "error_type": type(exc).__name__,
+                    "secret_values_exposed": False,
+                },
+            )
+            self.kernel.record_event(
+                "omega.integration.external_connector.failed",
+                {
+                    "connector_id": str(connector_id)[:80],
+                    "method": str(method).upper()[:10], "path": safe_path,
+                    "error_type": type(exc).__name__,
+                    "secret_values_exposed": False,
+                },
+                actor_id=safe_actor,
+            )
+            raise
         self.evidence_function_runtime.record_activity(
             self.integration_function_registry.parent["function_id"] + ".080",
-            "external_connector.request", actor=actor[:120], outcome="completed",
+            "external_connector.request", actor=safe_actor, outcome="completed",
             details={
-                "connector_id": connector_id, "method": method.upper(),
-                "path": path[:300], "http_status": result["http_status"],
+                "connector_id": connector_id, "method": str(method).upper(),
+                "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
                 "secret_values_exposed": False,
             },
@@ -977,12 +1002,12 @@ class OmegaControlPlane:
         self.kernel.record_event(
             "omega.integration.external_connector.called",
             {
-                "connector_id": connector_id, "method": method.upper(),
-                "path": path[:300], "http_status": result["http_status"],
+                "connector_id": connector_id, "method": str(method).upper(),
+                "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
                 "secret_values_exposed": False,
             },
-            actor_id=actor[:120],
+            actor_id=safe_actor,
         )
         return result
     def execute_integration_subfunction(
