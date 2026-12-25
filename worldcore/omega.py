@@ -35,6 +35,7 @@ from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
 from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
 from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
 from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
+from worldcore.omega_integration_function import OmegaIntegrationFunctionRuntime
 from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
 from worldcore.omega_predictive_function import OmegaPredictiveFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
@@ -119,6 +120,7 @@ class OmegaControlPlane:
         self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
         self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
         self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
+        self.integration_function_runtime = OmegaIntegrationFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
