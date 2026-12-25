@@ -670,6 +670,46 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @application.get("/omega/functions", tags=["omega"])
+    def omega_functions() -> dict[str, object]:
+        """Return the connected six-function OMEGA hierarchy (600 subfunctions)."""
+        try:
+            return omega.list_functions()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @application.get("/omega/functions/{function_id}/subfunctions", tags=["omega"])
+    def omega_function_subfunctions(function_id: str) -> dict[str, object]:
+        try:
+            catalog = omega.list_functions()
+            group = next(
+                (item for item in catalog["function_groups"]
+                 if item["parent"]["function_id"] == function_id),
+                None,
+            )
+            if group is None:
+                raise HTTPException(status_code=404, detail="OMEGA main function not found")
+            return group
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @application.get("/omega/intelligence/capabilities", tags=["omega"])
+    def omega_intelligence_capabilities() -> dict[str, object]:
+        return omega.list_intelligence_functions()
+
+    @application.post("/omega/intelligence/subfunctions/{function_id}/request", tags=["omega"])
+    def omega_intelligence_subfunction_request(
+        function_id: str, payload: dict[str, object] | None = None
+    ) -> dict[str, object]:
+        try:
+            return omega.execute_intelligence_subfunction(function_id, payload)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     @application.get("/omega/status", tags=["omega"])
     def omega_status() -> dict[str, object]:
         """Return the central OMEGA control-plane status and truthful readiness."""
