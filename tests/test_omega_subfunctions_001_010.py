@@ -15,6 +15,12 @@ def test_steps_001_to_004_have_distinct_receipt_normalization_analysis_and_class
     kernel = Kernel(tmp_path / "omega-purpose-001-004.db")
     try:
         omega = OmegaControlPlane(kernel)
+        runtime = omega.subfunction_runtime
+        coverage = runtime.validate_coverage()
+        assert coverage["valid"] is True
+        assert coverage["registered"] == 100
+        assert coverage["adapter_handlers"] == 61
+        assert isinstance(coverage["adapter_services_pending"], list)
         receipt = _run(omega, 1, {"command": "  inspect   security  ", "source": "test"})
         normalized = _run(omega, 2, {"command": "  inspect   security  "})
         analysis = _run(omega, 3, {"command": "inspect security"})
