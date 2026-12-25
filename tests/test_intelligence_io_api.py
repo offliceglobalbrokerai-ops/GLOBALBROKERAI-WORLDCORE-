@@ -33,6 +33,9 @@ def test_csv_import_requires_consent_and_exposes_source_history_and_export(tmp_p
     assert imported.json()["imported_count"] == 1
     assert client.get("/intelligence/sources", headers=headers).json()["sources"][0]["source_id"] == "partner-csv"
     assert client.get("/intelligence/imports", headers=headers).json()["imports"][0]["row_count"] == 1
+    history = client.get("/intelligence/imports", headers=headers).json()["imports"]
+    assert history[0]["status"] == "completed"
+    assert history[0]["source_id"] == "partner-csv"
     exported = client.get("/intelligence/export.csv", headers=headers)
     assert exported.status_code == 200
     assert exported.headers["content-type"].startswith("text/csv")
