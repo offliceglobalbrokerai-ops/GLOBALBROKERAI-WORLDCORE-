@@ -27,6 +27,9 @@ from worldcore.omega_execution_function import OmegaExecutionFunctionRuntime
 from worldcore.omega_execution_function_registry import OmegaExecutionFunctionRegistry
 from worldcore.omega_evidence_function import OmegaEvidenceFunctionRuntime
 from worldcore.omega_evidence_function_registry import OmegaEvidenceFunctionRegistry
+from worldcore.omega_intelligence_function import OmegaIntelligenceFunctionRuntime
+from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunctionRegistry
+from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -58,6 +61,15 @@ class OmegaControlPlane:
         self.governance_function_registry = OmegaGovernanceFunctionRegistry()
         self.execution_function_registry = OmegaExecutionFunctionRegistry()
         self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
+        self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
+        self.main_function_registry = OmegaMainFunctionRegistry([
+            self.function_registry,
+            self.decision_function_registry,
+            self.governance_function_registry,
+            self.execution_function_registry,
+            self.evidence_function_registry,
+            self.intelligence_function_registry,
+        ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -88,12 +100,14 @@ class OmegaControlPlane:
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
         self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
+        self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
             self.governance_function_registry,
             self.execution_function_registry,
             self.evidence_function_registry,
+            self.intelligence_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -275,45 +289,26 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List the complete OMEGA main-function catalog and linked subfunctions."""
+        """List all six OMEGA main functions and their 600 linked subfunctions."""
         self._require_authority()
-        brain = {
-            "parent": dict(self.function_registry.parent),
-            "subfunctions": self.function_registry.list_subfunctions(),
-            "validation": self.function_registry.validate(),
-        }
-        decision = {
-            "parent": dict(self.decision_function_registry.parent),
-            "subfunctions": self.decision_function_registry.list_subfunctions(),
-            "validation": self.decision_function_registry.validate(),
-        }
-        governance = {
-            "parent": dict(self.governance_function_registry.parent),
-            "subfunctions": self.governance_function_registry.list_subfunctions(),
-            "validation": self.governance_function_registry.validate(),
-        }
-        execution = {
-            "parent": dict(self.execution_function_registry.parent),
-            "subfunctions": self.execution_function_registry.list_subfunctions(),
-            "validation": self.execution_function_registry.validate(),
-        }
-        evidence = {
-            "parent": dict(self.evidence_function_registry.parent),
-            "subfunctions": self.evidence_function_registry.list_subfunctions(),
-            "validation": self.evidence_function_registry.validate(),
-        }
-        groups = [brain, decision, governance, execution, evidence]
+        groups = []
+        for registry in self.main_function_registry.registries:
+            groups.append({
+                "parent": dict(registry.parent),
+                "subfunctions": registry.list_subfunctions(),
+                "validation": registry.validate(),
+            })
         for group in groups:
             group["parent"]["evidence_controller"] = self.evidence_function_registry.parent["function_id"]
+        graph_validation = self.main_function_registry.validate()
         return {
-            **brain,
+            **groups[0],
             "main_functions": [group["parent"] for group in groups],
             "function_groups": groups,
-            "main_function_count": len(groups),
-            "total_subfunction_count": sum(
-                group["validation"]["subfunction_count"] for group in groups
-            ),
-            "all_links_valid": all(group["validation"]["valid"] for group in groups),
+            "main_function_count": graph_validation["main_function_count"],
+            "total_subfunction_count": graph_validation["subfunction_count"],
+            "all_links_valid": graph_validation["valid"],
+            "dependency_count": graph_validation["dependency_count"],
         }
 
     def list_main_functions(self) -> dict[str, Any]:
@@ -331,18 +326,37 @@ class OmegaControlPlane:
     def validate_all_function_links(self) -> dict[str, Any]:
         """Validate parent links for all registered OMEGA main functions."""
         self._require_authority()
-        brain = self.function_registry.validate()
-        decision = self.decision_function_registry.validate()
-        governance = self.governance_function_registry.validate()
-        execution = self.execution_function_registry.validate()
-        evidence = self.evidence_function_registry.validate()
-        validations = [brain, decision, governance, execution, evidence]
+        graph = self.main_function_registry.validate()
+        validations = [registry.validate() for registry in self.main_function_registry.registries]
         return {
-            "valid": all(item["valid"] for item in validations),
-            "main_function_count": len(validations),
-            "total_subfunction_count": sum(item["subfunction_count"] for item in validations),
+            **graph,
             "functions": validations,
         }
+
+    def list_intelligence_functions(self) -> dict[str, Any]:
+        """List function 006 and its 100 registered intelligence capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.intelligence_function_registry.parent),
+            "subfunctions": self.intelligence_function_registry.list_subfunctions(),
+            "validation": self.intelligence_function_registry.validate(),
+            "capabilities": self.intelligence_function_runtime.list_capabilities(),
+        }
+
+    def execute_intelligence_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Request a registered intelligence capability; mutations remain disabled."""
+        self._require_authority()
+        result = self.intelligence_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "intelligence_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "adapter_required")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
 
     def validate_function_links(self) -> dict[str, Any]:
         """Verify that all 100 registered subfunctions point to the main function."""
