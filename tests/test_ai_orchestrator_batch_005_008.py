@@ -67,3 +67,25 @@ def test_payload_and_tenant_validation():
             runtime.execute("ai_orchestrator.009.001", {})
     finally:
         runtime.close()
+
+
+def test_omega_control_plane_exposes_batch_catalog_and_execution(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    kernel = Kernel(tmp_path / "ai-orchestrator-batch.db")
+    omega = OmegaControlPlane(kernel)
+    try:
+        catalog = omega.list_ai_orchestrator_batch_functions()
+        assert catalog["validation"]["valid"] is True
+        assert len(catalog["subfunctions"]) == 2000
+        result = omega.execute_ai_orchestrator_batch_subfunction(
+            "ai_orchestrator.005.002", {"data": {"title": "Plan item"}},
+            tenant_id="tenant-one",
+        )
+        assert result["result"]["record_id"]
+        assert result["external_dispatch"] is False
+    finally:
+        omega.ai_orchestrator_batch_runtime.close()
+        omega.execution_function_runtime.tasks.close()
+        kernel.close()
