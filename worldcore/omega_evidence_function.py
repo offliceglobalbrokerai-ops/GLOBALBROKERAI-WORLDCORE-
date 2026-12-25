@@ -291,11 +291,11 @@ class OmegaEvidenceFunctionRuntime:
             status = data.get("status")
             if not isinstance(target, str) or not target:
                 raise ValueError("function_id must be non-empty text")
-            if not isinstance(status, str) or not status:
-                raise ValueError("status is required")
             if status is None:
                 result = {"required_input": "status", "current_evidence": self.get_evidence(target),
                           "transition_performed": False}
+            elif not isinstance(status, str) or not status:
+                raise ValueError("status must be non-empty text")
             else:
                 result = {"evidence": self.transition(
                     target, status, str(data.get("actor", "omega")), str(data.get("note", ""))
