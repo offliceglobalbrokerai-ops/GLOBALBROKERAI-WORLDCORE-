@@ -177,7 +177,7 @@ def test_agent_registry_is_connected_to_central_runtime(runtime):
         def has_handler(self, agent_id):
             return agent_id in {"agent-01", "agent-40"}
 
-        def status(self):
+        def status(self, tenant_id=None):
             return {
                 "agent_count": 40,
                 "configured_handler_count": 2,
