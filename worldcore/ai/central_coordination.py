@@ -25,6 +25,7 @@ class SubfunctionSpec:
     domain: str
     description: str
     capability_key: str
+    capability_action: str
     operation: str
 
 
@@ -79,6 +80,7 @@ def _build_catalog() -> tuple[SubfunctionSpec, ...]:
             domain=item.domain,
             description=item.description,
             capability_key=item.capability_key,
+            capability_action=item.capability_action,
             operation=item.handler_domain,
         )
         for item in CATALOG
@@ -122,6 +124,7 @@ class CentralCoordinationRuntime:
                 "domain": item.domain,
                 "description": item.description,
                 "capability_key": item.capability_key,
+                "capability_action": item.capability_action,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
@@ -201,6 +204,7 @@ class CentralCoordinationRuntime:
                 "domain": spec.domain,
                 "description": spec.description,
                 "capability_key": spec.capability_key,
+                "capability_action": spec.capability_action,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": spec.operation,
                 "runtime_status": self._runtime_status(spec.operation),
