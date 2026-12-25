@@ -173,3 +173,49 @@ def test_omega_audits_failed_connector_attempts_without_secret_data(tmp_path, mo
     assert activity[0]["details"]["error_type"] == "ExternalConnectorError"
     assert activity[0]["details"]["secret_values_exposed"] is False
     assert "Connector is not fully configured" not in str(activity[0]["details"])
+
+
+def test_integration_gateway_uses_configured_external_transport(monkeypatch, tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    monkeypatch.setenv(
+        "WORLDCORE_CONNECTOR_TEST_API_BASE_URL", "https://api.example.test/v1"
+    )
+    monkeypatch.setenv(
+        "WORLDCORE_CONNECTOR_TEST_API_ALLOWED_HOSTS", "api.example.test"
+    )
+    monkeypatch.setenv("WORLDCORE_CONNECTOR_TEST_API_TOKEN", "test-token")
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-integration-gateway.sqlite3"))
+    gateway = omega._services["integration_gateway"]
+    captured = {}
+    monkeypatch.setattr(
+        omega, "call_external_connector",
+        lambda **kwargs: captured.update(kwargs) or {
+            "connector_id": kwargs["connector_id"], "http_status": 200,
+            "response": {"ok": True}, "external_data_transmitted": False,
+        },
+    )
+
+    connector = gateway.connect_service("test_api", "generic_rest")
+    result = gateway.request("test_api", "GET", "/health")
+
+    assert connector["remote_calls_enabled"] is True
+    assert result["executed"] is True
+    assert result["http_status"] == 200
+    assert captured["connector_id"] == "test_api"
+    assert captured["path"] == "/health"
+
+
+def test_integration_gateway_blocks_unconfigured_provider(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-integration-gateway-blocked.sqlite3"))
+    gateway = omega._services["integration_gateway"]
+    gateway.connect_service("not_configured", "generic_rest")
+
+    result = gateway.request("not_configured", "GET", "/health")
+
+    assert result["status"] == "blocked"
+    assert result["executed"] is False
