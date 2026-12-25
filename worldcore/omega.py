@@ -104,6 +104,7 @@ class OmegaControlPlane:
         self.kernel = kernel
         self._services: dict[str, object] = {}
         self._services_initialized = False
+        self._initialized_service_groups: set[str] = set()
         from threading import RLock
         self._services_initialization_lock = RLock()
         current = kernel.registry.get(self.module_id)
