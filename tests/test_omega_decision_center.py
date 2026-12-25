@@ -154,3 +154,26 @@ def test_approval_cannot_be_forged_and_execution_plan_waits_for_approval(tmp_pat
                            payload={'tasks': [{'task_id': 'release'}]})
     assert plan['result']['status'] == 'blocked_pending_approval'
     assert plan['result']['plan_created'] is False
+
+
+
+def test_500_capability_runtime_is_exposed_through_omega_control_plane(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    kernel = Kernel(tmp_path / 'omega-platform.db')
+    try:
+        omega = OmegaControlPlane(kernel)
+        capabilities = omega.list_orchestrator_decision_capabilities()
+        assert len(capabilities) == 500
+        assert capabilities[0]['subfunction_id'] == '002.001'
+        result = omega.execute_orchestrator_decision_capability(
+            '002.001',
+            {'subject': 'Platform integration', 'owner': 'operator', 'source': 'test'},
+            tenant_id='tenant-platform', case_id='integration-case',
+        )
+        assert result['status'] == 'processed'
+        assert result['execution_authorized'] is False
+        assert result['result']['registered'] is True
+    finally:
+        kernel.close()
