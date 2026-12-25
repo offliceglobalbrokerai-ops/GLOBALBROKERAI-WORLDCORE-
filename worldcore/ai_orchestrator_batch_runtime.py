@@ -137,7 +137,7 @@ class AIOrchestratorBatchRuntime:
             return {"status": "created", "record_id": record_id}
         if action in (3, 5, 6, 7, 8, 9, 18, 19):
             if not isinstance(record_id, str) or not record_id:
-                raise ValueError("record_id is required for this operation")
+                return {"status": "needs_input", "required": ["record_id"]}
             with self._connect() as db:
                 row = db.execute("""SELECT * FROM ai_orchestrator_batch_records
                     WHERE tenant_id=? AND parent_id=? AND record_id=?""",
