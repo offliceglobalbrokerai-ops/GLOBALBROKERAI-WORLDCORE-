@@ -182,15 +182,16 @@ def main() -> int:
         return 0
 
     print("\nEXECUTION")
-    for step in steps:
+    for index, step in enumerate(steps):
         result = run_step(step["name"], step["command"], step.get("cwd", ROOT))
-        steps[steps.index(step)] = result
+        steps[index] = result
         if result["status"] != "passed":
             print(f"\nSTOP: {step['name']} did not pass. Remaining steps were not run.")
             break
 
-    failed = any(step.get("status") != "passed" for step in steps)
-    completed = all(step.get("status") == "passed" for step in steps) and bool(steps)
+    executed = [step for step in steps if "status" in step]
+    failed = any(step.get("status") != "passed" for step in executed)
+    completed = len(executed) == len(steps) and all(step.get("status") == "passed" for step in executed) and bool(steps)
     status = "failed" if failed else ("passed" if completed else "no_checks_available")
     report = {
         "schema_version": REPORT_VERSION,
