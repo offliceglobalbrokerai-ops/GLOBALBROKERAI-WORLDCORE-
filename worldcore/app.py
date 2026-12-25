@@ -365,6 +365,7 @@ def create_app(
     omega = OmegaControlPlane(kernel)
     application.state.ai_central_coordination.agent_fleet = omega.agent_fleet
     application.state.ai_central_coordination.omega_control_plane = omega
+    application.state.ai_central_coordination.task_worker = application.state.task_worker
     agent_provider = os.environ.get("WORLDCORE_AGENT_PROVIDER", "").strip()
     agent_model = os.environ.get("WORLDCORE_AGENT_MODEL", "").strip()
     if bool(agent_provider) != bool(agent_model):
@@ -1979,8 +1980,9 @@ def create_app(
             sequence = int(subfunction_id.rsplit(".", 1)[-1])
         except (AttributeError, ValueError):
             sequence = 0
-        if 401 <= sequence <= 450:
+        if 151 <= sequence <= 200 or 401 <= sequence <= 450:
             data["tenant_id"] = str(user["user_id"])
+        if 401 <= sequence <= 450:
             if action == "approve":
                 data["approved_by"] = str(user["user_id"])
             if action == "review_step":
