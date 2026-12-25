@@ -23,7 +23,7 @@ export default function IntelligencePanel() {
   const [targetRecord, setTargetRecord] = useState("");
   const [relation, setRelation] = useState("related_to");
   const [sourceId, setSourceId] = useState("local-csv-import");
-  const [csvText, setCsvText] = useState("kind,name,description,tags\\ncompany,Example Company,Description,technology");
+  const [csvText, setCsvText] = useState("kind,name,description,tags\ncompany,Example Company,Description,technology");
   const [consent, setConsent] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [name, setName] = useState("");
