@@ -1,4 +1,4 @@
-"""Validated nine-function OMEGA hierarchy and cross-function dependency graph."""
+"""Validated ten-function OMEGA hierarchy and cross-function dependency graph."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,10 +14,11 @@ from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunc
 from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRegistry
 from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
 from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
+from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
 
 
 class OmegaMainFunctionRegistry:
-    """Single read-only index joining all nine OMEGA main functions."""
+    """Single read-only index joining all ten OMEGA main functions."""
 
     def __init__(self, registries: list[Any] | None = None) -> None:
         self.registries = registries or [
@@ -30,6 +31,7 @@ class OmegaMainFunctionRegistry:
             OmegaWorkforceFunctionRegistry(),
             OmegaResourceFunctionRegistry(),
             OmegaIntegrationFunctionRegistry(),
+            OmegaPredictiveFunctionRegistry(),
         ]
         self.validate()
 
@@ -60,13 +62,13 @@ class OmegaMainFunctionRegistry:
 
     def validate(self) -> dict[str, Any]:
         parents = [registry.parent["function_id"] for registry in self.registries]
-        if len(parents) != 9 or len(set(parents)) != 9:
-            raise ValueError("OMEGA must contain exactly nine uniquely identified main functions")
+        if len(parents) != 10 or len(set(parents)) != 10:
+            raise ValueError("OMEGA must contain exactly ten uniquely identified main functions")
         known = set(parents)
         all_items = [item for registry in self.registries for item in registry.list_subfunctions()]
         ids = [item["function_id"] for item in all_items]
-        if len(all_items) != 900 or len(ids) != len(set(ids)):
-            raise ValueError("OMEGA must contain exactly 900 uniquely identified subfunctions")
+        if len(all_items) != 1000 or len(ids) != len(set(ids)):
+            raise ValueError("OMEGA must contain exactly 1000 uniquely identified subfunctions")
         normalized_names = [
             re.sub(
                 r"[^a-z0-9]+",
