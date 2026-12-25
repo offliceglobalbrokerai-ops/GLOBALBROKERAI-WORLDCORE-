@@ -118,6 +118,14 @@ class PluginEngineService:
     def __init__(self, omega: Any) -> None:
         self.omega = omega
 
+    def get(self, plugin_id: str) -> None:
+        """This adapter does not own plugin manifests; lifecycle falls back to the kernel.
+
+        The concrete PluginEngine supplied by the application replaces this adapter
+        when plugin manifest operations are available.
+        """
+        return None
+
     def manage_plugin(self, action: str, plugin_id: str | None = None) -> dict[str, Any]:
         if action == "list":
             items = self.omega.kernel.list_modules()
