@@ -158,10 +158,14 @@ class CentralCoordinationRuntime:
                 for group in dict.fromkeys(item.group for item in SUBFUNCTIONS)
             },
             "shared_runtime_connected_subfunctions": connected,
+            "capability_runtime_available": True,
             "registered_executable_handlers": len(self.capability_runtime.handlers),
             "capability_contracts_connected": len(self.capability_runtime.handlers),
             "independently_implemented_subfunctions": 0,
-            "not_yet_connected_to_dedicated_runtime": len(SUBFUNCTIONS) - connected,
+            "domain_services_not_attached": sum(
+                self._runtime_status(item.operation) == "registered_not_connected"
+                for item in SUBFUNCTIONS
+            ),
             "providers": list(self.orchestrator.available_providers()),
             "evidence_ledger": self.evidence_store.verify(),
         }
@@ -210,6 +214,10 @@ class CentralCoordinationRuntime:
         data = payload or {}
 
         if action == "run":
+            # Keep late-bound OMEGA and worker services synchronized with app startup.
+            self.capability_runtime.agent_fleet = self.agent_fleet
+            self.capability_runtime.omega_control_plane = self.omega_control_plane
+            self.capability_runtime.task_worker = self.task_worker
             return self.capability_runtime.execute(
                 subfunction_id,
                 tenant_id=str(data.get("tenant_id", "")),
