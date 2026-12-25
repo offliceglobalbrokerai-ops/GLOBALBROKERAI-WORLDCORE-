@@ -357,7 +357,9 @@ class AIOrchestratorBatchRuntime:
                     or any(not isinstance(value, str) for value in capabilities)
                     or not isinstance(priority, int) or isinstance(priority, bool)
                 ):
-                    raise ValueError("provider candidate has invalid identity, capabilities or priority")
+                    raise ValueError(
+                        "provider candidate has invalid identity, capabilities or priority"
+                    )
                 if (
                     candidate.get("health", "unknown") == "healthy"
                     and set(required).issubset(set(capabilities))
