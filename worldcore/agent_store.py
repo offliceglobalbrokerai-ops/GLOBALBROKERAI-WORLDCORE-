@@ -89,6 +89,10 @@ class AgentTaskStore:
                     row["name"] for row in
                     self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()
                 }
+            columns = {
+                row["name"] for row in
+                self._connection.execute("PRAGMA table_info(omega_agent_tasks)").fetchall()
+            }
             if "tenant_id" not in columns:
                 self._connection.execute(
                     "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
