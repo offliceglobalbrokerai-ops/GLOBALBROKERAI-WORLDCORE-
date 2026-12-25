@@ -92,6 +92,20 @@ export default function OmegaWorldTestXPanel() {
             <div key={key}><strong>{counts[key] ?? 0}</strong><small>{key}</small></div>
           ))}
         </div>
+        {report.performance_metrics && (
+          <div className="omega-test-performance">
+            <strong>Naměřený výkon – lokální registr OMEGA</strong>
+            <div className="omega-test-performance-grid">
+              <div><small>Souběžní pracovníci</small><b>{report.performance_metrics.workers_observed ?? "—"}</b></div>
+              <div><small>Počet dotazů</small><b>{report.performance_metrics.iterations ?? "—"}</b></div>
+              <div><small>Propustnost / s</small><b>{report.performance_metrics.throughput_per_second ?? "—"}</b></div>
+              <div><small>Latence p50</small><b>{report.performance_metrics.latency_p50_ms ?? "—"} ms</b></div>
+              <div><small>Latence p95</small><b>{report.performance_metrics.latency_p95_ms ?? "—"} ms</b></div>
+              <div><small>Maximum paměti</small><b>{report.performance_metrics.peak_traced_memory_bytes ?? "—"} B</b></div>
+            </div>
+            <small>Měření se týká pouze souběžného čtení registru; nevyjadřuje kapacitu celé platformy.</small>
+          </div>
+        )}
         <div className="omega-test-results">
           {report.tests.map((test, index) => (
             <details className="omega-test-row" key={test.nodeid + test.phase + index}>
