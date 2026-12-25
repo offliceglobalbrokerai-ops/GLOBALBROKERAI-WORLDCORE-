@@ -1949,24 +1949,30 @@ def create_app(
 
 
     @application.get("/ai/orchestrator/subfunctions", tags=["ai-orchestrator"])
-    def list_ai_orchestrator_subfunctions(domain: str | None = None):
-        return {
-            "items": application.state.ai_central_coordination.list_subfunctions(domain=domain),
-            "total": len(application.state.ai_central_coordination.list_subfunctions(domain=domain)),
-        }
+    def list_ai_orchestrator_subfunctions(request: Request, domain: str | None = None):
+        require_account(request)
+        items = application.state.ai_central_coordination.list_subfunctions(domain=domain)
+        return {"items": items, "total": len(items)}
 
     @application.get("/ai/orchestrator/subfunctions/status", tags=["ai-orchestrator"])
-    def ai_orchestrator_subfunctions_status():
+    def ai_orchestrator_subfunctions_status(request: Request):
+        require_account(request)
         return application.state.ai_central_coordination.status()
 
     @application.post("/ai/orchestrator/subfunctions/{subfunction_id}/execute", tags=["ai-orchestrator"])
     def execute_ai_orchestrator_subfunction(
-        subfunction_id: str, payload: dict[str, object]
+        subfunction_id: str, payload: dict[str, object], request: Request
     ):
+        user, _ = require_account(request)
         action = payload.get("action")
         data = payload.get("payload", {})
         if not isinstance(action, str) or not isinstance(data, dict):
             raise HTTPException(status_code=422, detail="action and object payload are required")
+        # Tenant identity is derived from the authenticated session, never trusted
+        # from caller-controlled JSON.
+        data = dict(data)
+        if action in {"create", "list"}:
+            data["tenant_id"] = str(user["user_id"])
         try:
             return application.state.ai_central_coordination.execute(
                 subfunction_id, action=action, payload=data
