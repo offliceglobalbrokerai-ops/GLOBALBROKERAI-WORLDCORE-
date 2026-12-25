@@ -408,6 +408,14 @@ class OmegaDecisionCenter:
 
         result = execute_group(item.group_number, item.sequence, item.name,
                                working_payload, state, OmegaDecisionEngine())
+        if item.group_number == 18:
+            result["audit_events"] = self.store.events(tenant_id, case_id, limit=500)
+            result["audit_integrity"] = self.store.verify_integrity()
+            result["trace_complete"] = result["audit_integrity"]["valid"]
+        if item.group_number == 24 and working_payload.get("check_database"):
+            integrity = self.store.verify_integrity()
+            result["database_integrity"] = integrity
+            result["healthy"] = result.get("healthy", False) and integrity["valid"]
         patch = {
             "last_subfunction_id": item.subfunction_id,
             "last_subfunction_name": item.name,
