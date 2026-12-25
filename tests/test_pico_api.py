@@ -24,7 +24,7 @@ def signed_client(app, email: str = "pico@example.com") -> TestClient:
 
 def test_pico_api_persists_series_and_returns_history_after_restart(tmp_path) -> None:
     database = tmp_path / "pico-api.sqlite3"
-    first_client = signed_client(TestClient(create_app(database)))
+    first_client = signed_client(create_app(database))
     response = first_client.post(
         "/pico/analyze",
         json={"metric_id": "cpu.load", "source": "local-agent", "values": [1.0, 2.0, 3.5]},
@@ -32,7 +32,7 @@ def test_pico_api_persists_series_and_returns_history_after_restart(tmp_path) ->
     assert response.status_code == 200
     assert response.json()["persisted_observations"] == 3
 
-    second_client = signed_client(TestClient(create_app(database)))
+    second_client = signed_client(create_app(database))
     history = second_client.get("/pico/metrics/cpu.load")
     assert history.status_code == 200
     payload = history.json()
