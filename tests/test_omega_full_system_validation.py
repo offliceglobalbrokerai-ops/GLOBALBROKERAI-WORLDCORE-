@@ -368,3 +368,71 @@ def test_decision_center_rejects_malformed_analysis_and_approval_inputs(omega):
         runtime.execute(f"{prefix}.026", {"criteria": "invalid"})
     with pytest.raises(ValueError, match="approval subject"):
         runtime.execute(f"{prefix}.066", {"subject": " "})
+
+
+def test_governance_center_read_only_inspection_contracts(omega):
+    """Exercise governance inventory, identity, authority, and audit inspections."""
+    runtime = omega.governance_function_runtime
+    prefix = omega.governance_function_registry.parent["function_id"]
+    cases = (
+        (1, {"subject": "Review access policy", "scope": "module.read"},
+         lambda result: result["request_valid"] is True
+         and result["recorded"] is False),
+        (11, {}, lambda result: isinstance(result["modules"], list)),
+        (21, {}, lambda result: isinstance(result["capability_grants"], list)),
+        (31, {"module_id": omega.module_id, "capability": "module.read"},
+         lambda result: isinstance(result["allowed"], bool)),
+        (41, {}, lambda result: result["external_identity_proof_required"] is True
+         and result["identity_verified"] is False),
+        (51, {}, lambda result: result["human_oversight_required"] is True
+         and result["emergency_stop_executed"] is False),
+        (71, {}, lambda result: result["compliance_certified"] is False
+         and result["human_review_required"] is True),
+        (81, {"risk": {"level": "high"}},
+         lambda result: result["risk_assessment_automated"] is False),
+        (91, {}, lambda result: result["export_created"] is False),
+        (99, {}, lambda result: result["policy_mutations_enabled"] is False),
+        (100, {}, lambda result: result["mutation_applied"] is False),
+    )
+
+    for sequence, payload, assertion in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert assertion(result["result"]), sequence
+
+
+def test_governance_center_policy_change_requests_never_mutate_policy(omega):
+    """Grant/revoke requests are proposals only and leave kernel policy unchanged."""
+    runtime = omega.governance_function_runtime
+    prefix = omega.governance_function_registry.parent["function_id"]
+    module_id = omega.module_id
+    capability = "omega.test.permission"
+    before = omega.kernel.policy.is_allowed(module_id, capability)
+
+    for action in ("grant", "revoke"):
+        result = runtime.execute(
+            f"{prefix}.061",
+            {"module_id": module_id, "capability": capability, "action": action},
+        )
+        assert result["status"] == "completed"
+        assert result["result"]["applied"] is False
+        assert result["result"]["status"] == "blocked_requires_separate_authorized_change"
+        assert omega.kernel.policy.is_allowed(module_id, capability) is before
+
+
+def test_governance_center_rejects_invalid_policy_change_requests(omega):
+    runtime = omega.governance_function_runtime
+    prefix = omega.governance_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="action must be"):
+        runtime.execute(
+            f"{prefix}.061",
+            {"module_id": omega.module_id, "capability": "module.read", "action": "delete"},
+        )
+    with pytest.raises(ValueError, match="module_id is required"):
+        runtime.execute(f"{prefix}.061", {"capability": "module.read"})
+    with pytest.raises(ValueError, match="subject must be text"):
+        runtime.execute(f"{prefix}.001", {"subject": 123})
