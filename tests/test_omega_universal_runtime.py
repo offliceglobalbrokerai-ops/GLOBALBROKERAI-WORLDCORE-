@@ -47,21 +47,43 @@ def test_unknown_memory_uses_conservative_profile():
     assert choose_resource_profile(environment(None, 16)).name is ResourceProfileName.STANDARD
 
 
-def test_runtime_start_checks_existing_omega_authority_and_stop():
+def test_runtime_start_checks_authority_without_full_status_scan():
+    from types import SimpleNamespace
+
     runtime = OmegaRuntime(environment(4))
+
+    class Registry:
+        def get(self, module_id):
+            assert module_id == "omega"
+            return SimpleNamespace(state=SimpleNamespace(value="enabled"))
+
     class ControlPlane:
+        module_id = "omega"
+        kernel = SimpleNamespace(registry=Registry())
+
         def status(self):
-            return {"authority": {"state": "enabled"}, "function_catalog": {"all_links_valid": True}}
-    assert runtime.start(ControlPlane())["state"] == "ready"
+            raise AssertionError("full diagnostics must not run during startup")
+
+    result = runtime.start(ControlPlane())
+    assert result["state"] == "ready"
+    assert result["diagnostics"] == "deferred_until_requested"
     assert runtime.state is RuntimeState.READY
     assert runtime.stop()["state"] == "stopped"
 
 
 def test_runtime_fails_closed_when_authority_is_not_enabled():
+    from types import SimpleNamespace
+
     runtime = OmegaRuntime(environment(4))
+
+    class Registry:
+        def get(self, module_id):
+            return SimpleNamespace(state=SimpleNamespace(value="disabled"))
+
     class ControlPlane:
-        def status(self):
-            return {"authority": {"state": "disabled"}}
+        module_id = "omega"
+        kernel = SimpleNamespace(registry=Registry())
+
     with pytest.raises(RuntimeError):
         runtime.start(ControlPlane())
     assert runtime.state is RuntimeState.FAILED
