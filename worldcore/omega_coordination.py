@@ -421,7 +421,7 @@ class OmegaCoordinationEngine:
                     "task_id": step["task_id"], "agent_id": step["agent_id"],
                     "error": task.get("error"),
                 }, "agent-fleet")
-        workflow = self.get_workflow(workflow_id)
+        workflow = self.get_workflow(workflow_id, tenant_id=task_tenant_id)
         if workflow["status"] == "paused_conflict":
             return workflow
         states = {step["state"] for step in workflow["steps"]}
@@ -591,7 +591,9 @@ class OmegaCoordinationEngine:
             raise ValueError("Workflow is already terminal")
         for step in workflow["steps"]:
             if step["task_id"]:
-                self.fleet.store.request_cancel(step["task_id"])
+                self.fleet.store.request_cancel(
+                    step["task_id"], tenant_id=task_tenant_id
+                )
             if step["state"] not in {"succeeded", "failed", "cancelled"}:
                 self.store.set_step(workflow_id, step["step_id"], "cancelled",
                                     error="Cancelled by operator")
