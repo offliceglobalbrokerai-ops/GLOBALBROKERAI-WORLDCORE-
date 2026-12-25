@@ -160,8 +160,8 @@ class CentralCoordinationRuntime:
             "shared_runtime_connected_subfunctions": connected,
             "capability_runtime_available": True,
             "registered_executable_handlers": len(self.capability_runtime.handlers),
+            "individually_bound_subfunctions": len(self.capability_runtime.handlers),
             "capability_contracts_connected": len(self.capability_runtime.handlers),
-            "independently_implemented_subfunctions": 0,
             "domain_services_not_attached": sum(
                 self._runtime_status(item.operation) == "registered_not_connected"
                 for item in SUBFUNCTIONS
