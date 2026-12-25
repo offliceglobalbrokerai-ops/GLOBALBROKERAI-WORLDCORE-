@@ -14,6 +14,15 @@
 - Stale writes are rejected by expected-revision checks; the runtime automatically uses the revision read before evaluation when callers omit one. Tenant and case IDs scope state reads and writes.
 
 ## Approval and execution safety
+Trusted approval adapters are injected through OMEGA with:
+
+```python
+omega.bind_decision_center_services({
+    "approval_identity_provider": approval_identity_provider,
+})
+```
+
+The adapter's verify_approval(payload) result must attest verified=true, approver_id, the exact omega:approval:<action> scope, the same approval_case_id, and the same action.
 - Caller-supplied flags such as authorized=true or _identity_verified=true do not authorize an approval.
 - Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity, the exact omega:approval:<action> scope, the same approval_case_id, and the same action. Approvals cannot be replayed across cases or actions.
 - Execution planning remains blocked until the exact approval_case_id from a verified approval is supplied for the same tenant/case.
