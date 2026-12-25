@@ -129,7 +129,7 @@ def test_task_prioritization_uses_omega_engine_and_keeps_execution_disabled(tmp_
 def test_each_domain_group_executes_specific_logic_and_persists_result(tmp_path):
     runtime = OmegaDecisionCenter(tmp_path / 'domain-groups.db')
     cases = [
-        ('002.021', {'sources': [{'id': 's1'}], 'facts': ['verified fact']}, 'data_quality'),
+        ('002.021', {'sources': [{'id': 's1'}], 'facts': ['verified fact']}, 'data_complete'),
         ('002.041', {'subject': 'Delivery delay', 'causes': ['supplier'], 'symptoms': ['late']}, 'candidate_root_causes'),
         ('002.061', {'primary_goal': 'Reduce delay', 'metrics': [{'name': 'days', 'target': 2}]}, 'measurable'),
         ('002.101', {'options': [
