@@ -8,6 +8,26 @@ from worldcore.kernel import Kernel, ModuleState
 from worldcore.omega import OmegaControlPlane
 
 
+def test_omega_services_are_initialized_only_when_first_requested(tmp_path):
+    from worldcore.omega_runtime import OmegaRuntime
+
+    kernel = Kernel(tmp_path / "omega-lazy-start.sqlite3")
+    omega = OmegaControlPlane(kernel)
+    runtime = OmegaRuntime()
+
+    ready = runtime.start(omega)
+
+    assert ready["state"] == "ready"
+    assert omega._services_initialized is False
+    assert "agent_fleet" not in omega.__dict__
+
+    fleet = omega.agent_fleet
+
+    assert fleet is not None
+    assert omega._services_initialized is True
+    assert "agent_fleet" in omega.__dict__
+
+
 def test_omega_registers_and_enables_persistent_control_authority(tmp_path):
     database = tmp_path / "omega.sqlite3"
     kernel = Kernel(database)
