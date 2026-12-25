@@ -654,7 +654,7 @@ class OmegaControlPlane:
             "ai_orchestrator.batch_subfunction.executed",
             {"function_id": function_id, "tenant_id": tenant_id,
              "status": result.get("status"), "external_dispatch": False},
-            actor_id=str((payload or {}).get("actor", "omega")),
+            actor_id="omega",
         )
         return result
 
