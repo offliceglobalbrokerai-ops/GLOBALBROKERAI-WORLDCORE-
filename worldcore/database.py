@@ -40,21 +40,130 @@ class TaskStore:
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("claimed_at", "TEXT"), ("claim_token", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("claimed_at", "TEXT"), ("claim_token", "TEXT"), ("priority", "INTEGER NOT NULL DEFAULT 0")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS task_dependencies (
+                    task_id TEXT NOT NULL,
+                    depends_on_task_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    PRIMARY KEY(task_id, depends_on_task_id),
+                    CHECK(task_id != depends_on_task_id)
+                )
+            """)
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_priority_queue ON tasks(status, priority DESC, created_at)")
 
-    def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None) -> dict[str, Any]:
+    def create_task(
+        self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None,
+        priority: int = 0, depends_on: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if isinstance(priority, bool) or not isinstance(priority, int) or not -100 <= priority <= 100:
+            raise ValueError("priority must be an integer between -100 and 100")
+        dependencies = list(depends_on or [])
+        if len(dependencies) > 50 or any(not isinstance(item, str) or not item.strip() for item in dependencies):
+            raise ValueError("depends_on must contain at most 50 non-empty task IDs")
+        if len(set(dependencies)) != len(dependencies):
+            raise ValueError("depends_on task IDs must be unique")
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
+            if dependencies:
+                placeholders = ",".join("?" for _ in dependencies)
+                rows = connection.execute(
+                    f"SELECT task_id, tenant_id FROM tasks WHERE task_id IN ({placeholders})",
+                    tuple(dependencies),
+                ).fetchall()
+                if len(rows) != len(dependencies):
+                    raise ValueError("every dependency must reference an existing task")
+                if any(row["tenant_id"] != tenant_id for row in rows):
+                    raise ValueError("task dependencies must belong to the same tenant")
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id) VALUES (?, ?, ?, ?, 'queued', ?)",
-                (task_id, prompt, provider, model, tenant_id),
+                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id, priority) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
+                (task_id, prompt, provider, model, tenant_id, priority),
             )
+            for dependency_id in dependencies:
+                connection.execute(
+                    "INSERT INTO task_dependencies(task_id, depends_on_task_id) VALUES (?, ?)",
+                    (task_id, dependency_id),
+                )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         task = dict(row)
         task.pop("claim_token", None)
         return task
+
+    def set_task_priority(self, task_id: str, priority: int, *, tenant_id: str) -> dict[str, Any] | None:
+        if isinstance(priority, bool) or not isinstance(priority, int) or not -100 <= priority <= 100:
+            raise ValueError("priority must be an integer between -100 and 100")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required")
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """UPDATE tasks SET priority=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                   WHERE task_id=? AND tenant_id=? AND status='queued'""",
+                (priority, task_id, tenant_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=? AND tenant_id=?", (task_id, tenant_id)
+            ).fetchone()
+        task = dict(row)
+        task.pop("claim_token", None)
+        return task
+
+    def add_task_dependency(self, task_id: str, depends_on_task_id: str, *, tenant_id: str) -> bool:
+        if not all(isinstance(value, str) and value.strip() for value in (task_id, depends_on_task_id, tenant_id)):
+            raise ValueError("task IDs and tenant_id are required")
+        if task_id == depends_on_task_id:
+            raise ValueError("a task cannot depend on itself")
+        with self._lock, self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT task_id, tenant_id, status FROM tasks WHERE task_id IN (?, ?)",
+                (task_id, depends_on_task_id),
+            ).fetchall()
+            if len(rows) != 2 or any(row["tenant_id"] != tenant_id for row in rows):
+                raise KeyError("Task not found in tenant")
+            task = next(row for row in rows if row["task_id"] == task_id)
+            if task["status"] != "queued":
+                raise ValueError("dependencies can only be changed while a task is queued")
+            cycle = connection.execute(
+                """WITH RECURSIVE chain(task_id) AS (
+                       SELECT depends_on_task_id FROM task_dependencies WHERE task_id=?
+                       UNION
+                       SELECT dependency.depends_on_task_id
+                       FROM task_dependencies AS dependency
+                       JOIN chain ON dependency.task_id=chain.task_id
+                   )
+                   SELECT 1 FROM chain WHERE task_id=? LIMIT 1""",
+                (depends_on_task_id, task_id),
+            ).fetchone()
+            if cycle is not None:
+                raise ValueError("task dependency would create a cycle")
+            try:
+                connection.execute(
+                    "INSERT INTO task_dependencies(task_id, depends_on_task_id) VALUES (?, ?)",
+                    (task_id, depends_on_task_id),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("task dependency already exists") from exc
+        return True
+
+    def list_task_dependencies(self, task_id: str, *, tenant_id: str) -> list[dict[str, Any]] | None:
+        with self._lock, self._connect() as connection:
+            owner = connection.execute(
+                "SELECT task_id FROM tasks WHERE task_id=? AND tenant_id=?", (task_id, tenant_id)
+            ).fetchone()
+            if owner is None:
+                return None
+            rows = connection.execute(
+                """SELECT dependency.task_id, dependency.status, dependency.priority
+                   FROM task_dependencies AS edge
+                   JOIN tasks AS dependency ON dependency.task_id=edge.depends_on_task_id
+                   WHERE edge.task_id=? ORDER BY dependency.created_at, dependency.task_id""",
+                (task_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def claim_task(
         self, task_id: str | None = None, *, tenant_id: str | None = None
@@ -62,27 +171,25 @@ class TaskStore:
         """Atomically claim one queued task, optionally constrained to a tenant."""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            if task_id is None and tenant_id is None:
-                row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE status = 'queued' "
-                    "ORDER BY created_at, task_id LIMIT 1"
-                ).fetchone()
-            elif task_id is None:
-                row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE status = 'queued' AND tenant_id = ? "
-                    "ORDER BY created_at, task_id LIMIT 1",
-                    (tenant_id,),
-                ).fetchone()
-            elif tenant_id is None:
-                row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued'",
-                    (task_id,),
-                ).fetchone()
-            else:
-                row = connection.execute(
-                    "SELECT task_id FROM tasks WHERE task_id = ? AND status = 'queued' AND tenant_id = ?",
-                    (task_id, tenant_id),
-                ).fetchone()
+            conditions = ["task.status = 'queued'"]
+            parameters: list[Any] = []
+            if task_id is not None:
+                conditions.append("task.task_id = ?")
+                parameters.append(task_id)
+            if tenant_id is not None:
+                conditions.append("task.tenant_id = ?")
+                parameters.append(tenant_id)
+            conditions.append("""NOT EXISTS (
+                SELECT 1 FROM task_dependencies AS edge
+                JOIN tasks AS dependency ON dependency.task_id=edge.depends_on_task_id
+                WHERE edge.task_id=task.task_id AND dependency.status != 'succeeded'
+            )""")
+            row = connection.execute(
+                "SELECT task.task_id FROM tasks AS task WHERE "
+                + " AND ".join(conditions)
+                + " ORDER BY task.priority DESC, task.created_at, task.task_id LIMIT 1",
+                tuple(parameters),
+            ).fetchone()
             if row is None:
                 return None
             claim_token = str(uuid4())
