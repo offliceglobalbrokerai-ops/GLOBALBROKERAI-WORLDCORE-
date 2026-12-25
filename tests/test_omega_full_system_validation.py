@@ -585,3 +585,50 @@ def test_evidence_center_rejects_invalid_lifecycle_and_activity_inputs(omega):
             f"{prefix}.051",
             {"function_id": "missing.subfunction", "operation": "test"},
         )
+
+
+def test_intelligence_center_dispatches_bounded_local_analysis_contracts(omega):
+    """Exercise one valid route from each intelligence handler family."""
+    runtime = omega.intelligence_function_runtime
+    prefix = omega.intelligence_function_registry.parent["function_id"]
+    cases = (
+        (1, {}, lambda result: isinstance(result["system"]["modules"], list)),
+        (11, {"query": "local"}, lambda result: result["external_sources_checked"] is False),
+        (21, {"limit": 10}, lambda result: result["training_executed"] is False),
+        (31, {"query": "compare local options"},
+         lambda result: result["external_research_performed"] is False),
+        (41, {}, lambda result: result["agent_created"] is False),
+        (51, {"limit": 10},
+         lambda result: result["automatic_repair_performed"] is False),
+        (61, {"scenario": {"module_failure": "simulated"}},
+         lambda result: result["environment_modified"] is False),
+        (71, {"metrics": {"baseline": 10}},
+         lambda result: result["changes_applied"] is False),
+        (81, {"title": "Test proposal", "objective": "Review architecture"},
+         lambda result: result["files_created"] is False
+         and result["approval_required"] is True),
+        (90, {"title": "Test interface", "objective": "Review API"},
+         lambda result: result["module_registered"] is False),
+    )
+
+    for sequence, payload, assertion in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert assertion(result["result"]), sequence
+
+
+def test_intelligence_center_rejects_malformed_local_analysis_inputs(omega):
+    runtime = omega.intelligence_function_runtime
+    prefix = omega.intelligence_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="limit must be an integer"):
+        runtime.execute(f"{prefix}.011", {"limit": 0})
+    with pytest.raises(ValueError, match="options must be a list"):
+        runtime.execute(f"{prefix}.031", {"options": "not-a-list"})
+    with pytest.raises(ValueError, match="scenario must be an object"):
+        runtime.execute(f"{prefix}.061", {"scenario": []})
+    with pytest.raises(ValueError, match="module_id contains unsupported"):
+        runtime.execute(f"{prefix}.081", {"module_id": "../unsafe"})
