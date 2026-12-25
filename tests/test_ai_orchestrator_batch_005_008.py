@@ -69,6 +69,9 @@ def test_all_four_functions_have_100_distinct_domain_handlers():
 def test_records_are_tenant_and_function_scoped():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
+        missing = runtime.execute("ai_orchestrator.005.003", {}, "tenant-a")
+        assert missing["status"] == "needs_input"
+        assert missing["executed"] is False
         created = runtime.execute(
             "ai_orchestrator.007.002",
             {"content": "alpha note", "data": {"note": "alpha"}}, "tenant-a"
