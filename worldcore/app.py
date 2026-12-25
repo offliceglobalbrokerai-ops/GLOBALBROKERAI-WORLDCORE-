@@ -738,6 +738,7 @@ def create_app(
     def omega_approve_external_operation(
         case_id: str, payload: OmegaExternalApprovalDecision
     ) -> dict[str, object]:
+        omega._require_authority()
         case = omega.decision_function_runtime.approvals.get(case_id)
         if case is None:
             raise HTTPException(status_code=404, detail="Approval case not found")
