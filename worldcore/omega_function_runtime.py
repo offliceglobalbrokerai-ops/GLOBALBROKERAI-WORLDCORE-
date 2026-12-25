@@ -31,7 +31,7 @@ class OmegaSubfunctionRuntime:
             7: self._prioritize,
             8: self._split_tasks,
             9: self._plan,
-            10: self._plan,
+            10: self._schedule_plan,
             11: self._list_modules,
             12: self._list_modules,
             13: self._list_functions,
@@ -319,7 +319,13 @@ class OmegaSubfunctionRuntime:
         return "quality_and_release_adapter"
 
     def _receive_command(self, data: dict[str, Any]) -> dict[str, Any]:
-        return self._normalize_request(data)
+        normalized = self._normalize_request(data)
+        return {
+            "accepted": True,
+            "command": normalized["command"],
+            "received_characters": normalized["length"],
+            "source": data.get("source", "unspecified"),
+        }
 
     def _normalize_request(self, data: dict[str, Any]) -> dict[str, Any]:
         command = data.get("command", data.get("text", ""))
@@ -342,7 +348,20 @@ class OmegaSubfunctionRuntime:
         }
 
     def _classify_request(self, data: dict[str, Any]) -> dict[str, Any]:
-        return self._analyze_request(data)
+        command = self._normalize_request(data)["command"]
+        plan = self.omega.brain.plan(command).to_dict()
+        return {
+            "domain": plan["domain"],
+            "risk_level": plan["risk_level"],
+            "request_type": (
+                "approval_gated" if plan["approval_required"]
+                else "informational" if plan["decision"] == "allow"
+                else "review_required"
+            ),
+            "decision": plan["decision"],
+            "approval_required": plan["approval_required"],
+            "execution_authorized": False,
+        }
 
     def _resolve_target(self, data: dict[str, Any]) -> dict[str, Any]:
         analysis = self._analyze_request(data)
@@ -373,6 +392,32 @@ class OmegaSubfunctionRuntime:
 
     def _plan(self, data: dict[str, Any]) -> dict[str, Any]:
         return self.omega.plan_objective(self._normalize_request(data)["command"])
+
+    def _schedule_plan(self, data: dict[str, Any]) -> dict[str, Any]:
+        objective = self._normalize_request(data)["command"]
+        plan = self.omega.brain.plan(objective).to_dict()
+        steps = plan.get("steps", [])
+        if not isinstance(steps, list):
+            raise TypeError("OMEGA planner returned an invalid steps collection")
+        schedule = [
+            {
+                "sequence": index,
+                "step": step,
+                "state": "planned",
+                "execution_authorized": False,
+            }
+            for index, step in enumerate(steps, start=1)
+        ]
+        return {
+            "objective": objective,
+            "domain": plan["domain"],
+            "risk_level": plan["risk_level"],
+            "decision": plan["decision"],
+            "approval_required": plan["approval_required"],
+            "scheduled_step_count": len(schedule),
+            "schedule": schedule,
+            "execution_started": False,
+        }
 
     def _list_modules(self, data: dict[str, Any]) -> dict[str, Any]:
         modules = self.omega.kernel.list_modules()
