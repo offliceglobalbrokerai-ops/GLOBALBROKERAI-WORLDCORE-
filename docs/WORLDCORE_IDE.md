@@ -48,3 +48,13 @@ to an untrusted network.
 
 The dashboard never selects a paid provider automatically. The provider and
 model are explicitly displayed and submitted with each task.
+
+## GLOBALBROKERAI public landing page
+
+The frontend now opens on the Czech GLOBALBROKERAI – WORLD CORE X landing page.
+It introduces the platform, lets visitors choose a customer profile, search and
+inspect the platform areas, and links into the existing WORLDCORE IDE dashboard.
+The dashboard remains available through the “Pracovní prostor” action and its
+“ Hlavní stránka” return control. The landing page is a frontend presentation
+layer; it does not imply that planned marketplace, payments, cloud, or account
+services are already implemented in the backend.
