@@ -320,6 +320,35 @@ class OmegaDecisionCenter:
         return {"main_function": MAIN_FUNCTION, "tenant_id": tenant_id, "case_id": case_id,
                 "executed_count": len(results), "results": results, "final_state": self.store.get(tenant_id, case_id)}
 
+    def evaluate_options(self, *, tenant_id: str, case_id: str, subject: str,
+                         options: list[dict[str, Any]], budget: float | None = None,
+                         actor: str = "omega") -> dict[str, Any]:
+        """Use the existing deterministic OMEGA decision engine; never authorize execution."""
+        from worldcore.omega_decision import OmegaDecisionEngine
+        result = OmegaDecisionEngine().evaluate(subject, options, budget=budget, actor=actor)
+        saved = self.store.apply(tenant_id, case_id, "002.117",
+                                 {"decision_analysis": result,
+                                  "status": result["status"],
+                                  "execution_authorized": False}, None)
+        return {"main_function": MAIN_FUNCTION, "subfunction_id": "002.117",
+                "tenant_id": tenant_id, "case_id": case_id,
+                "status": result["status"], "execution_authorized": False,
+                "human_decision_required": True, "revision": saved["revision"],
+                "result": result}
+
+    def prioritize_tasks(self, *, tenant_id: str, case_id: str,
+                         tasks: list[dict[str, Any]]) -> dict[str, Any]:
+        """Reuse OMEGA's deterministic task prioritizer and persist its audit result."""
+        from worldcore.omega_decision import OmegaDecisionEngine
+        result = OmegaDecisionEngine().prioritize_tasks(tasks)
+        saved = self.store.apply(tenant_id, case_id, "002.181",
+                                 {"task_prioritization": result,
+                                  "execution_authorized": False}, None)
+        return {"main_function": MAIN_FUNCTION, "subfunction_id": "002.181",
+                "tenant_id": tenant_id, "case_id": case_id,
+                "revision": saved["revision"], "execution_authorized": False,
+                "result": result}
+
     def _execute(self, item: DecisionCapability, tenant_id: str, case_id: str,
                  payload: dict[str, Any], expected_revision: int | None) -> dict[str, Any]:
         current = self.store.get(tenant_id, case_id)
