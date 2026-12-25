@@ -266,7 +266,7 @@ class CapabilityExecutionRuntime:
             definitions = list_agents()
             result["agent_count"] = len(definitions)
             if self.agent_fleet is not None:
-                fleet = self.agent_fleet.status()
+                fleet = self.agent_fleet.status(tenant_id=tenant_id)
                 result["agent_fleet"] = {
                     "available": True,
                     "agent_count": fleet.get("agent_count", 0),
