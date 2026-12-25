@@ -16,7 +16,7 @@ def test_bounded_concurrent_registry_stress_reports_metrics():
     )
 
     assert metrics["iterations"] == 64
-    assert 1 <= metrics["workers_observed"] <= 8
+    assert 2 <= metrics["workers_observed"] <= 8
     assert metrics["throughput_per_second"] > 0
     assert metrics["latency_p50_ms"] >= 0
     assert metrics["latency_p95_ms"] >= metrics["latency_p50_ms"]
