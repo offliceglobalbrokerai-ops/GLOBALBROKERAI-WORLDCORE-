@@ -34,3 +34,23 @@ provider's maximum request duration. Multi-process claim operations are
 serialized by SQLite, but distributed database deployments are not supported.
 Cancellation, token streaming, and live Ollama integration tests remain pending.
 Authenticated account and organization routes protect task access.
+
+
+## Verified subfunction dispatch
+
+Tasks may optionally carry a canonical `subfunction_id` such as `ORC-0003`.
+The identifier is persisted in SQLite and returned in task reads. Existing tasks
+without this field retain the original provider-only execution path.
+
+When a task selects a subfunction, the worker dispatches through
+`AIOrchestrator.execute_subfunction` before calling the provider. The handler
+registry checks the current evidence status at execution time and refuses any
+entry that is not `verified`, or any verified entry without an explicitly
+registered trusted handler. For the first capability, `ORC-0003` validates and
+normalizes the prompt/provider/model tuple before generation. The handler does
+not choose a provider or call external systems itself.
+
+The personal task API and organization task creation API accept the optional
+canonical `ORC-####` identifier. This is only a selection reference; it does
+not grant permissions or mark a catalogue entry verified. The API's existing
+account and organization access checks remain in force.
