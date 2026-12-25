@@ -369,6 +369,8 @@ class CapabilityExecutionRuntime:
             model = payload.get("model")
             if model is not None and (not isinstance(model, str) or not model.strip()):
                 raise ValueError("model must be a non-empty string when supplied")
+            if self.is_provider_isolated(tenant_id, provider):
+                raise ValueError("provider is isolated for this tenant")
             state = self.store.reconcile(
                 tenant_id, definition.capability_key,
                 {"status": "registered_route", "provider": provider, "model": model},
@@ -392,6 +394,8 @@ class CapabilityExecutionRuntime:
                     raise ValueError("each route requires provider and model")
                 if route["provider"] not in self.orchestrator.available_providers():
                     raise ValueError("every route must use an available provider")
+                if self.is_provider_isolated(tenant_id, route["provider"]):
+                    raise ValueError("plan contains a provider isolated for this tenant")
             plan = {
                 "prompt_digest": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
                 "routes": routes,
@@ -459,6 +463,8 @@ class CapabilityExecutionRuntime:
                     raise ValueError("each route requires an available explicit provider")
                 if not isinstance(model, str) or not model.strip():
                     raise ValueError("each route requires an explicit model")
+                if self.is_provider_isolated(tenant_id, provider):
+                    raise ValueError("route references a provider isolated for this tenant")
                 key = (provider, model)
                 if key in seen:
                     raise ValueError("provider/model routes must be unique")
@@ -725,6 +731,8 @@ class CapabilityExecutionRuntime:
                 raise ValueError("routing preparation requires an available explicit provider")
             if not isinstance(model, str) or not model.strip():
                 raise ValueError("routing preparation requires an explicit model")
+            if self.is_provider_isolated(tenant_id, provider):
+                raise ValueError("provider is isolated for this tenant")
             return self._result(
                 definition, tenant_id, "route_prepared",
                 route={"provider": provider, "model": model},
