@@ -190,6 +190,15 @@ itself must be protected by the configured WORLDCORE admin bearer token.
 External writes remain fail-closed until a verified approval identity provider
 is bound to OMEGA and has completed the approval workflow.
 
+A deployment supplies that verifier as a host service named
+`approval_identity_provider` and binds it with
+`omega.bind_service("approval_identity_provider", provider)`. Its
+`verify_approval(assertion)` method must return a verified result containing
+`verified=true`, a stable `approver_id` and explicit scopes. The approval flow
+requires `omega:approval:register`, `omega:approval:approve` and the exact
+`external_connector:<id>:<METHOD>:<path>` scope. OMEGA does not trust identity
+claims supplied directly by the API caller.
+
 This layer provides generic bearer-token REST connectivity. It does not yet
 implement provider-specific OAuth authorization-code flows, automatic token
 refresh, webhook signature verification, provider-specific data mappings,
