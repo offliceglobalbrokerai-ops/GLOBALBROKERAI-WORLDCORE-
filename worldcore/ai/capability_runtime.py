@@ -50,6 +50,16 @@ class CapabilityStateStore:
                 CREATE INDEX IF NOT EXISTS idx_ai_orchestrator_capability_changes_tenant
                 ON ai_orchestrator_capability_changes(tenant_id, change_id DESC)
             """)
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS ai_orchestrator_capability_changes_no_update
+                BEFORE UPDATE ON ai_orchestrator_capability_changes
+                BEGIN SELECT RAISE(ABORT, 'capability change history is append-only'); END
+            """)
+            connection.execute("""
+                CREATE TRIGGER IF NOT EXISTS ai_orchestrator_capability_changes_no_delete
+                BEFORE DELETE ON ai_orchestrator_capability_changes
+                BEGIN SELECT RAISE(ABORT, 'capability change history is append-only'); END
+            """)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -84,7 +94,7 @@ class CapabilityStateStore:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute(
+            inserted = connection.execute(
                 """INSERT OR IGNORE INTO ai_orchestrator_capability_state
                    (tenant_id, capability_key, state_json, revision, updated_at)
                    VALUES (?, ?, ?, 1, ?)""",
@@ -100,7 +110,7 @@ class CapabilityStateStore:
             "state": json.loads(row["state_json"]),
             "revision": int(row["revision"]),
             "updated_at": row["updated_at"],
-            "created": int(row["revision"]) == 1,
+            "created": inserted.rowcount == 1,
         }
 
     def reconcile(
