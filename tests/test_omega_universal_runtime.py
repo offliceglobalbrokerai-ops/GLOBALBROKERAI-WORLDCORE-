@@ -42,6 +42,7 @@ def test_resource_profile_adapts_to_host(memory, cpu, expected):
 
 def test_unknown_memory_uses_conservative_profile():
     assert choose_resource_profile(environment(None, 2)).name is ResourceProfileName.STANDARD
+    assert choose_resource_profile(environment(None, 16)).name is ResourceProfileName.STANDARD
 
 
 def test_runtime_start_checks_existing_omega_authority_and_stop():
@@ -49,8 +50,8 @@ def test_runtime_start_checks_existing_omega_authority_and_stop():
     class ControlPlane:
         def status(self):
             return {"authority": {"state": "enabled"}, "function_catalog": {"all_links_valid": True}}
-    assert runtime.start(ControlPlane())["state"] == "running"
-    assert runtime.state is RuntimeState.RUNNING
+    assert runtime.start(ControlPlane())["state"] == "ready"
+    assert runtime.state is RuntimeState.READY
     assert runtime.stop()["state"] == "stopped"
 
 
