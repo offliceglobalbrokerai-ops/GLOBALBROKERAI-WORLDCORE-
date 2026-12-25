@@ -256,14 +256,14 @@ class CentralCoordinationRuntime:
                 approved_by = data.get("approved_by")
                 if not isinstance(approved_by, str) or not approved_by.strip():
                     raise ValueError("approved_by is required")
-                return omega.approve_agent_workflow(workflow_id, approved_by)
+                return omega.approve_agent_workflow(workflow_id, approved_by, tenant_id=tenant_id)
             if action == "reconcile":
-                return omega.reconcile_agent_workflow(workflow_id)
+                return omega.reconcile_agent_workflow(workflow_id, tenant_id=tenant_id)
             if action == "retry_step":
                 step_id = data.get("step_id")
                 if not isinstance(step_id, str) or not step_id.strip():
                     raise ValueError("step_id is required")
-                return omega.retry_agent_workflow_step(workflow_id, step_id)
+                return omega.retry_agent_workflow_step(workflow_id, step_id, tenant_id=tenant_id)
             if action == "review_step":
                 step_id = data.get("step_id")
                 outcome = data.get("outcome")
@@ -273,18 +273,20 @@ class CentralCoordinationRuntime:
                 return omega.review_agent_workflow_step(
                     workflow_id, step_id, outcome,
                     findings=str(data.get("findings", "")), reviewer=reviewer,
+                    tenant_id=tenant_id,
                 )
             if action == "pause":
                 description = data.get("description")
                 if not isinstance(description, str) or not description.strip():
                     raise ValueError("description is required")
                 return omega.pause_agent_workflow(
-                    workflow_id, description, str(data.get("severity", "high"))
+                    workflow_id, description, str(data.get("severity", "high")),
+                    tenant_id=tenant_id,
                 )
             if action == "resume":
-                return omega.resume_agent_workflow(workflow_id)
+                return omega.resume_agent_workflow(workflow_id, tenant_id=tenant_id)
             if action == "cancel":
-                return omega.cancel_agent_workflow(workflow_id)
+                return omega.cancel_agent_workflow(workflow_id, tenant_id=tenant_id)
             raise UnsupportedSubfunctionOperation(
                 f"Action {action!r} is not available for {subfunction_id} (workflows)"
             )
@@ -632,7 +634,7 @@ class CentralCoordinationRuntime:
             raise ValueError("workflow_id is required")
         # Tenant ownership is checked before the OMEGA dispatcher can mutate state.
         self.omega_control_plane.get_agent_workflow(workflow_id, tenant_id=tenant_id)
-        result = await self.omega_control_plane.dispatch_agent_workflow(workflow_id)
+        result = await self.omega_control_plane.dispatch_agent_workflow(workflow_id, tenant_id=tenant_id)
         return result
 
     def _runtime_status(self, operation: str) -> str:
