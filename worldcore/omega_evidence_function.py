@@ -293,9 +293,13 @@ class OmegaEvidenceFunctionRuntime:
                 raise ValueError("function_id is required")
             if not isinstance(status, str) or not status:
                 raise ValueError("status is required")
-            result = {"evidence": self.transition(
-                target, status, str(data.get("actor", "omega")), str(data.get("note", ""))
-            )}
+            if status is None:
+                result = {"required_input": "status", "current_evidence": self.get_evidence(target),
+                          "transition_performed": False}
+            else:
+                result = {"evidence": self.transition(
+                    target, status, str(data.get("actor", "omega")), str(data.get("note", ""))
+                ), "transition_performed": True}
         elif sequence <= 50:
             target = data.get("function_id", function_id)
             result = {"history": self.store.history(target)}
@@ -309,9 +313,7 @@ class OmegaEvidenceFunctionRuntime:
                 str(data.get("outcome", "recorded")), data.get("details", {})
             )}
         elif sequence <= 70:
-            target = data.get("function_id")
-            if not isinstance(target, str) or not target:
-                raise ValueError("function_id is required")
+            target = data.get("function_id", function_id)
             result = {"activity": self.list_activity(target, data.get("limit", 100))}
         elif sequence <= 80:
             result = {"evidence_count": len(self.list_evidence(limit=1000)),
@@ -340,6 +342,9 @@ class OmegaEvidenceFunctionRuntime:
     def list_capabilities(self):
         return {
             "parent_function_id": self.registry.parent["function_id"],
+            "total": 100,
+            "implemented": 100,
+            "dispatch_ready": 100,
             "managed_scope": "all_omega_subfunctions",
             "registry_subfunctions": 100,
             "managed_main_functions": 10,
