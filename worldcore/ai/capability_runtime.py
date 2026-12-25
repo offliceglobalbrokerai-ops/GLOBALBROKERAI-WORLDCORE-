@@ -10,6 +10,7 @@ import json
 import sqlite3
 import hashlib
 from datetime import datetime, timezone
+from uuid import uuid4
 from threading import RLock
 from typing import Any, Callable
 
@@ -420,18 +421,38 @@ class CapabilityExecutionRuntime:
                 item["agent_id"] == agent_id for item in list_agents()
             ):
                 raise ValueError("agent_id must identify a registered agent")
-            configured = bool(self.agent_fleet and self.agent_fleet.has_handler(agent_id))
-            if not configured:
+            if self.agent_fleet is None:
+                return self._result(
+                    definition, tenant_id, "unavailable",
+                    reason="agent_fleet_not_attached",
+                )
+            if not self.agent_fleet.has_handler(agent_id):
                 return self._result(
                     definition, tenant_id, "blocked",
                     reason="agent_handler_not_configured",
                 )
-            assignment = {"agent_id": agent_id, "status": "planned"}
+            objective = payload.get("objective")
+            if not isinstance(objective, str) or not objective.strip():
+                raise ValueError("objective must be a non-empty string")
+            task_id = payload.get("task_id") or str(uuid4())
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id must be a non-empty string")
+            task = self.agent_fleet.submit_task(
+                task_id, agent_id, objective, tenant_id=tenant_id
+            )
+            assignment = {
+                "agent_id": agent_id,
+                "task_id": task.task_id,
+                "status": "queued",
+            }
             state = self.store.reconcile(
                 tenant_id, definition.capability_key, assignment,
                 current["revision"] if current else 0,
             )
-            return self._result(definition, tenant_id, "assignment_planned", state=state)
+            return self._result(
+                definition, tenant_id, "assignment_queued",
+                task=task.__dict__, state=state,
+            )
 
         if verb in {
             "Initialization", "Registration", "Creation", "Plan Creation",
