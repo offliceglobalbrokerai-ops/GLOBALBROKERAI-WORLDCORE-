@@ -228,6 +228,7 @@ class CentralCoordinationRuntime:
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
         data = payload or {}
+        tenant_id = data.get("tenant_id")
 
         if action == "run":
             # Keep late-bound OMEGA and worker services synchronized with app startup.
@@ -343,6 +344,8 @@ class CentralCoordinationRuntime:
             )
 
         if spec.operation == "monitoring" and action == "status":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.omega_control_plane is None:
                 return {"available": False, "reason": "omega_control_plane_not_attached"}
             omega_status = self.omega_control_plane.status(tenant_id=tenant_id)
@@ -384,6 +387,8 @@ class CentralCoordinationRuntime:
             return self.omega_control_plane.audit_integrity()
 
         if spec.operation == "agents" and action == "task_list":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.agent_fleet is None:
                 raise RuntimeError("Agent fleet is not attached")
             limit = data.get("limit", 100)
@@ -394,6 +399,8 @@ class CentralCoordinationRuntime:
             }
 
         if spec.operation == "agents" and action == "task_status":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.agent_fleet is None:
                 raise RuntimeError("Agent fleet is not attached")
             task_id = data.get("task_id")
@@ -407,6 +414,8 @@ class CentralCoordinationRuntime:
             return {"task": task}
 
         if spec.operation == "agents" and action == "task_cancel":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.agent_fleet is None:
                 raise RuntimeError("Agent fleet is not attached")
             task_id = data.get("task_id")
@@ -418,6 +427,8 @@ class CentralCoordinationRuntime:
             return {"task": task}
 
         if spec.operation == "agents" and action == "task_retry":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.agent_fleet is None:
                 raise RuntimeError("Agent fleet is not attached")
             task_id = data.get("task_id")
@@ -443,6 +454,8 @@ class CentralCoordinationRuntime:
             }
 
         if spec.operation == "agents" and action == "status":
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
             if self.agent_fleet is None:
                 return {
                     "available": False,
