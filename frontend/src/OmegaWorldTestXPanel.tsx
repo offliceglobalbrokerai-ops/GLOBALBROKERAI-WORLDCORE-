@@ -103,6 +103,7 @@ export default function OmegaWorldTestXPanel() {
               <div><small>Latence p95</small><b>{report.performance_metrics.latency_p95_ms ?? "—"} ms</b></div>
               <div><small>Maximum paměti</small><b>{report.performance_metrics.peak_traced_memory_bytes ?? "—"} B</b></div>
             </div>
+            <small>{report.performance_metrics.tracemalloc_preexisting ? "Trasování paměti bylo aktivní už před testem; údaj je procesní maximum." : "Trasování paměti spustil testovací běh."}</small>
             <small>Měření se týká pouze souběžného čtení registru; nevyjadřuje kapacitu celé platformy.</small>
           </div>
         )}
