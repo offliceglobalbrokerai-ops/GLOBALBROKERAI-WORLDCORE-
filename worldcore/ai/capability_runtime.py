@@ -388,6 +388,26 @@ class CapabilityExecutionRuntime:
                 state=current, service_snapshot=self._snapshot(definition, tenant_id),
             )
 
+        if verb == "Route Validation":
+            routes = payload.get("routes", [])
+            if not isinstance(routes, list) or not routes:
+                raise ValueError("routes must be a non-empty list")
+            seen = set()
+            for route in routes:
+                if not isinstance(route, dict):
+                    raise ValueError("each route must be an object")
+                provider = route.get("provider")
+                model = route.get("model")
+                if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                    raise ValueError("each route requires an available explicit provider")
+                if not isinstance(model, str) or not model.strip():
+                    raise ValueError("each route requires an explicit model")
+                key = (provider, model)
+                if key in seen:
+                    raise ValueError("provider/model routes must be unique")
+                seen.add(key)
+            return self._result(definition, tenant_id, "routes_validated", route_count=len(routes))
+
         if verb in {
             "Configuration Validation", "Validation", "Compatibility Check",
             "Route Validation",
@@ -426,6 +446,31 @@ class CapabilityExecutionRuntime:
                 definition, tenant_id, "dependencies_resolved" if not unresolved else "dependencies_pending",
                 dependencies=dependencies, unresolved=unresolved,
                 ready=not unresolved,
+            )
+
+        if verb == "Selection" and definition.handler_domain == "models":
+            provider = payload.get("provider")
+            model = payload.get("model")
+            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                raise ValueError("provider must be explicitly selected from available providers")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("model must be explicitly selected")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "selected", "provider": provider, "model": model},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "route_selected", state=state)
+
+        if verb == "Eligibility Evaluation" and definition.handler_domain == "agents":
+            agent_id = payload.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                raise ValueError("agent_id is required")
+            known = any(item["agent_id"] == agent_id for item in list_agents())
+            configured = bool(known and self.agent_fleet and self.agent_fleet.has_handler(agent_id))
+            return self._result(
+                definition, tenant_id, "eligible" if configured else "ineligible",
+                registered=known, handler_configured=configured,
             )
 
         if verb in {
@@ -487,6 +532,23 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "healthy" if healthy else "degraded",
                 healthy=healthy, service_snapshot=snapshot,
+            )
+
+        if verb in {"Step Reconciliation", "State Reconciliation"} and definition.handler_domain == "workflows":
+            if self.omega_control_plane is None:
+                raise RuntimeError("OMEGA workflow runtime is not attached")
+            workflow_id = payload.get("workflow_id")
+            if not isinstance(workflow_id, str) or not workflow_id.strip():
+                raise ValueError("workflow_id is required")
+            workflow = self.omega_control_plane.get_agent_workflow(
+                workflow_id, tenant_id=tenant_id
+            )
+            reconciled = self.omega_control_plane.reconcile_agent_workflow(
+                workflow_id, tenant_id=tenant_id
+            )
+            return self._result(
+                definition, tenant_id, "workflow_reconciled",
+                previous_status=workflow.get("status"), workflow=reconciled,
             )
 
         if verb in {
@@ -791,7 +853,7 @@ class CapabilityExecutionRuntime:
             checks = {
                 "non_empty": bool(output.strip()),
                 "within_size_limit": len(output) <= 200000,
-                "no_nul_bytes": "\\x00" not in output,
+                "no_nul_bytes": "\x00" not in output,
             }
             return self._result(
                 definition, tenant_id, "assessed",
@@ -901,6 +963,34 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "ready" if ready else "blocked",
                 task_id=task_id, dependencies=dependencies, ready=ready,
+            )
+
+        if verb in {"Collection", "Tenant Evidence Retrieval"} and definition.handler_domain == "monitoring":
+            limit = payload.get("limit", 100)
+            return self._result(
+                definition, tenant_id, "collected",
+                evidence=self.evidence_store.list(tenant_id=tenant_id, limit=limit),
+            )
+
+        if verb == "Aggregation" and definition.handler_domain == "monitoring":
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            counts: dict[str, int] = {}
+            by_function: dict[str, int] = {}
+            for entry in entries:
+                counts[entry["outcome"]] = counts.get(entry["outcome"], 0) + 1
+                by_function[entry["subfunction_id"]] = by_function.get(entry["subfunction_id"], 0) + 1
+            return self._result(
+                definition, tenant_id, "aggregated",
+                entry_count=len(entries), outcome_counts=counts,
+                subfunction_execution_counts=by_function,
+            )
+
+        if verb == "Failure Analysis" and definition.handler_domain == "monitoring":
+            entries = self.evidence_store.list(tenant_id=tenant_id, limit=500)
+            failures = [item for item in entries if item["outcome"] == "failed"]
+            return self._result(
+                definition, tenant_id, "analyzed",
+                failure_count=len(failures), failures=failures,
             )
 
         # Workflow lifecycle controls are tenant checked before any mutation.
