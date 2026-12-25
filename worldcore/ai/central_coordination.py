@@ -17,7 +17,29 @@ from worldcore.agents import list_agents
 class SubfunctionSpec:
     subfunction_id: str
     name: str
+    group: str
     operation: str
+
+
+_GROUP_RANGES = (
+    (1, 50, "Central AI Control"),
+    (51, 100, "AI Systems Coordination"),
+    (101, 150, "Request Management"),
+    (151, 200, "Process Coordination"),
+    (201, 250, "Model Collaboration Control"),
+    (251, 300, "AI Agent Coordination"),
+    (301, 350, "Central Task Distribution"),
+    (351, 400, "Priority & Dependency Control"),
+    (401, 450, "Workflow Coordination"),
+    (451, 500, "Central Oversight & Control"),
+)
+
+
+def _group_for(sequence: int) -> str:
+    for first, last, group in _GROUP_RANGES:
+        if first <= sequence <= last:
+            return group
+    raise ValueError(f"Invalid AI Orchestrator subfunction sequence: {sequence}")
 
 
 _OPERATION_RANGES = (
@@ -46,6 +68,7 @@ def _build_catalog() -> tuple[SubfunctionSpec, ...]:
         SubfunctionSpec(
             subfunction_id=f"001.{sequence:03d}",
             name=f"AI Orchestrator central coordination subfunction {sequence:03d}",
+            group=_group_for(sequence),
             operation=_operation_for(sequence),
         )
         for sequence in range(1, 501)
@@ -85,6 +108,7 @@ class CentralCoordinationRuntime:
             {
                 "id": item.subfunction_id,
                 "name": item.name,
+                "group": item.group,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
@@ -122,6 +146,7 @@ class CentralCoordinationRuntime:
             return {
                 "id": spec.subfunction_id,
                 "name": spec.name,
+                "group": spec.group,
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": spec.operation,
                 "runtime_status": self._runtime_status(spec.operation),
