@@ -147,11 +147,21 @@ class PluginEngineService:
 
 
 class IntegrationGateway:
+    """Registry and execution facade for host-configured external connectors."""
+
     def __init__(self, omega: Any) -> None:
         self.omega = omega
         self.connectors: dict[str, dict[str, Any]] = {}
         self.interfaces: dict[str, dict[str, Any]] = {}
         self.flows: list[dict[str, Any]] = []
+
+    def _connector_readiness(self, connector_id: str) -> dict[str, Any] | None:
+        inventory = self.omega.list_external_connectors()
+        return next(
+            (item for item in inventory["connectors"]
+             if item["connector_id"] == connector_id),
+            None,
+        )
 
     def connect_service(self, connector_id: str, provider: str,
                         capabilities: list[str] | None = None,
@@ -160,19 +170,70 @@ class IntegrationGateway:
             raise ValueError("connector_id and provider are required")
         if connector_id in self.connectors:
             raise ValueError("connector already exists")
-        item = {"connector_id": connector_id, "provider": provider,
-                "capabilities": list(capabilities or []), "endpoint_configured": bool(endpoint),
-                "status": "configured_not_connected", "remote_calls_enabled": False}
+        readiness = self._connector_readiness(connector_id)
+        ready = bool(readiness and readiness["configured"]
+                     and readiness["bearer_token_configured"])
+        item = {
+            "connector_id": connector_id, "provider": provider,
+            "capabilities": list(capabilities or []),
+            "endpoint_configured": ready,
+            "status": "ready" if ready else "configuration_required",
+            "remote_calls_enabled": ready,
+            "endpoint_argument_ignored": bool(endpoint),
+            "credential_source": "host_environment",
+        }
         self.connectors[connector_id] = item
         self.omega.kernel.record_event(
-            "omega.integration.connector_configured", item, actor_id="omega"
+            "omega.integration.connector_configured",
+            {key: value for key, value in item.items() if key != "endpoint_argument_ignored"},
+            actor_id="omega",
         )
         return dict(item)
 
     def inspect_connector(self, connector_id: str) -> dict[str, Any]:
         if connector_id not in self.connectors:
             raise KeyError("Connector not found")
-        return dict(self.connectors[connector_id])
+        item = dict(self.connectors[connector_id])
+        readiness = self._connector_readiness(connector_id)
+        ready = bool(readiness and readiness["configured"]
+                     and readiness["bearer_token_configured"])
+        item.update({
+            "endpoint_configured": ready,
+            "status": "ready" if ready else "configuration_required",
+            "remote_calls_enabled": ready,
+        })
+        return item
+
+    def request(self, connector_id: str, method: str, path: str,
+                payload: dict[str, Any] | list[Any] | None = None,
+                query: dict[str, Any] | None = None,
+                approved: bool = False,
+                approval_reference: str | None = None) -> dict[str, Any]:
+        """Execute a bounded provider request through OMEGA's audited transport."""
+        connector = self.inspect_connector(connector_id)
+        if not connector["remote_calls_enabled"]:
+            result = {
+                "status": "blocked", "executed": False,
+                "connector_id": connector_id,
+                "reason": "Host endpoint allowlist and bearer credential are required.",
+            }
+            self.flows.append({
+                "connector_id": connector_id, "method": method,
+                "path": path, "status": "blocked",
+            })
+            return result
+        result = self.omega.call_external_connector(
+            connector_id=connector_id, method=method, path=path,
+            payload=payload, query=query, approved=approved,
+            approval_reference=approval_reference, actor="omega-integration-gateway",
+        )
+        flow = {
+            "connector_id": connector_id, "method": method.upper(),
+            "path": path, "status": "completed",
+            "http_status": result["http_status"],
+        }
+        self.flows.append(flow)
+        return {"status": "completed", "executed": True, **result}
 
     def manage_interface(self, interface_id: str, connector_id: str,
                          schema: dict[str, Any], action: str = "register") -> dict[str, Any]:
@@ -192,19 +253,18 @@ class IntegrationGateway:
 
     def inspect_data_flow(self, connector_id: str | None = None) -> dict[str, Any]:
         items = [x for x in self.flows if connector_id is None or x["connector_id"] == connector_id]
-        return {"flows": items, "count": len(items), "remote_data_transfer": False}
+        return {"flows": items, "count": len(items), "remote_data_transfer": any(
+            item["status"] == "completed" for item in items
+        )}
 
     def synchronize(self, connector_id: str) -> dict[str, Any]:
         if connector_id not in self.connectors:
             raise KeyError("Connector not found")
-        result = {"connector_id": connector_id, "status": "blocked_not_connected",
-                  "synchronized": False,
-                  "reason": "Provider-specific authenticated connector is not installed."}
-        self.flows.append({"connector_id": connector_id, "status": result["status"]})
-        self.omega.kernel.record_event("omega.integration.synchronization_blocked",
-                                       result, actor_id="omega")
-        return result
-
+        return {
+            "connector_id": connector_id, "status": "sync_contract_required",
+            "synchronized": False,
+            "reason": "Define a provider-specific synchronization path and mapping before syncing.",
+        }
 
 class TestService:
     def __init__(self, omega: Any) -> None:
