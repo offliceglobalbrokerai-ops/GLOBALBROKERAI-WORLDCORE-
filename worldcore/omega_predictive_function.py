@@ -7,7 +7,7 @@ It never changes production state; change proposals require human approval.
 """
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
 from statistics import mean
 from typing import Any
 
