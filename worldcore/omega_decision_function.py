@@ -257,21 +257,50 @@ class OmegaDecisionFunctionRuntime:
             for sequence in range(1, 101)
         }
 
+    def validate_coverage(self) -> dict[str, Any]:
+        """Validate all 100 dispatch routes without claiming 100 separate algorithms."""
+        registry = self.registry.validate()
+        expected = set(range(1, 101))
+        actual = set(self._handlers)
+        if actual != expected:
+            raise ValueError(
+                "OMEGA Decision Center dispatch coverage mismatch: "
+                f"missing={sorted(expected - actual)}, unknown={sorted(actual - expected)}"
+            )
+        if self.APPROVAL_GATED != set(range(66, 79)):
+            raise ValueError("OMEGA Decision Center approval gate coverage is invalid")
+        return {
+            "valid": registry["valid"] is True and actual == expected,
+            "total": 100,
+            "dispatch_ready": len(actual),
+            "dispatch_unmapped": len(expected - actual),
+            "shared_analysis_routes": 85,
+            "approval_workflow_routes": len(self.APPROVAL_GATED),
+            "identity_provider_required_routes": 9,
+        }
+
     def list_capabilities(self) -> dict[str, Any]:
         items = self.registry.list_subfunctions()
-        implemented = len(self._handlers)
+        coverage = self.validate_coverage()
+        implemented = coverage["dispatch_ready"]
         return {
             "parent_function_id": OMEGA_DECISION_CENTER_ID, "total": 100,
-            "implemented": implemented, "adapter_required": 100 - implemented,
-            "approval_gated": len(self.APPROVAL_GATED),
-            "external_identity_provider_required": 9,
+            "implemented": implemented, "dispatch_ready": implemented,
+            "dispatch_unmapped": coverage["dispatch_unmapped"],
+            "adapter_required": coverage["dispatch_unmapped"],
+            "shared_analysis_routes": coverage["shared_analysis_routes"],
+            "approval_gated": coverage["approval_workflow_routes"],
+            "external_identity_provider_required": coverage["identity_provider_required_routes"],
+            "execution_authorized": False,
+            "coverage_valid": coverage["valid"],
             "capabilities": [{
                 **item,
                 "execution_status": (
                     "identity_provider_required" if item["sequence"] in {67, 68, 69, 70, 71, 72, 73, 74, 75}
                     else "approval_workflow" if item["sequence"] in self.APPROVAL_GATED
-                    else "implemented" if item["sequence"] in self._handlers
-                    else "adapter_required"
+                    else "shared_analysis" if item["sequence"] not in {1, 100}
+                    else "native_engine" if item["sequence"] == 1
+                    else "self_check"
                 ),
             } for item in items],
         }
@@ -308,8 +337,9 @@ class OmegaDecisionFunctionRuntime:
 
     def _analyze(self, sequence: int, data: dict[str, Any]) -> dict[str, Any]:
         subject = data.get("subject", "")
-        if subject is not None and (not isinstance(subject, str) or len(subject) > 300):
+        if not isinstance(subject, str) or len(subject) > 300:
             raise ValueError("subject must be text up to 300 characters")
+        subject = " ".join(subject.split())
         options = data.get("options", [])
         if not isinstance(options, list) or len(options) > 10:
             raise ValueError("options must be a list of at most 10 objects")
@@ -323,11 +353,18 @@ class OmegaDecisionFunctionRuntime:
         valid_ids = all(isinstance(value, str) and value.strip() for value in ids)
         unique_ids = valid_ids and len(ids) == len(set(ids))
         missing = [key for key in ("subject", "options") if not data.get(key)]
-        risks = [item.get("risk") for item in variants
-                 if isinstance(item.get("risk"), int) and not isinstance(item.get("risk"), bool)]
-        costs = [item.get("cost", 0) for item in variants
-                 if isinstance(item.get("cost", 0), (int, float))
-                 and not isinstance(item.get("cost", 0), bool)]
+        risks = []
+        costs = []
+        for option in variants:
+            risk = option.get("risk")
+            cost = option.get("cost", 0)
+            if risk is not None:
+                if isinstance(risk, bool) or not isinstance(risk, (int, float)) or not isfinite(risk) or risk < 0:
+                    raise ValueError("option risk must be a finite non-negative number")
+                risks.append(risk)
+            if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not isfinite(cost) or cost < 0:
+                raise ValueError("option cost must be a finite non-negative number")
+            costs.append(cost)
         evidence_refs = []
         for option in variants:
             option_refs = option.get("evidence_refs", [])
