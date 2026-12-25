@@ -454,6 +454,15 @@ class CentralCoordinationRuntime:
                 if key in seen:
                     raise ValueError("provider/model routes must be unique")
                 seen.add(key)
+                tenant_id = str(data.get("tenant_id", "local-system"))
+                if self.capability_runtime.is_provider_isolated(tenant_id, key[0]):
+                    results.append({
+                        "provider": key[0],
+                        "model": key[1],
+                        "status": "failed",
+                        "error": "provider_isolated",
+                    })
+                    continue
                 try:
                     generated = self.orchestrator.generate(
                         GenerationRequest(
@@ -497,6 +506,9 @@ class CentralCoordinationRuntime:
                 raise ValueError("model must be explicitly selected")
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
                 raise ValueError("timeout must be a positive number")
+            tenant_id = str(data.get("tenant_id", "local-system"))
+            if self.capability_runtime.is_provider_isolated(tenant_id, provider):
+                raise ValueError("provider is isolated for this tenant")
             result = self.orchestrator.generate(
                 GenerationRequest(
                     prompt=prompt,
