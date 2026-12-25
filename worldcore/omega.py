@@ -953,6 +953,34 @@ class OmegaControlPlane:
         self._require_authority()
         return self.external_connector_transport.list_connectors()
 
+    def create_external_connector_approval(
+        self, connector_id: str, method: str, path: str,
+        payload: dict[str, Any] | list[Any] | None,
+        query: dict[str, str | int | float | bool] | None,
+        expires_at: str, requested_by: str = "operator",
+    ) -> dict[str, Any]:
+        """Create a pending approval bound to the exact external request body."""
+        self._require_authority()
+        normalized_method = str(method).upper()
+        if normalized_method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            raise ValueError("Only external write methods can create approval cases")
+        if not isinstance(path, str) or not path.startswith("/"):
+            raise ValueError("path must be an absolute path under the configured connector")
+        scope = f"external_connector:{connector_id}:{normalized_method}:{path}"
+        fingerprint = self.external_connector_transport.request_fingerprint(payload, query)
+        function_id = self.decision_function_registry.parent["function_id"] + ".066"
+        return self.execute_decision_subfunction(
+            function_id,
+            {
+                "subject": f"External connector {connector_id} {normalized_method} {path}",
+                "connector_id": connector_id, "method": normalized_method,
+                "path": path, "approval_scope": scope,
+                "request_fingerprint": fingerprint,
+                "requested_by": str(requested_by)[:120],
+                "expires_at": expires_at,
+            },
+        )
+
     def call_external_connector(
         self, connector_id: str, method: str, path: str,
         payload: dict[str, Any] | list[Any] | None = None,
@@ -995,11 +1023,19 @@ class OmegaControlPlane:
             required_scope = (
                 f"external_connector:{connector_id}:{normalized_method}:{path}"
             )
+            case_payload = approval_case.get("payload", {}) if approval_case else {}
+            expected_fingerprint = self.external_connector_transport.request_fingerprint(
+                payload, query
+            )
             if (
                 approval_case is None
                 or approval_case.get("state") != "approved"
                 or approval_case.get("approval_scope") != required_scope
                 or not approval_case.get("approver_id")
+                or case_payload.get("connector_id") != connector_id
+                or case_payload.get("method") != normalized_method
+                or case_payload.get("path") != path
+                or case_payload.get("request_fingerprint") != expected_fingerprint
             ):
                 deny_external_write(
                     "External write requires an approved OMEGA case with an exact connector scope"
