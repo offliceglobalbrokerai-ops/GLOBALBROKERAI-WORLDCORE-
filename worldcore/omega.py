@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import wraps
+from datetime import datetime, timezone
 from typing import Any
 
 from worldcore.kernel import Kernel, ModuleState, ModuleDescriptor
@@ -958,14 +959,38 @@ class OmegaControlPlane:
         approved: bool = False, approval_reference: str | None = None,
         actor: str = "omega",
     ) -> dict[str, Any]:
-        """Call a host-configured HTTPS connector; writes require explicit approval."""
+        """Call a host-configured HTTPS connector with OMEGA approval for writes."""
         self._require_authority()
         safe_actor = str(actor)[:120]
         safe_path = str(path)[:300]
+        normalized_method = str(method).upper()
+        approval_case = None
+        if normalized_method != "GET":
+            if approved is not True or not isinstance(approval_reference, str):
+                raise PermissionError("External write requires an OMEGA approval case")
+            approval_case = self.decision_function_runtime.approvals.get(approval_reference)
+            required_scope = (
+                f"external_connector:{connector_id}:{normalized_method}:{path}"
+            )
+            if (
+                approval_case is None
+                or approval_case.get("state") != "approved"
+                or approval_case.get("approval_scope") != required_scope
+                or not approval_case.get("approver_id")
+            ):
+                raise PermissionError(
+                    "External write requires an approved OMEGA case with an exact connector scope"
+                )
+            expires_at = approval_case.get("expires_at")
+            if expires_at and datetime.fromisoformat(
+                expires_at.replace("Z", "+00:00")
+            ) <= datetime.now(timezone.utc):
+                raise PermissionError("External connector approval has expired")
         try:
             result = self.external_connector_transport.call(
-                connector_id=connector_id, method=method, path=path, payload=payload,
-                query=query, approved=approved, approval_reference=approval_reference,
+                connector_id=connector_id, method=normalized_method, path=path,
+                payload=payload, query=query, approved=approved,
+                approval_reference=approval_reference,
             )
         except Exception as exc:
             self.evidence_function_runtime.record_activity(
@@ -973,16 +998,16 @@ class OmegaControlPlane:
                 "external_connector.request", actor=safe_actor, outcome="failed",
                 details={
                     "connector_id": str(connector_id)[:80],
-                    "method": str(method).upper()[:10], "path": safe_path,
+                    "method": normalized_method[:10], "path": safe_path,
                     "error_type": type(exc).__name__,
-                    "sensitive_material_exposed": False,
+                    "secret_values_exposed": False,
                 },
             )
             self.kernel.record_event(
                 "omega.integration.external_connector.failed",
                 {
                     "connector_id": str(connector_id)[:80],
-                    "method": str(method).upper()[:10], "path": safe_path,
+                    "method": normalized_method[:10], "path": safe_path,
                     "error_type": type(exc).__name__,
                     "sensitive_material_exposed": False,
                 },
@@ -993,18 +1018,20 @@ class OmegaControlPlane:
             self.integration_function_registry.parent["function_id"] + ".080",
             "external_connector.request", actor=safe_actor, outcome="completed",
             details={
-                "connector_id": connector_id, "method": str(method).upper(),
+                "connector_id": connector_id, "method": normalized_method,
                 "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
-                "sensitive_material_exposed": False,
+                "secret_values_exposed": False,
             },
         )
         self.kernel.record_event(
             "omega.integration.external_connector.called",
             {
-                "connector_id": connector_id, "method": str(method).upper(),
+                "connector_id": connector_id, "method": normalized_method,
                 "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
+                "approval_case_id": approval_case.get("case_id") if approval_case else None,
+                "approver_id": approval_case.get("approver_id") if approval_case else None,
                 "sensitive_material_exposed": False,
             },
             actor_id=safe_actor,
