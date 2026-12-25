@@ -1,0 +1,118 @@
+import io
+import json
+from email.message import Message
+
+import pytest
+
+from worldcore.omega_external_connectors import (
+    ExternalConnectorError,
+    OmegaExternalConnectorTransport,
+)
+
+
+class FakeResponse:
+    status = 200
+
+    def __init__(self, body=b'{"ok":true}'):
+        self._body = body
+        self.headers = Message()
+        self.headers["Content-Type"] = "application/json"
+        self.headers["X-Request-Id"] = "provider-request-1"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, size=-1):
+        return self._body[:size]
+
+
+def configured_env():
+    return {
+        "WORLDCORE_CONNECTOR_TEST_API_BASE_URL": "https://api.example.test/v1",
+        "WORLDCORE_CONNECTOR_TEST_API_ALLOWED_HOSTS": "api.example.test",
+        "WORLDCORE_CONNECTOR_TEST_API_TOKEN": "never-return-this-token",
+    }
+
+
+def test_connector_lists_configuration_without_exposing_secret():
+    transport = OmegaExternalConnectorTransport(configured_env())
+
+    result = transport.list_connectors()
+
+    assert result["ready_count"] == 1
+    assert result["connectors"][0]["connector_id"] == "test_api"
+    assert result["connectors"][0]["bearer_token_configured"] is True
+    assert "never-return-this-token" not in json.dumps(result)
+
+
+def test_connector_sends_bearer_auth_to_configured_https_host(monkeypatch):
+    transport = OmegaExternalConnectorTransport(configured_env())
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["method"] = request.get_method()
+        captured["authorization"] = request.get_header("Authorization")
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(transport._opener, "open", fake_open)
+    result = transport.call("test_api", "GET", "/health", query={"region": "eu"})
+
+    assert captured["url"] == "https://api.example.test/v1/health?region=eu"
+    assert captured["method"] == "GET"
+    assert captured["authorization"] == "Bearer never-return-this-token"
+    assert captured["timeout"] == 8
+    assert result["http_status"] == 200
+    assert result["response"] == {"ok": True}
+    assert result["external_data_transmitted"] is True
+    assert result["secret_values_exposed"] is False
+
+
+def test_connector_rejects_unapproved_external_writes():
+    transport = OmegaExternalConnectorTransport(configured_env())
+
+    with pytest.raises(PermissionError):
+        transport.call("test_api", "POST", "/records", {"name": "x"})
+
+
+def test_connector_requires_approval_reference_for_external_writes(monkeypatch):
+    transport = OmegaExternalConnectorTransport(configured_env())
+    monkeypatch.setattr(transport._opener, "open", lambda request, timeout: FakeResponse())
+
+    with pytest.raises(PermissionError):
+        transport.call("test_api", "POST", "/records", {"name": "x"}, approved=True)
+
+    result = transport.call(
+        "test_api", "POST", "/records", {"name": "x"},
+        approved=True, approval_reference="approval-123",
+    )
+    assert result["approval_reference"] == "approval-123"
+    assert result["external_data_transmitted"] is True
+
+
+def test_connector_rejects_host_not_in_exact_allowlist():
+    env = configured_env()
+    env["WORLDCORE_CONNECTOR_TEST_API_BASE_URL"] = "https://attacker.example/v1"
+    transport = OmegaExternalConnectorTransport(env)
+
+    with pytest.raises(ExternalConnectorError):
+        transport.call("test_api", "GET", "/health")
+
+
+@pytest.mark.parametrize("path", ["//attacker.example/x", "/../admin", "/safe/../admin", "https://attacker.example"])
+def test_connector_rejects_path_escape(path):
+    transport = OmegaExternalConnectorTransport(configured_env())
+
+    with pytest.raises(ValueError):
+        transport.call("test_api", "GET", path)
+
+
+def test_connector_rejects_missing_environment_credentials():
+    transport = OmegaExternalConnectorTransport({})
+
+    with pytest.raises(ExternalConnectorError):
+        transport.call("test_api", "GET", "/health")
