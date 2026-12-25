@@ -383,6 +383,51 @@ class CentralCoordinationRuntime:
                 return {"available": False, "reason": "omega_control_plane_not_attached"}
             return self.omega_control_plane.audit_integrity()
 
+        if spec.operation == "agents" and action == "task_list":
+            if self.agent_fleet is None:
+                raise RuntimeError("Agent fleet is not attached")
+            limit = data.get("limit", 100)
+            return {
+                "tasks": self.agent_fleet.store.list_tasks(
+                    limit, tenant_id=tenant_id
+                )
+            }
+
+        if spec.operation == "agents" and action == "task_status":
+            if self.agent_fleet is None:
+                raise RuntimeError("Agent fleet is not attached")
+            task_id = data.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.agent_fleet.store.get_task(
+                task_id, tenant_id=tenant_id
+            )
+            if task is None:
+                raise KeyError("Agent task not found in tenant")
+            return {"task": task}
+
+        if spec.operation == "agents" and action == "task_cancel":
+            if self.agent_fleet is None:
+                raise RuntimeError("Agent fleet is not attached")
+            task_id = data.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.agent_fleet.store.request_cancel(
+                task_id, tenant_id=tenant_id
+            )
+            return {"task": task}
+
+        if spec.operation == "agents" and action == "task_retry":
+            if self.agent_fleet is None:
+                raise RuntimeError("Agent fleet is not attached")
+            task_id = data.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                raise ValueError("task_id is required")
+            task = self.agent_fleet.store.retry_task(
+                task_id, tenant_id=tenant_id
+            )
+            return {"task": task}
+
         if spec.operation == "agents" and action == "list":
             definitions = list_agents()
             configured = {
@@ -688,17 +733,28 @@ class CentralCoordinationRuntime:
         spec = SUBFUNCTION_BY_ID.get(subfunction_id)
         if spec is None:
             raise UnknownSubfunction(subfunction_id)
+        data = payload or {}
+        tenant_id = data.get("tenant_id")
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required and must be a non-empty string")
+        if spec.operation == "agents" and action == "dispatch":
+            if self.agent_fleet is None:
+                raise RuntimeError("Agent fleet is not attached")
+            task = await self.agent_fleet.run_one(tenant_id=tenant_id)
+            if task is None:
+                return {"available": True, "dispatched": False, "tenant_id": tenant_id}
+            return {
+                "available": True,
+                "dispatched": True,
+                "task": task.__dict__,
+            }
         if spec.operation != "workflows" or action != "dispatch":
             raise UnsupportedSubfunctionOperation(
                 f"Async action {action!r} is not available for {subfunction_id}"
             )
         if self.omega_control_plane is None:
             raise RuntimeError("OMEGA workflow runtime is not attached")
-        data = payload or {}
-        tenant_id = data.get("tenant_id")
         workflow_id = data.get("workflow_id")
-        if not isinstance(tenant_id, str) or not tenant_id.strip():
-            raise ValueError("tenant_id is required and must be a non-empty string")
         if not isinstance(workflow_id, str) or not workflow_id.strip():
             raise ValueError("workflow_id is required")
         # Tenant ownership is checked before the OMEGA dispatcher can mutate state.
