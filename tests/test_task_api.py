@@ -84,6 +84,10 @@ def test_unknown_provider_fails_without_fallback(tmp_path) -> None:
     response = client.post(f"/tasks/{created['task_id']}/run")
     assert response.status_code == 502
     assert client.get(f"/tasks/{created['task_id']}").json()["status"] == "failed"
+    failed_runs = client.get(f"/tasks/{created['task_id']}/runs").json()["runs"]
+    assert len(failed_runs) == 1
+    assert failed_runs[0]["status"] == "failed"
+    assert failed_runs[0]["error"] == "NoProviderConfigured"
 
 
 def test_pico_analytics_endpoint_returns_explainable_summary(tmp_path) -> None:
