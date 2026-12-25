@@ -114,10 +114,10 @@ class OmegaExternalConnectorTransport:
             raise ValueError("Unsupported external HTTP method")
         parsed, token, base_path = self._configuration(connector_id)
         if (
-            not isinstance(path, str) or not path.startswith("/")
-            or path.startswith("//") or "\\" in path
+            not isinstance(path, str)
+            or not re.fullmatch(r"/[A-Za-z0-9._~/-]*", path)
+            or path.startswith("//")
             or any(part in {".", ".."} for part in path.split("/"))
-            or "://" in path or "?" in path or "#" in path
         ):
             raise ValueError("path must be a relative absolute-path under the configured connector")
         if method != "GET" and (approved is not True or not isinstance(approval_reference, str)
@@ -131,6 +131,8 @@ class OmegaExternalConnectorTransport:
             raise ValueError("query must contain at most 50 scalar values")
         if payload is not None and not isinstance(payload, (dict, list)):
             raise ValueError("payload must be a JSON object or array")
+        if method == "GET" and payload is not None:
+            raise ValueError("GET requests must not include a body")
         body = None if payload is None else json.dumps(
             payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False
         ).encode("utf-8")
