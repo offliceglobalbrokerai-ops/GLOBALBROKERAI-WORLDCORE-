@@ -127,6 +127,7 @@ class OmegaControlPlane:
             self.workforce_function_registry,
             self.resource_function_registry,
             self.integration_function_registry,
+            self.predictive_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -537,6 +538,7 @@ class OmegaControlPlane:
             self.evidence_function_registry, self.intelligence_function_registry,
             self.workforce_function_registry, self.resource_function_registry,
             self.integration_function_registry,
+            self.predictive_function_registry,
         ]
         expected = {
             item["function_id"]: item["parent_function_id"]
@@ -551,7 +553,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 900,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 1000,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -571,7 +573,7 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.get_evidence(function_id)
 
     def synchronize_subfunction_evidence(self):
-        """Register evidence records for all subfunctions across all nine OMEGA functions."""
+        """Register evidence records for all subfunctions across all ten OMEGA functions."""
         self._require_authority()
         registries = [
             self.function_registry, self.decision_function_registry,
@@ -780,6 +782,17 @@ class OmegaControlPlane:
             "subfunctions": self.resource_function_registry.list_subfunctions(),
             "validation": self.resource_function_registry.validate(),
             "capabilities": self.resource_function_runtime.list_capabilities(),
+        }
+
+    def list_predictive_functions(self) -> dict[str, Any]:
+        """List function 010 and its 100 predictive coordination capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.predictive_function_registry.parent),
+            "subfunctions": self.predictive_function_registry.list_subfunctions(),
+            "validation": self.predictive_function_registry.validate(),
+            "runtime_status": "approval_gated_catalog",
+            "runtime_connected": False,
         }
 
     def list_integration_functions(self) -> dict[str, Any]:
