@@ -748,8 +748,8 @@ class OmegaControlPlane:
             workflow_id, tenant_id=tenant_id
         )
 
-    def status(self) -> dict[str, Any]:
-        """Return operational state without implying deployment certification."""
+    def status(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """Return operational state, optionally scoped to one tenant."""
         authority = self.kernel.registry.get(self.module_id)
         if authority is None or authority.state is not ModuleState.ENABLED:
             raise RuntimeError("OMEGA control authority is not enabled")
@@ -792,9 +792,9 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_coordination": self.coordination.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": self.agent_fleet.status(tenant_id=tenant_id),
+            "agent_coordination": self.coordination.status(tenant_id=tenant_id),
+            "agent_count": len(self.agent_fleet.status(tenant_id=tenant_id)["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
