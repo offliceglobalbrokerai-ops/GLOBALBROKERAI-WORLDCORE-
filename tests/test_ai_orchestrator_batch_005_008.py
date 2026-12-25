@@ -320,3 +320,58 @@ def test_scheduler_conflicts_and_plugin_route_recommendations():
         assert route["external_dispatch"] is False
     finally:
         runtime.close()
+
+
+def test_memory_archive_restore_and_erasure_remove_searchable_content():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        created = runtime.execute(
+            "ai_orchestrator.007.002",
+            {"content": "confidential project phrase", "tags": ["private"], "data": {}},
+            "tenant-a",
+        )
+        record_id = created["result"]["record_id"]
+        archived = runtime.execute(
+            "ai_orchestrator.007.007", {"record_id": record_id}, "tenant-a"
+        )
+        assert archived["status"] == "archived"
+        restored = runtime.execute(
+            "ai_orchestrator.007.008", {"record_id": record_id}, "tenant-a"
+        )
+        assert restored["status"] == "active"
+        erased = runtime.execute(
+            "ai_orchestrator.007.009", {"record_id": record_id}, "tenant-a"
+        )
+        assert erased["status"] == "deleted"
+        search = runtime.execute(
+            "ai_orchestrator.007.012", {"query": "confidential"}, "tenant-a"
+        )
+        assert search["result"]["matches"] == []
+        with pytest.raises(KeyError):
+            runtime.execute(
+                "ai_orchestrator.007.003", {"record_id": record_id}, "tenant-a"
+            )
+    finally:
+        runtime.close()
+
+
+def test_record_result_updates_domain_record():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        created = runtime.execute(
+            "ai_orchestrator.005.002",
+            {"data": {"title": "test task"}}, "tenant-a",
+        )
+        record_id = created["result"]["record_id"]
+        recorded = runtime.execute(
+            "ai_orchestrator.005.014",
+            {"record_id": record_id, "result": {"outcome": "complete"}},
+            "tenant-a",
+        )
+        assert recorded["status"] == "result_recorded"
+        fetched = runtime.execute(
+            "ai_orchestrator.005.003", {"record_id": record_id}, "tenant-a"
+        )
+        assert fetched["result"]["record"]["payload"]["last_result"]["outcome"] == "complete"
+    finally:
+        runtime.close()
