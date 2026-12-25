@@ -134,3 +134,14 @@ def test_pico_api_returns_summary_for_stored_metric(tmp_path) -> None:
 def test_pico_api_summary_returns_404_for_unknown_metric(tmp_path) -> None:
     client = signed_client(create_app(tmp_path / "pico-api.sqlite3"))
     assert client.get("/pico/metrics/missing/summary").status_code == 404
+
+def test_pico_account_cookie_works_when_operator_api_token_is_configured(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "operator-secret-that-is-long-enough-123456")
+    client = signed_client(create_app(tmp_path / "pico-token.sqlite3"))
+    response = client.post(
+        "/pico/analyze",
+        json={"metric_id": "cpu.load", "source": "local-agent", "values": [1.0, 2.0]},
+    )
+    assert response.status_code == 200
+    assert client.get("/pico/metrics").status_code == 200
+
