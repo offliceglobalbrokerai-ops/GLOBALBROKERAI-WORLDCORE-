@@ -6,7 +6,7 @@ write project data, call external providers, or target a production endpoint.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Lock
+from threading import Barrier, Lock
 from time import perf_counter
 import tracemalloc
 from typing import Any
@@ -25,6 +25,7 @@ def run_registry_stress(
         raise ValueError(f"iterations must be between 1 and {MAX_ITERATIONS}")
 
     lock = Lock()
+    start_barrier = Barrier(workers)
     active = 0
     peak_active = 0
     latencies: list[float] = []
@@ -34,15 +35,17 @@ def run_registry_stress(
         with lock:
             active += 1
             peak_active = max(peak_active, active)
-        started = perf_counter()
         try:
+            if index < workers:
+                start_barrier.wait(timeout=5)
+            started = perf_counter()
             sequence = (index % 100) + 1
             item = registry.get_subfunction(f"pico.omega.central_brain.{sequence:03d}")
             if item is None or item["sequence"] != sequence:
                 raise AssertionError(f"Registry lookup failed for sequence {sequence}")
             return sequence
         finally:
-            elapsed = perf_counter() - started
+            elapsed = perf_counter() - started if "started" in locals() else 0.0
             with lock:
                 latencies.append(elapsed)
                 active -= 1
