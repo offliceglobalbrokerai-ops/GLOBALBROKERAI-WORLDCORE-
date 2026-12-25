@@ -70,7 +70,10 @@ def test_model_subfunction_lists_provider_and_generates(runtime):
     result = runtime.execute(
         "001.051",
         action="generate",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
+        payload={
+            "prompt": "hello", "provider": "local-test",
+            "model": "tiny", "tenant_id": "user-1",
+        },
     )
     assert result["text"] == "tiny:hello"
 
@@ -184,7 +187,8 @@ def test_agent_registry_is_connected_to_central_runtime(runtime):
     status = runtime.execute("001.251", action="status")
     assert status["available"] is True
     assert status["configured_handler_count"] == 2
-    assert runtime.execute("001.251", action="inspect")["runtime_status"] == "shared_runtime_connected"
+    result = runtime.execute("001.251", action="inspect")
+    assert result["runtime_status"] == "shared_runtime_connected"
 
 
 def test_agent_runtime_reports_unavailable_without_attached_fleet(runtime):
@@ -277,7 +281,10 @@ def test_workflow_runtime_uses_tenant_scoped_omega_access(runtime):
         }
 
         def list_agent_workflows(self, limit, tenant_id=None):
-            return [item for item in self.records.values() if item["tenant_id"] == tenant_id][:limit]
+            return [
+                item for item in self.records.values()
+                if item["tenant_id"] == tenant_id
+            ][:limit]
 
         def get_agent_workflow(self, workflow_id, tenant_id=None):
             item = self.records.get(workflow_id)
