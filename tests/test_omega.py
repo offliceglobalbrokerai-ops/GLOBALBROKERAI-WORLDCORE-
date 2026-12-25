@@ -207,6 +207,8 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
 
 def test_omega_plugin_registration_rolls_back_if_audit_commit_fails(tmp_path):
     import sqlite3
+
+import pytest
     from worldcore.plugins import PluginEngine, PluginManifest
 
     kernel = Kernel(tmp_path / "omega-plugin-atomic-register.sqlite3")
@@ -426,5 +428,41 @@ def test_omega_agent_task_execution_is_tenant_scoped(tmp_path):
         assert completed[0].tenant_id == "tenant-A"
         assert omega.list_agent_tasks("tenant-B")[0]["state"] == "queued"
         assert omega.list_agent_tasks("tenant-A")[0]["state"] == "succeeded"
+
+    asyncio.run(scenario())
+
+
+def test_omega_workflow_dispatch_keeps_agent_tasks_in_workflow_tenant(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-workflow-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        for agent in omega.agent_fleet.status()["agents"]:
+            omega.agent_fleet.register_handler(agent["agent_id"], handler)
+
+        workflow = omega.create_agent_workflow(
+            "Prepare a testable software delivery plan",
+            tenant_id="tenant-A",
+        )
+        workflow_id = workflow["workflow_id"]
+        omega.approve_agent_workflow(
+            workflow_id, "tenant-A-approver", tenant_id="tenant-A"
+        )
+        dispatched = await omega.dispatch_agent_workflow(
+            workflow_id, tenant_id="tenant-A"
+        )
+        tenant_a_tasks = omega.list_agent_tasks("tenant-A")
+        assert tenant_a_tasks
+        assert all(item["tenant_id"] == "tenant-A" for item in tenant_a_tasks)
+        assert omega.list_agent_tasks("tenant-B") == []
+        assert dispatched["workflow_id"] == workflow_id
+        with pytest.raises(KeyError):
+            await omega.dispatch_agent_workflow(
+                workflow_id, tenant_id="tenant-B"
+            )
 
     asyncio.run(scenario())
