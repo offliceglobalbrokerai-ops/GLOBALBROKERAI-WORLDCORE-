@@ -47,7 +47,7 @@ _OPERATION_RANGES = (
     (51, 100, "models"),
     (101, 150, "requests"),
     (151, 200, "processes"),
-    (201, 250, "models"),
+    (201, 250, "collaboration"),
     (251, 300, "agents"),
     (301, 350, "tasks"),
     (351, 400, "tasks"),
@@ -310,6 +310,61 @@ class CentralCoordinationRuntime:
                 "prompt_length": len(prompt),
             }
 
+        if spec.operation == "collaboration" and action == "compare":
+            prompt = data.get("prompt")
+            routes = data.get("routes")
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("prompt must be a non-empty string")
+            if not isinstance(routes, list) or not 2 <= len(routes) <= 8:
+                raise ValueError("routes must contain between 2 and 8 explicit provider/model pairs")
+            timeout = data.get("timeout", 60.0)
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+                raise ValueError("timeout must be a positive number")
+            results = []
+            seen = set()
+            for route in routes:
+                if not isinstance(route, dict):
+                    raise ValueError("each route must be an object")
+                provider = route.get("provider")
+                model = route.get("model")
+                if not isinstance(provider, str) or not provider.strip():
+                    raise ValueError("every route requires an explicit provider")
+                if not isinstance(model, str) or not model.strip():
+                    raise ValueError("every route requires an explicit model")
+                key = (provider.strip(), model.strip())
+                if key in seen:
+                    raise ValueError("provider/model routes must be unique")
+                seen.add(key)
+                try:
+                    generated = self.orchestrator.generate(
+                        GenerationRequest(
+                            prompt=prompt,
+                            provider=key[0],
+                            model=key[1],
+                            timeout=float(timeout),
+                        )
+                    )
+                    results.append({
+                        "provider": generated.provider,
+                        "model": generated.model,
+                        "status": "succeeded",
+                        "text": generated.text,
+                    })
+                except Exception as exc:
+                    results.append({
+                        "provider": key[0],
+                        "model": key[1],
+                        "status": "failed",
+                        "error": type(exc).__name__,
+                    })
+            return {
+                "comparison_count": len(results),
+                "success_count": sum(item["status"] == "succeeded" for item in results),
+                "failure_count": sum(item["status"] == "failed" for item in results),
+                "results": results,
+                "fallback_used": False,
+            }
+
         if spec.operation == "models" and action == "generate":
             prompt = data.get("prompt")
             provider = data.get("provider")
@@ -392,7 +447,7 @@ class CentralCoordinationRuntime:
         return result
 
     def _runtime_status(self, operation: str) -> str:
-        if operation in {"control", "models", "requests", "tasks"}:
+        if operation in {"control", "models", "collaboration", "requests", "tasks"}:
             return "shared_runtime_connected"
         if operation == "processes" and self.task_worker is not None:
             return "shared_runtime_connected"
