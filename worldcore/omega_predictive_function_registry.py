@@ -110,16 +110,6 @@ _NAMES = [
     "Kontrola kvality vstupních metrik",
     "Ochrana před chybnými signály",
     "Evidence modelových omezení",
-    "Schválení modelu pro doporučování",
-    "Centrální plán samooptimalizace OMEGA",
-    "Koordinace optimalizací mezi funkcemi",
-    "Vyhodnocení celkového přínosu změn",
-    "Kontrola systémové stability po změně",
-    "Kontrola dlouhodobé efektivity",
-    "Strategické plánování evoluce OMEGA",
-    "Přehled predikovaných rizik",
-    "Přehled doporučených optimalizací",
-    "Audit autonomních doporučení",
     "Centrální řídicí smyčka prediktivní evoluce",
 ]
 
