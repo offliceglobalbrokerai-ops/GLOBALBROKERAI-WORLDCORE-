@@ -19,9 +19,9 @@ def test_omega_has_ten_main_functions_and_exactly_1000_linked_subfunctions():
     assert report["valid"] is True
     assert report["main_function_count"] == 10
     assert report["subfunction_count"] == 1000
-    assert report["linked_subfunction_count"] == 900
-    assert len(catalog.list_main_functions()) == 9
-    assert len(catalog.list_subfunctions()) == 900
+    assert report["linked_subfunction_count"] == 1000
+    assert len(catalog.list_main_functions()) == 10
+    assert len(catalog.list_subfunctions()) == 1000
 
 
 def test_intelligence_center_has_100_stable_subfunction_ids():
@@ -40,10 +40,10 @@ def test_omega_evidence_registry_synchronizes_all_1000_subfunctions(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "omega-ten.sqlite3"))
     evidence = omega.evidence_function_runtime.list_evidence(limit=1000)
 
-    assert len(evidence) == 900
+    assert len(evidence) == 1000
     assert omega.validate_all_function_links()["valid"] is True
-    assert omega.validate_all_function_links()["main_function_count"] == 9
-    assert omega.validate_all_function_links()["total_subfunction_count"] == 900
+    assert omega.validate_all_function_links()["main_function_count"] == 10
+    assert omega.validate_all_function_links()["total_subfunction_count"] == 1000
 
 
 def test_intelligence_request_uses_native_handler_and_records_evidence(tmp_path):
