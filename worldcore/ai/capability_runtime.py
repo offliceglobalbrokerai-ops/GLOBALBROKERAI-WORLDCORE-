@@ -476,6 +476,87 @@ class CapabilityExecutionRuntime:
                 configuration_digest=hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
             )
 
+        if verb == "Dependency Planning" and definition.handler_domain == "workflows":
+            edges = payload.get("step_dependencies", [])
+            if not isinstance(edges, list) or len(edges) > 200:
+                raise ValueError("step_dependencies must be a list of at most 200 edges")
+            graph: dict[str, set[str]] = {}
+            nodes: set[str] = set()
+            for edge in edges:
+                if not isinstance(edge, dict):
+                    raise ValueError("each step dependency must be an object")
+                source = edge.get("step_id")
+                target = edge.get("depends_on")
+                if not isinstance(source, str) or not source.strip() or not isinstance(target, str) or not target.strip():
+                    raise ValueError("each edge requires step_id and depends_on")
+                if source == target:
+                    raise ValueError("workflow step cannot depend on itself")
+                graph.setdefault(source, set()).add(target)
+                nodes.update((source, target))
+            visiting: set[str] = set()
+            visited: set[str] = set()
+            def visit(node: str) -> None:
+                if node in visiting:
+                    raise ValueError("workflow step dependency graph contains a cycle")
+                if node in visited:
+                    return
+                visiting.add(node)
+                for dependency in graph.get(node, set()):
+                    visit(dependency)
+                visiting.remove(node)
+                visited.add(node)
+            for node in nodes:
+                visit(node)
+            return self._result(
+                definition, tenant_id, "dependency_plan_validated",
+                step_count=len(nodes), edge_count=len(edges),
+                execution_order=sorted(visited),
+            )
+
+        if verb == "Disagreement Detection" and definition.handler_domain == "collaboration":
+            results = payload.get("results")
+            if not isinstance(results, list) or len(results) < 2:
+                raise ValueError("at least two results are required")
+            normalized_results = [
+                CapabilityStateStore._json(item) for item in results
+            ]
+            distinct = sorted(set(normalized_results))
+            return self._result(
+                definition, tenant_id, "disagreement_detected",
+                disagreement=len(distinct) > 1,
+                distinct_result_count=len(distinct),
+                result_count=len(results),
+            )
+
+        if verb == "Conflict Detection" and definition.handler_domain == "priority":
+            task_ids = payload.get("task_ids", [])
+            if not isinstance(task_ids, list) or len(task_ids) > 100:
+                raise ValueError("task_ids must be a list of at most 100 IDs")
+            tasks = []
+            for task_id in task_ids:
+                task = self.task_store.get_task(str(task_id), tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("A task is not accessible in this tenant")
+                tasks.append(task)
+            duplicate_providers = len({item["provider"] for item in tasks}) < len(tasks)
+            return self._result(
+                definition, tenant_id, "conflicts_checked",
+                task_count=len(tasks), repeated_provider_routes=duplicate_providers,
+            )
+
+        if verb == "Cycle Prevention" and definition.handler_domain == "priority":
+            task_id = payload.get("task_id")
+            dependency_id = payload.get("depends_on_task_id")
+            if not isinstance(task_id, str) or not isinstance(dependency_id, str):
+                raise ValueError("task_id and depends_on_task_id are required")
+            self.task_store.add_task_dependency(
+                task_id, dependency_id, tenant_id=tenant_id
+            )
+            return self._result(
+                definition, tenant_id, "dependency_added_without_cycle",
+                task_id=task_id, depends_on_task_id=dependency_id,
+            )
+
         if verb in {
             "Dependency Resolution", "Dependency Planning", "Cycle Prevention",
             "Conflict Detection", "Disagreement Detection", "Evidence Alignment",
@@ -522,6 +603,19 @@ class CapabilityExecutionRuntime:
                 registered=known, handler_configured=configured,
             )
 
+        if verb == "Routing Preparation" and definition.handler_domain == "requests":
+            provider = payload.get("provider")
+            model = payload.get("model")
+            if not isinstance(provider, str) or provider not in self.orchestrator.available_providers():
+                raise ValueError("routing preparation requires an available explicit provider")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("routing preparation requires an explicit model")
+            return self._result(
+                definition, tenant_id, "route_prepared",
+                route={"provider": provider, "model": model},
+                fallback_used=False,
+            )
+
         if verb in {
             "Capability Mapping", "Routing Preparation",
             "Selection", "Eligibility Evaluation",
@@ -553,6 +647,18 @@ class CapabilityExecutionRuntime:
                 definition, tenant_id, "ownership_verified",
                 workflow_id=workflow_id, owner_tenant_id=tenant_id,
                 workflow_status=workflow.get("status"),
+            )
+
+        if verb == "Permission Review" and definition.handler_domain == "agents":
+            agent_id = payload.get("agent_id")
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                raise ValueError("agent_id is required")
+            registered = any(item["agent_id"] == agent_id for item in list_agents())
+            configured = bool(registered and self.agent_fleet and self.agent_fleet.has_handler(agent_id))
+            return self._result(
+                definition, tenant_id, "permitted" if configured else "not_permitted",
+                registered=registered, handler_configured=configured,
+                permission_basis="registered_agent_with_configured_handler",
             )
 
         if verb in {
@@ -669,6 +775,42 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "recovery_plan_created",
                 steps=["inspect current state", "validate tenant ownership", "check dependencies", "require explicit approval before state-changing recovery"],
+            )
+
+        if verb == "Prioritization" and definition.handler_domain == "requests":
+            priority = payload.get("priority", 0)
+            if isinstance(priority, bool) or not isinstance(priority, int) or not -100 <= priority <= 100:
+                raise ValueError("priority must be an integer between -100 and 100")
+            state = self.store.reconcile(
+                tenant_id, definition.capability_key,
+                {"status": "prioritized", "priority": priority},
+                current["revision"] if current else 0,
+            )
+            return self._result(definition, tenant_id, "prioritized", state=state)
+
+        if verb == "Queue Ordering" and definition.handler_domain == "priority":
+            tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+            ordered = sorted(
+                tasks,
+                key=lambda item: (-int(item.get("priority", 0)), item.get("created_at", ""), item["task_id"]),
+            )
+            return self._result(
+                definition, tenant_id, "queue_ordered",
+                task_ids=[item["task_id"] for item in ordered],
+                priorities=[item.get("priority", 0) for item in ordered],
+            )
+
+        if verb == "Scheduling Fairness" and definition.handler_domain == "priority":
+            tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+            queued = [item for item in tasks if item["status"] == "queued"]
+            priority_counts: dict[str, int] = {}
+            for item in queued:
+                key = str(item.get("priority", 0))
+                priority_counts[key] = priority_counts.get(key, 0) + 1
+            return self._result(
+                definition, tenant_id, "fairness_assessed",
+                queued_count=len(queued), priority_distribution=priority_counts,
+                fairness_policy="priority_desc_then_created_at_then_task_id",
             )
 
         if verb in {
