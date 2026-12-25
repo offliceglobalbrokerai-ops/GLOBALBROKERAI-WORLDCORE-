@@ -436,3 +436,76 @@ def test_governance_center_rejects_invalid_policy_change_requests(omega):
         runtime.execute(f"{prefix}.061", {"capability": "module.read"})
     with pytest.raises(ValueError, match="subject must be text"):
         runtime.execute(f"{prefix}.001", {"subject": 123})
+
+
+def test_execution_center_task_ledger_lifecycle_contracts(omega):
+    """Verify task CRUD and allowed state transitions in the isolated test database."""
+    runtime = omega.execution_function_runtime
+    prefix = omega.execution_function_registry.parent["function_id"]
+
+    created = runtime.execute(
+        f"{prefix}.001",
+        {"title": "Isolated OMEGA contract test", "payload": {"source": "pytest"}},
+    )
+    task = created["result"]["task"]
+    task_id = task["task_id"]
+    assert created["status"] == "completed"
+    assert created["execution_authorized"] is False
+    assert task["state"] == "queued"
+    assert task["payload"] == {"source": "pytest"}
+
+    fetched = runtime.execute(f"{prefix}.002", {"task_id": task_id})
+    assert fetched["result"]["task"]["task_id"] == task_id
+    listed = runtime.execute(f"{prefix}.003", {"state": "queued", "limit": 10})
+    assert any(item["task_id"] == task_id for item in listed["result"]["tasks"])
+
+    runtime.tasks.transition(task_id, "planned", actor="test")
+    runtime.tasks.transition(task_id, "running", actor="test")
+    paused = runtime.execute(f"{prefix}.037", {"task_id": task_id, "actor": "test"})
+    assert paused["result"]["task"]["state"] == "paused"
+    resumed = runtime.execute(f"{prefix}.038", {"task_id": task_id, "actor": "test"})
+    assert resumed["result"]["task"]["state"] == "running"
+    completed = runtime.execute(f"{prefix}.089", {"task_id": task_id, "actor": "test"})
+    assert completed["result"]["task"]["state"] == "completed"
+    assert [row["to_state"] for row in runtime.tasks.history(task_id)] == [
+        "queued", "planned", "running", "paused", "running", "completed",
+    ]
+
+
+def test_execution_center_rejects_invalid_task_transitions_and_inputs(omega):
+    runtime = omega.execution_function_runtime
+    prefix = omega.execution_function_registry.parent["function_id"]
+
+    with pytest.raises(ValueError, match="title must be non-empty"):
+        runtime.execute(f"{prefix}.001", {"title": " "})
+
+    created = runtime.execute(f"{prefix}.001", {"title": "Cancellation test"})
+    task_id = created["result"]["task"]["task_id"]
+
+    with pytest.raises(ValueError, match="Invalid execution task transition"):
+        runtime.execute(f"{prefix}.038", {"task_id": task_id})
+    cancelled = runtime.execute(f"{prefix}.039", {"task_id": task_id})
+    assert cancelled["result"]["task"]["state"] == "cancelled"
+
+    with pytest.raises(ValueError, match="unknown task state"):
+        runtime.tasks.list(state="not-a-state")
+    with pytest.raises(KeyError, match="Execution task not found"):
+        runtime.execute(f"{prefix}.037", {"task_id": "missing-task"})
+
+
+def test_execution_center_placeholders_never_dispatch_work(omega):
+    """A placeholder route records only acceptance and cannot start external work."""
+    runtime = omega.execution_function_runtime
+    prefix = omega.execution_function_registry.parent["function_id"]
+    before = runtime.list_capabilities()
+
+    result = runtime.execute(f"{prefix}.004", {"note": "contract test"})
+    assert result["status"] == "completed"
+    assert result["result"]["accepted"] is True
+    assert result["result"]["mutation_applied"] is False
+    assert result["result"]["dispatch_enabled"] is False
+    assert result["execution_authorized"] is False
+
+    after = runtime.list_capabilities()
+    assert after["implemented_stateful_routes"] == before["implemented_stateful_routes"]
+    assert after["record_only_placeholder_routes"] == before["record_only_placeholder_routes"]
