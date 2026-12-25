@@ -9,7 +9,7 @@ Percentages below are engineering estimates from the code currently present in t
 | Free Core protection | 88% | Permanent Free catalogue, server-side Premium allowlist, per-feature grant state, explicit planned implementation status, IDE display and regression tests committed; feature-by-feature service gates and billing integration remain. |
 | Repository foundation and architecture | 85% | FastAPI package, metadata, CI definition and architecture docs exist; GitHub Actions run 211 passed the configured CI jobs, including backend checks and frontend production build. |
 | WORLDCORE Kernel | 99% | Persistent lifecycle, dependency checks, strict capability identifiers, runtime authorization gates, SQLite integrity diagnostics, validated non-secret config manager, hash-linked audit journal, plugin manifests, safe removal, bearer-token middleware and guarded launcher; external OS sandbox enforcement and independent security review remain. |
-| AI Orchestrator | 76% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution, local worker CLI, durable claim leases, crash recovery, stale-worker fencing, bounded retries, allowlisted verified subfunction handlers and task-to-subfunction dispatch are implemented; lease renewal, cancellation, streaming, distributed workers and live Ollama tests remain. |
+| AI Orchestrator | 76% | Provider contract, explicit routing, Ollama adapter, atomic task claims, reusable worker, synchronous API execution, local worker CLI, durable claim leases, crash recovery, stale-worker fencing, bounded retries, allowlisted verified subfunction handlers, task-to-subfunction dispatch and durable per-attempt run history with scoped history APIs are implemented; lease renewal, cancellation, streaming, distributed workers and live Ollama tests remain. |
 | Database and API | 70% | SQLite task persistence, additive schema upgrade, atomic queue claims, strict task lifecycle, guarded server launcher and optional bearer authentication exist; formal migrations, fine-grained authorization and optional PostgreSQL remain. |
 | Plugin Engine | 60% | Manifest validation, lifecycle API, local ZIP builder/installer, SHA-256 integrity checks, dependency checks, atomic metadata store, audit log, lockfile, CLI, persistent kernel integration and explicit runtime permission gate exist; signed publishers, safe upgrades and sandbox remain. |
 | WORLDCORE IDE | 35% | React/TypeScript Vite dashboard, typed API client, task execution panel, runtime status, module/plugin views and PICO metric explorer exist; frontend production build passes CI; editor/terminal, authentication and end-to-end testing remain. |
@@ -51,6 +51,8 @@ Percentages below are engineering estimates from the code currently present in t
 - [x] Persist optional subfunction selection on personal and organization tasks
 - [x] Route selected subfunctions through live verified-status checks and explicit handler allowlists
 - [x] Implement deterministic ORC-0003 intake validation before provider generation
+- [x] Persist every claimed execution attempt, including retry, success, failure and abandoned lease outcomes
+- [x] Expose account- and tenant-scoped task run history APIs without returning fencing tokens
 
 ## Milestone 3 — AI orchestration
 - [x] Define provider-neutral model interface
