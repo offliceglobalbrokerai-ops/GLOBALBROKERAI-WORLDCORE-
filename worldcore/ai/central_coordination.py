@@ -132,6 +132,71 @@ class CentralCoordinationRuntime:
         if spec.operation == "models" and action == "list":
             return {"providers": list(self.orchestrator.available_providers())}
 
+        if spec.operation == "workflows":
+            omega = self.omega_control_plane
+            if omega is None:
+                return {"available": False, "reason": "omega_control_plane_not_attached"}
+            tenant_id = data.get("tenant_id")
+            if not isinstance(tenant_id, str) or not tenant_id.strip():
+                raise ValueError("tenant_id is required and must be a non-empty string")
+            if action == "create":
+                objective = data.get("objective")
+                max_attempts = data.get("max_attempts", 3)
+                if not isinstance(objective, str) or not objective.strip():
+                    raise ValueError("objective must be a non-empty string")
+                if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
+                    raise ValueError("max_attempts must be an integer")
+                return omega.create_agent_workflow(objective, max_attempts, tenant_id=tenant_id)
+            if action == "list":
+                limit = data.get("limit", 100)
+                if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+                    raise ValueError("limit must be an integer between 1 and 500")
+                items = omega.list_agent_workflows(limit, tenant_id=tenant_id)
+                return {"workflows": items, "total": len(items)}
+            workflow_id = data.get("workflow_id")
+            if not isinstance(workflow_id, str) or not workflow_id.strip():
+                raise ValueError("workflow_id is required")
+            # Verify tenant ownership before any state-changing OMEGA operation.
+            omega.get_agent_workflow(workflow_id, tenant_id=tenant_id)
+            if action == "get":
+                return omega.get_agent_workflow(workflow_id, tenant_id=tenant_id)
+            if action == "approve":
+                approved_by = data.get("approved_by")
+                if not isinstance(approved_by, str) or not approved_by.strip():
+                    raise ValueError("approved_by is required")
+                return omega.approve_agent_workflow(workflow_id, approved_by)
+            if action == "reconcile":
+                return omega.reconcile_agent_workflow(workflow_id)
+            if action == "retry_step":
+                step_id = data.get("step_id")
+                if not isinstance(step_id, str) or not step_id.strip():
+                    raise ValueError("step_id is required")
+                return omega.retry_agent_workflow_step(workflow_id, step_id)
+            if action == "review_step":
+                step_id = data.get("step_id")
+                outcome = data.get("outcome")
+                reviewer = data.get("reviewer")
+                if not all(isinstance(value, str) and value.strip() for value in (step_id, outcome, reviewer)):
+                    raise ValueError("step_id, outcome and reviewer are required")
+                return omega.review_agent_workflow_step(
+                    workflow_id, step_id, outcome,
+                    findings=str(data.get("findings", "")), reviewer=reviewer,
+                )
+            if action == "pause":
+                description = data.get("description")
+                if not isinstance(description, str) or not description.strip():
+                    raise ValueError("description is required")
+                return omega.pause_agent_workflow(
+                    workflow_id, description, str(data.get("severity", "high"))
+                )
+            if action == "resume":
+                return omega.resume_agent_workflow(workflow_id)
+            if action == "cancel":
+                return omega.cancel_agent_workflow(workflow_id)
+            raise UnsupportedSubfunctionOperation(
+                f"Action {action!r} is not available for {subfunction_id} (workflows)"
+            )
+
         if spec.operation == "monitoring" and action == "status":
             if self.omega_control_plane is None:
                 return {"available": False, "reason": "omega_control_plane_not_attached"}
@@ -265,6 +330,6 @@ class CentralCoordinationRuntime:
             return "shared_runtime_connected"
         if operation == "agents" and self.agent_fleet is not None:
             return "shared_runtime_connected"
-        if operation == "monitoring" and self.omega_control_plane is not None:
+        if operation in {"monitoring", "workflows"} and self.omega_control_plane is not None:
             return "shared_runtime_connected"
         return "registered_not_connected"
