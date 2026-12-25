@@ -1,0 +1,41 @@
+.omega-adaptive{--omega-accent:#1766a8;position:relative;display:flex;width:100%;min-height:100vh;overflow:hidden;background:#f7fbff;color:#173653}
+.omega-main-pane{min-width:0;min-height:100vh;overflow:auto;flex:0 0 auto}
+.omega-settings-pane{box-sizing:border-box;min-width:220px;max-width:75%;min-height:100vh;flex:0 0 auto;overflow:auto;padding:22px 18px;background:#fff;border-left:1px solid #dce7f1;box-shadow:-8px 0 24px rgba(20,54,86,.06)}
+.omega-splitter{position:relative;z-index:5;flex:0 0 14px;display:grid;place-items:center;padding:0;border:0;background:#e8f1f9;cursor:col-resize;touch-action:none}
+.omega-splitter span{width:4px;height:42px;border-radius:5px;background:var(--omega-accent);box-shadow:0 0 0 4px #1766a814}
+.omega-splitter:hover{background:#d8e9f8}
+.omega-settings-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:18px;border-bottom:1px solid #e6edf4}
+.omega-settings-header small{font-size:9px;letter-spacing:.13em;color:#6b88a2;font-weight:700}
+.omega-settings-header h2{margin:6px 0 0;font-size:21px;color:#153a5c}
+.omega-icon-button{border:0;background:#eff5fa;color:#345a79;width:32px;height:32px;border-radius:9px;font-size:22px;cursor:pointer}
+.omega-device-pill{margin:14px 0;padding:10px 12px;border-radius:9px;background:#eef6fc;color:#57738c;font-size:11px}
+.omega-device-pill strong{color:#145c99}
+.omega-setting-group{padding:16px 0;border-bottom:1px solid #edf1f5}
+.omega-setting-group h3{margin:0 0 12px;font-size:13px;color:#234867}
+.omega-setting-group p{font-size:11px;line-height:1.55;color:#6b8093}
+.omega-field-label{display:flex;justify-content:space-between;gap:8px;margin:9px 0;color:#526d85;font-size:11px}
+.omega-field-label strong{color:var(--omega-accent)}
+.omega-setting-group input[type=range]{width:100%;accent-color:var(--omega-accent)}
+.omega-setting-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.omega-setting-actions button,.omega-reset-button{border:1px solid #d7e3ed;border-radius:7px;background:#fff;color:#48647e;padding:8px 10px;font-size:10px;cursor:pointer}
+.omega-setting-actions button.active{border-color:var(--omega-accent);background:#edf6fd;color:var(--omega-accent)}
+.omega-check{display:flex;align-items:center;gap:8px;margin-top:12px;color:#526d85;font-size:11px}
+.omega-check input{accent-color:var(--omega-accent)}
+.omega-color{width:48px;height:32px;padding:2px;border:1px solid #d7e3ed;border-radius:7px;background:#fff}
+.omega-save-button{width:100%;border:0;border-radius:8px;background:var(--omega-accent);color:#fff;padding:11px 12px;font-size:11px;font-weight:700;cursor:pointer}
+.omega-reset-button{width:100%;margin-top:8px}
+.omega-local-note{margin-top:18px;color:#8aa0b4;font-size:9px;letter-spacing:.08em}
+.omega-open-settings{position:fixed;z-index:20;right:14px;bottom:14px;border:1px solid #cbdceb;border-radius:999px;background:#fff;color:#145c99;padding:11px 15px;box-shadow:0 8px 25px #183e5d20;font-size:11px;font-weight:700;cursor:pointer}
+.omega-dragging,.omega-dragging *{user-select:none;cursor:col-resize!important}
+.omega-phone{display:flex;flex-direction:column}
+.omega-phone .omega-main-pane{width:100%;min-height:0}
+.omega-phone .omega-settings-pane{width:100%;max-width:none;min-width:0;min-height:0;border-left:0;border-top:1px solid #dce7f1;box-shadow:0 -8px 24px rgba(20,54,86,.06)}
+.omega-phone .omega-splitter{flex:0 0 14px;cursor:row-resize}
+.omega-phone .omega-splitter span{width:42px;height:4px}
+.omega-phone.omega-stacked .omega-settings-pane{height:auto}
+.omega-tablet .omega-settings-pane{min-width:230px}
+.omega-adaptive .landing{min-height:100%}
+.omega-adaptive .landing-header{position:sticky;top:0;z-index:10}
+.omega-adaptive .landing-hero{min-height:440px}
+.omega-adaptive.omega-compact .landing-section{padding-top:55px;padding-bottom:55px}
+@media(max-width:680px){.omega-settings-pane{padding:16px}.omega-phone .landing-header{position:relative}.omega-open-settings{bottom:10px;right:10px}}
