@@ -24,8 +24,12 @@ def test_omega_services_are_initialized_only_when_first_requested(tmp_path):
     fleet = omega.agent_fleet
 
     assert fleet is not None
-    assert omega._services_initialized is True
     assert "agent_fleet" in omega.__dict__
+    assert omega._services_initialized is False
+    assert "runtimes" not in omega._initialized_service_groups
+
+    _ = omega.subfunction_runtime
+    assert omega._services_initialized is True
 
 
 def test_omega_registers_and_enables_persistent_control_authority(tmp_path):
