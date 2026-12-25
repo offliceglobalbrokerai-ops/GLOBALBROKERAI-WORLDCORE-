@@ -204,15 +204,9 @@ class CentralCoordinationRuntime:
         if self.omega_control_plane is None:
             raise RuntimeError("OMEGA Decision Center is not attached")
         self.capability_runtime.omega_control_plane = self.omega_control_plane
-        if expected_revision is not None:
-            current = self.omega_control_plane.decision_center.store.get(tenant_id, case_id)
-            revision = current["revision"] if current else 0
-            if expected_revision != revision:
-                raise ValueError(
-                    f"revision conflict: expected {expected_revision}, current {revision}"
-                )
         return self.capability_runtime.execute_decision_center_capability(
-            subfunction_id, tenant_id=tenant_id, case_id=case_id, payload=payload
+            subfunction_id, tenant_id=tenant_id, case_id=case_id,
+            payload=payload, expected_revision=expected_revision,
         )
 
     def execute_decision_center_chain(
