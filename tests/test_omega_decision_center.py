@@ -42,7 +42,7 @@ def test_tenant_state_and_evidence_are_isolated(tmp_path):
     runtime.execute('002.001', tenant_id='tenant-a', case_id='same', payload={'value': 'A', 'subject': 'Tenant A', 'owner': 'operator', 'source': 'test'})
     runtime.execute('002.001', tenant_id='tenant-b', case_id='same', payload={'value': 'B', 'subject': 'Tenant B', 'owner': 'operator', 'source': 'test'})
     assert runtime.store.get('tenant-a', 'same')['state']['last_input_summary']['input']['value'] == 'A'
-    assert runtime.store.get('tenant-b', 'same')['state']['last_payload']['value'] == 'B'
+    assert runtime.store.get('tenant-b', 'same')['state']['last_input_summary']['input']['value'] == 'B'
     assert len(runtime.store.events('tenant-a', 'same')) == 1
     assert len(runtime.store.events('tenant-b', 'same')) == 1
 
