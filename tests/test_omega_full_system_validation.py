@@ -67,7 +67,7 @@ def test_omega_has_exactly_ten_functions_and_one_thousand_linked_subfunctions(om
     report = omega.list_functions()
     assert report["main_function_count"] == 10
     assert report["total_subfunction_count"] == 1000
-    assert report["validation"]["valid"] is True
+    assert report["all_links_valid"] is True
     items = _all_registry_items(omega)
     ids = [row["function_id"] for _, _, row in items]
     assert len(ids) == 1000
