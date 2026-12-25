@@ -151,6 +151,21 @@ export type IntelligenceApproval = { approval_id: string; action: string; status
 export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 
+
+export type OmegaWorldTestXStatus = {
+  software: string; suite: string; suite_available: boolean; runner_available: boolean;
+  declared_test_count: number; ready: boolean; execution: string; latest_report_available: boolean;
+};
+export type OmegaWorldTestXReport = {
+  status: string; started_at: string; finished_at: string; duration_seconds: number;
+  counts: Record<string, number>; collected_result_count: number;
+  tests: Array<{ nodeid: string; phase: string; outcome: string; duration_seconds: number; message: string }>;
+  limitations: string[];
+};
+export type OmegaWorldTestXRun = {
+  report: OmegaWorldTestXReport; process_exit_code: number; stdout: string; stderr: string;
+};
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -166,6 +181,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  omegaWorldTestXStatus: () => request<OmegaWorldTestXStatus>("/omega-world-test-x/status"),
+  omegaWorldTestXLatest: () => request<{ report: OmegaWorldTestXReport }>("/omega-world-test-x/latest"),
+  omegaWorldTestXRun: () => request<OmegaWorldTestXRun>("/omega-world-test-x/run", { method: "POST" }),
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
   omegaEvaluateDecision: (payload: { subject: string; options: Array<Record<string, unknown>>; budget?: number }) => request<OmegaDecisionEvaluation>("/omega/decisions/evaluate", { method: "POST", body: JSON.stringify(payload) }),
