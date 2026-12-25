@@ -58,7 +58,7 @@ class OmegaExternalApprovalCreate(BaseModel):
     connector_id: str = Field(min_length=2, max_length=63, pattern="^[a-z][a-z0-9_-]+$")
     method: str = Field(pattern="^(POST|PUT|PATCH|DELETE)$")
     path: str = Field(min_length=1, max_length=1000, pattern="^/[A-Za-z0-9._~/-]*$")
-    expires_at: str | None = Field(default=None, max_length=40)
+    expires_at: str = Field(min_length=20, max_length=40)
 
 class OmegaExternalApprovalDecision(BaseModel):
     identity_assertion: dict[str, object]
@@ -708,6 +708,7 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @application.post("/omega/integrations/approvals", tags=["omega"])
     def omega_create_external_approval(payload: OmegaExternalApprovalCreate) -> dict[str, object]:
         if payload.path.startswith("//") or any(
@@ -731,6 +732,7 @@ def create_app(
 
     @application.get("/omega/integrations/approvals/{case_id}", tags=["omega"])
     def omega_get_external_approval(case_id: str) -> dict[str, object]:
+        omega._require_authority()
         case = omega.decision_function_runtime.approvals.get(case_id)
         if case is None:
             raise HTTPException(status_code=404, detail="Approval case not found")
