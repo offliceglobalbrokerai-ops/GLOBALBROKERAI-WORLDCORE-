@@ -342,6 +342,7 @@ class OmegaDecisionCenter:
         """Reuse OMEGA's deterministic task prioritizer and persist its audit result."""
         from worldcore.omega_decision import OmegaDecisionEngine
         result = OmegaDecisionEngine().prioritize_tasks(tasks)
+        result["next_task_id"] = result["recommended_next_task_id"]
         saved = self.store.apply(tenant_id, case_id, "002.181",
                                  {"task_prioritization": result,
                                   "execution_authorized": False}, None)
