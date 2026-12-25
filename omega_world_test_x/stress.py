@@ -25,7 +25,8 @@ def run_registry_stress(
         raise ValueError(f"iterations must be between 1 and {MAX_ITERATIONS}")
 
     lock = Lock()
-    start_barrier = Barrier(workers)
+    effective_workers = min(workers, iterations)
+    start_barrier = Barrier(effective_workers)
     active = 0
     peak_active = 0
     latencies: list[float] = []
@@ -35,8 +36,9 @@ def run_registry_stress(
         with lock:
             active += 1
             peak_active = max(peak_active, active)
+        started = None
         try:
-            if index < workers:
+            if index < effective_workers:
                 start_barrier.wait(timeout=5)
             started = perf_counter()
             sequence = (index % 100) + 1
@@ -45,7 +47,7 @@ def run_registry_stress(
                 raise AssertionError(f"Registry lookup failed for sequence {sequence}")
             return sequence
         finally:
-            elapsed = perf_counter() - started if "started" in locals() else 0.0
+            elapsed = perf_counter() - started if started is not None else 0.0
             with lock:
                 latencies.append(elapsed)
                 active -= 1
