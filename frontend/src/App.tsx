@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type EntitlementCatalogue, type Plugin, type Task } from "./api";
 import PicoPanel from "./PicoPanel";
 import IntelligencePanel from "./IntelligencePanel";
+import OrchestratorPanel from "./OrchestratorPanel";
 import LandingPage from "./LandingPage";
 
 type Snapshot = {
@@ -148,6 +149,7 @@ function Dashboard({ onHome }: { onHome: () => void }) {
         )}
       </section>
 
+      <OrchestratorPanel />
       <PicoPanel />
       <IntelligencePanel />
 
