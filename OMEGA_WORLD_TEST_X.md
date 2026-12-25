@@ -1,20 +1,35 @@
 # OMEGA WORLD TEST X
 
-OMEGA WORLD TEST X is a local-first acceptance-testing application for the
-OMEGA control plane in GLOBALBROKERAI – WORLD CORE X.
+OMEGA WORLD TEST X is a local-first operator application for testing the OMEGA
+control plane in GLOBALBROKERAI – WORLD CORE X.
 
-It is a separate operator-facing test runner, not part of OMEGA's production
-decision or execution authority. It does not enable external dispatch, cloud
-operations, policy changes, or provider connections.
+It is a separate testing tool, not part of OMEGA's production decision or
+execution authority. It does not enable external dispatch, cloud operations,
+policy changes, or provider connections.
 
-## Current implementation
+## Implemented control-center sections
 
-- Dedicated acceptance-suite runner and structured JSON evidence report.
-- Test outcome, duration, failure details, timestamps and explicit limitations.
-- FastAPI endpoints for runner status, latest in-process report and explicit run.
-- React dashboard panel with clickable run, refresh, result counts and failure details.
-- The API invokes only the fixed repository-owned acceptance suite. No shell
-  command, arbitrary test path or user-supplied process argument is accepted.
+The dashboard exposes allowlisted test profiles:
+
+- **Functional:** OMEGA acceptance, registry/runtime mapping, and individual function suites.
+- **Integration:** central-brain chain, evidence runtime, coordination, context, and connector tests.
+- **Security:** API authorization, kernel hardening, plugin archive/sandbox, and tenant-isolation tests.
+- **Recovery:** database, kernel atomicity, and self-repair tests.
+- **Regression:** the selected OMEGA test suites are rerun together.
+- **Stress:** visibly listed but disabled; no stress/load suite is claimed to exist yet.
+
+A profile is enabled only when every suite declared for it exists in the repository.
+The backend accepts profile identifiers only from the fixed allowlist in
+`omega_world_test_x/profiles.py`; it never accepts arbitrary paths or shell
+commands from the browser.
+
+## Implemented application features
+
+- React dashboard panel embedded in the existing WORLDCORE IDE.
+- Profile selection, run action, refresh, result counts and per-test failure details.
+- FastAPI endpoints for status, latest in-process report and profile execution.
+- Structured JSON evidence with timestamps, profile, suite list, test outcomes,
+  durations, failures and explicit limitations.
 - Concurrent runs are rejected; execution has a 15-minute timeout.
 - No GitHub Actions requirement and no external network calls by the runner.
 
@@ -45,9 +60,10 @@ panel is embedded in the existing WORLDCORE IDE dashboard.
 
 ## API
 
-- `GET /omega-world-test-x/status` — suite and pytest availability.
+- `GET /omega-world-test-x/status` — runner availability and profile readiness.
 - `GET /omega-world-test-x/latest` — latest report held by the current API process.
-- `POST /omega-world-test-x/run` — execute the fixed acceptance suite and return its report.
+- `POST /omega-world-test-x/run` — run the functional profile.
+- `POST /omega-world-test-x/run/{profile_id}` — run one allowlisted profile.
 
 The endpoints follow the same WORLDCORE API bearer-token middleware as the rest
 of the application. Keep the API bound to loopback unless a properly protected
@@ -55,35 +71,22 @@ deployment is deliberately configured.
 
 ## CLI
 
-Run directly from the repository root:
+Run the functional profile:
 
 ```bash
-omega-world-test-x run --repo-root . --report reports/omega-acceptance.json
+omega-world-test-x run --repo-root . --profile functional --report reports/omega-functional.json
 ```
 
-Or:
+Other implemented profiles: `integration`, `security`, `recovery`, and `regression`.
 
-```bash
-python -m omega_world_test_x.cli run --repo-root . --report reports/omega-acceptance.json
-```
-
-Exit codes: 0 = suite passed, 1 = one or more tests failed, 2 = runner/setup
-error. A passing result means only that the currently included acceptance
-suite passed. It is not a penetration-test result, independent audit, or
-formal certification.
-
-## Current test scope
-
-The acceptance suite checks the declared ten-function / one-thousand-entry
-topology, registry-to-runtime mapping, capability declarations, evidence
-lifecycle and audit activity, governance restrictions, execution records,
-security boundaries, unknown identifiers and disabled production mutation
-controls.
+A passing profile means only that the listed tests passed in that run. It is not
+a penetration-test result, independent audit, or formal certification.
 
 ## Explicit limitations
 
-A passing acceptance suite does not prove all 1,000 subfunctions are fully
-implemented. Live provider integration, penetration testing, performance and
-stress campaigns, destructive recovery tests, historical trend analysis,
-signed evidence bundles and independent certification are not claimed as
-implemented by this increment.
+The stress/load profile is not implemented and remains disabled. No throughput,
+concurrency, endurance, or resource-saturation claim is made. Recovery profile
+runs existing non-destructive tests; it is not a destructive disaster-recovery
+campaign. External provider integrations are tested only to the extent covered
+by the repository's existing tests. The tool does not prove that all 1,000
+OMEGA subfunctions are fully implemented.
