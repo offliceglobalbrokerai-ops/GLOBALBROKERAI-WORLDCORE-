@@ -97,8 +97,8 @@ def test_decision_center_is_attached_to_unified_omega_function_catalog(tmp_path)
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_main_functions()
         assert catalog["all_links_valid"] is True
-        assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 500
+        assert catalog["main_function_count"] == 7
+        assert catalog["total_subfunction_count"] == 700
         assert [item["function_id"] for item in catalog["main_functions"]] == [
             "pico.omega.central_brain",
             OMEGA_DECISION_CENTER_ID,
