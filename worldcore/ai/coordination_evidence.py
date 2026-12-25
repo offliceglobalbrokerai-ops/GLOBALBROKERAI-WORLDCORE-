@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
+from uuid import uuid4
 from typing import Any
 
 
@@ -19,7 +20,14 @@ class CoordinationEvidenceStore:
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
         self._lock = RLock()
-        if self.database_path != ":memory:":
+        self._uri = False
+        self._dsn = self.database_path
+        self._anchor = None
+        if self.database_path == ":memory:":
+            self._dsn = f"file:ai_orchestrator_evidence_{uuid4().hex}?mode=memory&cache=shared"
+            self._uri = True
+            self._anchor = sqlite3.connect(self._dsn, uri=True, timeout=10)
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._connect() as connection:
             connection.execute("""
@@ -36,6 +44,40 @@ class CoordinationEvidenceStore:
                     created_at TEXT NOT NULL
                 )
             """)
+            schema = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_orchestrator_evidence'"
+            ).fetchone()
+            if schema is not None and "'started'" not in str(schema["sql"]):
+                # Rebuild the table so databases created by the earlier two-state
+                # ledger can accept the new started/succeeded/failed lifecycle.
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute("DROP TRIGGER IF EXISTS ai_orchestrator_evidence_no_update")
+                connection.execute("DROP TRIGGER IF EXISTS ai_orchestrator_evidence_no_delete")
+                connection.execute("DROP INDEX IF EXISTS idx_ai_orchestrator_evidence_tenant")
+                connection.execute("""
+                    CREATE TABLE ai_orchestrator_evidence_new (
+                        evidence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        tenant_id TEXT NOT NULL,
+                        subfunction_id TEXT NOT NULL,
+                        action TEXT NOT NULL,
+                        outcome TEXT NOT NULL CHECK(outcome IN ('started', 'succeeded', 'failed')),
+                        result_digest TEXT,
+                        error_type TEXT,
+                        previous_hash TEXT NOT NULL,
+                        event_hash TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                """)
+                connection.execute("""
+                    INSERT INTO ai_orchestrator_evidence_new
+                    SELECT evidence_id, tenant_id, subfunction_id, action, outcome,
+                           result_digest, error_type, previous_hash, event_hash, created_at
+                    FROM ai_orchestrator_evidence ORDER BY evidence_id
+                """)
+                connection.execute("DROP TABLE ai_orchestrator_evidence")
+                connection.execute(
+                    "ALTER TABLE ai_orchestrator_evidence_new RENAME TO ai_orchestrator_evidence"
+                )
             connection.execute("""
                 CREATE INDEX IF NOT EXISTS idx_ai_orchestrator_evidence_tenant
                 ON ai_orchestrator_evidence(tenant_id, evidence_id DESC)
@@ -52,7 +94,7 @@ class CoordinationEvidenceStore:
             """)
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection = sqlite3.connect(self._dsn, timeout=10, uri=self._uri)
         connection.row_factory = sqlite3.Row
         return connection
 
