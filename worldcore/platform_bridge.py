@@ -1,11 +1,14 @@
 """Governed boundary between OMEGA and the AI Orchestrator runtime.
 
-The bridge requires an authenticated-principal authorization callback and a
-kernel capability grant. It never trusts a tenant ID supplied only in payload.
+The bridge requires authenticated-principal authorization, a kernel capability
+grant, and a durable idempotency claim before dispatching work.
 """
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
+from threading import RLock
 from typing import Any
 
 from worldcore.platform_contracts import (
@@ -16,6 +19,49 @@ from worldcore.platform_contracts import (
 
 PrincipalAuthorizer = Callable[[str, str, str | None, str], bool]
 IdempotencyClaim = Callable[[str, str], bool]
+
+
+class SQLiteIdempotencyClaimStore:
+    """Atomic persistent idempotency claims, scoped by tenant and key."""
+
+    def __init__(self, database_path: str) -> None:
+        self.database_path = str(database_path)
+        self._lock = RLock()
+        self._connection = sqlite3.connect(
+            self.database_path, timeout=10, check_same_thread=False
+        )
+        self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS worldcore_platform_idempotency (
+                tenant_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, idempotency_key)
+            )
+            """
+        )
+        self._connection.commit()
+
+    def claim(self, tenant_id: str, idempotency_key: str) -> bool:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("tenant_id is required for idempotency claim")
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise ValueError("idempotency_key is required")
+        with self._lock:
+            cursor = self._connection.execute(
+                """
+                INSERT OR IGNORE INTO worldcore_platform_idempotency
+                    (tenant_id, idempotency_key, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (tenant_id, idempotency_key, datetime.now(timezone.utc).isoformat()),
+            )
+            self._connection.commit()
+            return cursor.rowcount == 1
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
 
 
 class GovernedOrchestratorBridge:
@@ -46,7 +92,7 @@ class GovernedOrchestratorBridge:
         self.principal_authorizer = principal_authorizer
         self.idempotency_claim = idempotency_claim
 
-    def dispatch(
+    def _prepare_dispatch(
         self,
         request: ScopedModuleRequest,
         *,
@@ -107,7 +153,41 @@ class GovernedOrchestratorBridge:
         )
         scoped_payload = dict(request.payload)
         scoped_payload["tenant_id"] = request.tenant_id
+        return scoped_payload
+
+    def dispatch(
+        self,
+        request: ScopedModuleRequest,
+        *,
+        subfunction_id: str,
+        action: str,
+    ) -> dict[str, Any]:
+        scoped_payload = self._prepare_dispatch(
+            request, subfunction_id=subfunction_id, action=action
+        )
         result = self.runtime.execute(
+            subfunction_id,
+            action=action,
+            payload=scoped_payload,
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("AI Orchestrator returned a non-object result")
+        return result
+
+    async def dispatch_async(
+        self,
+        request: ScopedModuleRequest,
+        *,
+        subfunction_id: str,
+        action: str,
+    ) -> dict[str, Any]:
+        execute_async = getattr(self.runtime, "execute_async", None)
+        if not callable(execute_async):
+            raise RuntimeError("AI Orchestrator async runtime is unavailable")
+        scoped_payload = self._prepare_dispatch(
+            request, subfunction_id=subfunction_id, action=action
+        )
+        result = await execute_async(
             subfunction_id,
             action=action,
             payload=scoped_payload,
