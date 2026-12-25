@@ -106,7 +106,15 @@ class CentralCoordinationRuntime:
     logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
-    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None, task_worker: Any | None = None, evidence_store: CoordinationEvidenceStore | None = None) -> None:
+    def __init__(
+        self,
+        orchestrator: AIOrchestrator,
+        task_store: TaskStore,
+        agent_fleet: Any | None = None,
+        omega_control_plane: Any | None = None,
+        task_worker: Any | None = None,
+        evidence_store: CoordinationEvidenceStore | None = None,
+    ) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
         self.agent_fleet = agent_fleet
@@ -138,7 +146,9 @@ class CentralCoordinationRuntime:
                 "main_function": "001. AI Orchestrator – Central AI Coordination",
                 "operation": item.operation,
                 "runtime_status": self._runtime_status(item.operation),
-                "capability_handler_registered": item.capability_key in self.capability_runtime.handlers,
+                "capability_handler_registered": (
+                    item.capability_key in self.capability_runtime.handlers
+                ),
             }
             for item in SUBFUNCTIONS
         ]
@@ -151,7 +161,9 @@ class CentralCoordinationRuntime:
         return {
             "main_function": "001. AI Orchestrator – Central AI Coordination",
             "registered_subfunctions": len(SUBFUNCTIONS),
-            "named_subfunctions": sum(bool(item.name and item.description) for item in SUBFUNCTIONS),
+            "named_subfunctions": sum(
+                bool(item.name and item.description) for item in SUBFUNCTIONS
+            ),
             "unique_capability_keys": len({item.capability_key for item in SUBFUNCTIONS}),
             "group_counts": {
                 group: sum(item.group == group for item in SUBFUNCTIONS)
@@ -300,7 +312,10 @@ class CentralCoordinationRuntime:
                 step_id = data.get("step_id")
                 outcome = data.get("outcome")
                 reviewer = data.get("reviewer")
-                if not all(isinstance(value, str) and value.strip() for value in (step_id, outcome, reviewer)):
+                if not all(
+                    isinstance(value, str) and value.strip()
+                    for value in (step_id, outcome, reviewer)
+                ):
                     raise ValueError("step_id, outcome and reviewer are required")
                 return omega.review_agent_workflow_step(
                     workflow_id, step_id, outcome,
@@ -418,7 +433,9 @@ class CentralCoordinationRuntime:
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("prompt must be a non-empty string")
             if not isinstance(routes, list) or not 2 <= len(routes) <= 8:
-                raise ValueError("routes must contain between 2 and 8 explicit provider/model pairs")
+                raise ValueError(
+                    "routes must contain between 2 and 8 explicit provider/model pairs"
+                )
             timeout = data.get("timeout", 60.0)
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
                 raise ValueError("timeout must be a positive number")
@@ -666,7 +683,9 @@ class CentralCoordinationRuntime:
             raise ValueError("workflow_id is required")
         # Tenant ownership is checked before the OMEGA dispatcher can mutate state.
         self.omega_control_plane.get_agent_workflow(workflow_id, tenant_id=tenant_id)
-        result = await self.omega_control_plane.dispatch_agent_workflow(workflow_id, tenant_id=tenant_id)
+        result = await self.omega_control_plane.dispatch_agent_workflow(
+            workflow_id, tenant_id=tenant_id
+        )
         return result
 
     def _runtime_status(self, operation: str) -> str:
