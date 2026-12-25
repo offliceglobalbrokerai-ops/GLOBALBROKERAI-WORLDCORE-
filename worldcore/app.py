@@ -42,7 +42,7 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
-    subfunction_id: str | None = Field(default=None, min_length=8, max_length=8)
+    subfunction_id: str | None = Field(default=None, pattern=r"^ORC-[0-9]{4}$")
 
 
 class SubfunctionStatusUpdate(BaseModel):
