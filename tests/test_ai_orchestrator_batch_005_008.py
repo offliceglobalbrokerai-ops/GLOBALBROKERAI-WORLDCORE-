@@ -204,15 +204,25 @@ def test_domain_records_are_isolated_and_lifecycle_transitions_are_checked():
             runtime.execute(
                 "ai_orchestrator.007.023", {"record_id": record_id}, "tenant-a"
             )
+        scheduled = runtime.execute(
+            "ai_orchestrator.005.002",
+            {"title": "Project task", "data": {"title": "Project task"}},
+            "tenant-a",
+        )
+        task_id = scheduled["result"]["record_id"]
         planned = runtime.execute(
             "ai_orchestrator.005.006",
-            {"record_id": record_id, "scheduled_at": "2026-12-26T09:00:00+01:00"},
-            "tenant-a"
+            {"record_id": task_id, "scheduled_at": "2026-12-26T09:00:00+01:00"},
+            "tenant-a",
         )
         assert planned["status"] == "planned"
+        cancelled = runtime.execute(
+            "ai_orchestrator.005.009", {"record_id": task_id}, "tenant-a"
+        )
+        assert cancelled["status"] == "cancelled"
         with pytest.raises(ValueError):
             runtime.execute(
-                "ai_orchestrator.005.009", {"record_id": record_id}, "tenant-a"
+                "ai_orchestrator.005.008", {"record_id": task_id}, "tenant-a"
             )
     finally:
         runtime.close()
