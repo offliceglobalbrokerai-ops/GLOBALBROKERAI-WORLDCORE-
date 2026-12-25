@@ -26,7 +26,7 @@ def test_records_and_event_history_survive_runtime_restart(tmp_path):
             "ai_orchestrator.005.018", {"record_id": record_id}, "tenant-persist"
         )
         assert history["result"]["status"] == "history"
-        assert any(event["operation"] == "Create schedule" for event in history["result"]["events"])
+        assert any(event["operation"] == "Příjem požadavků: založit úlohu" for event in history["result"]["events"])
     finally:
         second.close()
 
