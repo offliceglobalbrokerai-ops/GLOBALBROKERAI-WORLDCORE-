@@ -68,6 +68,11 @@ def test_task_execution_uses_explicit_fake_provider(tmp_path) -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "succeeded"
     assert response.json()["result"] == "result:hello"
+    history = client.get(f"/tasks/{created['task_id']}/runs")
+    assert history.status_code == 200
+    assert len(history.json()["runs"]) == 1
+    assert history.json()["runs"][0]["status"] == "succeeded"
+    assert history.json()["runs"][0]["result"] == "result:hello"
     assert client.post(f"/tasks/{created['task_id']}/run").status_code == 409
 
 
@@ -110,6 +115,18 @@ def test_task_account_session_works_when_operator_api_token_is_configured(tmp_pa
     assert response.status_code == 201
     assert client.get("/tasks").status_code == 200
 
+
+
+def test_task_run_history_is_not_visible_to_another_account(tmp_path):
+    app = create_app(tmp_path / "run-history-isolation.sqlite3")
+    first = account_client(app)
+    created = first.post(
+        "/tasks", json={"prompt": "private", "provider": "ollama", "model": "qwen"}
+    ).json()
+    assert first.get(f"/tasks/{created['task_id']}/runs").status_code == 200
+
+    second = account_client(app)
+    assert second.get(f"/tasks/{created['task_id']}/runs").status_code == 404
 
 
 def test_task_api_persists_optional_subfunction_selection(tmp_path):
