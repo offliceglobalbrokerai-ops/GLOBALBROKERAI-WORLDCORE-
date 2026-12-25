@@ -326,6 +326,11 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
+        if request.url.path.startswith("/omega/integrations/") and not admin_token:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "WORLDCORE_API_TOKEN must be configured for external integrations"},
+            )
         if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
