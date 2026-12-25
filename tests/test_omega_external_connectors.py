@@ -151,3 +151,25 @@ def test_omega_control_plane_records_external_connector_activity(tmp_path, monke
     assert activity[0]["details"]["secret_values_exposed"] is False
     events = omega.kernel.list_events(limit=20)
     assert "omega.integration.external_connector.called" in str(events)
+
+
+def test_omega_audits_failed_connector_attempts_without_secret_data(tmp_path, monkeypatch):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-external-connectors-failed.sqlite3"))
+
+    def fail(**kwargs):
+        raise ExternalConnectorError("Connector is not fully configured")
+
+    monkeypatch.setattr(omega.external_connector_transport, "call", fail)
+    with pytest.raises(ExternalConnectorError):
+        omega.call_external_connector("missing_api", "GET", "/health")
+
+    activity = omega.evidence_function_runtime.list_activity(
+        "omega.integration_communication_center.080"
+    )
+    assert activity[0]["outcome"] == "failed"
+    assert activity[0]["details"]["error_type"] == "ExternalConnectorError"
+    assert activity[0]["details"]["secret_values_exposed"] is False
+    assert "Connector is not fully configured" not in str(activity[0]["details"])
