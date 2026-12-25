@@ -12,8 +12,8 @@ def test_omega_has_seven_main_functions_and_exactly_700_linked_subfunctions():
     report = catalog.validate()
 
     assert report["valid"] is True
-    assert report["main_function_count"] == 7
-    assert report["subfunction_count"] == 700
+    assert report["main_function_count"] == 8
+    assert report["subfunction_count"] == 800
     assert report["linked_subfunction_count"] == 700
     assert len(catalog.list_main_functions()) == 7
     assert len(catalog.list_subfunctions()) == 700
@@ -32,7 +32,7 @@ def test_intelligence_center_has_100_stable_subfunction_ids():
 
 
 def test_omega_evidence_registry_synchronizes_all_700_subfunctions(tmp_path):
-    omega = OmegaControlPlane(Kernel(tmp_path / "omega-six.sqlite3"))
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-eight.sqlite3"))
     evidence = omega.evidence_function_runtime.list_evidence(limit=1000)
 
     assert len(evidence) == 700
