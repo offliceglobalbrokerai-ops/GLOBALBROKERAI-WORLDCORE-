@@ -495,6 +495,7 @@ class CapabilityExecutionRuntime:
                 nodes.update((source, target))
             visiting: set[str] = set()
             visited: set[str] = set()
+            execution_order: list[str] = []
             def visit(node: str) -> None:
                 if node in visiting:
                     raise ValueError("workflow step dependency graph contains a cycle")
@@ -505,12 +506,13 @@ class CapabilityExecutionRuntime:
                     visit(dependency)
                 visiting.remove(node)
                 visited.add(node)
-            for node in nodes:
+                execution_order.append(node)
+            for node in sorted(nodes):
                 visit(node)
             return self._result(
                 definition, tenant_id, "dependency_plan_validated",
                 step_count=len(nodes), edge_count=len(edges),
-                execution_order=sorted(visited),
+                execution_order=execution_order,
             )
 
         if verb == "Disagreement Detection" and definition.handler_domain == "collaboration":
