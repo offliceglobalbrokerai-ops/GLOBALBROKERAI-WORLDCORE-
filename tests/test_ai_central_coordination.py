@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from dataclasses import dataclass
 
 import pytest
@@ -12,6 +13,7 @@ from worldcore.ai.central_coordination import (
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse
 from worldcore.database import TaskStore
+from worldcore.ai.coordination_evidence import CoordinationEvidenceStore
 from worldcore.omega_coordination import OmegaWorkflowStore
 
 
@@ -347,8 +349,8 @@ def test_async_workflow_dispatch_checks_tenant_before_execution(runtime):
                 raise KeyError("Workflow not found")
             return {"workflow_id": workflow_id, "tenant_id": tenant_id}
 
-        async def dispatch_agent_workflow(self, workflow_id):
-            self.dispatched.append(workflow_id)
+        async def dispatch_agent_workflow(self, workflow_id, tenant_id=None):
+            self.dispatched.append((workflow_id, tenant_id))
             return {"workflow_id": workflow_id, "status": "completed"}
 
     omega = FakeOmega()
@@ -361,7 +363,7 @@ def test_async_workflow_dispatch_checks_tenant_before_execution(runtime):
         )
     )
     assert result == {"workflow_id": "wf-owned", "status": "completed"}
-    assert omega.dispatched == ["wf-owned"]
+    assert omega.dispatched == [("wf-owned", "tenant-A")]
     with pytest.raises(KeyError):
         asyncio.run(
             runtime.execute_async(
@@ -536,3 +538,64 @@ def test_task_distribution_inspection_and_summary_are_tenant_scoped(runtime):
             action="inspect",
             payload={"tenant_id": "tenant-B", "task_id": task["task_id"]},
         )
+
+
+def test_catalog_has_500_unique_named_capabilities(runtime):
+    items = runtime.list_subfunctions()
+    assert len(items) == 500
+    assert len({item["name"] for item in items}) == 500
+    assert len({item["capability_key"] for item in items}) == 500
+    assert all(item["description"] and item["capability_action"] for item in items)
+    assert {item["group"] for item in items} == {
+        "Central AI Control",
+        "AI Systems Coordination",
+        "Request Management",
+        "Process Coordination",
+        "Model Collaboration Control",
+        "AI Agent Coordination",
+        "Central Task Distribution",
+        "Priority & Dependency Control",
+        "Workflow Coordination",
+        "Central Oversight & Control",
+    }
+
+
+def test_execution_records_started_and_successful_evidence(runtime):
+    runtime.execute(
+        "001.001", action="status", payload={"tenant_id": "tenant-A"}
+    )
+    entries = runtime.evidence_store.list(tenant_id="tenant-A", limit=10)
+    assert [item["outcome"] for item in entries] == ["succeeded", "started"]
+    assert all(item["subfunction_id"] == "001.001" for item in entries)
+    assert runtime.evidence_store.verify()["valid"] is True
+
+
+def test_failed_execution_is_recorded_and_evidence_is_tenant_scoped(runtime):
+    with pytest.raises(UnknownSubfunction):
+        runtime.execute(
+            "001.501", action="inspect", payload={"tenant_id": "tenant-A"}
+        )
+    assert [item["outcome"] for item in runtime.evidence_store.list(
+        tenant_id="tenant-A", limit=10
+    )] == ["failed", "started"]
+    assert runtime.evidence_store.list(tenant_id="tenant-B", limit=10) == []
+    assert runtime.evidence_store.verify()["valid"] is True
+
+
+def test_evidence_ledger_rejects_mutation(tmp_path):
+    path = tmp_path / "evidence.db"
+    store = CoordinationEvidenceStore(path)
+    store.append(
+        tenant_id="tenant-A", subfunction_id="001.001", action="inspect",
+        outcome="started",
+    )
+    with sqlite3.connect(path) as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE ai_orchestrator_evidence SET action='tampered' WHERE evidence_id=1"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM ai_orchestrator_evidence WHERE evidence_id=1"
+            )
+    assert store.verify()["valid"] is True
