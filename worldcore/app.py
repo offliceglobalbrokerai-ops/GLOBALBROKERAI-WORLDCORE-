@@ -2001,9 +2001,15 @@ def create_app(
             if action == "review_step":
                 data["reviewer"] = str(user["user_id"])
         try:
+            kernel.require_capability(
+                application.state.ai_runtime_module_id,
+                application.state.ai_runtime_capability,
+            )
             return application.state.ai_central_coordination.execute(
                 subfunction_id, action=action, payload=data
             )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         except UnknownSubfunction as exc:
             raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
         except KeyError as exc:
@@ -2029,9 +2035,15 @@ def create_app(
         data = dict(data)
         data["tenant_id"] = str(user["user_id"])
         try:
+            kernel.require_capability(
+                application.state.ai_runtime_module_id,
+                application.state.ai_runtime_capability,
+            )
             return await application.state.ai_central_coordination.execute_async(
                 subfunction_id, action=action, payload=data
             )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="AI runtime execution is not authorized") from exc
         except UnknownSubfunction as exc:
             raise HTTPException(status_code=404, detail="Unknown AI Orchestrator subfunction") from exc
         except KeyError as exc:
