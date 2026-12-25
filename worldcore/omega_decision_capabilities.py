@@ -256,12 +256,19 @@ def execute_group(group: int, sequence: int, name: str, payload: dict[str, Any],
                        "identity_verified": verified, "execution_authorized": False,
                        "human_approval_required": not verified})
     elif group == 15:
-        approved = state.get("approval_state") == "approved"
+        requested_approval_id = _text(payload, "approval_case_id")
+        approved = (
+            state.get("approval_state") == "approved"
+            and bool(state.get("approval_case_id"))
+            and requested_approval_id == state.get("approval_case_id")
+        )
         if not approved:
             result.update({"plan_created": False, "status": "blocked_pending_approval",
-                           "reason": "verified approval is required before execution planning"})
+                           "reason": "a matching verified approval_case_id is required before execution planning",
+                           "approval_required": True})
         else:
             result.update({"plan_created": True, "plan_id": str(uuid4()),
+                           "approval_case_id": requested_approval_id,
                            "tasks": _list(payload, "tasks"), "assignees": _list(payload, "assignees"),
                            "resources": _list(payload, "resources"), "schedule": _list(payload, "schedule"),
                            "execution_started": False})
