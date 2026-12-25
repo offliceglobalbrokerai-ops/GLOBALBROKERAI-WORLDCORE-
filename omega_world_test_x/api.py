@@ -27,7 +27,7 @@ _LATEST_REPORT: dict[str, Any] | None = None
 
 @router.get("/omega-world-test-x/status")
 def omega_world_test_x_status() -> dict[str, Any]:
-    """Report whether the fixed acceptance suite and pytest runner are available."""
+    """Report runner availability and readiness of the allowlisted profiles."""
     suite_available = _ACCEPTANCE_SUITE.is_file()
     pytest_available = importlib.util.find_spec("pytest") is not None
     test_count = 0
@@ -43,7 +43,7 @@ def omega_world_test_x_status() -> dict[str, Any]:
         "runner_available": pytest_available,
         "declared_test_count": test_count,
         "ready": suite_available and pytest_available,
-        "execution": "local fixed-suite subprocess",
+        "execution": "local allowlisted profile subprocess",
         "latest_report_available": _LATEST_REPORT is not None,
         "profiles": describe_profiles(_REPOSITORY_ROOT / "tests"),
     }
@@ -58,7 +58,7 @@ def omega_world_test_x_latest() -> dict[str, Any]:
 
 
 def _execute_profile(profile_id: str) -> dict[str, Any]:
-    """Run only the repository-owned OMEGA acceptance suite and return its evidence."""
+    """Run only the repository-owned suites for one allowlisted profile and return evidence."""
     global _LATEST_REPORT
     try:
         suite_paths(profile_id, _REPOSITORY_ROOT / "tests")
