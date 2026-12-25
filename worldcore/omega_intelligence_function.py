@@ -208,7 +208,7 @@ class OmegaIntelligenceFunctionRuntime:
         services = snapshot["initialized_services"]
         registered = snapshot["function_graph"]
         findings = []
-        if not snapshot["audit_integrity"].get("valid", False):
+        if not snapshot["audit_integrity"].get("ok", False):
             findings.append({"severity": "critical", "code": "audit_integrity_failed"})
         if conflicts:
             findings.append({"severity": "high", "code": "open_context_conflicts",
@@ -253,7 +253,7 @@ class OmegaIntelligenceFunctionRuntime:
             recommendations.append("Review module registration and dependency coverage.")
         if snapshot["service_count"] < 1:
             recommendations.append("Bind and verify required native services.")
-        if not snapshot["audit_integrity"].get("valid", False):
+        if not snapshot["audit_integrity"].get("ok", False):
             recommendations.append("Stop change proposals and investigate audit integrity.")
         if not recommendations:
             recommendations.append("Collect workload-specific baseline metrics before optimizing.")
