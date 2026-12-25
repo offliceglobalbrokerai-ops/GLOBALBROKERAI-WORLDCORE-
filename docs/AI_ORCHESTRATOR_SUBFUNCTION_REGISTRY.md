@@ -2,9 +2,7 @@
 
 ## Purpose
 
-The 1,000-entry AI model-management catalogue is intended to be governed through
-OMEGA Evidence & Subfunction Control Center. A catalogue entry is a traceable
-requirement, not proof that its behavior exists.
+The 1,000-entry AI Orchestrator catalogue is governed through a persistent evidence registry intended to integrate with OMEGA Evidence & Subfunction Control Center. A catalogue entry is a traceable requirement, not proof that its behavior exists.
 
 ## Current implementation
 
@@ -28,22 +26,17 @@ requirement, not proof that its behavior exists.
 - `GET /ai/orchestrator/subfunctions?area_id=...&status=...&limit=100&offset=0`
 - `GET /ai/orchestrator/subfunctions/{subfunction_id}`
 - `GET /ai/orchestrator/subfunctions/{subfunction_id}/audit`
+- `POST /ai/orchestrator/subfunctions/{subfunction_id}/status` (requires `WORLDCORE_API_TOKEN` and implementation/test evidence)
 
 ## Integration boundary
 
-The registry uses the same SQLite database file as WORLDCORE and is initialized
-with the application. This is the persistence foundation for the OMEGA evidence
-integration. It does not yet write into OMEGA's own evidence journal, and the
-1,000 catalogue definitions have not yet been seeded. Those are explicit
-remaining tasks; an empty registry must never be reported as 1,000 implemented
-functions.
+The registry uses the same SQLite database file as WORLDCORE and is initialized with the application. The canonical catalogue seeds exactly 1,000 planned entries: 10 domains × 10 managed object types × 10 lifecycle operations. Startup seeding is idempotent and preserves lifecycle evidence. The Orchestrator rejects entries until their status is `verified`. The OMEGA component is a Git submodule; its current checked-in code exposes an offline code-integration prototype, not a compatible Evidence & Subfunction Control Center API. Therefore direct writes into OMEGA's authoritative journal remain an explicit integration blocker. No catalogue entry is marked implemented or verified merely because it was seeded.
 
 ## Remaining work
 
-1. Import all 1,000 approved definitions with stable IDs and validated
-   dependencies.
-2. Connect lifecycle changes to OMEGA's authoritative evidence journal.
-3. Add role-gated administrative status changes and approval workflow.
-4. Add per-entry automated tests and implementation evidence.
+1. Confirm and refine the 1,000-entry taxonomy with the product owner.
+2. Implement each subfunction's actual behavior and per-entry automated tests.
+3. Integrate with OMEGA's authoritative evidence journal once that API is defined.
+4. Replace the single configured administrator token with role-based reviewer/admin permissions.
 5. Connect catalogue browsing and status controls to WORLDCORE IDE.
 6. Verify backend tests and frontend build locally; no GitHub Actions are used.
