@@ -2,7 +2,7 @@
 
 ## Canonical structure
 
-OMEGA is one central control plane, not a collection of independent OMEGA applications.
+OMEGA is one public main function and one central control plane, not a collection of independent OMEGA applications. The ten specialist areas are internal capability domains, not separate top-level OMEGA functions.
 The canonical implementation is `worldcore.omega.OmegaControlPlane`, which owns one
 validated `OmegaMainFunctionRegistry`, all ten specialist registries, their runtimes,
 and the shared evidence/audit integration.
@@ -13,9 +13,9 @@ registry scope, not a claim that every capability is independently production-re
 Do not silently expand this count to 12/1,200: functions 011 and 012 require a separately
 approved purpose and implementation plan before they are added.
 
-## The ten functions
+## The ten internal capability domains
 
-| ID | Main function | Responsibility |
+| Domain ID | Internal capability domain | Responsibility |
 |---|---|---|
 | 001 | PICO – OMEGA Central Brain | Central request intake, routing and coordination |
 | 002 | OMEGA – Decision & Approval Center | Decision analysis, approval cases and review gates |
