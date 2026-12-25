@@ -7,16 +7,16 @@ from worldcore.omega_intelligence_function_registry import (
 from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
 
 
-def test_omega_has_eight_main_functions_and_exactly_800_linked_subfunctions():
+def test_omega_has_eight_main_functions_and_exactly_900_linked_subfunctions():
     catalog = OmegaMainFunctionRegistry()
     report = catalog.validate()
 
     assert report["valid"] is True
-    assert report["main_function_count"] == 8
-    assert report["subfunction_count"] == 800
-    assert report["linked_subfunction_count"] == 800
-    assert len(catalog.list_main_functions()) == 8
-    assert len(catalog.list_subfunctions()) == 800
+    assert report["main_function_count"] == 9
+    assert report["subfunction_count"] == 900
+    assert report["linked_subfunction_count"] == 900
+    assert len(catalog.list_main_functions()) == 9
+    assert len(catalog.list_subfunctions()) == 900
 
 
 def test_intelligence_center_has_100_stable_subfunction_ids():
@@ -31,14 +31,14 @@ def test_intelligence_center_has_100_stable_subfunction_ids():
     assert all(item["parent_function_id"] == OMEGA_INTELLIGENCE_CENTER_ID for item in items)
 
 
-def test_omega_evidence_registry_synchronizes_all_800_subfunctions(tmp_path):
+def test_omega_evidence_registry_synchronizes_all_900_subfunctions(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "omega-eight.sqlite3"))
     evidence = omega.evidence_function_runtime.list_evidence(limit=1000)
 
-    assert len(evidence) == 800
+    assert len(evidence) == 900
     assert omega.validate_all_function_links()["valid"] is True
-    assert omega.validate_all_function_links()["main_function_count"] == 8
-    assert omega.validate_all_function_links()["total_subfunction_count"] == 800
+    assert omega.validate_all_function_links()["main_function_count"] == 9
+    assert omega.validate_all_function_links()["total_subfunction_count"] == 900
 
 
 def test_intelligence_request_uses_native_handler_and_records_evidence(tmp_path):
