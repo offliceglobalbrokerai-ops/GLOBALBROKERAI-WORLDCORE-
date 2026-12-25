@@ -466,14 +466,41 @@ class CentralCoordinationRuntime:
                 f"Action {action!r} is not available for {subfunction_id} (priority)"
             )
 
-        if spec.operation == "tasks" and action == "list":
-            limit = data.get("limit", 50)
-            if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
-                raise ValueError("limit must be an integer between 1 and 500")
+        if spec.operation == "tasks":
             tenant_id = data.get("tenant_id")
             if not isinstance(tenant_id, str) or not tenant_id.strip():
                 raise ValueError("tenant_id is required and must be a non-empty string")
-            return {"tasks": self.task_store.list_tasks(limit=limit, tenant_id=tenant_id)}
+            if action == "list":
+                limit = data.get("limit", 50)
+                if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+                    raise ValueError("limit must be an integer between 1 and 500")
+                return {"tasks": self.task_store.list_tasks(limit=limit, tenant_id=tenant_id)}
+            if action == "inspect":
+                task_id = data.get("task_id")
+                if not isinstance(task_id, str) or not task_id.strip():
+                    raise ValueError("task_id is required")
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("Task not found in tenant")
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                )
+                return {"task": task, "dependencies": dependencies}
+            if action == "queue_summary":
+                tasks = self.task_store.list_tasks(limit=500, tenant_id=tenant_id)
+                status_counts: dict[str, int] = {}
+                priority_counts: dict[str, int] = {}
+                for task in tasks:
+                    status = str(task["status"])
+                    priority = str(task.get("priority", 0))
+                    status_counts[status] = status_counts.get(status, 0) + 1
+                    priority_counts[priority] = priority_counts.get(priority, 0) + 1
+                return {
+                    "tenant_id": tenant_id,
+                    "task_count": len(tasks),
+                    "status_counts": status_counts,
+                    "priority_counts": priority_counts,
+                }
 
         raise UnsupportedSubfunctionOperation(
             f"Action {action!r} is not available for {subfunction_id} ({spec.operation})"
