@@ -8,7 +8,7 @@
   "new_integration_branch": "integration/worldcore-unified-tree-20261225",
   "snapshot": {
     "branch_count": 183,
-    "open_pull_request_count": 28,
+    "open_pull_request_count": 29,
     "submodule_count": 11,
     "main_tree_entries": 199,
     "main_tree_truncated": false
