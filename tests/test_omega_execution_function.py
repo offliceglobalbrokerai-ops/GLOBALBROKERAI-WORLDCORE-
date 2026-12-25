@@ -25,13 +25,13 @@ def test_execution_center_is_connected_to_global_catalog(tmp_path):
     try:
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_functions()
-        assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 500
+        assert catalog["main_function_count"] == 7
+        assert catalog["total_subfunction_count"] == 700
         assert catalog["all_links_valid"] is True
         validation = omega.validate_all_function_links()
         assert validation["valid"] is True
-        assert validation["main_function_count"] == 5
-        assert validation["total_subfunction_count"] == 500
+        assert validation["main_function_count"] == 7
+        assert validation["total_subfunction_count"] == 700
     finally:
         kernel.close()
 
