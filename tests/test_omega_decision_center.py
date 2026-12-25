@@ -296,3 +296,59 @@ def test_runtime_rejects_reserved_identity_assertions_without_provider(tmp_path)
             payload={"action": "approve", "_identity_verified": True,
                      "_approver_id": "attacker"},
         )
+
+
+def test_all_500_capability_ids_dispatch_without_missing_contracts(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "all-500-dispatch.db")
+    payload = {
+        "subject": "Pre-test decision",
+        "problem": "Validate every registered decision capability",
+        "owner": "operator",
+        "source": "pretest",
+        "sources": [{"id": "source-1", "verified": True}],
+        "source_checks": [{"verified": True}],
+        "facts": ["confirmed fact"],
+        "assumptions": ["bounded assumption"],
+        "unknowns": [],
+        "contradictions": [],
+        "options": [
+            {"option_id": "option-a", "title": "Option A", "impact": 4,
+             "confidence": 0.9, "reversibility": 5, "risk": 1, "cost": 10,
+             "evidence_refs": ["evidence:a"]},
+            {"option_id": "option-b", "title": "Option B", "impact": 3,
+             "confidence": 0.8, "reversibility": 4, "risk": 2, "cost": 8,
+             "evidence_refs": ["evidence:b"]},
+        ],
+        "risks": [{"probability": 1, "severity": 1}],
+        "baseline": 100,
+        "costs": [{"amount": 10}],
+        "benefits": [{"amount": 20}],
+        "budget": 100,
+        "tasks": [{"task_id": "task-1", "duration": 2}],
+        "policy_checks": [{"passed": True}],
+        "opinions": [{"position": "approve"}],
+        "metrics": [{"name": "quality", "target": 90}],
+        "actual": {"quality": 85},
+        "targets": {"quality": 90},
+        "changes": [{"field": "description"}],
+        "expected_value": 10,
+        "actual_value": 12,
+        "integration_checks": [{"healthy": True}],
+        "automation_rules": ["rule-1"],
+        "triggers": ["trigger-1"],
+        "cases": [{"case_id": "case-1"}],
+        "health_checks": [{"passed": True}],
+        "test_results": [],
+        "urgency": 3,
+        "priority": 3,
+    }
+    for item in CATALOG:
+        result = runtime.execute(
+            item.subfunction_id,
+            tenant_id="pretest-all-500",
+            case_id=item.subfunction_id,
+            payload=payload,
+        )
+        assert result["subfunction_id"] == item.subfunction_id
+        assert result["result"]["capability_id"] == item.subfunction_id
+        assert result["execution_authorized"] is False
