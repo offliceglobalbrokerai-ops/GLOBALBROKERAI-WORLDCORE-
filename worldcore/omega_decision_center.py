@@ -159,6 +159,15 @@ class DecisionStore:
     def __init__(self, database_path: str):
         self.database_path = str(database_path)
         self._lock = RLock()
+        self._shared_memory = self.database_path == ":memory:"
+        self._connection_target = (
+            f"file:omega_decision_{id(self)}?mode=memory&cache=shared"
+            if self._shared_memory else self.database_path
+        )
+        self._anchor_connection = (
+            sqlite3.connect(self._connection_target, timeout=15, uri=True)
+            if self._shared_memory else None
+        )
         with self._connect() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS omega_decision_state (
@@ -184,7 +193,7 @@ class DecisionStore:
             """)
 
     def _connect(self):
-        db = sqlite3.connect(self.database_path, timeout=15)
+        db = sqlite3.connect(self._connection_target, timeout=15, uri=self._shared_memory)
         db.row_factory = sqlite3.Row
         return db
 
@@ -338,8 +347,14 @@ class OmegaDecisionCenter:
         results = []
         for subfunction_id in subfunction_ids:
             result = self.execute(subfunction_id, tenant_id=tenant_id, case_id=case_id, payload=context)
-            results.append(result)
-            context = {**context, "previous_result": result}
+            summary = {
+                "subfunction_id": result["subfunction_id"],
+                "status": result["status"],
+                "revision": result["revision"],
+                "result": result["result"],
+            }
+            results.append(summary)
+            context = {**context, "previous_result": summary}
         return {"main_function": MAIN_FUNCTION, "tenant_id": tenant_id, "case_id": case_id,
                 "executed_count": len(results), "results": results, "final_state": self.store.get(tenant_id, case_id)}
 
