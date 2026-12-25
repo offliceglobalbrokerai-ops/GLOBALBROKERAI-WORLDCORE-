@@ -438,3 +438,30 @@ def test_omega_function_catalog_api_exposes_ten_functions_and_one_thousand_subfu
     assert catalog["all_links_valid"] is True
     assert len(catalog["function_groups"]) == 10
     assert all(len(group["subfunctions"]) == 100 for group in catalog["function_groups"])
+
+def test_omega_initializes_service_groups_only_when_requested():
+    omega = OmegaControlPlane(Kernel(":memory:"))
+
+    assert omega._initialized_service_groups == set()
+    assert omega._services_initialized is False
+
+    _ = omega.brain
+    assert omega._initialized_service_groups == {"catalog"}
+    assert "context" not in omega._initialized_service_groups
+    assert "agents" not in omega._initialized_service_groups
+    assert "runtimes" not in omega._initialized_service_groups
+
+    _ = omega.context
+    assert omega._initialized_service_groups == {"catalog", "context"}
+
+    _ = omega.agent_fleet
+    assert omega._initialized_service_groups == {"catalog", "context", "agents"}
+    assert "runtimes" not in omega._initialized_service_groups
+    assert omega._services_initialized is False
+
+    _ = omega.subfunction_runtime
+    assert omega._initialized_service_groups == {
+        "catalog", "context", "agents", "runtimes"
+    }
+    assert omega._services_initialized is True
+
