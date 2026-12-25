@@ -22,8 +22,8 @@ from worldcore.omega import OmegaControlPlane
 
 
 # The names mirror OmegaControlPlane's registry/runtime attributes.
-# Evidence is a lifecycle/evidence service, not a 100-capability execute runtime.
-# Integration currently has a registry but no runtime wired into the control plane.
+# All ten domains expose a runtime; capability reports distinguish implemented
+# handlers, adapter-backed routes, and stateful operations requiring input.
 RUNTIME_BINDINGS = (
     ("function_registry", "subfunction_runtime"),
     ("decision_function_registry", "decision_function_runtime"),
