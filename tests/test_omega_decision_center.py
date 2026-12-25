@@ -177,3 +177,16 @@ def test_500_capability_runtime_is_exposed_through_omega_control_plane(tmp_path)
         assert result['result']['registered'] is True
     finally:
         kernel.close()
+
+
+
+def test_audit_capability_reads_real_evidence_and_verifies_hash_chain(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / 'audit-integrity.db')
+    runtime.execute('002.001', tenant_id='audit-tenant', case_id='audit-case',
+                    payload={'subject': 'Audit decision', 'owner': 'operator', 'source': 'test'})
+    audit = runtime.execute('002.341', tenant_id='audit-tenant', case_id='audit-case',
+                             payload={})
+    assert audit['result']['event_count'] >= 1
+    assert audit['result']['audit_integrity']['valid'] is True
+    assert audit['result']['trace_complete'] is True
+    assert runtime.store.verify_integrity()['valid'] is True
