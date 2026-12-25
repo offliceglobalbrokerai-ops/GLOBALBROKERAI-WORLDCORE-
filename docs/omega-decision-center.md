@@ -6,6 +6,7 @@
 ## Runtime and integration
 - OmegaDecisionCenter binds one handler to every catalog entry.
 - OmegaControlPlane exposes the runtime through list_orchestrator_decision_capabilities, execute_orchestrator_decision_capability, and execute_orchestrator_decision_chain.
+- AI Orchestrator CapabilityExecutionRuntime routes to the separate 002 catalog through list_decision_center_capabilities, execute_decision_center_capability, and execute_decision_center_chain.
 - SQLite persists tenant-scoped case state, revision numbers, and append-only execution evidence.
 - Every execution routes to one of 25 group-specific execution paths: intake, data quality, problem analysis, goals, options, evaluation, risk, scenarios, finance, operations, governance, collaboration, explanations, approvals, planning, monitoring, change control, audit, learning, integrations, automation, exceptions, user views, reliability, and quality.
 - The evaluation group uses the existing deterministic OmegaDecisionEngine.
