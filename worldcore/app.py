@@ -696,7 +696,7 @@ def create_app(
             raise HTTPException(status_code=502, detail=str(exc)) from exc
     @application.get("/omega/functions", tags=["omega"])
     def omega_functions() -> dict[str, object]:
-        """Return the connected six-function OMEGA hierarchy (600 subfunctions)."""
+        """Return the unified OMEGA hierarchy: one control root, ten main functions and 1,000 subfunctions."""
         try:
             return omega.list_functions()
         except RuntimeError as exc:
