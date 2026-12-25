@@ -183,7 +183,7 @@ class IntegrationGateway:
             "status": "ready" if ready else "configuration_required",
             "remote_calls_enabled": ready,
             "endpoint_argument_ignored": bool(endpoint),
-            "credential_source": "host_environment",
+            "auth_config_source": "host_environment",
         }
         self.connectors[connector_id] = item
         self.omega.kernel.record_event(
