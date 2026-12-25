@@ -86,3 +86,27 @@ def test_stress_profile_runs_only_through_the_allowlisted_cli(monkeypatch):
     assert captured["command"][captured["command"].index("--profile") + 1] == "stress"
     assert result["report"]["performance_metrics"]["workers_observed"] == 8
     assert result["process_exit_code"] == 0
+
+def test_central_brain_profile_runs_only_its_allowlisted_suites(monkeypatch):
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        report_path = Path(command[command.index("--report") + 1])
+        report_path.write_text(json.dumps({
+            "status": "passed",
+            "profile": "central_brain",
+            "profile_title": "Centrální mozek OMEGA",
+            "counts": {"passed": 12, "failed": 0},
+            "tests": [],
+            "limitations": ["The report reflects only the selected Central Brain suites."],
+        }), encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="central brain suites passed", stderr="")
+
+    monkeypatch.setattr(api.subprocess, "run", fake_run)
+    result = api.omega_world_test_x_run_profile("central_brain")
+
+    assert captured["command"][captured["command"].index("--profile") + 1] == "central_brain"
+    assert result["report"]["profile"] == "central_brain"
+    assert result["process_exit_code"] == 0
+
