@@ -224,6 +224,53 @@ class GlobalAutoRepairEngine:
             "duration_seconds": round(time.monotonic() - started, 3),
         }
 
+    def _baseline_directory(self, component: Component) -> Path:
+        return self.root / ".global_autorepair_baseline" / component.component_id
+
+    def _save_baseline(self, component: Component) -> None:
+        """Store source only after syntax checks and the component tests pass."""
+        baseline = self._baseline_directory(component)
+        for source in component.source_files:
+            destination = baseline / source.relative_to(self.root)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+
+    def _restore_baseline(self, component: Component) -> dict | None:
+        """Restore source from a prior passing snapshot, never from an unverified copy."""
+        baseline = self._baseline_directory(component)
+        pairs = [
+            (source, baseline / source.relative_to(self.root))
+            for source in component.source_files
+        ]
+        if not pairs or any(not saved.is_file() for _, saved in pairs):
+            return None
+
+        def apply(repository_root: Path) -> None:
+            for target, saved in pairs:
+                destination = repository_root / target.relative_to(self.root)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(saved, destination)
+
+        def verify(repository_root: Path) -> bool:
+            for target, _ in pairs:
+                path = repository_root / target.relative_to(self.root)
+                try:
+                    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+                except (OSError, UnicodeError, SyntaxError):
+                    return False
+            return True
+
+        adapter = RepairAdapter(
+            component_id=component.component_id,
+            target_paths=tuple(target for target, _ in pairs),
+            apply=apply,
+            verify=verify,
+            description="Restore source files from a previously passing baseline",
+        )
+        result = self._apply_repair(adapter)
+        result["baseline_used"] = True
+        return result
+
     def _apply_repair(self, adapter: RepairAdapter) -> dict:
         backup_root = self.root / ".global_autorepair_backups" / (
             datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
