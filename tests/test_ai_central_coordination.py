@@ -599,3 +599,119 @@ def test_evidence_ledger_rejects_mutation(tmp_path):
                 "DELETE FROM ai_orchestrator_evidence WHERE evidence_id=1"
             )
     assert store.verify()["valid"] is True
+
+
+def test_all_500_capabilities_have_distinct_bound_handlers(runtime):
+    handlers = runtime.capability_runtime.handlers
+    assert len(handlers) == 500
+    assert len(set(handlers)) == 500
+    assert len({id(handler) for handler in handlers.values()}) == 500
+    assert set(handlers) == {item.capability_key for item in __import__(
+        "worldcore.ai.central_coordination_catalog",
+        fromlist=["CATALOG"],
+    ).CATALOG}
+    assert runtime.status()["registered_executable_handlers"] == 500
+    assert all(item["capability_handler_registered"] for item in runtime.list_subfunctions())
+
+
+def test_capability_runtime_initializes_and_reconciles_tenant_state(runtime):
+    initialized = runtime.execute(
+        "001.001", action="run", payload={"tenant_id": "tenant-A"}
+    )
+    assert initialized["status"] == "initialized"
+    assert initialized["state"]["revision"] == 1
+
+    reconciled = runtime.execute(
+        "001.008",
+        action="run",
+        payload={
+            "tenant_id": "tenant-A",
+            "desired_state": {"status": "ready", "mode": "local"},
+            "expected_revision": 0,
+        },
+    )
+    assert reconciled["state"]["revision"] == 1
+    with pytest.raises(ValueError, match="revision conflict"):
+        runtime.execute(
+            "001.008",
+            action="run",
+            payload={
+                "tenant_id": "tenant-A",
+                "desired_state": {"status": "stale"},
+                "expected_revision": 0,
+            },
+        )
+    other_tenant = runtime.capability_runtime.store.get(
+        "tenant-B", "001.01.01.08"
+    )
+    assert other_tenant is None
+
+
+def test_capability_runtime_normalizes_and_deduplicates_requests(runtime):
+    normalized = runtime.execute(
+        "001.103",
+        action="run",
+        payload={"tenant_id": "tenant-A", "text": "  hello   world  "},
+    )
+    assert normalized["text"] == "hello world"
+
+    payload = {"tenant_id": "tenant-A", "request": {"prompt": "same", "mode": "analysis"}}
+    first = runtime.execute("001.106", action="run", payload=payload)
+    second = runtime.execute("001.106", action="run", payload=payload)
+    assert first["duplicate"] is False
+    assert second["duplicate"] is True
+
+
+def test_capability_runtime_validates_provider_selection_and_routes(runtime):
+    registration = runtime.execute(
+        "001.051",
+        action="run",
+        payload={"tenant_id": "tenant-A", "provider": "local-test", "model": "tiny"},
+    )
+    assert registration["status"] == "route_registered"
+    selection = runtime.execute(
+        "001.055",
+        action="run",
+        payload={"tenant_id": "tenant-A", "provider": "local-test", "model": "tiny"},
+    )
+    assert selection["status"] == "route_selected"
+    validation = runtime.execute(
+        "001.204",
+        action="run",
+        payload={
+            "tenant_id": "tenant-A",
+            "routes": [
+                {"provider": "local-test", "model": "tiny"},
+                {"provider": "local-test", "model": "large"},
+            ],
+        },
+    )
+    assert validation["status"] == "routes_validated"
+
+
+def test_capability_runtime_uses_tenant_scoped_task_retry_and_evidence(runtime):
+    task = runtime.task_store.create_task(
+        prompt="retry me", provider="local-test", model="tiny", tenant_id="tenant-A"
+    )
+    claimed = runtime.task_store.claim_task(task["task_id"], tenant_id="tenant-A")
+    failed = runtime.task_store.set_task_state(
+        task["task_id"], "failed", error="transient", claim_token=claimed["claim_token"]
+    )
+    assert failed["status"] == "failed"
+    retried = runtime.execute(
+        "001.158",
+        action="run",
+        payload={"tenant_id": "tenant-A", "task_id": task["task_id"]},
+    )
+    assert retried["status"] == "retry_queued"
+    assert retried["task"]["status"] == "queued"
+    assert runtime.execute(
+        "001.457",
+        action="run",
+        payload={"tenant_id": "tenant-A", "limit": 20},
+    )["status"] == "retrieved"
+    assert runtime.execute(
+        "001.458",
+        action="run",
+        payload={"tenant_id": "tenant-A", "limit": 20},
+    )["status"] == "retrieved"
