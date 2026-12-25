@@ -150,11 +150,14 @@ def test_all_500_inspections_are_written_to_integrity_checked_evidence(
         )
 
     evidence = runtime.evidence_store.list(tenant_id="evidence-audit", limit=500)
+    integrity = runtime.evidence_store.verify()
+    # Each inspect is recorded as a started+succeeded pair: 1,000 ledger rows.
     assert len(evidence) == 500
+    assert integrity["valid"] is True
+    assert integrity["checked_entries"] == 1000
     assert {item["subfunction_id"] for item in evidence} == {
-        f"001.{sequence:03d}" for sequence in range(1, 501)
+        f"001.{sequence:03d}" for sequence in range(251, 501)
     }
-    assert runtime.evidence_store.verify()["valid"] is True
 
 
 def test_capability_state_is_isolated_between_tenants(
