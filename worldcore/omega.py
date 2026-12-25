@@ -748,6 +748,7 @@ class OmegaControlPlane:
                 "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
             "context_intelligence": self.context.summary(),
+            "function_catalog": self.main_function_registry.validate(),
             "modules": [
                 {
                     "module_id": item.module_id,
