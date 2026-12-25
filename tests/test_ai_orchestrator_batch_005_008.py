@@ -13,7 +13,10 @@ def test_four_catalogs_have_two_thousand_stable_subfunctions():
         "ai_orchestrator.005": 500, "ai_orchestrator.006": 500,
         "ai_orchestrator.007": 500, "ai_orchestrator.008": 500,
     }
-    assert len({x["function_id"] for x in registry.list_subfunctions()}) == 2000
+    entries = registry.list_subfunctions()
+    assert len({x["function_id"] for x in entries}) == 2000
+    assert len({x["operation_key"] for x in entries}) == 2000
+    assert all(x["description"] and x["handler_key"] for x in entries)
 
 
 def test_all_four_functions_have_100_distinct_domain_handlers():
