@@ -527,7 +527,8 @@ class OmegaControlPlane:
         registries = [
             self.function_registry, self.decision_function_registry,
             self.governance_function_registry, self.execution_function_registry,
-            self.evidence_function_registry,
+            self.evidence_function_registry, self.intelligence_function_registry,
+            self.workforce_function_registry, self.resource_function_registry,
         ]
         expected = {
             item["function_id"]: item["parent_function_id"]
@@ -542,7 +543,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 800,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -562,12 +563,13 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.get_evidence(function_id)
 
     def synchronize_subfunction_evidence(self):
-        """Register evidence records for all subfunctions across all five OMEGA functions."""
+        """Register evidence records for all subfunctions across all eight OMEGA functions."""
         self._require_authority()
         registries = [
             self.function_registry, self.decision_function_registry,
             self.governance_function_registry, self.execution_function_registry,
-            self.evidence_function_registry,
+            self.evidence_function_registry, self.intelligence_function_registry,
+            self.workforce_function_registry, self.resource_function_registry,
         ]
         result = self.evidence_function_runtime.synchronize(registries)
         self.kernel.record_event("omega.subfunction_evidence.synchronized", result, actor_id="omega")
