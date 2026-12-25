@@ -932,19 +932,20 @@ class OmegaControlPlane:
             )
         return result
     def list_integration_functions(self) -> dict[str, Any]:
-        """List function 009 and its 100 locally executable integration contracts."""
+        """List function 009, local contracts and configured external connectors."""
         self._require_authority()
+        connectors = self.list_external_connectors()
         return {
             "parent": dict(self.integration_function_registry.parent),
             "subfunctions": self.integration_function_registry.list_subfunctions(),
             "validation": self.integration_function_registry.validate(),
             "runtime_status": "native_local_contract_runtime",
             "runtime_connected": self.integration_function_runtime.validate_coverage()["valid"],
-            "external_transport_enabled": False,
+            "external_transport_available": True,
+            "external_transport_enabled": connectors["ready_count"] > 0,
             "capabilities": self.integration_function_runtime.list_capabilities(),
-            "external_connectors": self.list_external_connectors(),
+            "external_connectors": connectors,
         }
-
     def list_external_connectors(self) -> dict[str, Any]:
         """List externally configured connectors without exposing credentials."""
         self._require_authority()
