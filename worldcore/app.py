@@ -906,6 +906,21 @@ def create_app(
             limit=limit, owner_user_id=str(user["user_id"])
         )}
 
+    @application.get("/tasks/{task_id}/runs", tags=["tasks"])
+    def list_task_runs(
+        task_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> dict[str, object]:
+        user, _ = require_account(request)
+        task = application.state.task_store.get_task(
+            task_id, owner_user_id=str(user["user_id"])
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"runs": application.state.task_store.list_task_runs(
+            task_id, owner_user_id=str(user["user_id"]), limit=limit
+        )}
+
     @application.get("/tasks/{task_id}", tags=["tasks"])
     def get_task(task_id: str, request: Request) -> dict[str, object]:
         user, _ = require_account(request)
@@ -939,6 +954,27 @@ def create_app(
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"tasks": application.state.task_store.list_tasks(limit=limit, tenant_id=context.organization_id)}
+
+    @application.get("/organizations/{organization_id}/tasks/{task_id}/runs", tags=["tenant-tasks"])
+    def list_tenant_task_runs(
+        organization_id: str, task_id: str, request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+    ):
+        user, _ = require_account(request)
+        try:
+            context = application.state.tenant_access.resolve(
+                organization_id, str(user["user_id"]), "viewer"
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        task = application.state.task_store.get_task(
+            task_id, tenant_id=context.organization_id
+        )
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        return {"runs": application.state.task_store.list_task_runs(
+            task_id, tenant_id=context.organization_id, limit=limit
+        )}
 
     @application.get("/organizations/{organization_id}/tasks/{task_id}", tags=["tenant-tasks"])
     def get_tenant_task(organization_id: str, task_id: str, request: Request):
