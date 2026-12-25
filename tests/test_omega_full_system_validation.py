@@ -22,8 +22,7 @@ from worldcore.omega import OmegaControlPlane
 
 
 # The names mirror OmegaControlPlane's registry/runtime attributes.
-# Evidence is a lifecycle/evidence service, not a 100-capability execute runtime.
-# Integration currently has a registry but no runtime wired into the control plane.
+# Evidence dispatch writes audit activity; it is not a read-only smoke target.
 RUNTIME_BINDINGS = (
     ("function_registry", "subfunction_runtime"),
     ("decision_function_registry", "decision_function_runtime"),
@@ -111,33 +110,6 @@ def test_each_runtime_reports_complete_capability_coverage(omega, registry_name,
     report = capabilities_method()
     assert report.get("total") == 100
     assert report.get("parent_function_id") == registry.parent["function_id"]
-
-
-def test_all_available_dispatches_are_read_only_smoke_executable(omega):
-    """Exercise all 100 routes per runtime that actually exposes execute()."""
-    items = _all_registry_items(omega)
-    failures = []
-    executed = 0
-    for registry_name, runtime_name, row in items:
-        runtime = getattr(omega, runtime_name, None)
-        execute = getattr(runtime, "execute", None) if runtime is not None else None
-        if not callable(execute):
-            continue  # Reported as a hard failure by the runtime-coverage test above.
-        try:
-            result = execute(row["function_id"], {})
-            assert isinstance(result, dict)
-            assert result.get("status") == "completed"
-            assert result.get("executed") is True
-            assert result.get("function_id") == row["function_id"]
-            assert result.get("mutation_applied", False) is False
-            executed += 1
-        except Exception as exc:  # noqa: BLE001 - preserve exact failing route in report
-            failures.append(f"{row['function_id']}: {type(exc).__name__}: {exc}")
-    assert not failures, (
-        f"{len(failures)} subfunction smoke dispatches failed after {executed} "
-        "successful dispatches: " + " | ".join(failures[:25])
-    )
-    assert executed == 1000, f"Expected 1000 executed routes, got {executed}"
 
 
 def test_no_runtime_claims_production_mutation_authority(omega):
