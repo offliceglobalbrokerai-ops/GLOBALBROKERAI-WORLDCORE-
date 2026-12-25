@@ -52,7 +52,8 @@ stores.
 - `POST /ai/orchestrator/subfunctions/{subfunction_id}/execute` — synchronous
   execution.
 - `POST /ai/orchestrator/subfunctions/{subfunction_id}/execute-async` — explicit
-  workflow dispatch for IDs 001.401–001.450.
+  agent dispatch for IDs 001.251–001.300 and workflow dispatch for IDs
+  001.401–001.450.
 
 Example request:
 
@@ -72,7 +73,19 @@ any caller-supplied `tenant_id`. Execution also requires the kernel
 `ai.execute` capability. Workflow mutations verify ownership before changing
 state. Provider routing is explicit; there is no implicit provider fallback.
 
-Workflow dispatch uses the asynchronous endpoint:
+Agent assignment uses `action: "run"` on the Assignment Planning capability.
+It creates a durable task owned by the authenticated tenant. Agent task listing,
+status, cancellation and retry are tenant-filtered. Dispatch runs one queued
+agent task for that tenant through the asynchronous endpoint:
+
+```json
+{
+  "action": "dispatch",
+  "payload": {}
+}
+```
+
+Workflow dispatch also uses the asynchronous endpoint:
 
 ```json
 {
