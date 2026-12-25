@@ -9,7 +9,8 @@ export default defineConfig({
       "/tasks": "http://127.0.0.1:8000",
       "/ai": "http://127.0.0.1:8000",
       "/kernel": "http://127.0.0.1:8000",
-      "/plugins": "http://127.0.0.1:8000"
+      "/plugins": "http://127.0.0.1:8000",
+      "/omega-world-test-x": "http://127.0.0.1:8000"
     }
   }
 });
