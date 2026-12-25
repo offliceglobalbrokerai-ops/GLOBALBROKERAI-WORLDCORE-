@@ -56,7 +56,7 @@ class OmegaMainFunctionRegistry:
 
     def validate(self) -> dict[str, Any]:
         parents = [registry.parent["function_id"] for registry in self.registries]
-        if len(parents) != 8 or len(set(parents)) != 7:
+        if len(parents) != 8 or len(set(parents)) != 8:
             raise ValueError("OMEGA must contain exactly eight uniquely identified main functions")
         known = set(parents)
         all_items = [item for registry in self.registries for item in registry.list_subfunctions()]
