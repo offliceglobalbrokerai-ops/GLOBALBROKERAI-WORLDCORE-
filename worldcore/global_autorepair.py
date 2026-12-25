@@ -111,7 +111,10 @@ class GlobalAutoRepairEngine:
             adapter.description,
         )
 
-    def run_component(\n        self, component_id: str, *, repair: bool = False, save_baseline: bool = False\n    ) -> dict:\n        components = {item.component_id: item for item in self.discover()}
+    def run_component(
+        self, component_id: str, *, repair: bool = False, save_baseline: bool = False
+    ) -> dict:
+        components = {item.component_id: item for item in self.discover()}
         component = components.get(component_id)
         if component is None:
             raise KeyError(f"Unknown component: {component_id}")
@@ -148,7 +151,12 @@ class GlobalAutoRepairEngine:
             "overall": "PASS" if final["status"] == "PASS" else "ATTENTION_REQUIRED",
         }
 
-    def run_all(self, *, repair: bool = False, save_baseline: bool = False) -> dict:\n        results = [\n            self.run_component(\n                item.component_id, repair=repair, save_baseline=save_baseline\n            )\n            for item in self.discover()
+    def run_all(self, *, repair: bool = False, save_baseline: bool = False) -> dict:
+        results = [
+            self.run_component(
+                item.component_id, repair=repair, save_baseline=save_baseline
+            )
+            for item in self.discover()
         ]
         passed = sum(item["overall"] == "PASS" for item in results)
         return {
@@ -265,7 +273,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="GLOBALBROKERAI safe module diagnostics")
     parser.add_argument("--root", default=".", help="Repository root")
     parser.add_argument("--module", help="Discovered component ID, e.g. ai/orchestrator")
-    parser.add_argument("--repair", action="store_true", help="Restore passing baselines or use registered repair adapters")\n    parser.add_argument("--save-baseline", action="store_true", help="Save source snapshots only after a passing test run")\n    parser.add_argument("--timeout", type=int, default=180, help="Per-component pytest timeout")
+    parser.add_argument("--repair", action="store_true", help="Restore passing baselines or use registered repair adapters")
+    parser.add_argument("--save-baseline", action="store_true", help="Save source snapshots only after a passing test run")
+    parser.add_argument("--timeout", type=int, default=180, help="Per-component pytest timeout")
     args = parser.parse_args()
 
     engine = GlobalAutoRepairEngine(args.root, timeout_seconds=args.timeout)
