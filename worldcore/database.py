@@ -269,7 +269,11 @@ class TaskStore:
         cutoff = f"-{stale_after_seconds} seconds"
         query = """UPDATE tasks SET status = 'queued', claimed_at = NULL, claim_token = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE status = 'running' AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))"""
+                   WHERE status = 'running'
+                     AND (
+                         claimed_at IS NULL
+                         OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
+                     )"""
         parameters: list[Any] = [cutoff]
         if tenant_id is not None:
             query += " AND tenant_id = ?"
