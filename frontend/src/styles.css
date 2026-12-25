@@ -60,3 +60,11 @@
 .omega-test-limitations ul{margin:8px 0 0;padding-left:18px;color:#8195aa;line-height:1.6}
 .omega-test-footnote{font-size:10px;color:#72869a;line-height:1.5;margin:16px 0 0}
 @media(max-width:760px){.omega-test-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.omega-test-counts{grid-template-columns:repeat(3,minmax(0,1fr))}.omega-test-actions .primary{width:100%}.omega-test-row summary{grid-template-columns:62px minmax(0,1fr)}.omega-test-row summary small{grid-column:2;text-align:left}}
+
+/* OMEGA WORLD TEST X profile launcher */
+.omega-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:16px 0}
+.omega-profile-card{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-height:118px;padding:12px;border:1px solid #2b4055;border-radius:8px;background:#101b28;color:#dcecff;text-align:left;cursor:pointer}
+.omega-profile-card strong{font-size:12px}.omega-profile-card small{font-size:10px;line-height:1.45;color:#91a5ba}.omega-profile-card span{margin-top:auto;font-size:9px;color:#75b9ee}
+.omega-profile-card.active{border-color:#3c91d4;background:#19334b;box-shadow:inset 3px 0 #48a5ed}
+.omega-profile-card:disabled{opacity:.52;cursor:not-allowed}
+@media(min-width:760px){.omega-profile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
