@@ -379,7 +379,7 @@ def test_governance_center_read_only_inspection_contracts(omega):
          lambda result: result["request_valid"] is True
          and result["recorded"] is False),
         (11, {}, lambda result: isinstance(result["modules"], list)),
-        (21, {}, lambda result: isinstance(result["capability_grants"], list)),
+        (21, {}, lambda result: isinstance(result["capability_grants"], dict)),
         (31, {"module_id": omega.module_id, "capability": "module.read"},
          lambda result: isinstance(result["allowed"], bool)),
         (41, {}, lambda result: result["external_identity_proof_required"] is True
@@ -562,7 +562,7 @@ def test_evidence_center_registration_lifecycle_history_and_activity_contracts(o
         for row in activities["result"]["activity"]
     )
 
-    summary = runtime.execute(f"{prefix}.081", {})
+    summary = runtime.execute(f"{prefix}.071", {})
     assert summary["result"]["evidence_count"] == 1000
     assert summary["result"]["synchronization"]["coverage_valid"] is True
 
@@ -592,7 +592,7 @@ def test_intelligence_center_dispatches_bounded_local_analysis_contracts(omega):
     runtime = omega.intelligence_function_runtime
     prefix = omega.intelligence_function_registry.parent["function_id"]
     cases = (
-        (1, {}, lambda result: isinstance(result["system"]["modules"], list)),
+        (1, {}, lambda result: isinstance(result["modules"], list)),
         (11, {"query": "local"}, lambda result: result["external_sources_checked"] is False),
         (21, {"limit": 10}, lambda result: result["training_executed"] is False),
         (31, {"query": "compare local options"},
