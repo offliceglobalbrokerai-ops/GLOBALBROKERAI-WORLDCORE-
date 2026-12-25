@@ -80,3 +80,36 @@ def test_non_json_handler_output_is_rejected(tmp_path):
 
     with pytest.raises(TypeError, match="JSON-safe"):
         orchestrator.execute_subfunction("ORC-0003", {})
+
+
+def test_builtin_intake_validator_normalizes_explicit_request(tmp_path):
+    orchestrator, registry = make_orchestrator(tmp_path)
+    verify(registry)
+
+    result = orchestrator.execute_subfunction(
+        "ORC-0003",
+        {"prompt": "  Build a plan  ", "provider": " ollama ", "model": " small "},
+    )
+    assert result == {
+        "prompt": "Build a plan",
+        "provider": "ollama",
+        "model": "small",
+        "valid": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"prompt": " ", "provider": "ollama", "model": "small"},
+        {"prompt": "hello", "provider": "", "model": "small"},
+        {"prompt": "hello", "provider": "ollama", "model": ""},
+        {"prompt": "hello", "provider": "ollama"},
+    ],
+)
+def test_builtin_intake_validator_rejects_incomplete_request(tmp_path, payload):
+    orchestrator, registry = make_orchestrator(tmp_path)
+    verify(registry)
+
+    with pytest.raises(ValueError):
+        orchestrator.execute_subfunction("ORC-0003", payload)
