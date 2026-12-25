@@ -65,3 +65,28 @@ def test_orchestrator_refuses_unverified_subfunctions_until_evidence_exists(tmp_
     verified = orchestrator.require_verified_subfunction("ORC-0001")
     assert verified["status"] == "verified"
     assert verified["implementation_ref"] == "worldcore/ai/example_handler.py"
+
+
+def test_status_api_requires_configured_admin_token_and_evidence(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "test-admin-secret")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(database_path=tmp_path / "admin.db"))
+    url = "/ai/orchestrator/subfunctions/ORC-0001/status"
+    denied = client.post(url, json={"status": "implemented"})
+    assert denied.status_code == 401
+    invalid = client.post(
+        url, headers={"Authorization": "Bearer test-admin-secret"},
+        json={"status": "implemented"},
+    )
+    assert invalid.status_code == 422
+    accepted = client.post(
+        url, headers={"Authorization": "Bearer test-admin-secret"},
+        json={
+            "status": "verified",
+            "implementation_ref": "worldcore/ai/handler.py",
+            "test_ref": "tests/test_handler.py",
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "verified"
+    assert accepted.json()["updated_by"] == "configured-api-admin"
