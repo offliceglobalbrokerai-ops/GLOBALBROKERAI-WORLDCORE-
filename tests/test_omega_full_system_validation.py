@@ -632,3 +632,42 @@ def test_intelligence_center_rejects_malformed_local_analysis_inputs(omega):
         runtime.execute(f"{prefix}.061", {"scenario": []})
     with pytest.raises(ValueError, match="module_id contains unsupported"):
         runtime.execute(f"{prefix}.081", {"module_id": "../unsafe"})
+
+
+def test_workforce_center_read_only_inventory_contracts(omega):
+    """Verify workforce views never create agents, change configuration, or dispatch tasks."""
+    runtime = omega.workforce_function_runtime
+    prefix = omega.workforce_function_registry.parent["function_id"]
+    cases = (
+        (1, {"limit": 10},
+         lambda result: isinstance(result["capability_catalog"]["capabilities"], list)),
+        (21, {"limit": 5},
+         lambda result: isinstance(result["task_inventory"], list)
+         and len(result["task_inventory"]) <= 5),
+        (41, {"limit": 5},
+         lambda result: result["team_management"]["team_creation_performed"] is False),
+        (61, {"limit": 10},
+         lambda result: result["authorization_review"]["authorization_granted"] is False),
+        (100, {},
+         lambda result: isinstance(result["capability_catalog"]["capabilities"], list)),
+    )
+
+    for sequence, payload, assertion in cases:
+        result = runtime.execute(f"{prefix}.{sequence:03d}", payload)
+        assert result["status"] == "completed", sequence
+        assert result["executed"] is True, sequence
+        assert result["execution_authorized"] is False, sequence
+        assert result["mutation_applied"] is False, sequence
+        assert result["result"]["agent_task_dispatched"] is False, sequence
+        assert result["result"]["agent_created"] is False, sequence
+        assert result["result"]["configuration_changed"] is False, sequence
+        assert assertion(result["result"]), sequence
+
+
+def test_workforce_center_rejects_invalid_inventory_limits(omega):
+    runtime = omega.workforce_function_runtime
+    prefix = omega.workforce_function_registry.parent["function_id"]
+
+    for limit in (0, 501, True, "10"):
+        with pytest.raises(ValueError, match="limit must be an integer"):
+            runtime.execute(f"{prefix}.021", {"limit": limit})
