@@ -101,7 +101,7 @@ _NAMES = [
     "Měření vývoje schopností",
     "Kontrola splnění vývojových cílů",
     "Kontrola kvality nových funkcí",
-    "Kontrola kompatibility",
+    "Kontrola kompatibility analytických modelů",
     "Kontrola zpětné kompatibility",
     "Vyhodnocování dlouhodobých výsledků",
     "Tvorba strategického vývojového plánu",
