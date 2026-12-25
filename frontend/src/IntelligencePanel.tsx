@@ -223,7 +223,6 @@ export default function IntelligencePanel() {
       await api.requestIntelligenceApproval({
         action: approvalAction.trim(),
         payload: parsed as Record<string, unknown>,
-        requested_by: "worldcore-ide",
       });
       setApprovalAction("");
       setApprovalPayload("{}");
@@ -236,7 +235,7 @@ export default function IntelligencePanel() {
   async function decide(id: string, decision: "approved" | "rejected") {
     setBusy(true);
     try {
-      await api.decideIntelligenceApproval(id, { decision, decided_by: "worldcore-ide" });
+      await api.decideIntelligenceApproval(id, { decision });
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Approval decision failed");
