@@ -1,3 +1,11 @@
+export type AccountUser = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  email_verified: boolean;
+  created_at?: string;
+};
+
 export type EntitlementCatalogue = {
   tier: string;
   free_core: { status: string; permanent: boolean; expires: boolean; features: string[] };
@@ -81,6 +89,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  registerAccount: (payload: { email: string; display_name: string; password: string }) =>
+    request<AccountUser>("/auth/register", { method: "POST", body: JSON.stringify(payload), credentials: "same-origin" }),
+  loginAccount: (payload: { email: string; password: string }) =>
+    request<{ user: AccountUser; access_token: string; token_type: string; expires_in: number }>("/auth/login", { method: "POST", body: JSON.stringify(payload), credentials: "same-origin" }),
+  currentAccount: () => request<AccountUser>("/auth/me", { credentials: "same-origin" }),
+  logoutAccount: () => request<{ logged_out: boolean }>("/auth/logout", { method: "POST", credentials: "same-origin" }),
   health: () => request<{ status: string; service: string }>("/health"),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
