@@ -21,8 +21,8 @@ def test_evidence_center_manages_all_500_subfunctions(tmp_path):
     try:
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_functions()
-        assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 500
+        assert catalog["main_function_count"] == 8
+        assert catalog["total_subfunction_count"] == 800
         assert catalog["all_links_valid"] is True
         assert all(
             group["parent"]["evidence_controller"] == OMEGA_EVIDENCE_CENTER_ID
