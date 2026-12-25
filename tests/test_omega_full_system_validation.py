@@ -798,7 +798,11 @@ def test_predictive_center_local_analysis_and_proposal_contracts(omega):
     runtime = omega.predictive_function_runtime
     prefix = omega.predictive_function_registry.parent["function_id"]
     cases = (
-        (1, {}, lambda result: result["system"]["measurement_scope"] == "local_omega_kernel_and_audit"),
+        (
+            1, {},
+            lambda result: result["system"]["measurement_scope"]
+            == "local_omega_kernel_and_audit",
+        ),
         (11, {"metrics": {"cpu": [1, 2, 3]}},
          lambda result: result["telemetry_source"] == "operator_supplied_metrics"),
         (21, {"metrics": {"requests": [10, 12, 14]}},
