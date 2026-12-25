@@ -37,7 +37,7 @@ export default function OmegaWorldTestXPanel() {
         : "Testovací sada skončila s chybami. Prohlédněte si výsledky.");
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Acceptance run failed");
+      setError(reason instanceof Error ? reason.message : "Spuštění testů selhalo");
       setMessage("");
     } finally {
       setBusy(false);
@@ -102,7 +102,7 @@ export default function OmegaWorldTestXPanel() {
         </div>
         <div className="omega-test-limitations"><strong>Rozsah výsledku</strong><ul>{report.limitations.map((item) => <li key={item}>{item}</li>)}</ul></div>
       </>}
-      <p className="omega-test-footnote">Testy běží v lokálním backendu. Výsledek platí pouze pro uvedenou acceptance suite; nejde o bezpečnostní audit ani certifikaci.</p>
+      <p className="omega-test-footnote">Testy běží v lokálním backendu. Výsledek se vztahuje pouze na vybranou sadu; nejde o bezpečnostní audit ani certifikaci.</p>
     </section>
   );
 }
