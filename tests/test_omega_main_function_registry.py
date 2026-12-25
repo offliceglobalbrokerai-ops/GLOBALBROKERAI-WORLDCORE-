@@ -93,7 +93,7 @@ def test_workforce_request_is_read_only_and_records_evidence(tmp_path):
 
 
 
-def test_integration_catalog_is_exposed_as_registry_only(tmp_path):
+def test_integration_catalog_exposes_local_contract_runtime(tmp_path):
     omega = OmegaControlPlane(Kernel(tmp_path / "omega-integration.sqlite3"))
     catalog = omega.list_integration_functions()
 
@@ -160,3 +160,18 @@ def test_integration_subfunction_runs_local_contract_validation_and_records_evid
     activity = omega.evidence_function_runtime.list_activity(item["function_id"])
     assert activity[0]["operation"] == "integration_subfunction.request"
     assert activity[0]["outcome"] == "completed"
+
+
+def test_unified_omega_dispatcher_routes_registered_subfunctions(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-unified-dispatch.sqlite3"))
+    item = omega.integration_function_registry.list_subfunctions()[0]
+
+    result = omega.execute_main_function_subfunction(
+        item["function_id"],
+        {"contract": {"contract_id": "dispatch-test"}},
+    )
+
+    assert result["function_id"] == item["function_id"]
+    assert result["status"] == "completed"
+    assert result["result"]["connector_invoked"] is False
+    assert result["result"]["external_data_transmitted"] is False
