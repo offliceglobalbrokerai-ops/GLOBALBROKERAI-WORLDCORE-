@@ -213,6 +213,8 @@ class CapabilityExecutionRuntime:
             sequence = int(subfunction_id.rsplit(".", 1)[1])
         except (AttributeError, IndexError, ValueError) as exc:
             raise KeyError("Unknown subfunction") from exc
+        if subfunction_id != f"001.{sequence:03d}":
+            raise KeyError("Unknown subfunction")
         definition = next((item for item in CATALOG if item.sequence == sequence), None)
         if definition is None:
             raise KeyError("Unknown subfunction")
@@ -1058,11 +1060,9 @@ class CapabilityExecutionRuntime:
                 ),
             )
 
-        return self._result(
-            definition, tenant_id, "executed",
-            service_snapshot=self._snapshot(definition, tenant_id),
-            previous_state=current,
-            contract_action=normalized,
+        raise RuntimeError(
+            f"No executable contract is registered for capability action {verb!r} "
+            f"({definition.capability_key})"
         )
 
     @staticmethod
