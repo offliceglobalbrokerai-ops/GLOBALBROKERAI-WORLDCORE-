@@ -434,7 +434,7 @@ class OmegaControlPlane:
         }
 
     def validate_function_links(self) -> dict[str, Any]:
-        """Verify that all 100 registered subfunctions point to the main function."""
+        """Verify that all 500 registered subfunctions point to the main function."""
         self._require_authority()
         return self.function_registry.validate()
 
@@ -488,7 +488,7 @@ class OmegaControlPlane:
         return result
 
     def list_decision_functions(self) -> dict[str, Any]:
-        """List the second OMEGA main function and its 100 linked subfunctions."""
+        """List the second OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.decision_function_registry.parent),
@@ -543,7 +543,7 @@ class OmegaControlPlane:
         return result
 
     def list_evidence_functions(self) -> dict[str, Any]:
-        """List the fifth OMEGA main function and its 100 linked subfunctions."""
+        """List the fifth OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.evidence_function_registry.parent),
@@ -627,7 +627,7 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.list_activity(function_id, limit)
 
     def list_execution_functions(self) -> dict[str, Any]:
-        """List the fourth OMEGA main function and its 100 linked subfunctions."""
+        """List the fourth OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.execution_function_registry.parent),
