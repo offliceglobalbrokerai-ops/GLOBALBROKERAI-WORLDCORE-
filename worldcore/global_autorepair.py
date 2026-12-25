@@ -111,8 +111,7 @@ class GlobalAutoRepairEngine:
             adapter.description,
         )
 
-    def run_component(self, component_id: str, *, repair: bool = False) -> dict:
-        components = {item.component_id: item for item in self.discover()}
+    def run_component(\n        self, component_id: str, *, repair: bool = False, save_baseline: bool = False\n    ) -> dict:\n        components = {item.component_id: item for item in self.discover()}
         component = components.get(component_id)
         if component is None:
             raise KeyError(f"Unknown component: {component_id}")
@@ -122,19 +121,23 @@ class GlobalAutoRepairEngine:
         final = initial
         if initial["status"] != "PASS" and repair:
             adapter = self._repairers.get(component_id)
-            if adapter is None:
-                repair_result = {
-                    "attempted": False,
-                    "status": "BLOCKED",
-                    "reason": "No trusted repair adapter is registered for this component",
-                }
-            else:
+            if adapter is not None:
                 repair_result = self._apply_repair(adapter)
-                if repair_result["status"] == "REPAIRED":
-                    final = self._diagnose(component)
-                    repair_result["verified"] = final["status"] == "PASS"
-                    if not repair_result["verified"]:
-                        repair_result["status"] = "REPAIR_DID_NOT_PASS_RETEST"
+            else:
+                repair_result = self._restore_baseline(component)
+                if repair_result is None:
+                    repair_result = {
+                        "attempted": False,
+                        "status": "BLOCKED",
+                        "reason": "No trusted repair adapter or previously passing baseline exists",
+                    }
+            if repair_result["status"] == "REPAIRED":
+                final = self._diagnose(component)
+                repair_result["verified"] = final["status"] == "PASS"
+                if not repair_result["verified"]:
+                    repair_result["status"] = "REPAIR_DID_NOT_PASS_RETEST"
+        if save_baseline and final["status"] == "PASS":
+            self._save_baseline(component)
         return {
             "component_id": component_id,
             "source_files": [self._relative(p) for p in component.source_files],
@@ -145,10 +148,7 @@ class GlobalAutoRepairEngine:
             "overall": "PASS" if final["status"] == "PASS" else "ATTENTION_REQUIRED",
         }
 
-    def run_all(self, *, repair: bool = False) -> dict:
-        results = [
-            self.run_component(item.component_id, repair=repair)
-            for item in self.discover()
+    def run_all(self, *, repair: bool = False, save_baseline: bool = False) -> dict:\n        results = [\n            self.run_component(\n                item.component_id, repair=repair, save_baseline=save_baseline\n            )\n            for item in self.discover()
         ]
         passed = sum(item["overall"] == "PASS" for item in results)
         return {
@@ -265,14 +265,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="GLOBALBROKERAI safe module diagnostics")
     parser.add_argument("--root", default=".", help="Repository root")
     parser.add_argument("--module", help="Discovered component ID, e.g. ai/orchestrator")
-    parser.add_argument("--repair", action="store_true", help="Allow registered trusted repair adapters")
-    parser.add_argument("--timeout", type=int, default=180, help="Per-component pytest timeout")
+    parser.add_argument("--repair", action="store_true", help="Restore passing baselines or use registered repair adapters")\n    parser.add_argument("--save-baseline", action="store_true", help="Save source snapshots only after a passing test run")\n    parser.add_argument("--timeout", type=int, default=180, help="Per-component pytest timeout")
     args = parser.parse_args()
 
     engine = GlobalAutoRepairEngine(args.root, timeout_seconds=args.timeout)
     report = (
-        engine.run_component(args.module, repair=args.repair)
-        if args.module else engine.run_all(repair=args.repair)
+        engine.run_component(args.module, repair=args.repair, save_baseline=args.save_baseline)
+        if args.module else engine.run_all(repair=args.repair, save_baseline=args.save_baseline)
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["overall"] == "PASS" else 1
