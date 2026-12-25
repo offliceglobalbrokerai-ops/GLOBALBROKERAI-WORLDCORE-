@@ -41,3 +41,13 @@ The registry uses the same SQLite database file as WORLDCORE and is initialized 
 4. Replace the single configured administrator token with role-based reviewer/admin permissions.
 5. Add safe reviewer controls to WORLDCORE IDE without exposing administrator credentials.
 6. Verify backend tests and frontend build locally; no GitHub Actions are used.
+
+
+## Verified handler execution boundary
+
+- `worldcore/ai/handler_registry.py` provides an allowlist of trusted in-process handlers.
+- Application code must register each handler explicitly against one subfunction ID.
+- Dispatch checks the registry's current `verified` status every time; changing an entry back to `planned` or `blocked` prevents later dispatch without unregistering the handler.
+- Handler input and output are data mappings. Outputs must be JSON-safe.
+- Catalogue descriptions, implementation references and test references are never imported or evaluated as code. No shell, `eval`, dynamic module loading or implicit provider fallback is used.
+- Automated tests are added in `tests/test_ai_subfunction_handlers.py`; they have not yet been executed in this environment.
