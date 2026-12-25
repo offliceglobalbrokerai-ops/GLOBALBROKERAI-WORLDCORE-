@@ -131,7 +131,7 @@ def test_workforce_execution_records_evidence_and_audit_event(tmp_path):
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": True}, ValueError, "limit must be an integer"),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": 0}, ValueError, "limit must be an integer"),
         (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"limit": 501}, ValueError, "limit must be an integer"),
-        (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {"extra": 1} * 33, ValueError, "at most 32 fields"),
+        (f"{OMEGA_WORKFORCE_CENTER_ID}.001", {f"field_{index}": index for index in range(33)}, ValueError, "at most 32 fields"),
     ],
 )
 def test_workforce_runtime_rejects_invalid_requests(
