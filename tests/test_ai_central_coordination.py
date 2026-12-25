@@ -676,7 +676,7 @@ def test_capability_runtime_validates_provider_selection_and_routes(runtime):
     )
     assert selection["status"] == "route_selected"
     validation = runtime.execute(
-        "001.204",
+        "001.202",
         action="run",
         payload={
             "tenant_id": "tenant-A",
