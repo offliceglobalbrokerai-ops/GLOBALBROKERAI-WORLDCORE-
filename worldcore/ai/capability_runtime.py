@@ -1363,24 +1363,39 @@ class CapabilityExecutionRuntime:
             )
 
         # Task distribution and priority controls.
-        if (
-            verb == "Readiness Check"
-            and definition.handler_domain == "processes"
-            and payload.get("task_id")
-        ):
-            task_id = str(payload["task_id"])
-            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
-            if task is None:
-                raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(
-                task_id, tenant_id=tenant_id
-            ) or []
-            ready = task["status"] == "queued" and all(
-                item["status"] == "succeeded" for item in dependencies
-            )
+        if verb == "Readiness Check" and definition.handler_domain == "processes":
+            task_id = payload.get("task_id")
+
+            # A task-specific check validates tenant ownership and dependencies.
+            if task_id is not None:
+                if not isinstance(task_id, str) or not task_id.strip():
+                    raise ValueError("task_id must be a non-empty string")
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("Task not found in tenant")
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                ) or []
+                ready = task["status"] == "queued" and all(
+                    item["status"] == "succeeded" for item in dependencies
+                )
+                return self._result(
+                    definition, tenant_id, "ready" if ready else "blocked",
+                    task_id=task_id, ready=ready, dependencies=dependencies,
+                )
+
+            # A process-level check must also be executable without a task_id.
+            snapshot = self._snapshot(definition, tenant_id)
+            worker_available = bool(snapshot.get("worker_available", False))
+            task_counts = snapshot.get("task_status_counts", {})
             return self._result(
-                definition, tenant_id, "ready" if ready else "blocked",
-                task_id=task_id, ready=ready, dependencies=dependencies,
+                definition, tenant_id, "ready" if worker_available else "blocked",
+                ready=worker_available,
+                worker_available=worker_available,
+                task_count=snapshot.get("task_count", 0),
+                queued_task_count=task_counts.get("queued", 0),
+                task_status_counts=task_counts,
+                service_snapshot=snapshot,
             )
 
         if verb == "Result Collection":
