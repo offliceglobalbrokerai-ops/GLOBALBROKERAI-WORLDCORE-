@@ -575,8 +575,8 @@ class AIOrchestratorBatchRuntime:
                 row = db.execute("""SELECT * FROM ai_orchestrator_batch_records
                     WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
                     (tenant,parent,record_id,record_type)).fetchone()
-                if row is None:
-                    raise KeyError("Record not found in this tenant")
+                if row is None or (row["status"] == "deleted" and action != 18):
+                    raise KeyError("Record not found in this tenant and domain")
                 if action == 5:
                     body = payload.get("data", {})
                     if not isinstance(body, dict):
