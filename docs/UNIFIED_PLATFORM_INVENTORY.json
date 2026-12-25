@@ -1505,7 +1505,10 @@
       "category": "platform-integration",
       "integration_assessment": "documentation+frontend only",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/72",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 71,
@@ -1515,7 +1518,10 @@
       "category": "ai-orchestrator",
       "integration_assessment": "misbased on OMEGA PR chain; rebase required",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/71",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 70,
@@ -1525,7 +1531,10 @@
       "category": "omega",
       "integration_assessment": "part of OMEGA chain; validate separately",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/70",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 69,
@@ -1535,7 +1544,10 @@
       "category": "omega",
       "integration_assessment": "part of OMEGA chain; validate separately",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/69",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 68,
@@ -1545,7 +1557,10 @@
       "category": "omega",
       "integration_assessment": "incorrectly based on AI Orchestrator PR; decouple",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/68",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 67,
@@ -1555,7 +1570,10 @@
       "category": "ai-orchestrator",
       "integration_assessment": "central coordination vs Model Manager naming conflict",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/67",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 66,
@@ -1565,7 +1583,10 @@
       "category": "omega",
       "integration_assessment": "overlaps OMEGA files; consolidate against common base",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/66",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 65,
@@ -1575,7 +1596,10 @@
       "category": "kernel",
       "integration_assessment": "depends on OMEGA Genesis branch; isolate product module",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/65",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 64,
@@ -1585,7 +1609,10 @@
       "category": "security",
       "integration_assessment": "mergeable=false; conflicts in agents, agent_store, app, omega, sandbox",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/64",
+      "draft": true,
+      "mergeable": false
     },
     {
       "number": 63,
@@ -1595,7 +1622,10 @@
       "category": "global-services",
       "integration_assessment": "base branch is non-main; reconcile pyproject only",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/63",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 62,
@@ -1605,7 +1635,10 @@
       "category": "kernel-security",
       "integration_assessment": "mergeable=false; shared kernel, app, omega, sandbox files",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/62",
+      "draft": true,
+      "mergeable": false
     },
     {
       "number": 61,
@@ -1615,7 +1648,10 @@
       "category": "omega",
       "integration_assessment": "mergeable=false; overlaps agent/task/kernel core",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/61",
+      "draft": true,
+      "mergeable": false
     },
     {
       "number": 60,
@@ -1625,7 +1661,10 @@
       "category": "agent-ops",
       "integration_assessment": "one coordination document; preserve in agent history",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/60",
+      "draft": false,
+      "mergeable": true
     },
     {
       "number": 59,
@@ -1635,7 +1674,10 @@
       "category": "omega-platform",
       "integration_assessment": "large foundational integration; shared hot files; test gate",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/59",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 58,
@@ -1645,7 +1687,10 @@
       "category": "platform-core",
       "integration_assessment": "small isolated registry; test and contract review",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/58",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 57,
@@ -1655,7 +1700,10 @@
       "category": "platform-integration",
       "integration_assessment": "base for PR72; documentation-only",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/57",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 56,
@@ -1665,7 +1713,10 @@
       "category": "omega-security",
       "integration_assessment": "separate supervisor/IPC architecture; preserve isolated",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/56",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 55,
@@ -1675,7 +1726,10 @@
       "category": "agent-ops",
       "integration_assessment": "mergeable=false; shared fleet files",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/55",
+      "draft": true,
+      "mergeable": false
     },
     {
       "number": 44,
@@ -1685,7 +1739,10 @@
       "category": "agent-ops",
       "integration_assessment": "small follow-up to fleet branch",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/44",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 43,
@@ -1695,7 +1752,10 @@
       "category": "operations",
       "integration_assessment": "devcontainer and lab docs; review security/scope",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/43",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 12,
@@ -1705,7 +1765,10 @@
       "category": "developer-tools",
       "integration_assessment": "mergeable=false; docs only, external provider optional",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/12",
+      "draft": true,
+      "mergeable": false
     },
     {
       "number": 11,
@@ -1715,7 +1778,10 @@
       "category": "platform-foundation",
       "integration_assessment": "very large cross-cutting branch; foundational ancestor needs review",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/11",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 8,
@@ -1725,7 +1791,10 @@
       "category": "commerce-marketplace",
       "integration_assessment": "depends on PR7; payment sandbox only, no live payments",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8",
+      "draft": true,
+      "mergeable": true
     },
     {
       "number": 7,
@@ -1735,7 +1804,10 @@
       "category": "plugin-marketplace",
       "integration_assessment": "foundation for PR8; test and security review",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/7",
+      "draft": true,
+      "mergeable": null
     },
     {
       "number": 6,
@@ -1745,7 +1817,10 @@
       "category": "security-identity",
       "integration_assessment": "isolated module; crypto review and test gate",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/6",
+      "draft": true,
+      "mergeable": null
     },
     {
       "number": 5,
@@ -1755,7 +1830,10 @@
       "category": "kernel-data",
       "integration_assessment": "touches auth/account/jurisdiction stores; regression gate",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/5",
+      "draft": true,
+      "mergeable": null
     },
     {
       "number": 3,
@@ -1765,7 +1843,10 @@
       "category": "security-tenancy",
       "integration_assessment": "touches worker, app, database, PICO; tenant tests required",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/3",
+      "draft": true,
+      "mergeable": null
     },
     {
       "number": 2,
@@ -1775,7 +1856,10 @@
       "category": "free-core-governance",
       "integration_assessment": "docs/tests only; should be early policy gate",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/2",
+      "draft": false,
+      "mergeable": null
     },
     {
       "number": 1,
@@ -1785,7 +1869,10 @@
       "category": "kernel-enterprise",
       "integration_assessment": "contains GitHub Actions workflow additions; excluded until removed/explicitly approved",
       "status": "review-required",
-      "verified": false
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/1",
+      "draft": true,
+      "mergeable": null
     }
   ],
   "submodules": [
