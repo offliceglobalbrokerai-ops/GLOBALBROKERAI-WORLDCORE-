@@ -45,7 +45,8 @@ class CoordinationEvidenceStore:
                 )
             """)
             schema = connection.execute(
-                "SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_orchestrator_evidence'"
+                "SELECT sql FROM sqlite_master "
+                "WHERE type='table' AND name='ai_orchestrator_evidence'"
             ).fetchone()
             if schema is not None and "'started'" not in str(schema["sql"]):
                 # Rebuild the table so databases created by the earlier two-state
@@ -181,7 +182,11 @@ class CoordinationEvidenceStore:
             event = dict(row)
             recorded_hash = event.pop("event_hash")
             if event["previous_hash"] != previous_hash:
-                return {"valid": False, "checked_entries": checked, "broken_at": event["evidence_id"]}
+                return {
+                    "valid": False,
+                    "checked_entries": checked,
+                    "broken_at": event["evidence_id"],
+                }
             expected_hash = hashlib.sha256(self._canonical(event).encode("utf-8")).hexdigest()
             if recorded_hash != expected_hash:
                 return {"valid": False, "checked_entries": checked, "broken_at": event["evidence_id"]}
