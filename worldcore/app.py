@@ -1684,7 +1684,7 @@ def create_app(
             workspace_id=None,
             caller_module_id=application.state.ai_runtime_module_id,
             caller_module_version="1.0.0",
-            target_module_id="worldcore.ai.orchestrator",
+            target_module_id=application.state.ai_runtime_module_id,
             contract_version="1.0.0",
             operation=action,
             capability=application.state.ai_runtime_capability,
