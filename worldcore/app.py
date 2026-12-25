@@ -258,6 +258,7 @@ def create_app(
     application.state.ai_orchestrator = orchestrator
     application.state.ai_subfunction_registry = SubfunctionRegistry(database_path)
     application.state.ai_subfunction_registry.register_catalogue(default_catalogue())
+    orchestrator.attach_subfunction_registry(application.state.ai_subfunction_registry)
     kernel = Kernel(database_path)
     runtime_module_id = "worldcore.ai-runtime"
     runtime_capability = "ai.execute"
@@ -309,7 +310,7 @@ def create_app(
         offset: int = Query(default=0, ge=0),
     ) -> dict[str, object]:
         try:
-            items = application.state.ai_subfunction_registry.list(
+            items = application.state.ai_orchestrator.list_subfunctions(
                 area_id=area_id, status=status, limit=limit, offset=offset
             )
         except ValueError as exc:
