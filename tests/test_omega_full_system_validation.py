@@ -44,6 +44,15 @@ def omega(tmp_path):
     return OmegaControlPlane(kernel)
 
 
+def _declared_route_count(report):
+    """Return an explicitly reported route count; never infer or default to 100."""
+    for key in ("dispatch_ready", "dispatchable", "dispatch_routes", "implemented"):
+        value = report.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
 def _all_registry_items(omega):
     items = []
     for registry_name, runtime_name in RUNTIME_BINDINGS:
@@ -75,8 +84,8 @@ def test_omega_has_exactly_ten_functions_and_one_thousand_linked_subfunctions(om
     assert len(set(ids)) == 1000
 
 
-def test_every_registered_subfunction_has_a_real_runtime_dispatch(omega):
-    """Fail closed if any of the 1,000 catalog entries lacks an executable route."""
+def test_every_registered_subfunction_is_assigned_to_a_runtime_entrypoint(omega):
+    """Verify every catalog entry is assigned to a runtime exposing execute()."""
     items = _all_registry_items(omega)
     missing = []
     for registry_name, runtime_name, row in items:
@@ -104,7 +113,13 @@ def test_each_runtime_reports_complete_capability_coverage(omega, registry_name,
     if callable(coverage_method):
         coverage = coverage_method()
         assert coverage.get("valid") is True
-        assert coverage.get("dispatch_ready", coverage.get("implemented", 100)) == 100
+        route_count = _declared_route_count(coverage)
+        assert route_count is not None, (
+            f"{runtime_name} coverage report has no explicit route count"
+        )
+        assert route_count == 100, (
+            f"{runtime_name} validates {route_count} of 100 routes"
+        )
     capabilities_method = getattr(runtime, "list_capabilities", None)
     assert callable(capabilities_method), f"{runtime_name} has no capability report"
     report = capabilities_method()
@@ -126,9 +141,9 @@ def test_every_runtime_declares_all_100_routes_without_production_mutation(omega
         assert report.get("parent_function_id") == registry.parent["function_id"]
         assert report.get("total") == 100
 
-        declared_routes = report.get(
-            "dispatch_ready",
-            report.get("dispatch_routes", report.get("implemented")),
+        declared_routes = _declared_route_count(report)
+        assert declared_routes is not None, (
+            f"{runtime_name} capability report has no explicit route count"
         )
         assert declared_routes == 100, (
             f"{runtime_name} declares {declared_routes!r} of 100 routes ready"
@@ -147,6 +162,34 @@ def test_every_runtime_declares_all_100_routes_without_production_mutation(omega
                 f"{runtime_name} capability report does not match its registry"
             )
 
+
+
+def test_execution_center_distinguishes_implemented_routes_from_placeholders(omega):
+    """A declared route is not automatically a completed implementation."""
+    report = omega.execution_function_runtime.list_capabilities()
+    implemented = report.get("implemented_stateful_routes")
+    placeholders = report.get("record_only_placeholder_routes")
+    assert isinstance(implemented, int) and not isinstance(implemented, bool)
+    assert isinstance(placeholders, int) and not isinstance(placeholders, bool)
+    assert implemented >= 0
+    assert placeholders >= 0
+    assert implemented + placeholders == 100
+    assert report.get("dispatch_enabled") is False
+    assert report.get("execution_authorized") is False
+
+
+def test_central_brain_has_no_unbound_adapter_services(omega):
+    """Every declared adapter must resolve to a real allowlisted service method."""
+    report = omega.subfunction_runtime.list_capabilities()
+    adapters = report.get("adapters")
+    assert isinstance(adapters, dict)
+    assert adapters.get("total") == 61
+    assert adapters.get("connected") == 61
+    assert adapters.get("awaiting_service_binding") == 0
+    coverage = report.get("coverage")
+    assert isinstance(coverage, dict)
+    assert coverage.get("valid") is True
+    assert coverage.get("dispatchable") == 100
 
 def test_no_runtime_claims_production_mutation_authority(omega):
     """The validation harness itself must not authorize live production changes."""
