@@ -138,3 +138,49 @@ must be introduced later through separately authenticated, tenant-scoped,
 reviewed and audited adapters. Function 008 depends on functions 001–007 and
 brings the OMEGA catalogue to eight main functions and 800 registered
 subfunctions. Registration and local inventory do not imply production readiness.
+
+
+## External connector transport — function 009
+
+OMEGA now includes a bounded outbound HTTPS JSON transport. It is a real
+network adapter, but a provider is considered ready only when the host configures
+its endpoint, exact hostname allowlist and bearer token. No credentials are
+committed to the repository or stored by the connector.
+
+Configure each connector through process environment variables. The connector
+identifier is lowercase and becomes uppercase in the variable names:
+
+```sh
+WORLDCORE_CONNECTOR_GITHUB_BASE_URL=https://api.github.com
+WORLDCORE_CONNECTOR_GITHUB_ALLOWED_HOSTS=api.github.com
+WORLDCORE_CONNECTOR_GITHUB_TOKEN=<secret-token>
+```
+
+A connector is called using its identifier (for this example, `github`) and a
+path relative to the configured base URL. The transport accepts HTTPS only,
+requires an exact hostname allowlist, rejects redirects and path traversal,
+uses an eight-second timeout, caps request bodies at 256 KiB and response bodies
+at 1 MiB, and never accepts caller-supplied headers or caller-supplied base URLs.
+Bearer tokens are read from the process environment at call time and are never
+returned by inventory endpoints or written to OMEGA evidence.
+
+API endpoints:
+
+- `GET /omega/integrations/connectors` — list configured connector IDs,
+  allowed-host status and whether a token is present; never returns token values.
+- `POST /omega/integrations/connectors/call` — make a bounded provider request
+  using the host-configured connector.
+
+The call body contains `connector_id`, `method`, `path`, optional JSON
+`payload` and scalar `query` values. GET is read-only. POST, PUT, PATCH and
+DELETE require `approved=true` plus a non-empty `approval_reference`; the
+reference is also sent as the idempotency key and included in the audit record.
+The API itself must be protected by the configured WORLDCORE admin bearer token.
+External writes are not enabled merely by registering a connector.
+
+This layer provides generic bearer-token REST connectivity. It does not yet
+implement provider-specific OAuth authorization-code flows, automatic token
+refresh, webhook signature verification, provider-specific data mappings,
+tenant-level credential vaulting or production connector certification. A
+connector is not live until its host variables are installed and an actual
+provider call succeeds. No provider credentials are included in Git.
