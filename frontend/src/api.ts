@@ -166,6 +166,7 @@ export type OmegaWorldTestXReport = {
   started_at: string; finished_at: string; duration_seconds: number;
   counts: Record<string, number>; collected_result_count: number;
   tests: Array<{ nodeid: string; phase: string; outcome: string; duration_seconds: number; message: string }>;
+  performance_metrics?: Record<string, number> | null;
   limitations: string[];
 };
 export type OmegaWorldTestXRun = {
