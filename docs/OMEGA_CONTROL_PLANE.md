@@ -173,10 +173,13 @@ API endpoints:
 
 The call body contains `connector_id`, `method`, `path`, optional JSON
 `payload` and scalar `query` values. GET is read-only. POST, PUT, PATCH and
-DELETE require `approved=true` plus a non-empty `approval_reference`; the
-reference is also sent as the idempotency key and included in the audit record.
-The API itself must be protected by the configured WORLDCORE admin bearer token.
-External writes are not enabled merely by registering a connector.
+DELETE require `approved=true` and an existing approved OMEGA Decision Center
+case whose approval scope exactly matches connector ID, HTTP method and path.
+The case ID is supplied as `approval_reference` and sent as the idempotency key.
+A caller-supplied boolean or arbitrary reference is not sufficient. The API
+itself must be protected by the configured WORLDCORE admin bearer token.
+External writes remain fail-closed until a verified approval identity provider
+is bound to OMEGA and has completed the approval workflow.
 
 This layer provides generic bearer-token REST connectivity. It does not yet
 implement provider-specific OAuth authorization-code flows, automatic token
