@@ -6,17 +6,19 @@
 ## Runtime and integration
 - OmegaDecisionCenter binds one handler to every catalog entry.
 - OmegaControlPlane exposes the runtime through list_orchestrator_decision_capabilities, execute_orchestrator_decision_capability, and execute_orchestrator_decision_chain.
-- AI Orchestrator CapabilityExecutionRuntime routes to the separate 002 catalog through list_decision_center_capabilities, execute_decision_center_capability, and execute_decision_center_chain.
+- The live AI Orchestrator CentralCoordinationRuntime exposes list_decision_center_capabilities, execute_decision_center_capability, and execute_decision_center_chain; calls route through CapabilityExecutionRuntime into OMEGA.
 - SQLite persists tenant-scoped case state, revision numbers, and append-only execution evidence.
 - Every execution routes to one of 25 group-specific execution paths: intake, data quality, problem analysis, goals, options, evaluation, risk, scenarios, finance, operations, governance, collaboration, explanations, approvals, planning, monitoring, change control, audit, learning, integrations, automation, exceptions, user views, reliability, and quality.
 - The evaluation group uses the existing deterministic OmegaDecisionEngine.
 - Audit capabilities read the persisted event stream and verify its SHA-256 hash chain.
-- Stale writes are rejected by expected-revision checks. Tenant and case IDs scope state reads and writes.
+- Stale writes are rejected by expected-revision checks; the runtime automatically uses the revision read before evaluation when callers omit one. Tenant and case IDs scope state reads and writes.
 
 ## Approval and execution safety
 - Caller-supplied flags such as authorized=true or _identity_verified=true do not authorize an approval.
 - Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity and the exact omega:approval:<action> scope.
-- Execution planning remains blocked until an approval state is persisted in the same tenant/case.
+- Execution planning remains blocked until the exact approval_case_id from a verified approval is supplied for the same tenant/case.
+- A material change invalidates the previous approval and blocks further planning until reapproval.
+- Nested credentials and runtime-reserved underscore fields are removed or redacted before decision processing, persistence, and evidence recording.
 - The runtime creates recommendations, records, and plans; it does not invoke external integrations or execute real-world actions. execution_authorized remains false.
 
 ## Python API
@@ -43,6 +45,9 @@ Run locally, without GitHub Actions:
 ```bash
 python -m pytest tests/test_omega_decision_center.py
 python -m pytest tests/test_omega_decision_function.py
+python -m pytest tests/test_ai_decision_center_bridge.py
 ```
 
-The domain engines now perform deterministic, group-specific calculations and validation. This is not a claim that external integrations, production identity infrastructure, real-world execution adapters, or every possible domain rule are complete. Those require separately bound services and deployment-level verification.
+The pre-test suite includes representative execution coverage for all 25 domain groups, plus approval invalidation, credential redaction, tenant isolation, optimistic revisions, and the live AI Orchestrator bridge. It does not yet prove 500 individually unique business algorithms; each catalog entry is bound to the appropriate group execution path.
+
+The domain engines perform deterministic, group-specific calculations and validation. This is not a claim that external integrations, production identity infrastructure, real-world execution adapters, or every possible domain rule are complete. Those require separately bound services and deployment-level verification.
