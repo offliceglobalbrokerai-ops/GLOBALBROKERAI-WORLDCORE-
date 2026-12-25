@@ -371,3 +371,21 @@ def test_async_workflow_dispatch_checks_tenant_before_execution(runtime):
             )
         )
     assert omega.dispatched == ["wf-owned"]
+
+
+def test_catalog_preserves_ten_subgroups_under_one_main_function(runtime):
+    items = runtime.list_subfunctions()
+    groups = {item["group"] for item in items}
+    assert groups == {
+        "Central AI Control",
+        "AI Systems Coordination",
+        "Request Management",
+        "Process Coordination",
+        "Model Collaboration Control",
+        "AI Agent Coordination",
+        "Central Task Distribution",
+        "Priority & Dependency Control",
+        "Workflow Coordination",
+        "Central Oversight & Control",
+    }
+    assert len({item["main_function"] for item in items}) == 1
