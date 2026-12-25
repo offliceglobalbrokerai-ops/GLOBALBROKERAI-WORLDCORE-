@@ -73,6 +73,8 @@ export type IntelligenceAgent = { agent_id: string; name: string; purpose: strin
 export type IntelligenceApproval = { approval_id: string; action: string; status: string; requested_by: string; payload: Record<string, unknown> };
 export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
+export type IntelligenceLink = { source_id: string; target_id: string; relation: string };
+export type IntelligenceMatch = { record: IntelligenceRecord; score: number; matched_terms: string[] };
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
@@ -110,6 +112,12 @@ export const api = {
   picoSummary: (metricId: string) => request<PicoSummary>(`/pico/metrics/${encodeURIComponent(metricId)}/summary`),
   deletePicoMetric: (metricId: string) => request<{ metric_id: string; deleted_observations: number }>(`/pico/metrics/${encodeURIComponent(metricId)}`, { method: "DELETE" }),
   intelligenceRecords: () => request<{ records: IntelligenceRecord[] }>("/intelligence/records?limit=100"),
+  discoverIntelligence: (query: string) => request<{ results: IntelligenceRecord[] }>(`/intelligence/discover?q=${encodeURIComponent(query)}&limit=100`),
+  intelligenceLinks: (recordId?: string) => request<{ links: IntelligenceLink[] }>(`/intelligence/graph/links?limit=100${recordId ? `&record_id=${encodeURIComponent(recordId)}` : ""}`),
+  createIntelligenceLink: (payload: { source_id: string; target_id: string; relation: string }) => request<IntelligenceLink>("/intelligence/graph/links", { method: "POST", body: JSON.stringify(payload) }),
+  matchIntelligenceRecord: (recordId: string) => request<{ matches: IntelligenceMatch[] }>(`/intelligence/match/${encodeURIComponent(recordId)}?limit=20`),
+  registerIntelligenceAgent: (payload: { agent_id: string; name: string; purpose: string; capabilities: string[] }) => request<IntelligenceAgent>("/intelligence/agents", { method: "POST", body: JSON.stringify(payload) }),
+  setIntelligenceAgentEnabled: (agentId: string, enabled: boolean) => request<IntelligenceAgent>(`/intelligence/agents/${encodeURIComponent(agentId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   createIntelligenceRecord: (payload: { kind: string; name: string; source: string; attributes: Record<string, unknown> }) => request<IntelligenceRecord>("/intelligence/records", { method: "POST", body: JSON.stringify(payload) }),
   intelligenceAgents: () => request<{ agents: IntelligenceAgent[] }>("/intelligence/agents"),
   intelligenceApprovals: () => request<{ approvals: IntelligenceApproval[] }>("/intelligence/approvals"),
