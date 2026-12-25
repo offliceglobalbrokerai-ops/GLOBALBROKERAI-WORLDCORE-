@@ -54,6 +54,15 @@ class OmegaExternalConnectorCall(BaseModel):
     approved: bool = False
     approval_reference: str | None = Field(default=None, max_length=200)
 
+class OmegaExternalApprovalCreate(BaseModel):
+    connector_id: str = Field(min_length=2, max_length=63, pattern="^[a-z][a-z0-9_-]+$")
+    method: str = Field(pattern="^(POST|PUT|PATCH|DELETE)$")
+    path: str = Field(min_length=1, max_length=1000, pattern="^/[A-Za-z0-9._~/-]*$")
+    expires_at: str | None = Field(default=None, max_length=40)
+
+class OmegaExternalApprovalDecision(BaseModel):
+    identity_assertion: dict[str, object]
+
 
 class OmegaWorkflowApproval(BaseModel):
     approved_by: str = Field(min_length=1, max_length=128)
@@ -694,6 +703,66 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+    @application.post("/omega/integrations/approvals", tags=["omega"])
+    def omega_create_external_approval(payload: OmegaExternalApprovalCreate) -> dict[str, object]:
+        scope = f"external_connector:{payload.connector_id}:{payload.method}:{payload.path}"
+        function_id = omega.decision_function_registry.parent["function_id"] + ".066"
+        try:
+            return omega.execute_decision_subfunction(
+                function_id,
+                {
+                    "subject": f"External connector {payload.connector_id} {payload.method} {payload.path}",
+                    "connector_id": payload.connector_id, "method": payload.method,
+                    "path": payload.path, "approval_scope": scope,
+                    "expires_at": payload.expires_at,
+                },
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/omega/integrations/approvals/{case_id}", tags=["omega"])
+    def omega_get_external_approval(case_id: str) -> dict[str, object]:
+        case = omega.decision_function_runtime.approvals.get(case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail="Approval case not found")
+        return {"case": case}
+
+    @application.post("/omega/integrations/approvals/{case_id}/approve", tags=["omega"])
+    def omega_approve_external_operation(
+        case_id: str, payload: OmegaExternalApprovalDecision
+    ) -> dict[str, object]:
+        case = omega.decision_function_runtime.approvals.get(case_id)
+        if case is None:
+            raise HTTPException(status_code=404, detail="Approval case not found")
+        contract = case.get("payload", {})
+        connector_id = contract.get("connector_id")
+        method = contract.get("method")
+        path = contract.get("path")
+        if not all(isinstance(value, str) and value for value in (connector_id, method, path)):
+            raise HTTPException(status_code=409, detail="Approval case has no connector scope")
+        scope = f"external_connector:{connector_id}:{method}:{path}"
+        base_payload = {
+            "case_id": case_id, "approval_scope": scope,
+            "identity_assertion": payload.identity_assertion,
+        }
+        function_id = omega.decision_function_registry.parent["function_id"]
+        try:
+            registered = omega.execute_decision_subfunction(function_id + ".067", base_payload)
+            if registered.get("status") == "identity_provider_required":
+                return registered
+            verified_scope = omega.execute_decision_subfunction(function_id + ".069", base_payload)
+            if verified_scope.get("status") == "identity_provider_required":
+                return verified_scope
+            approved = omega.execute_decision_subfunction(function_id + ".070", base_payload)
+            return {"approval": approved, "approver_registration": registered,
+                    "scope_verification": verified_scope}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @application.get("/omega/functions", tags=["omega"])
     def omega_functions() -> dict[str, object]:
         """Return the unified OMEGA hierarchy: one control root, ten main functions and 1,000 subfunctions."""
