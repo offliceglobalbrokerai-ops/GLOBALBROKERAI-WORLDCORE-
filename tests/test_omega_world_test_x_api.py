@@ -17,7 +17,7 @@ def test_status_reports_fixed_acceptance_suite_and_runner():
     assert status["suite"] == "tests/test_omega_world_class_acceptance.py"
     assert status["suite_available"] is True
     assert status["declared_test_count"] > 0
-    assert status["execution"] == "local fixed-suite subprocess"
+    assert status["execution"] == "local allowlisted profile subprocess"
 
 
 def test_run_invokes_only_fixed_cli_and_returns_evidence(monkeypatch):
@@ -54,3 +54,15 @@ def test_run_rejects_concurrent_execution():
         assert error.value.status_code == 409
     finally:
         api._RUN_LOCK.release()
+
+
+def test_unknown_profile_is_rejected_by_api():
+    with pytest.raises(HTTPException) as error:
+        api.omega_world_test_x_run_profile("not-a-profile")
+    assert error.value.status_code == 404
+
+
+def test_stress_profile_is_not_executable_yet():
+    with pytest.raises(HTTPException) as error:
+        api.omega_world_test_x_run_profile("stress")
+    assert error.value.status_code == 404
