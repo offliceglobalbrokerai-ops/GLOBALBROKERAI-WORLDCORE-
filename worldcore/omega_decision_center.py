@@ -510,16 +510,24 @@ class OmegaDecisionCenter:
             verify = getattr(provider, "verify_approval", None) if provider is not None else None
             if not callable(verify):
                 raise PermissionError("a trusted approval_identity_provider is required")
-            assertion = verify({key: value for key, value in working_payload.items()
-                                if not key.startswith("_")})
+            approval_case_id = working_payload.get("approval_case_id")
+            if not isinstance(approval_case_id, str) or not approval_case_id.strip():
+                raise PermissionError("approval_case_id is required for an approval transition")
+            assertion = verify(working_payload)
             if not isinstance(assertion, dict) or assertion.get("verified") is not True:
                 raise PermissionError("approval identity was not verified")
             approver = assertion.get("approver_id")
             scopes = assertion.get("scopes", [])
             required_scope = f"omega:approval:{action}"
-            if (not isinstance(approver, str) or not approver.strip()
-                    or not isinstance(scopes, list) or required_scope not in scopes):
-                raise PermissionError("verified approver identity or required scope is missing")
+            if (
+                not isinstance(approver, str) or not approver.strip()
+                or not isinstance(scopes, list) or required_scope not in scopes
+                or assertion.get("approval_case_id") != approval_case_id
+                or assertion.get("action") != action
+            ):
+                raise PermissionError(
+                    "verified identity, exact approval case, action, or required scope is missing"
+                )
             working_payload["_identity_verified"] = True
             working_payload["_approver_id"] = approver.strip()
 
