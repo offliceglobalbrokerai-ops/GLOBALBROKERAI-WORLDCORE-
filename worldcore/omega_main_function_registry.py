@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from typing import Any
+import re
+import unicodedata
 
 from worldcore.omega_function_registry import OmegaFunctionRegistry
 from worldcore.omega_decision_function import OmegaDecisionFunctionRegistry
@@ -65,6 +67,17 @@ class OmegaMainFunctionRegistry:
         ids = [item["function_id"] for item in all_items]
         if len(all_items) != 900 or len(ids) != len(set(ids)):
             raise ValueError("OMEGA must contain exactly 900 uniquely identified subfunctions")
+        normalized_names = [
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                unicodedata.normalize("NFKD", str(item["name"]))
+                .encode("ascii", "ignore").decode("ascii").casefold(),
+            ).strip()
+            for item in all_items
+        ]
+        if len(normalized_names) != len(set(normalized_names)):
+            raise ValueError("OMEGA subfunction names must be globally unique after normalization")
         missing = {
             dependency
             for registry in self.registries
