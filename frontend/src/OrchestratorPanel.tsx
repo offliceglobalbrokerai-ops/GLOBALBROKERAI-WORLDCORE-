@@ -96,7 +96,7 @@ export default function OrchestratorPanel() {
       <div className="orchestrator-pagination">
         <button className="secondary" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Předchozí</button>
         <span className="muted">Strana {pageNumber} / {pageCount}</span>
-        <button className="secondary" disabled={loading || items.length < pageSize || (area && offset >= 75)} onClick={() => setOffset(offset + pageSize)}>Další</button>
+        <button className="secondary" disabled={loading || items.length < pageSize || (Boolean(area) && offset >= 75)} onClick={() => setOffset(offset + pageSize)}>Další</button>
       </div>
       <p className="hint">Záznam v katalogu není důkazem hotové funkce. Pro stav „ověřeno“ musí existovat implementace i testovací důkaz.</p>
     </section>
