@@ -15,7 +15,7 @@ detection.
 - Adaptive profiles: minimum, standard, performance and server, with bounded worker
   and task concurrency.
 - Explicit lifecycle wrapper: inspect, validate an already initialized OMEGA control
-  plane, and stop the wrapper. Successful validation reports the state as ready, not as executing business work.
+  plane, and stop the wrapper. Successful validation reports the state as ready, not as executing business work. Startup checks only the OMEGA authority registry entry; full status, catalog, agent and connector diagnostics are deferred until explicitly requested so they do not delay process startup.
 - CLI diagnostics: `worldcore-omega-runtime inspect` and
   `worldcore-omega-runtime profile`; add `--json` for machine-readable output.
 - Unit tests for profile selection, lifecycle and fail-closed behavior.
