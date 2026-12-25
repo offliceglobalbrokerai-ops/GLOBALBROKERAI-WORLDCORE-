@@ -18,13 +18,20 @@ def _now() -> str:
 
 class AIOrchestratorBatchRuntime:
     """Executes bounded local operations; external plugin/tool dispatch is disabled."""
-    def __init__(self, database_path: str, registry: AIOrchestratorBatchRegistry | None = None) -> None:
+    def __init__(
+        self, database_path: str,
+        registry: AIOrchestratorBatchRegistry | None = None,
+    ) -> None:
         self.database_path = str(database_path)
         self.registry = registry or AIOrchestratorBatchRegistry()
         self._lock = RLock()
         self._memory: sqlite3.Connection | None = None
         self._handlers = {}
-        for parent_id in ("ai_orchestrator.005", "ai_orchestrator.006", "ai_orchestrator.007", "ai_orchestrator.008"):
+        parent_ids = (
+            "ai_orchestrator.005", "ai_orchestrator.006",
+            "ai_orchestrator.007", "ai_orchestrator.008",
+        )
+        for parent_id in parent_ids:
             self._handlers[parent_id] = {
                 group: getattr(self, f"_execute_domain_{group:02d}") for group in range(1, 26)
             }
@@ -86,7 +93,10 @@ class AIOrchestratorBatchRuntime:
         result["payload"] = json.loads(result.pop("payload_json"))
         return result
 
-    def _record_event(self, db, tenant_id, parent_id, function_id, record_id, operation, actor, details):
+    def _record_event(
+        self, db, tenant_id, parent_id, function_id, record_id,
+        operation, actor, details,
+    ):
         db.execute("""INSERT INTO ai_orchestrator_batch_events
             (tenant_id,parent_id,function_id,record_id,operation,actor,details_json,created_at)
             VALUES (?,?,?,?,?,?,?,?)""",
@@ -102,7 +112,10 @@ class AIOrchestratorBatchRuntime:
         data = {} if payload is None else payload
         encoded = self._encode(data)
         actor = data.get("actor", "omega")
-        if not isinstance(actor, str) or not actor.strip() or len(actor) > 128 or not actor.isprintable():
+        if (
+            not isinstance(actor, str) or not actor.strip()
+            or len(actor) > 128 or not actor.isprintable()
+        ):
             raise ValueError("actor must be printable text of 1 to 128 characters")
         parent_id = item["parent_function_id"]
         result = self._handlers[parent_id][item["group_number"]](item, data, tenant, actor.strip())
@@ -131,7 +144,8 @@ class AIOrchestratorBatchRuntime:
             now = _now()
             with self._connect() as db:
                 db.execute("""INSERT INTO ai_orchestrator_batch_records
-                    (tenant_id,parent_id,record_id,record_type,payload_json,status,created_at,updated_at)
+                    (tenant_id, parent_id, record_id, record_type, payload_json,
+                     status, created_at, updated_at)
                     VALUES (?,?,?,?,?,?,?,?)""",
                     (tenant,parent,record_id,record_type,encoded,"registered",now,now))
             return {"status": "created", "record_id": record_id}
@@ -147,7 +161,9 @@ class AIOrchestratorBatchRuntime:
                 if action == 5:
                     body = payload.get("data", {})
                     encoded = self._encode(body)
-                    db.execute("""UPDATE ai_orchestrator_batch_records SET payload_json=?,updated_at=?
+                    db.execute(
+                        """UPDATE ai_orchestrator_batch_records
+                           SET payload_json=?, updated_at=?
                         WHERE tenant_id=? AND parent_id=? AND record_id=?""",
                         (encoded,_now(),tenant,parent,record_id))
                     return {"status":"updated","record_id":record_id}
@@ -159,10 +175,15 @@ class AIOrchestratorBatchRuntime:
                     return {"status":new_state,"record_id":record_id}
                 record = self._decode(row)
                 if action == 18:
-                    events = db.execute("""SELECT operation,actor,created_at FROM ai_orchestrator_batch_events
+                    events = db.execute(
+                        """SELECT operation, actor, created_at
+                           FROM ai_orchestrator_batch_events
                         WHERE tenant_id=? AND parent_id=? AND record_id=? ORDER BY event_id""",
                         (tenant,parent,record_id)).fetchall()
-                    return {"status":"history","record_id":record_id,"events":[dict(x) for x in events]}
+                    return {
+                        "status": "history", "record_id": record_id,
+                        "events": [dict(x) for x in events],
+                    }
                 return {"status":"exported" if action == 19 else "retrieved","record":record}
         if action == 4 or action == 15:
             with self._connect() as db:
