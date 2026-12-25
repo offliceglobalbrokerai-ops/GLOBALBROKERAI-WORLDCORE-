@@ -36,6 +36,7 @@ from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegi
 from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
 from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
 from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
+from worldcore.omega_predictive_function import OmegaPredictiveFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -72,6 +73,7 @@ class OmegaControlPlane:
         self.resource_function_registry = OmegaResourceFunctionRegistry()
         self.integration_function_registry = OmegaIntegrationFunctionRegistry()
         self.predictive_function_registry = OmegaPredictiveFunctionRegistry()
+        self.predictive_function_runtime = OmegaPredictiveFunctionRuntime(self)
         self.main_function_registry = OmegaMainFunctionRegistry([
             self.function_registry,
             self.decision_function_registry,
@@ -791,10 +793,37 @@ class OmegaControlPlane:
             "parent": dict(self.predictive_function_registry.parent),
             "subfunctions": self.predictive_function_registry.list_subfunctions(),
             "validation": self.predictive_function_registry.validate(),
-            "runtime_status": "approval_gated_catalog",
-            "runtime_connected": False,
+            "runtime_status": "native_local_read_only",
+            "runtime_connected": True,
+            "capabilities": self.predictive_function_runtime.list_capabilities(),
         }
 
+    def execute_predictive_subfunction(self, function_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Run one native OMEGA 010 analysis capability without production mutations."""
+        self._require_authority()
+        result = self.predictive_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "predictive_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False),
+                     "sequence": result.get("sequence")},
+        )
+        return result
+
+    def execute_predictive_chain(self, payloads: dict[int | str, dict[str, Any]]) -> dict[str, Any]:
+        """Execute explicitly supplied OMEGA 010 steps in ascending sequence order."""
+        self._require_authority()
+        result = self.predictive_function_runtime.execute_chain(payloads)
+        for item in result["results"]:
+            self.evidence_function_runtime.record_activity(
+                item["function_id"], "predictive_subfunction.chain_request",
+                actor="omega", outcome=item.get("status", "failed"),
+                details={"executed": item.get("executed", False),
+                         "mutation_applied": item.get("mutation_applied", False)},
+            )
+        return result
     def list_integration_functions(self) -> dict[str, Any]:
         """List function 009 and its 100 registered integration contracts."""
         self._require_authority()
