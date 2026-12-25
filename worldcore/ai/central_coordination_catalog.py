@@ -13,6 +13,7 @@ class CatalogDefinition:
     description: str
     handler_domain: str
     capability_key: str
+    capability_action: str
 
 
 _GROUPS = (
@@ -101,6 +102,7 @@ def build_catalog() -> tuple[CatalogDefinition, ...]:
                     ),
                     handler_domain=group["handler"],
                     capability_key=f"001.{group_index:02d}.{domain_index:02d}.{action_index:02d}",
+                    capability_action=action,
                 ))
                 sequence += 1
     if len(definitions) != 500:
