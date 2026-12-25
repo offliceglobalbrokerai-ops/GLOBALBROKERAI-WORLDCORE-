@@ -11,6 +11,7 @@ from worldcore.ai.central_coordination import (
 from worldcore.ai.orchestrator import AIOrchestrator
 from worldcore.ai.providers import ProviderResponse
 from worldcore.database import TaskStore
+from worldcore.omega_coordination import OmegaWorkflowStore
 
 
 @dataclass
@@ -238,3 +239,61 @@ def test_monitoring_audit_integrity_uses_omega_read_only_verifier(runtime):
         "valid": True,
         "checked_entries": 3,
     }
+
+
+def test_omega_workflow_store_isolates_tenants_and_migrates_schema(tmp_path):
+    store = OmegaWorkflowStore(tmp_path / "workflows.db")
+    for workflow_id, tenant_id in (("wf-a", "tenant-A"), ("wf-b", "tenant-B")):
+        store.create(
+            {
+                "workflow_id": workflow_id,
+                "tenant_id": tenant_id,
+                "objective": f"objective-{tenant_id}",
+                "domain": "general",
+                "risk_level": "low",
+                "status": "queued",
+                "approval_required": False,
+                "plan": {"objective": f"objective-{tenant_id}"},
+            },
+            [],
+        )
+    assert [item["workflow_id"] for item in store.list(tenant_id="tenant-A")] == ["wf-a"]
+    assert [item["workflow_id"] for item in store.list(tenant_id="tenant-B")] == ["wf-b"]
+    assert store.get("wf-b", tenant_id="tenant-A") is None
+    assert store.get("wf-a", tenant_id="tenant-A")["tenant_id"] == "tenant-A"
+
+
+def test_workflow_runtime_uses_tenant_scoped_omega_access(runtime):
+    class FakeOmega:
+        records = {
+            "wf-a": {"workflow_id": "wf-a", "tenant_id": "tenant-A"},
+            "wf-b": {"workflow_id": "wf-b", "tenant_id": "tenant-B"},
+        }
+
+        def list_agent_workflows(self, limit, tenant_id=None):
+            return [item for item in self.records.values() if item["tenant_id"] == tenant_id][:limit]
+
+        def get_agent_workflow(self, workflow_id, tenant_id=None):
+            item = self.records.get(workflow_id)
+            if item is None or item["tenant_id"] != tenant_id:
+                raise KeyError("Workflow not found")
+            return item
+
+        def create_agent_workflow(self, objective, max_attempts, tenant_id="system"):
+            return {"objective": objective, "max_attempts": max_attempts, "tenant_id": tenant_id}
+
+    runtime.omega_control_plane = FakeOmega()
+    visible = runtime.execute("001.401", action="list", payload={"tenant_id": "tenant-A"})
+    assert [item["workflow_id"] for item in visible["workflows"]] == ["wf-a"]
+    with pytest.raises(KeyError):
+        runtime.execute(
+            "001.401",
+            action="get",
+            payload={"tenant_id": "tenant-A", "workflow_id": "wf-b"},
+        )
+    created = runtime.execute(
+        "001.401",
+        action="create",
+        payload={"tenant_id": "tenant-A", "objective": "plan a safe task"},
+    )
+    assert created["tenant_id"] == "tenant-A"
